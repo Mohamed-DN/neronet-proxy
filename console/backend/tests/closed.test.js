@@ -1,0 +1,228 @@
+// A new version on a copy of the data (ADR 0078): closed until the guide has checked it, and then opened by a start.
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { setupTestDatabase } = require('./helpers/db');
+const { CryptoShreddingService } = require('../services/CryptoShreddingService');
+
+const root = path.join(__dirname, '..');
+
+describe('a new version before its checks', () => {
+  let helper, pool, folder, env;
+  const running = [];
+
+  before(async () => {
+    helper = await setupTestDatabase();
+    pool = helper.pool;
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), 'closed-'));
+    env = { ...process.env, SOVEREIGN_DATA_DIR: folder, HOST: '0.0.0.0' };
+    // The newest migration is still to come: the data is that of the version before.
+    await pool.query("DELETE FROM _migrations WHERE name = '128_service_checks.sql'");
+    await pool.query('DROP TABLE service_checks');
+    await CryptoShreddingService.getOrCreateOrgDEK('org-default');
+  });
+  after(async () => {
+    for (const child of running) child.kill('SIGKILL');
+    fs.rmSync(folder, { recursive: true, force: true });
+    await helper.cleanup();
+  });
+
+  const file = () => path.join(folder, 'closed');
+  const start = async (more = {}) => {
+    const port = await new Promise((resolve) => {
+      const s = net.createServer().listen(0, () => {
+        const { port: free } = s.address();
+        s.close(() => resolve(free));
+      });
+    });
+    const child = spawn(process.execPath, ['start.js'], {
+      cwd: root,
+      env: { ...env, PORT: String(port), ...more },
+      stdio: 'ignore'
+    });
+    running.push(child);
+    const ask = (method, target, { host = '127.0.0.1', headers = {}, body = '' } = {}) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host, port, method, path: target, headers }, (res) => {
+          let text = '';
+          res.on('data', (d) => (text += d)).on('end', () => resolve({ status: res.statusCode, text, res }));
+        });
+        req.on('error', reject).on('upgrade', () => reject(new Error('a WebSocket was accepted')));
+        req.end(body);
+      });
+    for (let i = 0; ; i++) {
+      const up = await ask('GET', '/api/health').catch(() => null);
+      if (up?.status === 200) return { ask, child, up };
+      assert.ok(i < 150, 'it does not start');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  const stop = (child) => new Promise((resolve) => (child.on('exit', resolve), child.kill('SIGTERM')));
+  const ask = (what, more = {}) =>
+    spawnSync(process.execPath, ['scripts/check-update.js', what], {
+      cwd: root,
+      env: { ...env, ...more },
+      encoding: 'utf8'
+    });
+  const migrated = async () => {
+    for (let i = 0; !ask('migrated').stdout.startsWith('NERONET-CHECK {'); i++)
+      assert.ok(i < 100, 'the migrations do not end');
+  };
+  const check = (more = {}) => {
+    const { stdout, status } = ask('all', more);
+    return { status, ...JSON.parse(stdout.match(/^NERONET-CHECK (.*)$/m)[1]) };
+  };
+
+  // A file loaded before the program: it breaks one of its modules, or whatever else is asked.
+  const shim = (inKeys, first = '', module = 'ControlPlaneKeyService') => {
+    const at = path.join(folder, `shim-${crypto.randomUUID()}.js`);
+    const broken = `const { Module } = require('module'); const load = Module._load;
+      Module._load = function (name, ...rest) { if (/${module}$/.test(name)) { ${inKeys} } return load.call(this, name, ...rest); };`;
+    fs.writeFileSync(at, first + (inKeys ? broken : ''));
+    return at;
+  };
+
+  it('brings the database to its version, refuses everybody, and stays closed whatever the file says but "checked"', async () => {
+    assert.strictEqual(check().failed, 'open');
+    fs.writeFileSync(file(), 'closed');
+    assert.strictEqual(check().failed, 'migrations');
+    const early = ask('migrated');
+    assert.deepStrictEqual([early.status, early.stdout], [0, 'NERONET-WAIT\n'], 'the guide would go on before the end');
+    // A long migration: whoever asks meanwhile is answered.
+    const slow = await pool.connect();
+    await slow.query('SELECT pg_advisory_lock(7429100)');
+    const waits = await start();
+    assert.strictEqual((await waits.ask('GET', '/')).status, 503);
+    assert.strictEqual(ask('migrated').stdout, 'NERONET-WAIT\n');
+    await slow.query('SELECT pg_advisory_unlock(7429100)');
+    slow.release();
+    await migrated();
+    await stop(waits.child);
+    for (const text of ['closed', '', 'checked?']) {
+      fs.writeFileSync(file(), text);
+      const { ask, child } = await start();
+      for (const [method, target] of [
+        ['GET', '/'],
+        ['POST', '/api/auth/login'],
+        ['POST', '/v4/control/register'],
+        ['POST', '/v4/control/heartbeat'],
+        ['GET', '/api/alerts'],
+        ['GET', '/metrics'],
+        ['DELETE', '/api/nodes/any']
+      ]) {
+        const { status, text: said, res } = await ask(method, target, { headers: { Authorization: 'Bearer any' } });
+        assert.strictEqual(status, 503, `${method} ${target}`);
+        assert.strictEqual(JSON.parse(said).code, 'updating');
+        assert.strictEqual(res.headers['retry-after'], '30');
+      }
+      const upgrade = { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13' };
+      upgrade['Sec-WebSocket-Key'] = crypto.randomBytes(16).toString('base64');
+      assert.strictEqual((await ask('GET', '/ws/topology', { headers: upgrade })).status, 503);
+      const outside = Object.values(os.networkInterfaces()).flat();
+      const host = outside.find((a) => a.family === 'IPv4' && !a.internal)?.address;
+      if (host)
+        assert.strictEqual((await ask('GET', '/api/health', { host })).status, 503, 'health for the engine only');
+      await stop(child);
+      assert.strictEqual(fs.readFileSync(file(), 'utf8'), text);
+    }
+  });
+
+  it('loads nothing that answers or works by itself', () => {
+    const loaded = execFileSync(
+      process.execPath,
+      ['-e', "require('./services/Closed'); require('./closed'); console.log(Object.keys(require.cache).join('\\n'))"],
+      { cwd: root, env, encoding: 'utf8' }
+    )
+      .split('\n')
+      .filter((f) => f.startsWith(root) && !f.includes('node_modules'))
+      .map((f) => path.relative(root, f));
+    assert.deepStrictEqual(
+      loaded.filter((f) => /^(routes|modules|services|ws|middleware|server)/.test(f)),
+      ['services/Closed.js']
+    );
+  });
+
+  it('is checked on the copy only, and says codes and counts only', async () => {
+    const content = (table) => `SELECT md5(string_agg(t::text, '' ORDER BY t::text)) AS "${table}" FROM ${table} t`;
+    const changes = async () =>
+      Promise.all(['nodes', 'organization_keys', 'mesh_epochs'].map(async (t) => (await pool.query(content(t))).rows));
+    const was = await changes();
+    for (const text of ['checked', null]) {
+      if (text) fs.writeFileSync(file(), text);
+      else fs.rmSync(file());
+      assert.deepStrictEqual([check().failed, check().status], ['open', 1], 'not on a server that people use');
+    }
+    fs.writeFileSync(file(), 'closed');
+    const { failed, status } = check({ SOVEREIGN_SHRED_KEK_SECRET: 'another-secret-another-secret-another-secret' });
+    assert.deepStrictEqual([failed, status], ['secrets', 1]);
+    assert.deepStrictEqual(await changes(), was, 'what only reads has changed something');
+    const good = check();
+    assert.strictEqual(good.status, 0);
+    assert.ok(good.migrations > 100 && good.organizations >= 1 && good.devices >= 1, JSON.stringify(good));
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'closed');
+  });
+
+  it('tries what the open start does, and says only a code when that fails', async () => {
+    const { stdout, stderr } = spawnSync(
+      process.execPath,
+      ['-r', shim("throw new Error('postgres://user:word@host')"), 'scripts/check-update.js', 'all'],
+      {
+        cwd: root,
+        env,
+        encoding: 'utf8'
+      }
+    );
+    assert.match(stdout, /^NERONET-CHECK \{"failed":"start"[^\n]*\n$/);
+    // The same for what works by itself later, and for what only begins when the server is open.
+    for (const module of ['NameFilter', 'MetricsCollector', 'topologyServer']) {
+      const other = spawnSync(
+        process.execPath,
+        ['-r', shim("throw new Error('broken')", '', module), 'scripts/check-update.js', 'all'],
+        { cwd: root, env, encoding: 'utf8' }
+      );
+      assert.match(other.stdout, /^NERONET-CHECK \{"failed":"start"/, module);
+    }
+    assert.strictEqual(stderr, '');
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'closed');
+  });
+
+  it('does nothing by itself, and may still be given up, while the file is there', async () => {
+    const seen = async () => (await pool.query('SELECT seen_at::text FROM server_alive')).rows;
+    fs.writeFileSync(file(), 'checked');
+    const was = await seen();
+    // The last thing before it opens fails.
+    const { status } = spawnSync(
+      process.execPath,
+      ['-r', shim(null, "require('fs').rmSync = () => { throw new Error('no'); }"), 'start.js'],
+      {
+        cwd: root,
+        env: { ...env, PORT: '0' },
+        stdio: 'ignore',
+        timeout: 60_000
+      }
+    );
+    assert.strictEqual(status, 1);
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'checked');
+    assert.deepStrictEqual(await seen(), was, 'something began to work by itself');
+  });
+
+  it('opens at the start after its checks, and does not call the update a time off', async () => {
+    await pool.query(`INSERT INTO server_alive (seen_at) VALUES (NOW() - INTERVAL '10 minutes')
+      ON CONFLICT (only_row) DO UPDATE SET seen_at = EXCLUDED.seen_at`);
+    fs.writeFileSync(file(), 'closed');
+    await stop((await start()).child);
+    fs.writeFileSync(file(), 'checked');
+    const { ask, up, child } = await start();
+    assert.ok(!fs.existsSync(file()));
+    assert.strictEqual(JSON.parse(up.text).status, 'ok');
+    assert.notStrictEqual((await ask('POST', '/api/auth/login')).status, 503);
+    assert.strictEqual((await pool.query('SELECT 1 FROM server_stops')).rowCount, 0);
+    await stop(child);
+  });
+});

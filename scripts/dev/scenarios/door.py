@@ -3,14 +3,16 @@
 
     scripts/dev/scenarios/door.py
 
-The stack is up, started with docker-compose.gateway.yml and docker-compose.gateway-door.yml among
-NERONET_EXTRA_COMPOSE_FILE, NERONET_LAN_NETWORKS=172.16.0.0/12 and NERONET_LAN_OWN set, and has a gateway and a door.
+The stack is up, started with docker-compose.gateway.yml, docker-compose.gateway-door.yml and docker-compose.gateway-wake.yml among
+NERONET_EXTRA_COMPOSE_FILE, NERONET_LAN_NETWORKS=172.16.0.0/12 and NERONET_LAN_OWN set, and has a gateway, a door and a waker.
 A container stands in for a thing at home. The door says of its page that a certificate is missing, makes a key to ask
 with, gets a certificate made here into its volume, and then says that the program answers. The browser's side is scripts/dev/test-door.py.
 """
+import contextlib
 import json
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 import time
@@ -57,7 +59,7 @@ def until(what, seconds):
 def check(what, good, seen=''):
     print(('ok    ' if good else 'FAIL  ') + what + ('' if good else f' ({seen})'), flush=True)
     if not good:
-        print(compose('logs', '--tail', '40', 'door', 'gateway'))
+        print(compose('logs', '--tail', '40', 'door', 'gateway', 'waker'))
         sys.exit(1)
 
 
@@ -81,6 +83,20 @@ try:
     def state():
         return next(s for s in api('GET', '/services')['services'] if s['id'] == page)['page']['state']
 
+    # What wakes computers sees the network of this machine for the gateway, which sees none (ADR 0073). At home what the
+    # gateway sends goes through this machine, which so learns the card. Here the engine keeps its networks apart, so the
+    # thing joins the gateway's, and this machine talks to it itself, before the gateway looks: it looks when it hears of a
+    # service, then every five minutes.
+    near = next(iter(json.loads(run(ENGINE, 'inspect', compose('ps', '-q', 'gateway')))[0]['NetworkSettings']['Networks']))
+    run(ENGINE, 'network', 'connect', near, PROGRAM)
+    beside = json.loads(run(ENGINE, 'inspect', PROGRAM))[0]['NetworkSettings']['Networks'][near]['IPAddress']
+    with contextlib.suppress(OSError):
+        socket.create_connection((beside, 8000), 5).close()
+    sleeper = api('POST', '/services', {'node_id': node['id'], 'name': 'Sleeper', 'kind': 'web', 'lan_host': beside, 'lan_port': 8000,
+                                        'wake': True, 'access': []})['service']['id']
+    wake = lambda: next(s for s in api('GET', '/services')['services'] if s['id'] == sleeper)['wake']
+    check('the gateway learns from its helper how to wake a computer', until(lambda: wake() == 'ready', 120), wake())
+    api('DELETE', f'/services/{sleeper}')
     check('without a certificate the door says so', until(lambda: state() == 'no_certificate', 120), state())
     # With a row as the console makes it, but no account anywhere: the door makes a key and asks with it, and nothing is
     # ordered, because the records of the domain are not there.

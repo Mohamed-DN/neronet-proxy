@@ -28,14 +28,42 @@ export interface StorageServer {
   open: StorageProblem[];
 }
 
-export function useStorageServers() {
+/** The disk of the NeroNet server itself, while little room is left. Only who runs the platform is told. */
+export interface ServerDisk {
+  level: 'low' | 'full';
+  free_bytes: number;
+  total_bytes: number;
+}
+
+/** The last time in the past day that the NeroNet server itself was off. */
+export interface ServerStop {
+  stopped_at: string;
+  back_at: string;
+}
+
+interface Answer {
+  servers?: StorageServer[];
+  server_disk?: ServerDisk | null;
+  server_stop?: ServerStop | null;
+  /** When the switch of the platform erases everything, once that is near. */
+  erases_at?: string | null;
+}
+
+function useStorage<T>(select: (answer: Answer) => T) {
   return useQuery({
     queryKey: queryKeys.storage,
-    queryFn: async ({ signal }) => {
-      const res = await apiRequest<{ servers?: StorageServer[] } | null>('/storage', { signal });
-      return res?.servers ?? [];
-    },
+    queryFn: async ({ signal }) => (await apiRequest<Answer | null>('/storage', { signal })) ?? {},
     staleTime: 10_000,
-    refetchInterval: 30_000
+    refetchInterval: 30_000,
+    select
   });
 }
+
+const servers = (answer: Answer) => answer.servers ?? [];
+const serverDisk = (answer: Answer) => answer.server_disk ?? null;
+const serverStop = (answer: Answer) => answer.server_stop ?? null;
+const erasesAt = (answer: Answer) => answer.erases_at ?? null;
+export const useStorageServers = () => useStorage(servers);
+export const useServerDisk = () => useStorage(serverDisk);
+export const useServerStop = () => useStorage(serverStop);
+export const useErasesAt = () => useStorage(erasesAt);

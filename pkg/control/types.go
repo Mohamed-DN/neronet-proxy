@@ -342,6 +342,8 @@ type LANShare struct {
 	Port     uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
 	Host     string `json:"host" jsonschema:"maxLength=15"`
 	HostPort uint16 `json:"host_port" jsonschema:"minimum=1,maximum=65535"`
+	// Wake has the node wake the thing when somebody opens it and it does not answer (ADR 0073).
+	Wake bool `json:"wake,omitempty"`
 }
 
 // LANNetwork is a whole network of a node's home (ADR 0061). Network is it at home, Mapped the range of the mesh that
@@ -377,6 +379,8 @@ type LANName struct {
 type LANShareState struct {
 	Port  uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
 	State string `json:"state" jsonschema:"maxLength=32,pattern=^[a-z_]+$"`
+	// Wakes says that the node knows how to wake it. Sent only for a share with Wake.
+	Wakes bool `json:"wakes,omitempty"`
 }
 
 // DecoyReport is the body of POST /v4/control/decoys (ADR 0055): the decoys of this node as they are, and what
@@ -441,6 +445,22 @@ type HeartbeatResponse struct {
 	// RotateKey asks the node to replace its key now (RotateKey, ADR 0046). Only a node that
 	// announced RotationCapability is asked.
 	RotateKey bool `json:"rotate_key,omitempty"`
+
+	// ServiceChecks asks the node to look whether these ports answer (ADR 0079).
+	ServiceChecks []ServiceCheck `json:"service_checks,omitempty" jsonschema:"maxItems=8"`
+}
+
+// ServiceCheck is a port of the node behind which somebody expects a service. The answer goes to
+// POST /v4/control/service-check.
+type ServiceCheck struct {
+	ID   string `json:"id"`
+	Port uint16 `json:"port" jsonschema:"minimum=1,maximum=65535"`
+}
+
+// ServiceCheckResult says whether something takes connections there.
+type ServiceCheckResult struct {
+	ID      string `json:"id"`
+	Answers bool   `json:"answers"`
 }
 
 // RotateKeyRequest replaces the key of the node its credential names. OldProof is made with the key in use over

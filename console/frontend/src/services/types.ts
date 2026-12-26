@@ -77,6 +77,10 @@ export interface MeshNode {
   lan_networks?: string[];
   /** Whoever runs it agreed that a whole one of those networks may be opened (ADR 0061). */
   lan_whole?: boolean;
+  /** It can wake a computer of those networks (ADR 0073). */
+  /** Its tunnels can combine X25519 with ML-KEM (ADR 0050). */
+  hybrid_handshake?: boolean;
+  lan_wakes?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
   only_me?: boolean | null;
@@ -237,6 +241,11 @@ export interface AclRule {
   priority?: number;
   source_cidr?: string;
   destination_cidr?: string;
+  /** A group at that end instead of a range (ADR 0082), which then is missing. */
+  source_group_id?: string | null;
+  destination_group_id?: string | null;
+  source_group?: { id: string; name: string };
+  destination_group?: { id: string; name: string };
   src_cidr?: string;
   dst_cidr?: string;
   protocol?: 'ALL' | 'TCP' | 'UDP' | 'ICMP' | string;
@@ -629,6 +638,8 @@ export interface Organization {
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
   device_key_rotation_days?: number | null;
+  /** ADR 0050: only tunnels that combine X25519 with ML-KEM, between devices with our own program. */
+  require_hybrid?: boolean;
   /** The ending an administrator chose for the names (ADR 0062); null is <slug>.neronet. */
   search_domain?: string | null;
   created_at?: string;
@@ -647,6 +658,16 @@ export interface OrganizationSettingsUpdate {
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;
   device_key_rotation_days?: number | null;
+  /** ADR 0050: only tunnels that combine X25519 with ML-KEM, between devices with our own program. */
+  require_hybrid?: boolean;
+  /** Said by somebody who has seen which devices that leaves out: `seen` of the list they saw. */
+  leave_out?: string;
+}
+
+/** A device that cannot do the hybrid handshake; `phones` when phones with a store app go through it. */
+export interface DeviceWithoutHybrid {
+  name: string;
+  phones: boolean;
 }
 
 export interface QrOnboardingData {

@@ -35,6 +35,7 @@ const NameFilter = require('../services/NameFilter');
 const NameLists = require('../services/NameLists');
 const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
+const ServiceCheck = require('../services/ServiceCheck');
 const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
 const { firstFreeName } = require('../utils/deviceName');
@@ -56,6 +57,7 @@ const ProbeService = require('../services/ProbeService');
 const NodeLive = require('../services/NodeLive');
 const NodeLocation = require('../services/NodeLocation');
 const TransportPolicyService = require('../services/TransportPolicyService');
+const { nameListLimiter } = require('../middleware/rateLimit');
 const logger = require('../utils/logger');
 const { logAuditEvent } = require('../utils/audit');
 const { checkNodeAuth, checkEnrolmentToken } = require('../middleware/nodeAuth');
@@ -817,6 +819,10 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     };
 
     if (auth.node && (await KeyRotation.wanted(known[0]))) responsePayload.rotate_key = true;
+    if (auth.node?.id === nodeId) {
+      const checks = await ServiceCheck.askedOf(known[0]);
+      if (checks.length > 0) responsePayload.service_checks = checks;
+    }
 
     if (rotatedCred) {
       responsePayload.new_credential = rotatedCred.new_credential;
@@ -1066,6 +1072,17 @@ async function requireNode(req, res, next) {
 // POST /v4/control/decoys
 //
 // The decoys of a node as they are, and who tried them (ADR 0055). Believed only about the node's own decoys.
+// Whether a service answers that somebody cannot open (ADR 0079). Believed only from the node that was asked.
+router.post('/service-check', requireNode, validateRequest('ServiceCheckResult'), async (req, res) => {
+  try {
+    const known = await ServiceCheck.answer(req.node.id, req.body.id, req.body.answers);
+    return known ? res.json({ ok: true }) : res.status(409).json({ error: 'not asked, or answered already' });
+  } catch (err) {
+    logger.error(`[GO-BRIDGE] Service check failed: ${err.message}`);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
 router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, res) => {
   try {
     // An address with a zone passes isIP, and is no address of the mesh.
@@ -1086,7 +1103,7 @@ router.post('/decoys', requireNode, validateRequest('DecoyReport'), async (req, 
 // POST /v4/control/name-list
 //
 // A list of names that is not answered, by its hash (ADR 0072): the same for every node.
-router.post('/name-list', requireNode, validateRequest('NameListRequest'), async (req, res) => {
+router.post('/name-list', requireNode, nameListLimiter, validateRequest('NameListRequest'), async (req, res) => {
   try {
     const packed = await NameLists.packed(req.body.sha256);
     if (!packed) return res.status(404).json({ error: 'there is no such list' });

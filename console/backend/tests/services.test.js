@@ -658,6 +658,24 @@ describe('services', () => {
         assert.ok(id);
       });
 
+      it('gives people the address of the shared folder itself', async () => {
+        const id = await make({ kind: 'files_smb', port: 445, folder: '\\\\NeroFS\\foto\\', access: [person('anna')] });
+        const change = (body) => request(app).put(`/api/services/${id}`).set(as.admin).send(body);
+        const seen = async () =>
+          (await request(app).get('/api/services/mine').set(as.anna)).body.services.find((s) => s.id === id).folder;
+        assert.strictEqual(await seen(), 'NeroFS/foto');
+        for (const folder of ['a:b', '..', 'NeroFS/../x', 7, 'x'.repeat(201)]) {
+          const res = await change({ folder });
+          assert.deepStrictEqual([res.status, res.body.code], [400, 'invalid_folder'], String(folder));
+        }
+        assert.strictEqual((await change({ name: 'Files again' })).body.service.folder, 'NeroFS/foto');
+        assert.strictEqual((await change({ folder: '' })).body.service.folder, undefined);
+        assert.strictEqual((await change({ folder: 'NeroFS' })).status, 200);
+        // One that becomes something else has no folder any more, and cannot get one.
+        assert.strictEqual((await change({ kind: 'files_nfs' })).body.service.folder, undefined);
+        assert.strictEqual((await change({ folder: 'NeroFS' })).body.code, 'invalid_folder');
+      });
+
       it('tells the gateways the address at home, for what an administrator chose and nothing else', async () => {
         const homes = async (name) =>
           ((await NetmapService.buildNetmap(`node-${name}`)).dns.services || []).map((s) => [s.home, s.port]);

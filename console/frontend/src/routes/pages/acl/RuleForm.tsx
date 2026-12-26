@@ -9,11 +9,13 @@ import {
   LAST_PORT,
   SERVICES,
   destinationOf,
+  groupIdOf,
   isAddressRange,
   serviceOf,
   sourceOf,
   trafficOf,
   type Protocol,
+  type NamedGroup,
   type RuleDraft
 } from './ruleModel';
 
@@ -51,7 +53,8 @@ export type RuleProblem = 'ends' | 'address' | 'same' | 'portRange' | 'order';
 /** Why this draft cannot be sent, or null. The same limits the server applies. */
 export function problemOf(draft: RuleDraft): RuleProblem | null {
   if (!draft.source_cidr.trim() || !draft.destination_cidr.trim()) return 'ends';
-  if (!isAddressRange(draft.source_cidr) || !isAddressRange(draft.destination_cidr)) return 'address';
+  const ends = [draft.source_cidr, draft.destination_cidr];
+  if (!ends.every((end) => groupIdOf(end) || isAddressRange(end))) return 'address';
   const from = draft.source_cidr.trim();
   // One device to itself matches no packet that ever leaves it.
   if (from === draft.destination_cidr.trim() && /^[\d.]+(\/32)?$/.test(from)) return 'same';
@@ -67,13 +70,14 @@ export interface RuleFormProps {
   onChange: (draft: RuleDraft) => void;
   onSubmit: (event: React.FormEvent) => void;
   nodes: readonly MeshNode[];
+  groups: readonly NamedGroup[];
   /** For the roles that may read the rules and not change them. */
   readOnly?: boolean;
   children?: React.ReactNode;
 }
 
 /** A rule as a sentence: allow or block, from whom, to whom, for what. Numbers only on request. */
-export function RuleForm({ draft, onChange, onSubmit, nodes, readOnly = false, children }: RuleFormProps) {
+export function RuleForm({ draft, onChange, onSubmit, nodes, groups, readOnly = false, children }: RuleFormProps) {
   const { t } = useTranslation('acl');
   const set = (part: Partial<RuleDraft>) => onChange({ ...draft, ...part });
   const [byHand, setByHand] = useState(false);
@@ -111,12 +115,14 @@ export function RuleForm({ draft, onChange, onSubmit, nodes, readOnly = false, c
             value={draft.source_cidr}
             onChange={(source_cidr) => set({ source_cidr })}
             nodes={nodes}
+            groups={groups}
           />
           <EndField
             label={t('form.to')}
             value={draft.destination_cidr}
             onChange={(destination_cidr) => set({ destination_cidr })}
             nodes={nodes}
+            groups={groups}
             allowAny
           />
         </div>

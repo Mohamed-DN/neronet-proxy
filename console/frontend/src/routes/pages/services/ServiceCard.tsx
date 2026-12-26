@@ -12,12 +12,24 @@ import { SameAddress } from './SameAddress';
 import { Hint } from '../../../ui/Hint';
 
 export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
-  access.subject === 'everyone' ? t('access.everyone') : ((access.username ?? access.device_name) as string);
+  access.subject === 'everyone'
+    ? t('access.everyone')
+    : access.subject === 'group'
+      ? t('access.group', { name: access.group_name })
+      : ((access.username ?? access.device_name) as string);
 
 /** Why somebody on the list still does not get in, or null when at least one device of theirs does. */
 function troubleOf(t: TFunction<'services'>, access: ServiceAccess): string | null {
   if (access.devices_open > 0) return null;
-  if (access.devices === 0) return t(access.subject === 'user' ? 'trouble.noDevice' : 'trouble.noOther');
+  if (access.devices === 0) {
+    return t(
+      access.subject === 'group'
+        ? 'trouble.emptyGroup'
+        : access.subject === 'user'
+          ? 'trouble.noDevice'
+          : 'trouble.noOther'
+    );
+  }
   if (access.kept_out_by_rule) {
     return access.kept_out_by_rule.description
       ? t('trouble.namedRule', { rule: access.kept_out_by_rule.description })
@@ -78,12 +90,25 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         {service.requestable && <span>{t('card.requestable')}</span>}
       </p>
       {isHome(service) && <HomeDetails home={service} mayDecide={mayDecide} />}
-      {service.lan_state && service.lan_state !== 'answers' && (
-        <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
+      {service.lan_state === 'no_answer' && service.wake === 'ready' && (
+        <p className="mt-2 text-body text-ink-muted">
+          {t('card.asleep')} <Hint about={t('card.asleep')}>{t('card.sleeps')}</Hint>
         </p>
       )}
+      {(service.wake === 'unknown' || service.wake === 'unable') && (
+        <p className="mt-2 flex items-center gap-2 text-body text-warning">
+          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {t(`card.wake.${service.wake}`, { device: service.device_name })}
+        </p>
+      )}
+      {service.lan_state &&
+        service.lan_state !== 'answers' &&
+        !(service.lan_state === 'no_answer' && service.wake === 'ready') && (
+          <p className="mt-2 flex items-center gap-2 text-body text-warning">
+            <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
+          </p>
+        )}
       {service.host && Boolean(service.outdated?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />

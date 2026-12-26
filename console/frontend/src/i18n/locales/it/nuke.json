@@ -23,7 +23,6 @@
     "pendingAuth": "In attesa del secondo amministratore",
     "allClear": "Nessuna azione richiesta",
     "deadManSwitch": "Conto alla rovescia",
-    "dmsHint": "Controllo del proprietario della rete",
     "armed": "Attivo e in controllo",
     "disarmed": "Inattivo"
   },
@@ -112,7 +111,7 @@
   },
   "legalHolds": {
     "bannerTitle": "Blocchi legali: i dati non si cancellano",
-    "bannerText": "Un blocco legale impedisce ogni cancellazione dei dati, anche automatica. Lo toglie solo chi è autorizzato.",
+    "bannerText": "Un blocco legale impedisce a chi sta nell’organizzazione di cancellarne i dati. Lo toglie solo chi è autorizzato. Non ferma la cancellazione di tutto il server.",
     "imposeBtn": "Applica un blocco legale",
     "searchPlaceholder": "Cerca per organizzazione, motivo, numero del blocco...",
     "caption": "Blocchi legali",
@@ -134,7 +133,7 @@
     },
     "imposeModal": {
       "title": "Applica un blocco legale",
-      "description": "Finché non togli il blocco, i dati dell’organizzazione non si possono cancellare in nessun modo.",
+      "description": "Finché non togli il blocco, nessuno può cancellare i dati di questa organizzazione da sola. Chi gestisce il server può ancora cancellare tutto.",
       "organizationId": "ID dell'organizzazione",
       "organizationIdPlaceholder": "Per esempio org-123",
       "reason": "Motivo legale o numero dell'ordine",
@@ -154,27 +153,18 @@
     }
   },
   "dms": {
-    "heartbeatReset": "Confermo di esserci: ferma il conto alla rovescia",
-    "heartbeatDesc": "Inserisci la password principale del proprietario per riavviare il conto alla rovescia.",
-    "setBy": "Impostata da {{name}}, {{date}}. Senza conferma, tutto viene cancellato il {{deadline}}.",
-    "ranOut": "Il conto alla rovescia è scaduto senza cancellare nulla. Ora è spento.",
-    "passphraseLabel": "Password principale del proprietario",
-    "passphrasePlaceholder": "Password principale del proprietario",
-    "heartbeatDone": "Fatto: il conto alla rovescia è ripartito.",
-    "resetBtn": "Riavvia il conto alla rovescia",
     "emergencyTitle": "Cancellazione immediata di tutta la rete",
-    "emergencyDesc": "Elimina subito i dati di tutte le organizzazioni. Le copie di sicurezza già fatte restano. Non si può annullare.",
     "emergencyBtn": "Cancella tutti i dati ora",
     "emergencyModal": {
       "title": "Cancellare tutti i dati della rete?",
-      "warning": "I dati di tutte le organizzazioni verranno eliminati. Le copie di sicurezza già fatte restano. Non si può annullare.",
+      "warning": "I dati di tutte le organizzazioni verranno eliminati, anche quelli sotto blocco legale. Le copie di sicurezza già fatte restano. Non si può annullare.",
       "phrasePrompt": "Scrivi esattamente {{phrase}} per confermare:",
       "phrase": "CANCELLA TUTTO PER SEMPRE",
-      "phraseHint": "Scrivi esattamente così: {{phrase}}",
       "passwordPrompt": "Password dell’amministratore della piattaforma:",
       "passwordPlaceholder": "Password…",
       "cancel": "Chiudi senza cancellare",
-      "confirm": "Cancella tutto adesso"
+      "confirm": "Cancella tutto adesso",
+      "after": "Al riavvio il server riparte vuoto, con la prima password scritta nel suo file delle impostazioni. Mettine una nuova prima di riusarlo."
     }
   },
   "purge": {
@@ -188,11 +178,45 @@
     "impose": "Il blocco legale non è stato applicato.",
     "release": "Il blocco legale non è stato tolto.",
     "reject": "La richiesta non è stata rifiutata.",
-    "passphrase": "Password del proprietario non corretta. Riprova.",
     "purge": "Il server ha rifiutato la cancellazione. Controlla la password e riprova.",
     "phraseMismatch": "La frase non corrisponde. Scrivi esattamente {{phrase}}.",
     "targetRequired": "Inserisci l'ID dell'organizzazione.",
     "certifyRequired": "Spunta la casella per confermare di essere un amministratore diverso.",
     "reasonRequired": "Inserisci il motivo legale o il numero dell'ordine."
+  },
+  "switch": {
+    "title": "Cancella tutto se nessuno conferma",
+    "hint": "Se nessun amministratore della piattaforma conferma in tempo di esserci, il server si svuota da solo. Il tempo in cui il server è spento non conta.",
+    "off": "Spento",
+    "on": "Attivo",
+    "erasing": "Sta cancellando tutto",
+    "setBy": "Impostato da {{name}}, {{date}}.",
+    "deadline": "Senza conferma, tutto si cancella il {{deadline}}.",
+    "ranOut": "Il tempo è finito senza cancellare nulla. Ora è spento.",
+    "passphrase": "Frase per confermare",
+    "again": "Ripeti la frase",
+    "mismatch": "Le due frasi non sono uguali.",
+    "wrong": "La frase non è giusta.",
+    "confirm": "Ci sono",
+    "confirmed": "Fatto: il conto è ripartito.",
+    "turnOn": "Attiva",
+    "change": "Cambia",
+    "turnOff": "Spegni",
+    "every": "Conferma almeno ogni",
+    "days_one": "{{count}} giorno",
+    "days_other": "{{count}} giorni",
+    "webhook": "Indirizzo web da avvisare quando cancella",
+    "webhookHint": "Facoltativo. Riceve un messaggio appena la cancellazione comincia.",
+    "webhookGone": "L’indirizzo di prima non resta: scrivilo di nuovo.",
+    "loses": "Se nessuno conferma in tempo, si cancellano per sempre persone, dispositivi, regole e registro di tutte le organizzazioni, anche sotto blocco legale. Le copie di sicurezza già fatte restano.",
+    "keep": "Conserva bene la frase: serve a ogni conferma.",
+    "saved": "Attivo. La prima conferma serve entro il {{deadline}}.",
+    "offTitle": "Spegnere la cancellazione automatica?",
+    "offBody": "Se nessuno conferma, non succede più niente. Per riaverla dovrai impostarla di nuovo.",
+    "offDone": "Spento: non si cancella più niente da solo.",
+    "unheard": "Nessun amministratore riceve gli avvisi, quindi nessuno verrà avvertito prima della scadenza.",
+    "unheardAction": "Attiva gli avvisi",
+    "failed": "Non è riuscito.",
+    "unheardTick": "Ho capito che nessuno verrà avvertito prima della scadenza"
   }
 }

@@ -10,6 +10,7 @@ COPY third_party/amneziawg-go ./third_party/amneziawg-go
 COPY third_party/tailscale-wireguard-go ./third_party/tailscale-wireguard-go
 RUN go mod download
 
+COPY third_party/gvisor-tcp ./third_party/gvisor-tcp
 COPY third_party/wireguard-netstack ./third_party/wireguard-netstack
 COPY internal ./internal
 COPY pkg ./pkg
@@ -38,6 +39,8 @@ RUN mkdir -p /var/lib/neronet /var/lib/neronet-drop  && chown 10001:10001 /var/l
 RUN mkdir -p /var/lib/neronet-xray && chown 10001:10001 /var/lib/neronet-xray && chmod 750 /var/lib/neronet-xray
 # What the node and the https door share (ADR 0064): the list of pages and the door's socket. Nobody else enters.
 RUN mkdir -p /var/lib/neronet-door && chown 10001:10001 /var/lib/neronet-door && chmod 2770 /var/lib/neronet-door
+# The socket between the node and what wakes computers of the home for it (ADR 0073).
+RUN mkdir -p /run/neronet-wake && chown 10001:10001 /run/neronet-wake && chmod 700 /run/neronet-wake
 # The door's certificate and its key (ADR 0066), for the door alone.
 RUN mkdir -p /certificates && chown 10002:10001 /certificates && chmod 700 /certificates
 

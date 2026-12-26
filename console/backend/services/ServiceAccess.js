@@ -10,6 +10,7 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
 const { steadyMs } = require('../utils/steadyClock');
 const ServiceNames = require('./ServiceNames');
+const AccessGroups = require('./AccessGroups');
 
 const DEFAULT_ORG = 'org-default';
 /** Before every stored rule, whose lowest order number is 0. */
@@ -57,7 +58,7 @@ async function blocksOf(organizationId, client = getPgPool()) {
             g.subject, g.user_id, device.overlay_ipv4 AS device_address
        FROM services s
        JOIN nodes host_node ON host_node.id = s.node_id AND COALESCE(host_node.organization_id, '${DEFAULT_ORG}') = $1
-       LEFT JOIN service_grants g ON g.service_id = s.id
+       LEFT JOIN service_admissions g ON g.service_id = s.id
        LEFT JOIN nodes device ON device.id = g.node_id AND COALESCE(device.organization_id, '${DEFAULT_ORG}') = $1
       WHERE s.organization_id = $1 AND host_node.overlay_ipv4 IS NOT NULL AND s.port IS NOT NULL
       ORDER BY s.id, g.id`,
@@ -120,16 +121,16 @@ function admit(rules) {
 
 /** For the port of a service: the stored rule that drops what an address sends there, or null. */
 function dropFor(stored, { destination_cidr: destination, protocol, port_start: port }) {
-  const { cidrContains, portRangeOf } = require('./AclEngine');
+  const { covers, portRangeOf } = require('./AclEngine');
   const address = destination.split('/')[0];
   const deciding = stored.filter((rule) => {
     const { start, end } = portRangeOf(rule);
     const same = ['ALL', protocol].includes(String(rule.protocol || 'ALL').toUpperCase());
-    return same && port >= start && port <= end && cidrContains(rule.destination_cidr, address);
+    return same && port >= start && port <= end && covers(rule, 'destination', address);
   });
   if (!deciding.some((rule) => rule.action === 'DROP')) return () => null;
   return (source) => {
-    const first = deciding.find((rule) => cidrContains(rule.source_cidr, source));
+    const first = deciding.find((rule) => covers(rule, 'source', source));
     return first && first.action === 'DROP' ? first : null;
   };
 }
@@ -146,7 +147,7 @@ async function screenOf(node, identities) {
   const { rows } = await client.query(
     `SELECT DISTINCT u.id, u.username AS name, s.dns_label
        FROM services s
-       LEFT JOIN service_grants g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
+       LEFT JOIN service_admissions g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
        LEFT JOIN users u ON (g.subject = 'everyone' OR u.id = g.user_id) AND g.id IS NOT NULL AND ${ACTIVE_MEMBER}
       WHERE s.organization_id = $1 AND s.node_id = $2 AND s.kind = 'desktop' AND s.protocol = 'TCP' AND s.port = $3
         AND s.lan_host IS NULL
@@ -280,6 +281,7 @@ async function placed(client, organizationId, fields) {
   if (!fields.lan_host) {
     if (fields.home_address)
       throw refuse(400, 'invalid_request', 'only a thing of the home network has an address there');
+    if (fields.wake) throw refuse(400, 'invalid_request', 'only a thing of the home network is woken');
     return { ...fields, lan_host: null, lan_port: null };
   }
   if (fields.protocol !== 'TCP')
@@ -287,10 +289,17 @@ async function placed(client, organizationId, fields) {
   return { ...fields, port: await require('./HomeNetwork').place(client, fields) };
 }
 
+function requireFiles({ kind, folder }) {
+  if (folder && kind !== 'files_smb') {
+    throw refuse(400, 'invalid_folder', 'only shared folders of Windows (SMB) have a folder in their address');
+  }
+}
+
 async function create(organizationId, asked, grants, { actorId, seesHidden }) {
   return change(organizationId, async (client) => {
     await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
     const fields = await placed(client, organizationId, asked);
+    requireFiles(fields);
     await requireNoDecoy(client, fields);
     if (fields.page) await require('./DoorPages').requireDoor(client, organizationId, fields);
     const label =
@@ -306,8 +315,8 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
       .query(
         `INSERT INTO services (id, organization_id, node_id, name, description, kind, protocol, port, requestable, created_by,
                                lan_host, lan_port, lan_network, mapped_network, lan_names, dns_label, page, other_origins,
-                               home_address)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+                               home_address, wake, folder)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          RETURNING *`,
         [
           newId('svc'),
@@ -328,7 +337,9 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
           label,
           Boolean(fields.page),
           Boolean(fields.page && fields.other_origins),
-          Boolean(fields.home_address)
+          Boolean(fields.home_address),
+          Boolean(fields.wake),
+          fields.folder ?? null
         ]
       )
       .catch(portTaken);
@@ -396,6 +407,8 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
         ...(before.lan_state === 'port_in_use' && !fields.port ? { port: null, not_port: before.port } : {})
       });
     const next = stays ? { ...before, ...fields } : await moved();
+    if (fields.folder === undefined && next.kind !== 'files_smb') next.folder = null;
+    requireFiles(next);
     await requireNoDecoy(client, next);
     // A new name in the console leaves the one people type alone, unless it is changed too.
     if (fields.dns_label !== undefined && fields.dns_label !== before.dns_label) {
@@ -411,8 +424,9 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
         `UPDATE services SET name = $2, description = $3, kind = $4, protocol = $5, port = $6, requestable = $7,
                 lan_state = CASE WHEN lan_host IS NOT DISTINCT FROM $8 AND lan_port IS NOT DISTINCT FROM $9 AND port = $6
                                  THEN lan_state END,
+                lan_wakes = lan_wakes AND lan_host IS NOT DISTINCT FROM $8 AND port = $6 AND wake = $17,
                 lan_host = $8, lan_port = $9, dns_label = $10, page = $11, other_origins = $12, page_keys = $13,
-                page_state = $14, page_seen_key = $15, home_address = $16, updated_at = NOW() WHERE id = $1 RETURNING *`,
+                page_state = $14, page_seen_key = $15, home_address = $16, wake = $17, folder = $18, updated_at = NOW() WHERE id = $1 RETURNING *`,
         [
           serviceId,
           next.name,
@@ -429,7 +443,9 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
           page.page_keys,
           page.page_state,
           page.page_seen_key,
-          next.home_address
+          next.home_address,
+          next.wake,
+          next.folder
         ]
       )
       .catch(portTaken);
@@ -503,10 +519,11 @@ async function writeGrant(client, service, { subject, id, minutes, forSpace = fa
   if (subject === 'user' && !(await require('./DevicePersonService').isMember(service.organization_id, id, client))) {
     throw refuse(404, 'no_such_person', 'no such person in the organisation');
   }
+  if (subject === 'group') await AccessGroups.requireGroup(client, service.organization_id, id);
   const { rows } = await client.query(
-    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7)
-     ON CONFLICT (service_id, subject, user_id, node_id)
+    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by, group_id, group_organization_id)
+     VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7, $8, $9)
+     ON CONFLICT (service_id, subject, user_id, node_id, group_id)
      ${forSpace ? 'DO NOTHING' : 'DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by'}
      RETURNING *`,
     [
@@ -516,9 +533,12 @@ async function writeGrant(client, service, { subject, id, minutes, forSpace = fa
       subject === 'user' ? id : null,
       subject === 'device' ? id : null,
       minutes,
-      actorId
+      actorId,
+      subject === 'group' ? id : null,
+      subject === 'group' ? service.organization_id : null
     ]
   );
+  if (subject === 'group') await AccessGroups.refuseWithSpaces(client, service.id);
   if (forSpace && rows[0]) await client.query('INSERT INTO space_grants VALUES ($1)', [rows[0].id]);
   if (!forSpace && subject === 'user') {
     // Given by hand, it is no longer the space's, and no longer kept from the person either.
@@ -564,7 +584,7 @@ async function withdraw(organizationId, serviceId, grantId, { seesHidden }, { by
           [serviceId, rows[0].user_id]
         );
       }
-      return { service, grant: rows[0] };
+      return { service, grant: rows[0], still: await AccessGroups.stillLetIn(client, serviceId, rows[0]) };
     },
     { judged: byHand }
   );
@@ -577,12 +597,20 @@ const settle = (client, serviceId, userId, status, actorId) =>
     [serviceId, userId, status, actorId]
   );
 
+/** Whether a thing is woken when somebody opens it: 'unable' where its device cannot, 'unknown' until that has seen it on. */
+function wakeState({ wake, lan_wakes: knows, device_capabilities: capabilities }) {
+  if (!wake) return 'off';
+  if (!(capabilities || []).includes(require('./HomeNetwork').WAKE_CAPABILITY)) return 'unable';
+  return knows ? 'ready' : 'unknown';
+}
+
 /** Every service of the organisation with who may use it and who asks, for the people who run the network. */
 async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
-            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.home_address,
+            s.lan_host, s.lan_port, s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.home_address, s.wake,
+            s.lan_wakes, s.folder,
             s.page, s.other_origins, s.page_keys, s.page_state, s.page_seen_key, s.mesh_address, o.door_node_id,
             n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks, o.search_domain, o.slug AS org_slug,
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
@@ -594,10 +622,12 @@ async function list(organizationId, { seesHidden }) {
   );
   const ids = services.rows.map((s) => s.id);
   const grants = await pool.query(
-    `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name
+    `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name,
+            g.group_id, c.name AS group_name
        FROM service_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN nodes n ON n.id = g.node_id
+       LEFT JOIN access_groups c ON c.id = g.group_id
       WHERE g.service_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
-      ORDER BY g.subject <> 'everyone', LOWER(COALESCE(u.username, n.name)), g.id`,
+      ORDER BY g.subject <> 'everyone', g.subject <> 'group', LOWER(COALESCE(c.name, u.username, n.name)), g.id`,
     [ids, seesHidden]
   );
   const requests = await pool.query(
@@ -606,7 +636,10 @@ async function list(organizationId, { seesHidden }) {
       WHERE r.service_id = ANY($1) AND r.status = 'pending' ORDER BY r.created_at, r.id`,
     [ids]
   );
-  const reach = await reachOf(organizationId, services.rows);
+  const reach = await reachOf(organizationId, services.rows, {
+    seesHidden,
+    groups: grants.rows.map((g) => g.group_id)
+  });
   const homes = await homesOf(services.rows, seesHidden);
   // The devices to update, without those that the caller may not know of.
   const { rows: secret } = await pool.query(
@@ -618,11 +651,13 @@ async function list(organizationId, { seesHidden }) {
   const outdated = known(await ServiceNames.waitingFor(organizationId));
   const notHome = known(await ServiceNames.waitingFor(organizationId, ServiceNames.HOME_CAPABILITY));
   const signed = await require('./SignedDeviceList').homesOnList(organizationId);
+  const troubles = await require('./ServiceCheck').toldAbout(ids);
   return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
     const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;
-    const { device_capabilities, device_networks, ...service } = rest;
+    const { device_capabilities, device_networks, wake, lan_wakes, ...service } = rest;
     return {
       ...service,
+      ...(service.lan_host && { wake: wakeState({ wake, lan_wakes, device_capabilities }) }),
       ...(page && {
         page: {
           open: require('./DoorPages').isOpen(row, { search_domain, org_slug }),
@@ -642,6 +677,7 @@ async function list(organizationId, { seesHidden }) {
       access: grants.rows
         .filter((g) => g.service_id === service.id)
         .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
+      troubles: troubles.filter((c) => c.service_id === service.id).map(({ service_id, ...c }) => c),
       requests: requests.rows
         .filter((r) => r.service_id === service.id)
         .map(({ service_id, ...r }) => ({
@@ -685,7 +721,7 @@ async function homesOf(services, seesHidden) {
  * What an access comes to, for somebody who wonders why it does not work: how many devices it is for, how many get
  * through, and what keeps the others out.
  */
-async function reachOf(organizationId, services) {
+async function reachOf(organizationId, services, { seesHidden = true, groups = [] } = {}) {
   const pool = getPgPool();
   const AclEngine = require('./AclEngine');
   const stored = (await AclEngine.listRules(organizationId)).filter((r) => !r.service_id);
@@ -694,10 +730,11 @@ async function reachOf(organizationId, services) {
   const nodes = await pool.query(
     `SELECT id, overlay_ipv4 AS address, is_quarantined,
             COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment,
-            name, device_kind, gateway_node_id, node_capabilities
+            name, device_kind, gateway_node_id, node_capabilities, ${hiddenNode('nodes')} AS hidden
        FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
     [organizationId]
   );
+  const members = await AccessGroups.devicesOf(organizationId, [...new Set(groups.filter(Boolean))], pool);
   const hosts = new Map(nodes.rows.map((n) => [n.id, n]));
   const carriers = new Map();
   const served = await require('./ProfileGatewayService').resolver(organizationId);
@@ -719,13 +756,16 @@ async function reachOf(organizationId, services) {
         : dropFor(stored, { destination_cidr: `${s.address}/32`, protocol: s.protocol, port_start: s.port })
     ])
   );
-  return (service, { subject, user_id: userId, node_id: nodeId }) => {
+  const stands = {
+    everyone: () => true,
+    user: (n, g) => people.get(n.id)?.person_id === g.user_id,
+    device: (n, g) => n.id === g.node_id,
+    // A device the caller may not know of is not counted among those of a group either.
+    group: (n, g) => (seesHidden || !n.hidden) && members.get(g.group_id).nodes.has(n.id)
+  };
+  return (service, entry) => {
     const host = hosts.get(service.node_id);
-    const devices = nodes.rows.filter(
-      (n) =>
-        n.id !== service.node_id &&
-        (subject === 'everyone' || (subject === 'user' ? people.get(n.id)?.person_id === userId : n.id === nodeId))
-    );
+    const devices = nodes.rows.filter((n) => n.id !== service.node_id && stands[entry.subject](n, entry));
     const kept = { rule: null, subnet: false };
     const outdated = new Set();
     let open = 0;
@@ -759,7 +799,7 @@ async function listFor(organizationId, userId, isAdministrator) {
   const { rows } = await pool.query(
     `SELECT s.id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.lan_host, s.lan_port, s.mesh_address,
             s.page, o.door_node_id, n.node_capabilities AS device_capabilities, n.lan_networks AS device_networks,
-            s.lan_network, s.mapped_network, s.lan_names, s.dns_label,
+            s.lan_network, s.mapped_network, s.lan_names, s.dns_label, s.wake, s.lan_wakes, s.folder,
             s.node_id, n.name AS device_name, n.dns_name, n.device_kind, n.overlay_ipv4 AS address, n.is_quarantined,
             o.search_domain, o.slug AS org_slug,
             ${hiddenNode('n')} AS is_hidden,
@@ -774,7 +814,7 @@ async function listFor(organizationId, userId, isAdministrator) {
        FROM services s
        JOIN nodes n ON n.id = s.node_id
        JOIN organizations o ON o.id = s.organization_id
-       LEFT JOIN service_grants g ON g.service_id = s.id
+       LEFT JOIN service_admissions g ON g.service_id = s.id
         AND (g.subject = 'everyone' OR g.user_id = $2 OR g.node_id = ANY($3))
       WHERE s.organization_id = $1
       GROUP BY s.id, n.id, o.id
@@ -814,6 +854,8 @@ async function listFor(organizationId, userId, isAdministrator) {
           device_name: s.device_name,
           // What answers is something beside the device, not a program on it.
           at_home: Boolean(s.lan_host),
+          ...(s.folder && { folder: s.folder }),
+          ...(wakeState(s) === 'ready' && { wakes: true }),
           ...(s.lan_network && { home: homeFor(s) }),
           host:
             (named && !direct && ServiceNames.fullName(s.dns_label, s)) ||
@@ -994,6 +1036,9 @@ function startSweeper(intervalMs = 5000) {
     if (running) return;
     running = true;
     await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    await require('./ServiceCheck')
+      .forget()
+      .catch((err) => logger.warn(`[SERVICES] forgetting old checks failed: ${err.message}`));
     // After a stop of the server every device looks gone until it has reported again: the first one to do so would take
     // the networks of all others.
     if (steadyMs() > require('./WholeNetwork').GONE_AFTER_MS) {
@@ -1010,6 +1055,7 @@ function stopSweeper() {
 }
 
 module.exports = {
+  change,
   KINDS,
   NETWORK,
   changeCarrier,

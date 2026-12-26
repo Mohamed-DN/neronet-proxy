@@ -58,13 +58,28 @@ func run() error {
 		return fmt.Errorf("neronet-server takes no %q: open it without anything and follow the guide", flag.Arg(0))
 	}
 
+	if strings.HasSuffix(*project, "-2") {
+		return fmt.Errorf("a server cannot be called %q: the next version of one called %q takes that name while it is tried", *project, strings.TrimSuffix(*project, "-2"))
+	}
+
 	img, err := imagesOf(version, images)
 	if err != nil {
 		return err
 	}
+	hold, err := serversetup.Take(*dir)
+	if errors.Is(err, serversetup.ErrOpenAlready) {
+		return showAgain(serversetup.OpenAt(*dir), *remote, *noBrowser)
+	}
+	if err != nil {
+		return fmt.Errorf("the folder %s cannot be kept for this program alone. On a network drive that is not possible: choose a folder of this computer with -dir: %w", *dir, err)
+	}
+	defer func() { hold.Release() }()
 	installer, err := serversetup.Open(*dir, version, img, serversetup.FindEngine(*project))
 	if err != nil {
 		return err
+	}
+	if err := installer.Settle(context.Background()); err != nil {
+		log.Printf("A takeover or an update was cut in the middle and is not settled yet: %v", err) // the guide says what to do
 	}
 	guide, err := serversetup.NewGuide(installer)
 	if err != nil {
@@ -79,6 +94,10 @@ func run() error {
 	defer stop()
 	var next *exec.Cmd
 	guide.Reopen = func(path string) error {
+		if err := installer.Rest(); err != nil {
+			return err
+		}
+		hold.Release()
 		args := os.Args[1:]
 		if *remote {
 			args = append(slices.Clone(args), "-from-another-computer", "-no-browser") // answered already
@@ -86,7 +105,12 @@ func run() error {
 		c := exec.Command(path, args...)
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := c.Start(); err != nil {
-			return err
+			again, e := serversetup.Take(*dir)
+			if e == nil {
+				hold = again
+				installer.Resume()
+			}
+			return errors.Join(err, e)
 		}
 		next = c
 		// This page gets its answer first; the new program opens a page of its own.
@@ -99,6 +123,9 @@ func run() error {
 		return err
 	}
 	address += guide.Fragment()
+	if err := hold.Tell(address); err != nil {
+		log.Printf("Opened a second time, this program will not find its page: %v", err)
+	}
 	fmt.Printf("\nThe guide is open at\n\n  %s\n\nKeep this window open until you are done. Give the address to nobody.\n", address)
 	if !*noBrowser {
 		done, err := openBrowser(address)
@@ -120,9 +147,32 @@ func run() error {
 		// Whoever started this program waits for it: it ends with the new one.
 		return next.Wait()
 	}
+	installer.Abandon()
 	if installer.Status().Phase == "working" {
 		fmt.Println("The installation was stopped halfway. Open the program again and it goes on from there.")
 	}
+	return nil
+}
+
+// showAgain is for somebody who closed the page of the guide and opens the program once more: the first one goes on, and
+// its page comes back.
+func showAgain(address string, remote, printed bool) error {
+	switch {
+	case address == "":
+		return errors.New("this program is open already, in another window or for another person of this computer. If it no longer answers, end it or restart the computer")
+	case remote && strings.HasPrefix(address, "http://127.0.0.1:"):
+		return errors.New("this program is open already, for this computer only. Close it there first, then open it once more")
+	case remote || printed || !hasDesktop():
+		fmt.Printf("\nThe guide is open already, at\n\n  %s\n\nGive the address to nobody. If it does not answer, end that program or restart the computer.\n", address)
+		return nil
+	}
+	done, err := openBrowser(address)
+	if err != nil {
+		done()
+		return showAgain(address, false, true)
+	}
+	time.Sleep(10 * time.Second) // the browser reads the page that leads there
+	done()
 	return nil
 }
 

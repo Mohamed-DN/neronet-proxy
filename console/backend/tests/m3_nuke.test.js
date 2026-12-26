@@ -452,7 +452,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         .set('Authorization', `Bearer ${userToken}`)
         .send({
           passphrase: 'unauthorized_attempt',
-          heartbeat_interval_seconds: 86400
+          heartbeat_interval_seconds: 86400 * 7
         });
 
       assert.strictEqual(res.status, 403);
@@ -490,7 +490,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
         request(app)
           .post('/api/nuke/owner-dms/setup')
           .set('Authorization', `Bearer ${adminToken}`)
-          .send({ passphrase: 'of somebody else', heartbeat_interval_seconds: 86400, password });
+          .send({ passphrase: 'of somebody else', heartbeat_interval_seconds: 86400 * 7, password });
       assert.strictEqual((await set(undefined)).status, 400);
       assert.strictEqual((await set({ a: 1 })).status, 400);
       assert.strictEqual((await set('a guess')).status, 401);
@@ -530,6 +530,45 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       assert.ok(res.body.last_heartbeat_at !== undefined);
       const canaries = await dbHelper.pool.query('SELECT count(*)::int AS n FROM warrant_canaries');
       assert.strictEqual(canaries.rows[0].n, 0, 'a heartbeat must not publish a statement');
+    });
+
+    it('is turned off only with the password of a platform administrator, and says so in the trail', async () => {
+      const off = (token, password) =>
+        request(app).post('/api/nuke/owner-dms/off').set('Authorization', `Bearer ${token}`).send({ password });
+      const armed = async () =>
+        (await request(app).get('/api/nuke/owner-dms/status').set('Authorization', `Bearer ${adminToken}`)).body;
+      const { rows: before } = await dbHelper.pool.query('SELECT * FROM dead_man_switch');
+      const owners = before.filter((row) => row.switch_tier === 'owner_global');
+
+      assert.strictEqual((await off(userToken, 'admin_password')).status, 403);
+      assert.strictEqual((await off(adminToken, undefined)).status, 400);
+      assert.strictEqual((await off(adminToken, 'a guess')).status, 401);
+      assert.deepStrictEqual([(await armed()).configured, (await armed()).reminder_heard], [true, false]);
+
+      // Once it erases there is no way back.
+      const now = (set) => dbHelper.pool.query(`UPDATE dead_man_switch SET ${set} WHERE switch_tier = 'owner_global'`);
+      await now("status = 'triggered', next_deadline_at = NOW() - INTERVAL '1 minute', erase_started_at = NOW()");
+      assert.strictEqual((await off(adminToken, 'admin_password')).status, 409);
+      assert.strictEqual((await armed()).status, 'triggered');
+      await now("status = 'active', next_deadline_at = NOW() + INTERVAL '30 days', erase_started_at = NULL");
+
+      assert.strictEqual((await off(adminToken, 'admin_password')).status, 200);
+      assert.strictEqual((await armed()).configured, false);
+      assert.strictEqual((await off(adminToken, 'admin_password')).status, 409, 'there is none any more');
+      const { rows: after } = await dbHelper.pool.query('SELECT id FROM dead_man_switch');
+      assert.strictEqual(after.length, before.length - owners.length, 'the switches of people stay');
+      const trail = await dbHelper.pool.query("SELECT message FROM audit_events WHERE event_type = 'NUKE_SWITCH_OFF'");
+      assert.deepStrictEqual(
+        trail.rows.map((row) => row.message),
+        ["Dead man's switch of the platform turned off. admin had set it"]
+      );
+
+      const again = { passphrase: 'super_secret_owner_passphrase_2026', heartbeat_interval_seconds: 86400 * 30 };
+      const set = await request(app)
+        .post('/api/nuke/owner-dms/setup')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ ...again, password: 'admin_password', webhook_url: 'https://matrix.internal.darknero.com/webhook' });
+      assert.strictEqual(set.status, 200);
     });
 
     it('should return Owner DMS status for Super-Admin', async () => {

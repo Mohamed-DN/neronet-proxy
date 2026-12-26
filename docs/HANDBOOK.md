@@ -81,7 +81,8 @@ the system). With it on:
 `docker-compose.yml` starts `postgres`, `valkey`, `backend` and `frontend`. Example nodes (`nodes`), relays (`relays`)
 and the periodic backup (`backup`) are profiles of the same file; the gateway for phones and public certificates are
 files added to it. `neronet-server` installs all this for somebody who does not use a terminal
-([ADR 0054](adr/0054-a-server-without-a-terminal.md)).
+([ADR 0054](adr/0054-a-server-without-a-terminal.md)), and takes over a server that was started by hand
+([ADR 0076](adr/0076-taking-over-a-server-started-by-hand.md)).
 
 ### 2.2 Go packages
 

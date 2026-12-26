@@ -36,18 +36,64 @@ It comes with every release, for Windows, macOS and Linux. Until the first relea
 Open the program again to:
 
 - **save a backup** on another disk. The server also makes backups by itself, on its own disk only;
-- **update**: it makes a backup, then brings the server to the version of the program. "Look for a new version"
-  downloads and checks a newer program when you ask, never by itself;
+- **update**: it makes a backup, then brings the server to the version of the program, on a copy of the data. What this
+  means while it runs is [below](#what-happens-during-an-update). "Look for a new version" downloads and checks a newer
+  program when you ask, never by itself;
 - **move the server**: on the new computer tick "I have a backup of another server" and give it the backup and the
   recovery sheet. Switch the old server off first. With the same name, phones keep their profiles. Use a program at
   least as new as the old server's: an older one does not notice that it is, and would run on data it does not know.
+
+Two more buttons, both off until you press them ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md)):
+
+- **Go out to the Internet through this computer.** Then tick "Send all traffic through the network" when you add a
+  device. Everybody who does it appears on the Internet with the address of your line. Switched off, those devices have
+  no Internet until they are added again.
+- **Networks that block VPNs** opens two more ways in, for offices, hotels and countries that stop VPNs. One goes over
+  the site's own TCP 443 and needs nothing in the router. The other needs UDP 51821 forwarded to the computer. The guide
+  shows when somebody last came in through each: that is the only proof that it works, so try it from such a network, or
+  from a phone on mobile data. A server that is only for the home does not have this button.
+
+**A server that you started by hand** from the repository shows up when the guide opens: "Look after it from here" and it
+has updates, backups, the home network and https pages as buttons ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md)).
+Open the program with the account that started the server. The guide works on a copy: if something fails, or the power
+goes in the middle, the old server starts again as it was. Afterwards the old one stays on the computer, switched off.
+Do not start it from its folder again, and leave the folder where it is: the certificates are there. To go back, run
+`docker compose -p neronet-server down` (`neronet-server-2` after an odd number of updates; the data stays, `stop` is not
+enough, because the containers start again with the computer) and start the old containers, without what has changed since. With Podman, first
+`systemctl --user disable neronet-server.service`, without `--user` as root.
 
 On a machine without a screen, start it with `-from-another-computer` and open the printed address elsewhere. The
 files are in `/var/lib/neronet-server` on Linux as root, otherwise in the `NeroNet/server` folder of the user's
 settings. A setting you add to `.env` there is kept. A computer has one such server: from another folder or another
 account the program refuses, and names the folder it found. If it finds data but
 no folder, look for the account that installed the server first. Data whose folder is really gone can only be deleted,
-with `docker compose -p neronet-server down --volumes`.
+with `docker compose -p neronet-server down --volumes` and the same for `neronet-server-2`.
+
+### What happens during an update
+
+The new version starts beside the old one, on a copy of the data, and answers nobody. The program checks that the people,
+devices and rules are the same, that the data can be read and that the pages open. Only then does the new version take
+over. If something is wrong, or the power goes, the old version starts again as it was, and the guide says why
+([ADR 0078](../adr/0078-an-update-that-goes-back.md)). The site is away for some minutes, 45 at most.
+
+- Devices that are connected stay connected. Those that go through a relay lose the connection about a minute after the
+  site is gone, and get it back with it.
+- Nobody can be removed, and an access that ends in that time goes on until the site is back. If a device was stolen just
+  now, press **Close all access now** in the guide: nobody gets in through this server any more, you included, until you
+  press "Let the devices in again". Remove the stolen device on the site before you do. Devices that already reach each
+  other directly are not cut off by this.
+- Opening the program a second time leads to the page that is open already.
+- If the new version stops after it has opened, the old one does not come back by itself: people may have used the new one.
+  The guide then has the button **Go back to the version of before**. What was done since is missing afterwards. It stays on
+  the computer for seven days. People and devices that you removed since, and passwords that were changed, are as before:
+  if there are any, press **Close all access now** first, remove them once more on the site, and then let the devices in.
+  The deletion of an account or a dead man's switch that was called off since is on again and waits a week: call it off again.
+  Some apps may ask to sign in again.
+- The data of the old version is deleted when the new one has made its first backup. Without a backup it is emptied after
+  seven days. Deleted data can still be found on the disk by somebody who takes the disk out, so encrypt it if that
+  matters to you.
+- The containers are called `neronet-server` and `neronet-server-2` in turn. Some volumes, such as the backups and the
+  identity of the gateway, keep the first name for good: do not delete what looks like the older one by hand.
 
 ### Room for fast transfers
 
@@ -145,20 +191,27 @@ docker compose exec backend node scripts/device-admission.js approve <node id>
 A node can check its peers against a list you sign yourself, so that not even someone who took over the server can add
 a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per node, and only for `sovereign-node`.
 
-1. On your own computer open `neronet-sign` and choose 1 to make your key, unless you have one
-   ([steps for Windows, macOS and Linux](releasing.md)). The key and its passphrase never go to the server.
-2. Save the console's answer to `GET /api/organizations/{id}/device-list` as `devices.json` and drop that file on
-   `neronet-sign`, or run `neronet-sign devices.json`. It shows every change since the last list you signed, asks, and
-   writes `devices-signed.json` beside it. It keeps a copy of each list next to the key; on another computer, name the last
-   one with `neronet-sign members -devices devices.json -previous FILE`.
-3. Upload it: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contents of devices-signed.json>"}`. If it answers `older_list` and the list
-   there is not yours, delete it first with `DELETE` on the same address.
-4. Copy `owner-public.json` to each node and set `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with
-   `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no refusal, remove the second setting.
+1. On your own computer open `neronet-sign`. A page opens in the browser and makes your key
+   ([where to get the program](releasing.md)). Save a second copy on a USB stick. The key and its passphrase never go to the
+   server.
+2. In the console open **Settings > Signed list of devices** and press **Sign on this computer**. The program shows every
+   change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
+   do not know, and sign. The signed list goes back to the console by itself.
+3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
+   "Only devices that you signed". It accepts the file only when the list is there, signed with that key, and has every
+   device as it is now. On a server with containers that you start yourself, add
+   [docker-compose.gateway-signed.yml](../../docker-compose.gateway-signed.yml). On any other node copy the file and set
+   `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no
+   refusal, remove the second setting.
 
-Repeat steps 2 and 3 after adding a device, removing one, changing a route or an exit, or replacing a key. Until then a
-new device is refused. If something goes wrong, remove the setting on the node and restart it.
+Sign again after adding a device, removing one, changing a route or an exit, or replacing a key. The console says who is
+waiting. Until then a new device is refused. If something goes wrong, switch it off in the guide, or remove the setting on the
+node and restart it. After a move to another computer the guide has it switched off.
 
+- Without the page: download the list in the console, run `neronet-sign devices.json`, and hand in `devices-signed.json`. The
+  program keeps a copy of each list next to the key; on another computer, name the last one with
+  `neronet-sign members -devices devices.json -previous FILE`. The same is at `GET`, `PUT` `{"bundle":"..."}` and `DELETE`
+  `/api/organizations/{id}/device-list`.
 - One key for several organisations, or a node that moves to another one: set `SOVEREIGN_MEMBERSHIP_ORG` to its id.
 - A gateway with VLESS devices also needs `SOVEREIGN_VLESS_DEST`, the organisation's fallback server as `host:port`. A VLESS
   id is stored on the server, so a stolen database can enter as those devices. The same is true for a WireGuard key
@@ -257,14 +310,20 @@ out. The command says until when: sign in and check in to it straight away, or s
 
 ### The dead man's switch of the whole platform
 
-It erases everything on the server when nobody checks in to it in time. There is one, the one that was set last. Setting
-it asks for the administrator's own password and takes from 1 to 366 days (`POST /api/nuke/owner-dms/setup`); the audit
-trail records who did it and whose it replaced, and every platform administrator sees it under **Permanent data erasure > Presence check and signals**.
+It erases everything on the server when nobody checks in to it in time. It is off until a platform administrator turns it on,
+under **Data erasure > Countdown**. That asks for their own password and for a phrase, which every check-in needs, and takes from 7 to
+366 days. **Change** and **Turn off** are in the same place. Every platform administrator sees who set it and until when, gets
+an [alert](#alerts-on-your-phone-or-computer) when somebody sets it or turns it off, and one each day when it is about to run
+out, from a week before at most. The overview says so in red as well.
 It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
 half way goes on when it starts again. Before that, the time in which the server was off for more than five
 minutes is given back, because nobody could check in: whoever can keep the server switched off can also keep the switch waiting. A session has five attempts in 15 minutes to check
 in, and five with the administrator's password. That password is also asked before another platform administrator is
 created or deleted, before somebody's password is changed and before the hidden passwords are set.
+
+What it erases, as does **Erase all data now**: every organisation with its people, devices, rules and log, also under a legal hold.
+Backups, the settings file, the logs of the server and what is stored on devices and file servers stay. The server is then
+as new, and at its next start **the first password in its settings file is valid again**: put a new one there first.
 
 ### Erasing an organisation takes two people
 
@@ -318,6 +377,24 @@ What to know before writing a rule:
 A policy test (`/api/acl/tests`) records what must keep working; a change that would
 break one is refused.
 
+### Groups
+
+**Access > Groups** puts people and devices under one name, such as "Family"
+([ADR 0082](../adr/0082-groups.md)). Choose the group in a service or at either end of a rule: whoever you add later
+is in there too, and whoever you take out is out at once.
+
+- A person stands for all their devices, also the ones they add tomorrow.
+- Before you add or take out somebody, the page shows which connections open or close. Taking a person out of a group
+  that a rule blocks opens something.
+- A group with no device in it lets nobody in. A rule that allows it still closes an open network to the rest, as every
+  rule that allows something does.
+- Somebody removed from the organisation leaves the groups. If a rule blocks one of them, put them in it again when they
+  come back: the page names it when you remove them.
+- A group in use cannot be deleted: the page says which services and rules use it.
+- Somebody taken off a service may still get in through a group. The page says so and names the group.
+- A file server that gives spaces to people takes no groups: its spaces are given one by one.
+- Limits: 100 groups, 200 people and devices in each, 500 devices in all behind one group.
+
 ### Services
 
 **Access > Services** gives a name to something that runs on a device: photos, a shared
@@ -331,7 +408,13 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 - Tick "Everyone can see it exists and ask to use it" to receive requests. They wait at the
   top of the page.
 
-People find what they may use under **My devices**, with a button that opens it.
+People find what they may use under **My devices**, with a button that opens it. For a shared folder it shows the address
+and the steps for each kind of device. Write the name of the folder on the file server, such as `NeroFS`, under "Shared
+folder" of the service: the address then opens it at once.
+
+Under each service is **Does not open?**. Four lines say whether a device of theirs is connected, whether they may use it,
+whether the computer is on and whether the program answers ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). A button
+sends it to you: it waits at the top of **Services** until you press "Done".
 
 **Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
 place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It
@@ -359,7 +442,7 @@ a browser warning ([ADR 0064](../adr/0064-https-door.md)). It is off until you c
 It takes an ending in a public domain and a certificate for `*.` that ending. NeroNet can get this certificate and renew it
 by itself, as below, or whoever runs the device puts the files there.
 
-1. On a server installed with `neronet-server`, open its guide, switch on the home network and then "Web pages at home
+1. On a server that `neronet-server` looks after, open its guide, switch on the home network and then "Web pages at home
    with the padlock". On a server with containers that you start yourself, add [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) to the files
    of the gateway; its first lines say what to set. Nothing is opened towards the Internet. With the
    package `neronet-gateway` follow its [README](../../packaging/gateway/README.md). On another Linux server run
@@ -448,6 +531,20 @@ can have one name, each with its own port. Only the people on the list of each g
   hold on to the address there.
 - If you use the signed list of devices, sign it again after you tick the box or change the address or the device.
 
+**A computer that goes to sleep.** Change its service and tick "Wake it when somebody opens it". From then on, whoever may
+open it wakes it by opening it. It is off until you tick the box.
+
+1. On the computer, allow Wake-on-LAN: in the BIOS or UEFI settings, and in Windows on the network card, under Power
+   Management. Connect it by cable: over Wi-Fi most computers do not wake.
+2. Leave it on for a few minutes, so that the device beside it can see its network card. The card's address stays on that device.
+3. Let it sleep, and open the service from outside. It can take a minute. If the app gives up first, try again.
+
+- The device beside it has to stay on, run on Linux and be in the same network: not behind a second router, and not in a
+  container with a network of its own. The guide of your NeroNet server sees to that when you switch the home network on. On a server whose containers
+  you start yourself, add [docker-compose.gateway-wake.yml](../../docker-compose.gateway-wake.yml) to the files.
+- Anything that opens the service by itself, such as a photo backup, wakes the computer too.
+- A page opened over https does not wake it. Opened at its address and port, it does.
+
 #### The whole network at home
 
 For each device you choose: only the device, or everything in the network it is in as well.
@@ -524,7 +621,8 @@ gateway or exit:
 
 The names of your services keep working with either, also a name of your own that opens something at home from outside.
 
-NeroNet does not write down what is asked for. Your own filter may: look at its settings.
+NeroNet does not write down what is asked for. Your own filter may: look at its settings. People whose devices use it
+read on **My devices** that whoever runs it can see the names of the sites they open.
 
 It does not reach a device with the VPN off, NeroNet's own apps while they use no exit, a browser with a secure DNS that
 somebody chose by hand, or iCloud Private Relay. If a device goes out through an exit, what you chose for that exit counts.
@@ -533,11 +631,18 @@ somebody chose by hand, or iCloud Private Relay. If a device goes out through an
 
 **Settings > Alerts on this phone or computer** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
-gateway, an exit or a device that opens another network has not answered for 10 minutes. It
+gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
+for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs
+the platform hears when little room is left on the disk of the server itself: when that is full nobody
+can sign in and no device can join. The **Overview** then says what to do. When the server
+was off for more than 5 minutes, they get one message once it is back: from when to when, and whether everything returned. It
 also tells you that somebody else became an owner or administrator or was given a new password, and
 that somebody else changed yours. Whoever runs the platform hears of new owners and administrators
 in every organisation. These come at most every ten minutes, with the number of people. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
+
+While nobody has alerts turned on, the **Overview** says so. Nothing is lost: what is still wrong is told to the
+first browser that turns them on, and an alert that reached nobody is tried again every hour.
 
 - On an iPhone or iPad first put the console on the Home Screen (Share, Add to Home Screen)
   and open it from there. Apple allows alerts only that way.
@@ -562,8 +667,8 @@ If NeroFS runs on a device and the two are linked, the **Overview** shows how it
 what is wrong and what to do, or that NeroFS does not answer. Real problems also come as alerts,
 notes do not. An alert never says the name of a file.
 
-The link is off until whoever runs that computer turns it on, on both sides: the node with
-`-storage-socket`, NeroFS with `nerofs alerts neronet on`
+The link is off until whoever runs that computer turns it on. With the package `neronet-gateway` it is one command,
+`sudo neronet-nerofs on`. Otherwise it is turned on on both sides: the node with `-storage-socket`, NeroFS with `nerofs alerts neronet on`
 ([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
 of 23 December 2026 or later.
 
@@ -599,9 +704,12 @@ logs. nginx still writes the address of a client that causes an error.
 
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
-between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. Once every node
-is updated, set `SOVEREIGN_POST_QUANTUM=required` on each to refuse tunnels without it, and a
-console or relay whose TLS cannot do the same (the console's own nginx can). Update
+between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. **Settings >
+Protection from quantum computers** names the devices that cannot yet, and one switch there leaves them out until they are
+updated. Phones that go through such a gateway lose the other devices with it. Over the API `require_hybrid: true` is
+refused with 409 and the list, until the `seen` of that answer comes with it as `leave_out`: a device that came since is
+asked about again. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels
+without it, and a console or relay whose TLS cannot do the same (the console's own nginx can). Update
 the console before the nodes, or restart them after it. With `required` a gateway also refuses
 stock WireGuard devices, whose handshake is classical with a pre-shared key: to serve them set
 `SOVEREIGN_POST_QUANTUM_PROFILES=true` on the gateway only, or have the node check your signed

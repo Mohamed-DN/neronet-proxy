@@ -13,11 +13,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sovereign/proxy/v4/pkg/localpage"
 	"github.com/sovereign/proxy/v4/pkg/release"
 )
 
 //go:embed guide.html
-var guidePage []byte
+var guideSource []byte
+
+var guidePage = localpage.Build(guideSource)
 
 // Guide is the page in the browser. Whoever holds the key can install and manage the server, so the key is in the
 // part of the address that a browser sends to nobody, and every request has to carry it.
@@ -47,11 +50,7 @@ func (g *Guide) Fragment() string { return "#" + g.key }
 
 func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
+	localpage.Protect(h)
 	if r.URL.Path == "/" && r.Method == http.MethodGet {
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(guidePage)
@@ -72,7 +71,8 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, struct {
 			Home string `json:"home"`
 			HomeState
-		}{HomeAddress(), g.installer.HomeNetwork()})
+			Ways WaysState `json:"ways"`
+		}{HomeAddress(), g.installer.HomeNetwork(), g.installer.Ways()})
 	case "POST /api/look":
 		var s Settings
 		if !read(w, r, &s) {
@@ -89,6 +89,24 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]bool{"started": true}, g.installer.Install(r.Context(), in.Settings, in.Account))
+	case "GET /api/old":
+		// Without an engine there is no old server either; the check before an installation says what is wrong.
+		found, err := g.installer.Old(r.Context())
+		var p *Problem
+		if errors.As(err, &p) {
+			found, err = []Found{}, nil
+		}
+		reply(w, map[string]any{"servers": found}, err)
+	case "POST /api/take-over":
+		var in struct {
+			Project string `json:"project"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.TakeOver(r.Context(), in.Project))
+	case "POST /api/settle":
+		reply(w, map[string]bool{"started": true}, g.installer.Settle(r.Context()))
 	case "POST /api/upload":
 		if r.Header.Get("Content-Type") != "application/octet-stream" {
 			answer(w, http.StatusUnsupportedMediaType, &Problem{Code: "bad_request"})
@@ -114,7 +132,19 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.mu.Unlock()
 		answer(w, http.StatusOK, map[string]string{"path": "/copy/" + t})
 	case "POST /api/update":
-		reply(w, map[string]bool{"started": true}, g.installer.Update(r.Context()))
+		var in struct {
+			Forget bool `json:"forget"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.Update(r.Context(), in.Forget))
+	case "POST /api/back":
+		reply(w, map[string]bool{"started": true}, g.installer.GoBack(r.Context()))
+	case "POST /api/close-access": // also while an update runs
+		reply(w, map[string]bool{"closed": true}, g.installer.CloseAccess(r.Context()))
+	case "POST /api/open-access":
+		reply(w, map[string]bool{"started": true}, g.installer.OpenAccess(r.Context()))
 	case "POST /api/home-network":
 		var in struct {
 			Open  bool `json:"open"`
@@ -134,6 +164,34 @@ func (g *Guide) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, map[string]bool{"started": true}, g.installer.SetDoor(r.Context(), in.Open))
+	case "POST /api/exit":
+		var in struct {
+			Open bool `json:"open"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.SetExit(r.Context(), in.Open))
+	case "POST /api/strict":
+		var in struct {
+			Open bool `json:"open"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.SetStrict(r.Context(), in.Open))
+	case "POST /api/signed":
+		var in struct {
+			Open bool   `json:"open"`
+			Key  string `json:"key"`
+		}
+		if !read(w, r, &in) {
+			return
+		}
+		reply(w, map[string]bool{"started": true}, g.installer.SetSigned(r.Context(), in.Open, in.Key))
+	case "GET /api/used":
+		used, err := g.installer.Used(r.Context())
+		reply(w, map[string]any{"ways": used}, err)
 	case "POST /api/newer":
 		g.newer(w, r)
 	case "GET /api/recovery":

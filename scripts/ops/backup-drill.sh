@@ -91,6 +91,10 @@ database() {
 # The counters as the statements that set them.
 epochs_query="SELECT string_agg(format('UPDATE mesh_epochs SET epoch = %s WHERE name = %L;', epoch, name), ' ' ORDER BY name) FROM mesh_epochs"
 source_epochs=$(database "$epochs_query")
+# The same for when the server ran last, which restore.sh forgets.
+seen_query="SELECT string_agg(format('INSERT INTO server_alive (seen_at) VALUES (%L);', seen_at), ' ') FROM server_alive"
+source_seen=$(database "$seen_query")
+[ -n "$source_seen" ] || die "the server has not noted that it runs"
 before_manifest=$(mktemp)
 before=$(digest_hash "$before_manifest")
 before_constraints=$(mktemp)
@@ -113,11 +117,13 @@ tool --entrypoint sh backup-restore -c 'find /source/backend_data -mindepth 1 -d
 repo=primary
 [ "$secondary" = false ] || repo=secondary
 sh scripts/ops/restore.sh --replace --repo "$repo" --set "$set_id"
-# restore.sh puts the version counters ahead. The comparison is made with the ones of the source.
+# restore.sh puts the version counters ahead and forgets when the server ran last. The comparison is made with what the source had.
 raised=$(database "$epochs_query")
 [ "$raised" != "$source_epochs" ] || die "restore.sh left the version counters as they were in the backup"
-trap 'database "$raised"' EXIT
-database "$source_epochs"
+[ -z "$(database "$seen_query")" ] || die "restore.sh left when the server ran last as it was in the backup"
+as_restored="$raised DELETE FROM server_alive;"
+trap 'database "$as_restored"' EXIT
+database "$source_epochs $source_seen"
 after_manifest=$(mktemp)
 after=$(digest_hash "$after_manifest")
 after_constraints=$(mktemp)
@@ -160,7 +166,7 @@ if [ "$before" != "$after" ]; then
 fi
 rm -f "$before_manifest" "$after_manifest" "$before_constraints" "$after_constraints"
 echo "source/restored canonical SHA-256 identical: $after"
-database "$raised"
+database "$as_restored"
 trap - EXIT
 # shellcheck disable=SC2086
 $COMPOSE start backend

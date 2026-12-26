@@ -135,6 +135,7 @@ module.exports = {
   LINK_SILENT,
   PROGRAM_SILENT,
   REMEMBERED,
+  STOPPED_MINUTES,
   record,
   recordLink,
   forgetLink,

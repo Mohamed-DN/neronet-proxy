@@ -21,7 +21,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.node
     image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     # Bounded, as in docker-compose.yml.
     logging:
       driver: json-file
@@ -59,6 +59,8 @@ services:
       # may be opened all the same, for example 192.168.1.10:2283.
       - SOVEREIGN_LAN_OWN=${NERONET_LAN_OWN:-}
       - SOVEREIGN_LAN_OWN_PROGRAMS=${NERONET_LAN_OWN_PROGRAMS:-}
+      # Whether devices may leave to the Internet through this computer (ADR 0032). Whoever does has its address there.
+      - SOVEREIGN_ENABLE_EXIT_BRIDGE=${NERONET_GATEWAY_EXIT:-false}
       # Hybrid post-quantum handshakes (ADR 0050). With "required" this gateway serves stock
       # WireGuard devices only when SOVEREIGN_POST_QUANTUM_PROFILES is true.
       - SOVEREIGN_POST_QUANTUM=${SOVEREIGN_POST_QUANTUM:-preferred}

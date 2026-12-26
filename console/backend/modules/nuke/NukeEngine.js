@@ -9,6 +9,7 @@ const { recordAuditEvent, forwardAuditEvent } = require('../../utils/audit');
 const { invalidateCanary } = require('../../services/CanaryService');
 const { bumpNetmap } = require('../../services/AclEngine');
 const logger = require('../../utils/logger');
+const { ERASED, ERASED_LAST } = require('./platformTables');
 
 // In-memory state store for fallback and rapid O(1) checks
 const inMemoryDms = new Map(); // key: `${userId}:${switchTier}` -> dmsRecord
@@ -16,9 +17,14 @@ const inMemoryDms = new Map(); // key: `${userId}:${switchTier}` -> dmsRecord
 // Held while the switch of the platform is set, and while it erases everything.
 const PLATFORM_SWITCH_LOCK_ID = 1_060_001;
 const DAY = 86_400;
+/** How long the erasure waits for whoever is using a table, each of four times. */
+const TRUNCATE_WAITS = '5s';
 // This version has begun to erase everything and is not done. An earlier one leaves no such mark, or one from before the
 // deadline: that stands still and may be set again.
 const ERASING = "(d.status = 'triggered' AND COALESCE(d.erase_started_at > d.next_deadline_at, FALSE))";
+// The round gives back the time in which nobody could check in, then asks who is due. A clock that steps ahead in between is
+// seen here: only a switch that was looked at just now is due.
+const FRESH = "d.updated_at BETWEEN NOW() - INTERVAL '5 minutes' AND NOW() + INTERVAL '5 minutes'";
 const CHECK_IN =
   "UPDATE dead_man_switch SET last_heartbeat_at = NOW(), next_deadline_at = NOW() + heartbeat_interval_seconds * INTERVAL '1 second'";
 const SECONDS_LEFT = 'GREATEST(0, FLOOR(EXTRACT(EPOCH FROM next_deadline_at - NOW())))::float8 AS seconds_remaining';
@@ -562,8 +568,8 @@ async function withPlatformSwitch(work) {
 async function setupOwnerDMS(superAdminUserId, settings, { ipAddress } = {}) {
   await ensureTables();
 
-  // Less than a day is a mistake away from losing everything, more than a year watches over nobody.
-  const interval = checkSwitchSettings(settings, { min: DAY, max: 366 * DAY });
+  // Less than a week is one trip away from losing everything, more than a year watches over nobody.
+  const interval = checkSwitchSettings(settings, { min: 7 * DAY, max: 366 * DAY });
   const hash = await bcrypt.hash(settings.passphrase, 10);
 
   const recorded = await withPlatformSwitch(async (client) => {
@@ -602,6 +608,39 @@ async function setupOwnerDMS(superAdminUserId, settings, { ipAddress } = {}) {
     success: true,
     message: "Owner Dead Man's Switch configured"
   };
+}
+
+/**
+ * Turns the switch of the platform off: nothing is erased when nobody checks in. It takes what replacing it by one with
+ * another deadline takes, so it opens nothing new. Once it erases, it cannot be stopped.
+ */
+async function turnOffOwnerDMS(superAdminUserId, { ipAddress } = {}) {
+  await ensureTables();
+
+  const recorded = await withPlatformSwitch(async (client) => {
+    const actor = (await client.query('SELECT username FROM users WHERE id = $1', [superAdminUserId])).rows[0];
+    if (!actor) throw refusal(409, 'The account no longer exists');
+    const { rows } = await client.query(
+      `DELETE FROM dead_man_switch d USING users u
+        WHERE d.switch_tier = 'owner_global' AND u.id = d.user_id RETURNING u.username, ${ERASING} AS erasing`
+    );
+    if (rows.some((row) => row.erasing)) {
+      throw refusal(409, 'The switch has run out and is erasing the platform');
+    }
+    if (rows.length === 0) throw refusal(409, 'The owner switch is not active');
+    return recordAuditEvent(client, {
+      eventType: 'NUKE_SWITCH_OFF',
+      organizationId: null,
+      severity: 'critical',
+      actorUserId: superAdminUserId,
+      actorUsername: actor.username,
+      message: `Dead man's switch of the platform turned off. ${rows[0].username} had set it`,
+      ipAddress
+    });
+  });
+  forwardAuditEvent(recorded);
+
+  return { success: true, message: "Owner Dead Man's Switch turned off" };
 }
 
 /**
@@ -670,48 +709,62 @@ async function getOwnerDMSStatus() {
   };
 }
 
-// Emptied first, each by itself.
-const WIPED_FIRST = [
-  'custom_domains',
-  'cloud_pcs',
-  'peering_agreements',
-  'geofencing_policies',
-  'node_telemetry_history',
-  'refresh_tokens',
-  // The apps of every person, then their nodes (removing a node bans its key), then the bans: nothing is left
-  // for a key to be refused by.
-  'app_sessions',
-  'app_device_codes',
-  'nodes',
-  'app_key_bans',
-  // What vouches for the entries goes with them, or the next ledger would be measured against the old one.
-  'audit_checkpoints',
-  'audit_chain_starts',
-  'audit_events',
-  'warrant_canaries',
-  'system_metrics'
-];
-// The people, and with them the switch of the platform; then what is written while the rows above go.
-const WIPED_LAST = ['users', 'removed_node_keys', 'removed_sign_ins', 'alerts_told', 'push_identity'];
+/** Whether the caches are empty now. What is there runs out by itself, a day at most, so this is no reason to start again. */
+async function clearCaches() {
+  inMemoryDms.clear();
+  try {
+    await clearValkey();
+    return true;
+  } catch (e) {
+    logger.error(`Owner wipe: could not clear Valkey, its keys run out within a day: ${e.message}`);
+    return false;
+  }
+}
+
+/** Runs the erasure, and clears the caches again after its commit: devices went on reporting meanwhile. */
+async function eraseUnderLock(work) {
+  const result = await withPlatformSwitch(work);
+  if (result) result.caches_cleared = await clearCaches();
+  return result;
+}
+
+/** The empty organisation that a new server starts with. Without it the first account cannot be made. */
+async function makeDefaultOrganization(client) {
+  await client.query(
+    `INSERT INTO organizations (id, name, slug, default_policy, search_domain)
+     VALUES ('org-default', 'Default Organization', 'default-org', 'open', 'default-org.neronet')`
+  );
+  await client.query(
+    `INSERT INTO organization_modules (organization_id, module_id, enabled)
+     SELECT 'org-default', unnest(ARRAY['nuke', 'deniability', 'onion']), TRUE`
+  );
+  await client.query(
+    `INSERT INTO compartments (id, organization_id, name, slug, subnet_cidr, is_hidden)
+     VALUES ('cmp-org-default', 'org-default', 'Default Compartment', 'default', '100.64.0.0/24', FALSE)`
+  );
+  await client.query('INSERT INTO privacy_settings (history_days) VALUES (90)');
+}
+
+/** Does all of `work` or nothing of it, inside the transaction that holds the lock. Says why it could not. */
+async function allOrNothing(client, work) {
+  await client.query('SAVEPOINT erasure');
+  try {
+    await work();
+    await client.query('RELEASE SAVEPOINT erasure');
+    return null;
+  } catch (e) {
+    await client.query('ROLLBACK TO SAVEPOINT erasure');
+    return e;
+  }
+}
 
 /**
- * Erases the database and the caches. The switch of the platform goes in the last transaction, and only when everything
- * else is gone: until then the sweep finds it and starts again. Every table is attempted, and one that could not be
- * emptied is reported.
+ * Erases the database and the caches: at once where that is possible, or table by table. The switch of the platform goes in
+ * the last transaction, and only when everything else is gone: until then the sweep finds it and starts again. Every table
+ * is attempted, and one that could not be emptied is reported.
  */
 async function eraseEverything(client) {
   const pool = getPgPool();
-
-  const failed = [];
-  const attempt = async (table, sql = `DELETE FROM ${table}`) => {
-    try {
-      return await pool.query(sql);
-    } catch (e) {
-      if (!failed.includes(table)) failed.push(table);
-      logger.error(`Owner wipe: could not empty ${table}: ${e.message}`);
-      return null;
-    }
-  };
 
   // The address is told once, however often this has to start again. Without it the wipe goes ahead all the same.
   try {
@@ -725,48 +778,66 @@ async function eraseEverything(client) {
     logger.error(`Owner wipe: could not read the webhook address: ${e.message}`);
   }
 
-  for (const table of WIPED_FIRST) await attempt(table);
-
-  inMemoryDms.clear();
-  // Not a reason to start again: what is there runs out by itself, a day at most. But whoever asked is told.
-  let cachesCleared = true;
-  try {
-    await clearValkey();
-  } catch (e) {
-    cachesCleared = false;
-    logger.error(`Owner wipe: could not clear Valkey, its keys run out within a day: ${e.message}`);
-  }
+  // Before the database, so that a server that stops in between does it again.
+  await clearCaches();
   await invalidateCanary();
 
-  if (failed.length === 0) {
-    let table;
-    await client.query('SAVEPOINT people');
-    try {
-      for (table of WIPED_LAST) await client.query(`DELETE FROM ${table}`);
-    } catch (e) {
-      failed.push(table);
-      logger.error(`Owner wipe: could not empty ${table}: ${e.message}`);
-      await client.query('ROLLBACK TO SAVEPOINT people');
+  // From here to the commit nothing may use another connection: it would wait for these tables, and this for it.
+  // No CASCADE: a table that is not in the lists stops this and is not emptied with ours. It also runs no triggers, which
+  // write down what goes, and gives the files back at once.
+  const failed = [];
+  const atOnce = () =>
+    allOrNothing(client, async () => {
+      await client.query(`SET LOCAL lock_timeout = '${TRUNCATE_WAITS}'`);
+      await client.query(`TRUNCATE ${[...ERASED, ...ERASED_LAST].join(', ')}`);
+      await makeDefaultOrganization(client);
+    });
+  let refused = await atOnce();
+  // Others were writing, and one of the two had to give way.
+  for (let again = 0; again < 3 && ['40P01', '55P03'].includes(refused?.code); again++) refused = await atOnce();
+
+  if (refused) {
+    logger.warn(`Owner wipe: not at once, so table by table: ${refused.message}`);
+    const attempt = async (table, sql = `DELETE FROM ${table}`) => {
+      try {
+        await pool.query(sql);
+      } catch (e) {
+        if (!failed.includes(table)) failed.push(table);
+        logger.error(`Owner wipe: could not empty ${table}: ${e.message}`);
+      }
+    };
+    for (const table of ERASED) await attempt(table);
+    if (failed.length === 0) {
+      let table;
+      const last = await allOrNothing(client, async () => {
+        for (table of ERASED_LAST) await client.query(`DELETE FROM ${table}`);
+        table = 'organizations';
+        await makeDefaultOrganization(client);
+      });
+      if (last) {
+        failed.push(table);
+        logger.error(`Owner wipe: could not empty ${table}: ${last.message}`);
+      }
+    }
+    if (failed.length > 0) {
+      // As much as can go without the switch.
+      const holdUp = ['users', 'dead_man_switch', 'memberships', 'organizations'];
+      for (const table of ERASED_LAST) if (!holdUp.includes(table)) await attempt(table);
+      await attempt('dead_man_switch', "DELETE FROM dead_man_switch WHERE switch_tier <> 'owner_global'");
+      await attempt(
+        'users',
+        "DELETE FROM users WHERE id NOT IN (SELECT user_id FROM dead_man_switch WHERE switch_tier = 'owner_global')"
+      );
     }
   }
 
   if (failed.length > 0) {
-    // As much as can go without the switch.
-    await attempt('dead_man_switch', "DELETE FROM dead_man_switch WHERE switch_tier <> 'owner_global'");
-    await attempt(
-      'users',
-      "DELETE FROM users WHERE id NOT IN (SELECT user_id FROM dead_man_switch WHERE switch_tier = 'owner_global')"
-    );
     logger.error(`NeroNuke: global wipe finished with ${failed.length} table(s) not emptied: ${failed.join(', ')}`);
-    return { success: false, message: 'Global wipe incomplete', failed_tables: failed, caches_cleared: cachesCleared };
+    return { success: false, message: 'Global wipe incomplete', failed_tables: failed };
   }
 
   logger.warn('NeroNuke: Global cascading disaster wipe completed.');
-  return {
-    success: true,
-    message: 'Global cascading wipe completed',
-    caches_cleared: cachesCleared
-  };
+  return { success: true, message: 'Global cascading wipe completed' };
 }
 
 /**
@@ -777,7 +848,7 @@ async function eraseEverything(client) {
  */
 async function executeOwnerGlobalCascadingWipe(requestedBy) {
   await ensureTables();
-  return withPlatformSwitch(async (client) => {
+  return eraseUnderLock(async (client) => {
     if (requestedBy && (await client.query('SELECT 1 FROM users WHERE id = $1', [requestedBy])).rowCount === 0) {
       throw refusal(409, 'The erasure has already run');
     }
@@ -791,18 +862,18 @@ async function executeOwnerGlobalCascadingWipe(requestedBy) {
  */
 async function eraseIfDue() {
   const pool = getPgPool();
-  const due = `d.switch_tier = 'owner_global' AND (${ERASING} OR (d.status = 'active' AND d.next_deadline_at < NOW()))`;
+  const due = `d.switch_tier = 'owner_global' AND (${ERASING} OR (d.status = 'active' AND d.next_deadline_at < NOW() AND ${FRESH}))`;
   if ((await pool.query(`SELECT 1 FROM dead_man_switch d WHERE ${due}`)).rowCount === 0) return false;
 
-  return withPlatformSwitch(async (client) => {
+  const erased = await eraseUnderLock(async (client) => {
     const claimed = await pool.query(
       `UPDATE dead_man_switch d SET status = 'triggered', erase_started_at = NOW() WHERE ${due}`
     );
-    if (claimed.rowCount === 0) return false;
+    if (claimed.rowCount === 0) return null;
     logger.warn('Owner Dead Man Switch expired! Triggering global cascading wipe...');
-    await eraseEverything(client);
-    return true;
+    return eraseEverything(client);
   });
+  return erased !== null;
 }
 
 /**
@@ -871,7 +942,7 @@ async function checkExpiredDeadManSwitches({ dates = true } = {}) {
   try {
     const due = await pool.query(
       `SELECT d.user_id FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
-        WHERE d.switch_tier = 'personal_user' AND d.status = 'active' AND d.next_deadline_at < NOW()`
+        WHERE d.switch_tier = 'personal_user' AND d.status = 'active' AND d.next_deadline_at < NOW() AND ${FRESH}`
     );
     for (const { user_id: uid } of due.rows) {
       logger.info(`Personal Dead Man Switch expired for user ${uid}. Silently wiping account...`);
@@ -879,7 +950,7 @@ async function checkExpiredDeadManSwitches({ dates = true } = {}) {
         client.query(
           `SELECT 1 FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
             WHERE d.user_id = $1 AND d.switch_tier = 'personal_user' AND d.status = 'active'
-              AND d.next_deadline_at < NOW() FOR UPDATE`,
+              AND d.next_deadline_at < NOW() AND ${FRESH} FOR UPDATE`,
           [uid]
         )
       );
@@ -917,6 +988,7 @@ module.exports = {
   heartbeatPersonalDMS,
   getPersonalDMSStatus,
   setupOwnerDMS,
+  turnOffOwnerDMS,
   heartbeatOwnerDMS,
   getOwnerDMSStatus,
   executeOwnerGlobalCascadingWipe,

@@ -95,9 +95,9 @@
     },
     "ready": {
       "title": "Il tuo account è pronto",
-      "mfa": "Il tuo ruolo richiede un'app di autenticazione sul telefono. Accedi e segui i passaggi per configurarla.",
-      "plain": "Accedi con il nome utente e la password che hai appena scelto.",
-      "signIn": "Accedi"
+      "mfa": "Il tuo ruolo richiede un'app di autenticazione sul telefono. Entra e segui i passaggi per configurarla.",
+      "plain": "Entra con il nome utente e la password che hai appena scelto.",
+      "signIn": "Entra"
     },
     "signedIn": {
       "body": "Sei dentro come {{name}}. Per usare questo invito con un nuovo account, prima esci.",

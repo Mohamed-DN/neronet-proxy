@@ -10,6 +10,9 @@ const { settleAuditWrites } = require('../utils/audit');
 const config = require('../config/env');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
+const NukeEngine = require('../modules/nuke/NukeEngine');
+const ServerDisk = require('../services/ServerDisk');
+const ServerStops = require('../services/ServerStops');
 const WebPush = require('../services/WebPush');
 
 const ORG = 'org-alr';
@@ -84,6 +87,9 @@ describe('web push', () => {
     assert.strictEqual(await answer(201, { kind: 'decoy', count: 1 }), 'sent');
     assert.strictEqual(await answer(410, { kind: 'request', count: 12345 }), 'gone');
     assert.strictEqual(await answer(429, { kind: 'device' }), 'failed');
+    const now = new Date();
+    const longest = { kind: 'server-off', count: 1, from: now, to: now, away: 12345, language: 'it' };
+    assert.strictEqual(await answer(201, longest), 'sent');
     const broken = async () => {
       throw new Error('no network');
     };
@@ -133,6 +139,9 @@ describe('alerts', () => {
     const res = await call(who, 'put', '/browser', { subscription, label: 'Firefox', language: 'it' });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     return res.body.id;
+  };
+  const until = async (what) => {
+    for (let i = 0; i < 100 && !(await what()); i++) await new Promise((resolve) => setTimeout(resolve, 20));
   };
   /** What each browser heard in a sweep, as 'browser: kind count'. */
   const told = async (options) => {
@@ -297,6 +306,44 @@ describe('alerts', () => {
     assert.deepStrictEqual(await told(), ['admin: decoy 1', 'owner: decoy 1']);
     // Nothing in the message names a device, an address or a person.
     assert.deepStrictEqual(heard[0][1], { kind: 'decoy', count: 1, language: 'it' });
+  });
+
+  it('does not tell a new browser again what a sweep told it meanwhile', async () => {
+    await touch('t1');
+    await AlertService.sweep();
+    const { id, since } = await AlertService.addBrowser('usr-alr-owner', ORG, newBrowser('owner'), {
+      label: 'Firefox',
+      language: 'it'
+    });
+    await touch('t2');
+    assert.deepStrictEqual(await told(), ['owner: decoy 1']);
+    heard = [];
+    await AlertService.catchUp(id, since);
+    assert.deepStrictEqual(heard, [['owner', { kind: 'decoy', count: 1, language: 'it' }]], 'only the one of before');
+  });
+
+  it('tells the first browser what a sweep marked for nobody while it was turned on', async () => {
+    await touch('t1');
+    const pool = require('../db/index').getPgPool();
+    const query = pool.query;
+    let added;
+    pool.query = async function (text, ...rest) {
+      const answer = await query.call(pool, text, ...rest);
+      if (text === 'SELECT 1 FROM alert_browsers LIMIT 1') {
+        pool.query = query;
+        assert.strictEqual(answer.rowCount, 0);
+        added = await AlertService.addBrowser('usr-alr-owner', ORG, newBrowser('owner'), {
+          label: 'Firefox',
+          language: 'it'
+        });
+      }
+      return answer;
+    };
+    await AlertService.sweep();
+    pool.query = query;
+    assert.deepStrictEqual(heard, []);
+    await AlertService.catchUp(added.id, added.since);
+    assert.deepStrictEqual(heard, [['owner', { kind: 'decoy', count: 1, language: 'it' }]]);
   });
 
   it('tells once when several instances look at the same time', async () => {
@@ -605,6 +652,246 @@ describe('alerts', () => {
       assert.deepStrictEqual(await told(), ['owner: administrator 1']);
       await pool.query("DELETE FROM users WHERE id = 'alr-else'");
     });
+  });
+
+  it('loses nothing while nobody listens: the first browser hears what is still open', async () => {
+    assert.strictEqual((await call('admin', 'get', '')).body.anybody_hears, false);
+    await touch('t1');
+    assert.deepStrictEqual(await told(), []);
+    assert.deepStrictEqual(await told(), []);
+    heard = [];
+    await turnOn('admin');
+    await until(() => heard.length > 0);
+    assert.deepStrictEqual(heard, [['admin', { kind: 'decoy', count: 1, language: 'it' }]]);
+    assert.strictEqual((await call('admin', 'get', '')).body.anybody_hears, true);
+    await until(async () => (await pool.query('SELECT 1 FROM alerts_told WHERE reached')).rowCount === 1);
+    await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+    assert.deepStrictEqual(await told(), [], 'once is enough');
+  });
+
+  it('tries again after an hour when an alert reached nobody', async () => {
+    const id = await turnOn('admin');
+    outcome = 'failed';
+    await touch('t1');
+    AlertService.setRetries([0]);
+    try {
+      await AlertService.sweep();
+      assert.strictEqual((await call('admin', 'get', '')).body.anybody_hears, false, 'the last one did not arrive');
+      outcome = 'sent';
+      assert.deepStrictEqual(await told(), []);
+      await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+      assert.deepStrictEqual(await told(), ['admin: decoy 1']);
+      assert.ok(id);
+    } finally {
+      AlertService.setRetries(null);
+    }
+  });
+
+  it('tells when the computer with the storage server goes dark, and gives one that said it stops its time', async () => {
+    await turnOn('admin');
+    const storage = (heardAt, stopped) =>
+      pool.query(
+        `INSERT INTO storage_servers (node_id, server, heard_at, open, stopped) VALUES ('alr-nas', 's1', NOW() - $1::interval, '[]', $2)
+         ON CONFLICT (node_id, server) DO UPDATE SET heard_at = EXCLUDED.heard_at, stopped = EXCLUDED.stopped`,
+        [heardAt, stopped]
+      );
+    try {
+      await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '11 minutes' WHERE id = 'alr-nas'");
+      await storage('11 minutes', true);
+      assert.deepStrictEqual(await told(), []);
+      await storage('11 minutes', false);
+      assert.deepStrictEqual(await told(), ['admin: silent 1']);
+      await pool.query('DELETE FROM alerts_told');
+      await storage('3 hours', true);
+      assert.deepStrictEqual(await told(), ['admin: silent 1']);
+    } finally {
+      await pool.query('DELETE FROM storage_servers');
+    }
+  });
+
+  it('says once that the server was off, from when to when, and what did not come back', async () => {
+    const seenAgo = (time) =>
+      pool.query('UPDATE server_alive SET seen_at = NOW() - $1::interval', [time]).then(() => ServerStops.look());
+    const stops = async () =>
+      (await pool.query('SELECT ROUND(EXTRACT(EPOCH FROM back_at - stopped_at) / 60)::int AS m FROM server_stops'))
+        .rows;
+    const shown = async (who) =>
+      (await request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`)).body.server_stop;
+    await turnOn('admin');
+    await turnOn('owner');
+    try {
+      await ServerStops.look();
+      await seenAgo('4 minutes');
+      assert.deepStrictEqual(await stops(), [], 'an update is not worth a word');
+      assert.strictEqual(await shown('owner'), null);
+
+      await Promise.all([seenAgo('28 minutes'), ServerStops.look()]);
+      assert.deepStrictEqual(await stops(), [{ m: 28 }]);
+      assert.deepStrictEqual(await told({ settled: false }), [], 'not known yet whether all is back');
+      // The power goes again five minutes later: one time off.
+      await pool.query(
+        "UPDATE server_stops SET stopped_at = stopped_at - INTERVAL '15 min', back_at = back_at - INTERVAL '15 min'"
+      );
+      await seenAgo('10 minutes');
+      assert.deepStrictEqual(await stops(), [{ m: 43 }]);
+
+      await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '50 minutes' WHERE id = 'alr-exit'");
+      assert.deepStrictEqual(
+        await told(),
+        ['admin: silent 1', 'owner: server-off 1'],
+        'one message to who hears of both'
+      );
+      const { from, to, away } = heard.find(([name]) => name === 'owner')[1];
+      assert.strictEqual(away, 1);
+      assert.strictEqual(Math.round((to - from) / 60_000), 43);
+      assert.deepStrictEqual(Object.keys(await shown('owner')), ['stopped_at', 'back_at']);
+      assert.strictEqual(await shown('admin'), undefined);
+
+      // A restart in between is no end of it.
+      await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '2 hours'");
+      assert.deepStrictEqual(await told({ settled: false }), []);
+      assert.deepStrictEqual(await told(), []);
+    } finally {
+      await pool.query('DELETE FROM server_stops');
+    }
+  });
+
+  it('waits for the devices after a time off that another instance found, or that nobody has looked at yet', async () => {
+    try {
+      await pool.query('DELETE FROM server_alive');
+      await ServerStops.look();
+      assert.strictEqual(await AlertService.backLately(), false);
+      // The database answers again: the sweep comes before the look.
+      await pool.query("UPDATE server_alive SET seen_at = NOW() - INTERVAL '12 minutes'");
+      assert.strictEqual(await AlertService.backLately(), true);
+      await ServerStops.look();
+      assert.strictEqual(await AlertService.backLately(), true);
+      await pool.query("UPDATE server_stops SET back_at = NOW() - INTERVAL '11 minutes'");
+      assert.strictEqual(await AlertService.backLately(), false);
+    } finally {
+      await pool.query('DELETE FROM server_stops');
+    }
+  });
+
+  it('does not say that everything is back when a device was told as silent before the server went off', async () => {
+    await turnOn('owner');
+    try {
+      await ServerStops.look();
+      await pool.query("UPDATE nodes SET last_heartbeat = NOW() - INTERVAL '50 minutes' WHERE id = 'alr-exit'");
+      const first = await told();
+      assert.deepStrictEqual(first, ['owner: silent 1']);
+      await pool.query("UPDATE server_alive SET seen_at = NOW() - INTERVAL '28 minutes'");
+      await ServerStops.look();
+      assert.deepStrictEqual(await told(), ['owner: server-off 1']);
+      assert.strictEqual(heard[0][1].away, 1, 'the exit is still silent');
+    } finally {
+      await pool.query('DELETE FROM server_stops');
+    }
+  });
+
+  it('tells who runs the platform, and nobody else, that the disk of the server fills up', async () => {
+    const GIB = 2 ** 30;
+    const free = (gib) =>
+      ServerDisk.setMeasure(async () => ({ bavail: Math.round(gib * GIB), blocks: 100 * GIB, bsize: 1 })) ||
+      ServerDisk.look();
+    const seen = async (who) =>
+      (await request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`)).body.server_disk;
+    await turnOn('admin');
+    await turnOn('owner');
+    try {
+      await free(50);
+      assert.deepStrictEqual(await told(), []);
+      assert.strictEqual(await seen('owner'), null);
+      await free(2.9);
+      assert.deepStrictEqual(await told(), ['owner: server-disk 1']);
+      assert.deepStrictEqual(await seen('owner'), {
+        level: 'low',
+        free_bytes: Math.round(2.9 * GIB),
+        total_bytes: 100 * GIB
+      });
+      assert.strictEqual(await seen('admin'), undefined);
+      await free(3.1);
+      assert.strictEqual((await seen('owner')).level, 'low', 'a little above the limit is not fine yet');
+      await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '11 minutes'");
+      await free(0.5);
+      assert.deepStrictEqual(await told(), ['owner: server-disk 1'], 'full is news again');
+      await free(4);
+      assert.strictEqual(await seen('owner'), null);
+    } finally {
+      await pool.query('DELETE FROM server_disk');
+    }
+    assert.strictEqual(
+      ServerDisk.levelOf(1.9 * GIB, 8 * GIB, 'fine'),
+      'fine',
+      'a small disk is not full from the first day'
+    );
+  });
+
+  it('tells who runs the platform, each day, before the switch erases everything, and when somebody changes it', async () => {
+    await turnOn('admin');
+    await turnOn('owner');
+    const { rows } = await pool.query("SELECT id FROM users WHERE role = 'super-admin' LIMIT 1");
+    const erasesAt = async (who) =>
+      (await request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`)).body.erases_at;
+    const left = (hours, more = '') =>
+      pool.query(
+        `UPDATE dead_man_switch SET next_deadline_at = NOW() + $1 * INTERVAL '1 hour' ${more} WHERE id = 'dms-soon'`,
+        [hours]
+      );
+    try {
+      await pool.query(
+        `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at)
+         VALUES ('dms-soon', $1, 'owner_global', 'x', 30 * 86400, NOW() + INTERVAL '30 days')`,
+        [rows[0].id]
+      );
+      assert.deepStrictEqual(await told(), []);
+      assert.strictEqual(await erasesAt('owner'), null);
+      // The server was off for long: the time is given back before anything is said.
+      await left(-5, ", updated_at = NOW() - INTERVAL '6 minutes'");
+      assert.deepStrictEqual(await told(), []);
+      await left(7 * 24 - 1, ', updated_at = NOW()');
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
+      assert.ok(await erasesAt('owner'));
+      assert.strictEqual(await erasesAt('admin'), undefined);
+      await left(6 * 24 + 1);
+      assert.deepStrictEqual(await told(), []);
+      await left(6 * 24 - 1);
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1'], 'a day less is news again');
+      await left(23);
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
+      await left(22);
+      assert.deepStrictEqual(await told(), []);
+      // The clock stepped, and the time has not been given back yet.
+      await left(-5, ", updated_at = NOW() - INTERVAL '6 minutes'");
+      assert.strictEqual(await erasesAt('owner'), null);
+      // One of a day, from before a week was the least: once, with a quarter of it left.
+      await left(
+        7,
+        ", heartbeat_interval_seconds = 86400, last_heartbeat_at = NOW() + INTERVAL '1 second', updated_at = NOW()"
+      );
+      assert.deepStrictEqual(await told(), []);
+      await left(5);
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
+      await left(2);
+      assert.deepStrictEqual(await told(), []);
+      // A switch of a person says nothing: it is silent on purpose.
+      await pool.query("UPDATE dead_man_switch SET switch_tier = 'personal_user' WHERE id = 'dms-soon'");
+      await pool.query('DELETE FROM alerts_told');
+      assert.deepStrictEqual(await told(), []);
+      // Who set it or turned it off hears it too: it may have been somebody else with their password.
+      await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-soon'");
+      const own = { ipAddress: '127.0.0.1' };
+      await NukeEngine.setupOwnerDMS(
+        rows[0].id,
+        { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86400 },
+        own
+      );
+      assert.deepStrictEqual(await told(), ['owner: erase-set 1']);
+      await NukeEngine.turnOffOwnerDMS(rows[0].id, own);
+      assert.deepStrictEqual(await told(), ['owner: erase-off 1']);
+    } finally {
+      await pool.query("DELETE FROM dead_man_switch WHERE switch_tier = 'owner_global'");
+    }
   });
 
   it('forgets a browser that is gone, and remembers one that could not be reached', async () => {

@@ -24,6 +24,7 @@
     "error": {
       "title": "Your devices could not be loaded"
     },
+    "namesSeen": "On {{devices}} the names of the sites you open are answered by a filter in somebody's home. Whoever runs it can see them.",
     "blocked_one": "{{count}} of your devices is blocked. Ask an administrator why.",
     "blocked_other": "{{count}} of your devices are blocked. Ask an administrator why.",
     "row": {

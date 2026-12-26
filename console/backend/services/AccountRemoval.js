@@ -173,6 +173,11 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
       );
       for (const { id } of left) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
 
+      // The switch of the platform goes with whoever set it, and the other administrators are told that it is off.
+      const { rowCount: hadSwitch } = await client.query(
+        "DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'owner_global' AND status = 'active'",
+        [userId]
+      );
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
       const record = await recordAuditEvent(client, {
@@ -190,10 +195,22 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
         metadata: { removed, kept },
         ...event
       });
-      return { user, removed, kept, record };
+      const off =
+        hadSwitch > 0 &&
+        (await recordAuditEvent(client, {
+          eventType: 'NUKE_SWITCH_OFF',
+          organizationId: null,
+          severity: 'critical',
+          actorUserId: actor?.id,
+          actorUsername: actor?.username,
+          message: `Dead man's switch of the platform turned off: the account of ${user.username}, who had set it, was deleted`,
+          ipAddress
+        }));
+      return { user, removed, kept, record, off };
     })
   );
   if (done) forwardAuditEvent(done.record);
+  if (done?.off) forwardAuditEvent(done.off);
   return done;
 }
 

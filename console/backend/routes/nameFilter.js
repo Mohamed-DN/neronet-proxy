@@ -43,6 +43,15 @@ router.get(
   route(async () => {})
 );
 
+// Anybody signed in, about their own devices.
+router.get('/mine', async (req, res, next) => {
+  try {
+    res.json(await NameFilter.seenBy(orgOf(req), req.user.id));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // The lists and the exceptions, for every device of the organisation that uses them.
 router.put(
   '/',

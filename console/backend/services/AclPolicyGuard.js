@@ -15,9 +15,12 @@
 const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
+const { withMembers } = require('./AccessGroups');
 
 // 0x0A1C0028: "ACL", ADR 0028. Any constant works as long as only this guard takes it.
 const LOCK_KEY = 0x0a1c0028;
+/** Every address NeroNet gives out: devices, services and home networks. */
+const MESH = '100.64.0.0/10';
 const PROTOCOLS = new Set(['TCP', 'UDP', 'ICMP', 'ALL']);
 const VERDICTS = new Set(['ACCEPT', 'DROP']);
 
@@ -53,6 +56,12 @@ async function locked(fn) {
   }
 }
 
+/** A group, or a range; without either it is everything. */
+const normalEnd = (rule, end) =>
+  rule[`${end}_group_id`]
+    ? { [`${end}_group_id`]: rule[`${end}_group_id`] }
+    : { [`${end}_cidr`]: rule[`${end}_cidr`] || '0.0.0.0/0' };
+
 /** A rule in the shape AclEngine stores and evaluates, from a request body. */
 function normalizeRule(rule, organizationId) {
   const ports = AclEngine.portRangeOf(rule);
@@ -60,8 +69,8 @@ function normalizeRule(rule, organizationId) {
     id: rule.id,
     // Zero is refused today, but an older rule can hold it and is judged by it.
     priority: Number(rule.priority ?? 100),
-    source_cidr: rule.source_cidr || '0.0.0.0/0',
-    destination_cidr: rule.destination_cidr || '0.0.0.0/0',
+    ...normalEnd(rule, 'source'),
+    ...normalEnd(rule, 'destination'),
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
     port_start: ports.start,
     port_end: ports.end,
@@ -73,15 +82,20 @@ function normalizeRule(rule, organizationId) {
   };
 }
 
+/** One end of a stored rule alone; a group has no range to copy. */
+const withEnd = (rule, end) =>
+  rule[`${end}_group_id`] ? { [`${end}_group_id`]: rule[`${end}_group_id`] } : { [`${end}_cidr`]: rule[`${end}_cidr`] };
+
 /** The rule an update would leave, merged the way AclEngine.updateRule merges it. */
 function mergeUpdate(existing, updates) {
   const pick = (k) => (updates[k] !== undefined ? updates[k] : existing[k]);
+  const end = (name) => normalEnd({ ...withEnd(existing, name), ...AclEngine.endOf(updates, name) }, name);
   return normalizeRule(
     {
       id: existing.id,
       priority: pick('priority'),
-      source_cidr: pick('source_cidr'),
-      destination_cidr: pick('destination_cidr'),
+      ...end('source'),
+      ...end('destination'),
       protocol: pick('protocol'),
       port_start: pick('port_start'),
       port_end: pick('port_end'),
@@ -109,10 +123,9 @@ async function candidateRules(organizationId, change) {
   rules = rules.filter((r) => !removed.has(r.id));
 
   const added = change.rules || (change.kind === 'delete' ? [] : [change.rule]);
-  for (const r of added) {
-    const applies = r.organization_id === null || r.organization_id === organizationId;
-    if (r.enabled && applies) rules.push(r);
-  }
+  // A rule of the whole platform names no group, so the members are those of this organisation.
+  const applying = added.filter((r) => r.organization_id === null || r.organization_id === organizationId);
+  rules.push(...(await withMembers(applying, organizationId)).filter((r) => r.enabled));
   return AclEngine.withServices(rules);
 }
 
@@ -242,9 +255,30 @@ function validateTest(body) {
   };
 }
 
+/**
+ * A test is judged by what really happens, so below the root tier it can only be about addresses its author may know:
+ * a device they see, a service or something in a home network. One answer for hidden and for unused addresses.
+ */
+async function refuseUnknownAddresses(organizationId, test) {
+  for (const address of new Set([test.source_ip, test.destination_ip])) {
+    if (!AclEngine.cidrContains(MESH, address)) continue;
+    const { rows } = await getPgPool().query(
+      `SELECT 1 FROM nodes n WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.overlay_ipv4 = $2
+          AND NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
+                             AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default')))`,
+      [organizationId, address]
+    );
+    if (rows.length > 0) continue;
+    if (await require('./ServiceNames').deviceBehind(address, organizationId, false)) continue;
+    if (await require('./WholeNetwork').standsForHome(organizationId, address, false)) continue;
+    throw Object.assign(badRequest(`no device you can see has the address ${address}`), { code: 'no_such_address' });
+  }
+}
+
 /** Store an assertion, refused when the current policy already breaks it. Takes the lock. */
-async function createTest(organizationId, body, actorId) {
+async function createTest(organizationId, body, actorId, { accessTier = 'standard' } = {}) {
   const test = validateTest(body);
+  if (accessTier !== 'root') await refuseUnknownAddresses(organizationId, test);
   return withPolicyLock(async () => {
     const failures = await failingTests({
       organizationId,

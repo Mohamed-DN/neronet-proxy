@@ -1,13 +1,13 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Clock, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
+import { AlertTriangle, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
 import { because, refusedSecret } from '../../services/because';
 import {
   useApproveDualAuthDestruction,
   useDualAuthRequests,
-  useHeartbeatOwnerDms,
   useImposeLegalHold,
   useLegalHolds,
   useNukeOverview,
@@ -37,6 +37,7 @@ import {
   Tabs
 } from '../../ui';
 import { PageFrame } from '../PageFrame';
+import { PlatformSwitch } from './nuke/PlatformSwitch';
 import { WithHint } from '../../ui/Hint';
 
 /** What the backend's /owner-dms/trigger compares; the UI shows a translated phrase and sends this one. */
@@ -83,7 +84,7 @@ export default function NukeRoute() {
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
   const { data: legalHolds = [], isLoading: holdsLoading, refetch: refetchHolds } = useLegalHolds();
   const { data: dualAuthRequests = [], isLoading: authLoading, refetch: refetchAuth } = useDualAuthRequests();
-  const { data: ownerSwitch, refetch: refetchDms } = useOwnerDmsStatus();
+  const { refetch: refetchDms } = useOwnerDmsStatus();
 
   // Mutations
   const imposeHoldMutation = useImposeLegalHold();
@@ -91,11 +92,12 @@ export default function NukeRoute() {
   const requestDestructionMutation = useRequestDualAuthDestruction();
   const approveDestructionMutation = useApproveDualAuthDestruction();
   const rejectDestructionMutation = useRejectDualAuthDestruction();
-  const heartbeatMutation = useHeartbeatOwnerDms();
   const purgeMutation = useTriggerOwnerWipe();
 
   // Navigation state
-  const [activeTab, setActiveTab] = useState('dualAuth');
+  // The alert before the switch runs out leads to its tab.
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'countdown' ? 'deadManSwitch' : 'dualAuth');
 
   // Search & Filter
   const [dualAuthSearch, setDualAuthSearch] = useState('');
@@ -141,12 +143,9 @@ export default function NukeRoute() {
   const [imposeReason, setImposeReason] = useState('');
   const [imposeError, setImposeError] = useState<string | null>(null);
 
-  // Form states: DMS Heartbeat
-  const [dmsPassphrase, setDmsPassphrase] = useState('');
   // The phrases the person types are shown in their language and compared as shown.
   const requestPhrase = t('dualAuth.requestModal.phrase');
   const purgeTypedPhrase = t('dms.emergencyModal.phrase');
-  const [dmsMsg, setDmsMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   // Form states: Emergency Purge
   const [purgePhrase, setPurgePhrase] = useState('');
@@ -440,18 +439,6 @@ export default function NukeRoute() {
     }
   };
 
-  const handleHeartbeatSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setDmsMsg(null);
-    try {
-      await heartbeatMutation.mutateAsync(dmsPassphrase);
-      setDmsPassphrase('');
-      setDmsMsg({ text: t('dms.heartbeatDone'), ok: true });
-    } catch (err) {
-      setDmsMsg({ text: refusedSecret(err) ? t('errors.passphrase') : because('', err), ok: false });
-    }
-  };
-
   const handlePurgeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (purgeMutation.isPending) return;
@@ -548,11 +535,7 @@ export default function NukeRoute() {
             value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
             note={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : t('stats.allClear')}
           />
-          <Stat
-            label={t('stats.deadManSwitch')}
-            value={dmsLabel(overview?.owner_dms_armed)}
-            hint={t('stats.dmsHint')}
-          />
+          <Stat label={t('stats.deadManSwitch')} value={dmsLabel(overview?.owner_dms_armed)} hint={t('switch.hint')} />
         </div>
 
         {/* Tabs */}
@@ -682,50 +665,7 @@ export default function NukeRoute() {
               label: t('tabs.deadManSwitch'),
               content: (
                 <div className="flex flex-col gap-6">
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Owner DMS Heartbeat */}
-                    <Card>
-                      <CardHeader title={t('dms.heartbeatReset')} hint={t('dms.heartbeatDesc')} />
-                      {ownerSwitch?.set_by && (
-                        <p className="mb-4 text-caption text-muted">
-                          {t('dms.setBy', {
-                            name: ownerSwitch.set_by,
-                            date: new Date(ownerSwitch.set_at).toLocaleString(),
-                            deadline: new Date(ownerSwitch.next_deadline_at).toLocaleString()
-                          })}
-                        </p>
-                      )}
-                      {ownerSwitch?.ran_out_without_effect && (
-                        <p className="mb-4 text-caption text-danger">{t('dms.ranOut')}</p>
-                      )}
-                      <form onSubmit={handleHeartbeatSubmit} className="flex flex-col gap-4">
-                        <FormField label={t('dms.passphraseLabel')} required>
-                          <Input
-                            type="password"
-                            placeholder={t('dms.passphrasePlaceholder')}
-                            value={dmsPassphrase}
-                            onChange={(e) => setDmsPassphrase(e.target.value)}
-                            required
-                          />
-                        </FormField>
-                        {dmsMsg && (
-                          <p
-                            className={
-                              dmsMsg.ok
-                                ? 'text-caption text-success font-medium'
-                                : 'text-caption text-danger font-medium'
-                            }
-                          >
-                            {dmsMsg.text}
-                          </p>
-                        )}
-                        <Button type="submit" variant="secondary" disabled={!dmsPassphrase}>
-                          <Clock className="h-4 w-4 mr-2" />
-                          {t('dms.resetBtn')}
-                        </Button>
-                      </form>
-                    </Card>
-                  </div>
+                  <PlatformSwitch />
 
                   {/* Emergency Manual Global Purge */}
                   <Card className="border-danger/60 bg-danger-subtle/10">
@@ -736,7 +676,7 @@ export default function NukeRoute() {
                           {t('dms.emergencyTitle')}
                         </span>
                       }
-                      description={t('dms.emergencyDesc')}
+                      description={t('dms.emergencyModal.warning')}
                       actions={
                         <Button
                           variant="danger"
@@ -1111,12 +1051,9 @@ export default function NukeRoute() {
             <div className="p-3 bg-danger-subtle/30 rounded text-caption text-danger font-bold">
               {t('dms.emergencyModal.warning')}
             </div>
+            <p className="text-body text-content">{t('dms.emergencyModal.after')}</p>
 
-            <FormField
-              label={t('dms.emergencyModal.phrasePrompt', { phrase: purgeTypedPhrase })}
-              hint={t('dms.emergencyModal.phraseHint', { phrase: purgeTypedPhrase })}
-              required
-            >
+            <FormField label={t('dms.emergencyModal.phrasePrompt', { phrase: purgeTypedPhrase })} required>
               <Input
                 placeholder={purgeTypedPhrase}
                 value={purgePhrase}

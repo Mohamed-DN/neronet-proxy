@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeroNet: your signature</title>
+<style>
+/*shared.css*/
+ul.changes { list-style:none; margin:1rem 0 0; padding:0 }
+ul.changes li { padding:.9rem 0; border-top:1px solid var(--rule); overflow-wrap:anywhere }
+ul.changes li.out b, ul.changes li.out .kind { color:var(--muted); text-decoration:line-through }
+.kind { font-size:.8rem; font-weight:700; border:1px solid var(--strong); border-radius:4px; padding:.05rem .45rem; margin-right:.5rem }
+.kind.new { color:var(--good); border-color:currentColor } .kind.changed { color:var(--warn); border-color:currentColor } .kind.removed { color:var(--bad); border-color:currentColor }
+code { font:600 .95rem/1.4 ui-monospace, Consolas, monospace }
+li button { min-height:2rem; padding:.2rem .7rem; margin-top:.5rem; font-size:.9rem }
+</style>
+</head>
+<body>
+<main>
+<header><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="4"><path d="M7 27V9l18 14V7"/><circle cx="25" cy="6" r="3.2" fill="#F5C211" stroke-width="2.4"/></svg>NeroNet</header>
+<div id="view" aria-live="polite"></div>
+</main>
+<script>
+"use strict";
+const TEXT = {
+en: {
+  info: "What is this?",
+  keyTitle: "Make your key", keyBody: "With it you sign the list of your devices. It stays on this computer: the server never gets it, so nobody who breaks into the server can add a device.",
+  pass: "Passphrase", passHelp: "At least 12 characters. Nobody can recover it: write it down.", pass2: "The same passphrase again", differ: "The two passphrases are not the same.", make: "Make my key",
+  copyTitle: "A second copy of the key", copyBody: "If this computer breaks, only a copy brings the key back. The file opens only with your passphrase.",
+  copyWarn: "Without a copy, a broken computer means a new key on every device.", copySave: "Save a copy", copyCheck: "Check the copy", copyGood: "The copy is right. Keep it apart from this computer.", copyBad: "That file is not a copy of this key.", later: "Go on",
+  readyTitle: "Your key is ready", readyBody: "Now open Settings in NeroNet, then \"Signed list of devices\", and press \"Sign on this computer\".", readyFile: "Or open the list that you downloaded there", yourKey: "Your key", test: "This is a key for trying things out.",
+  publicSave: "Save the public half", publicAgain: "Make it again", publicBody: "The devices that check the list need it. It is not secret.",
+  reviewTitle: "What are you signing?", reviewBody: "Sign only what you recognise. For a new device, compare the code with the one it shows.",
+  none: "Nothing has changed since the list you signed last.", count: "{d} devices on the list",
+  kinds: { new:"New", changed:"Changed", removed:"Removed", same:"On the list" },
+  code: "Code", was: "Before", left: "Left out: blocked, or waiting for approval", leave: "Leave it out", leaveIn: "Put it back",
+  carries: "leads to {d}", exit: "others go out to the Internet through it", gateway: "phones come in through it", vless: "comes in disguised, with an id", home: "answers for {d} at home", page: "opens the page {d}", pageKey: "key {d}", pageOthers: "other pages may change it", profile: "a phone or computer with a store app",
+  differs: { name:"name", public_key_hex:"code", addresses:"address", routes:"where it leads", exit:"way out", profile:"kind", gateway:"kind", vless_sha256:"id", pages:"web pages", homes:"home addresses" },
+  sign: "Sign", signBack: "Sign and go back to {d}", signing: "Signing…", cancel: "Do not sign",
+  doneTitle: "The list is signed", doneBack: "Taking it back to {d}…", doneFile: "Open the same page in NeroNet and give it this file.", save: "Save the signed list", notKept: ["No copy was kept","Save the signed list yourself: without it, the next time every device looks new."],
+  p: {
+    short:["Too short","Use at least 12 characters."], passphrase:["That is not the passphrase","Nothing was signed."], not_a_list:["This is not the list of devices","Download it again from Settings in NeroNet."],
+    bad_list:["The list cannot be signed","{d}"], shown_again:["This list is out of date","Another one was opened meanwhile. Start again from NeroNet."], no_key:["There is no key yet",""],
+    no_public:["The public half of the key is missing or belongs to another key","It can be made again from the key itself."], lost:["The program was closed","Open neronet-sign again, then reload this page."], other:["It did not work","{d}"],
+    clock:["Is the clock right?","Your last list is dated {d}, later than this computer's clock."],
+    first:["This is your first list","Every device is new."],
+    no_copy:["This computer has no copy of your last list","NeroNet says it is the one signed {d}. If you signed a later one, stop. All devices are shown."],
+    console_behind:["NeroNet did not give your last list back","It is the one signed {d}. If you did hand it in, somebody replaced it."],
+    console_ahead:["NeroNet has a later list than this computer","It was signed {d}. If you did not sign it on another computer, stop: somebody has your key."],
+    console_list_unusable:["The list in NeroNet is not signed with your key","It is ignored. That is normal only after a new key: then delete it there first."],
+    homes_wait:["Home networks are not on the list yet","Update these devices, then sign again: {d}"], pages_wait:["Web pages are not on the list yet","Update these devices, then sign again: {d}"], home_addresses_wait:["Home addresses are not on the list yet","Update these devices, then sign again: {d}"]
+  }
+},
+it: {
+  info: "Che cos'è?",
+  keyTitle: "Crea la tua chiave", keyBody: "Con questa firmi l'elenco dei tuoi dispositivi. Resta su questo computer: il server non la riceve mai, così chi entra nel server non può aggiungere dispositivi.",
+  pass: "Frase segreta", passHelp: "Almeno 12 caratteri. Nessuno può recuperarla: scrivila su un foglio.", pass2: "Di nuovo la stessa frase", differ: "Le due frasi non sono uguali.", make: "Crea la chiave",
+  copyTitle: "Una seconda copia della chiave", copyBody: "Se questo computer si rompe, solo una copia ti ridà la chiave. Il file si apre solo con la tua frase.",
+  copyWarn: "Senza una copia, se il computer si rompe serve una chiave nuova su ogni dispositivo.", copySave: "Salva una copia", copyCheck: "Controlla la copia", copyGood: "La copia è giusta. Tienila lontana da questo computer.", copyBad: "Quel file non è una copia di questa chiave.", later: "Continua",
+  readyTitle: "La tua chiave è pronta", readyBody: "Ora apri Impostazioni in NeroNet, poi «Elenco firmato dei dispositivi», e premi «Firma su questo computer».", readyFile: "Oppure apri l'elenco che hai scaricato lì", yourKey: "La tua chiave", test: "Questa è una chiave di prova.",
+  publicSave: "Salva la metà pubblica", publicAgain: "Rifalla", publicBody: "Serve ai dispositivi che controllano l'elenco. Non è segreta.",
+  reviewTitle: "Che cosa stai firmando?", reviewBody: "Firma solo quello che riconosci. Per un dispositivo nuovo confronta il codice con quello che mostra lui.",
+  none: "Non è cambiato niente dall'ultimo elenco che hai firmato.", count: "{d} dispositivi nell'elenco",
+  kinds: { new:"Nuovo", changed:"Cambiato", removed:"Tolto", same:"Nell'elenco" },
+  code: "Codice", was: "Prima", left: "Lasciati fuori: bloccati o in attesa di approvazione", leave: "Lascialo fuori", leaveIn: "Rimettilo",
+  carries: "porta a {d}", exit: "gli altri escono su Internet da qui", gateway: "i telefoni entrano da qui", vless: "entra mascherato, con un codice suo", home: "risponde per {d} in casa", page: "apre la pagina {d}", pageKey: "chiave {d}", pageOthers: "altre pagine possono modificarla", profile: "un telefono o computer con un'app dello store",
+  differs: { name:"nome", public_key_hex:"codice", addresses:"indirizzo", routes:"dove porta", exit:"uscita", profile:"tipo", gateway:"tipo", vless_sha256:"codice d'ingresso", pages:"pagine web", homes:"indirizzi di casa" },
+  sign: "Firma", signBack: "Firma e torna a {d}", signing: "Firmo…", cancel: "Non firmare",
+  doneTitle: "L'elenco è firmato", doneBack: "Lo riporto a {d}…", doneFile: "Apri la stessa pagina in NeroNet e dalle questo file.", save: "Salva l'elenco firmato", notKept: ["Non è rimasta una copia","Salva tu l'elenco firmato: senza, la prossima volta ogni dispositivo sembra nuovo."],
+  p: {
+    short:["Troppo corta","Usa almeno 12 caratteri."], passphrase:["La frase non è quella giusta","Non è stato firmato niente."], not_a_list:["Questo non è l'elenco dei dispositivi","Scaricalo di nuovo da Impostazioni in NeroNet."],
+    bad_list:["L'elenco non si può firmare","{d}"], shown_again:["Questo elenco è superato","Nel frattempo ne è stato aperto un altro. Ricomincia da NeroNet."], no_key:["Non c'è ancora una chiave",""],
+    no_public:["La metà pubblica della chiave manca o è di un'altra chiave","Si può rifare dalla chiave stessa."], lost:["Il programma è stato chiuso","Riapri neronet-sign, poi ricarica questa pagina."], other:["Non ha funzionato","{d}"],
+    clock:["L'orologio è giusto?","Il tuo ultimo elenco è del {d}, più avanti dell'orologio di questo computer."],
+    first:["Questo è il tuo primo elenco","Ogni dispositivo è nuovo."],
+    no_copy:["Su questo computer non c'è una copia del tuo ultimo elenco","NeroNet dice che è quello firmato il {d}. Se ne hai firmato uno più recente, fermati. Qui vedi tutti i dispositivi."],
+    console_behind:["NeroNet non ha restituito il tuo ultimo elenco","È quello firmato il {d}. Se l'avevi consegnato, qualcuno l'ha sostituito."],
+    console_ahead:["NeroNet ha un elenco più recente di questo computer","È stato firmato il {d}. Se non l'hai firmato tu da un altro computer, fermati: qualcuno ha la tua chiave."],
+    console_list_unusable:["L'elenco in NeroNet non è firmato con la tua chiave","Viene ignorato. È normale solo dopo una chiave nuova: in quel caso prima cancellalo da lì."],
+    homes_wait:["Le reti di casa non sono ancora nell'elenco","Aggiorna questi dispositivi, poi firma di nuovo: {d}"], pages_wait:["Le pagine web non sono ancora nell'elenco","Aggiorna questi dispositivi, poi firma di nuovo: {d}"], home_addresses_wait:["Gli indirizzi di casa non sono ancora nell'elenco","Aggiorna questi dispositivi, poi firma di nuovo: {d}"]
+  }
+}
+};
+/*shared.js*/
+const T = TEXT[LANG];
+
+async function call(method, path, body) {
+  let r;
+  try { r = await fetch(path, { method, headers: { "X-NeroNet-Sign": "1" }, body: body && JSON.stringify(body) }); }
+  catch { throw { code: "lost" }; }
+  const data = await r.json();
+  if (!r.ok) throw data;
+  return data;
+}
+const note = (p, kind = "bad") => {
+  const [title, body] = T.p[p.code] || T.p.other;
+  const fill = (s) => s.replace("{d}", () => (p.args || [])[0] || p.detail || "");
+  return el("div", { className: "note " + kind, role: kind === "bad" ? "alert" : "status" }, el("b", {}, fill(title)), fill(body));
+};
+function save(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  el("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+const secret = (label, help, props) => { const input = el("input", { type: "password", autocomplete: "off", ...props }); return [el("label", { className: "field" }, label, input, help && el("small", {}, help)), input]; };
+// A public half that is missing can also show only when the key is opened.
+const fail = (box) => (err) => err && err.code === "no_public" ? publicAgain(err) : box.replaceChildren(note(err && err.code ? err : { code: "other", detail: String(err) }));
+
+// What the console sent: the list, and the page to take the signed one back to.
+let given = null, key = null;
+function arrived() {
+  const text = location.hash.slice(1);
+  if (!text) return;
+  history.replaceState(null, "", "/"); // the list of devices does not stay in the browser's history
+  try {
+    const bytes = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const { back, list } = JSON.parse(new TextDecoder().decode(bytes));
+    const to = new URL(back);
+    given = { list, back: /^https?:$/.test(to.protocol) ? to : null };
+  } catch { given = { list: null }; }
+}
+
+function makeKey() {
+  const [one, first] = secret(T.pass, T.passHelp, { autocomplete: "new-password" });
+  const [two, second] = secret(T.pass2, null, { autocomplete: "new-password" });
+  const bad = el("div");
+  const form = el("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    if (first.value !== second.value) return bad.replaceChildren(el("div", { className: "note bad", role: "alert" }, T.differ));
+    const button = form.querySelector("button"); button.disabled = true;
+    try { key = await call("POST", "/api/key", { passphrase: first.value }); copy(first.value); }
+    catch (err) { button.disabled = false; fail(bad)(err); }
+  } }, one, two, bad, el("div", { className: "row" }, el("button", { className: "main" }, T.make)));
+  show(el("h1", {}, T.keyTitle), el("p", { className: "muted" }, T.keyBody), el("div", { className: "plate" }, form));
+}
+
+// The power can go between the two halves when a key is made.
+function publicAgain(problem) {
+  const [field, passphrase] = secret(T.pass, null, { autocomplete: "current-password" });
+  const bad = el("div");
+  const form = el("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    try { key = await call("POST", "/api/public", { passphrase: passphrase.value }); next(); }
+    catch (err) { fail(bad)(err); passphrase.select(); }
+  } }, field, bad, el("div", { className: "row" }, el("button", { className: "main" }, T.publicAgain)));
+  show(note(problem), el("div", { className: "plate" }, form));
+}
+
+function copy(passphrase) {
+  const said = el("div", { role: "status" });
+  const file = el("input", { type: "file", hidden: true, onchange: async () => {
+    try {
+      const { same } = await call("POST", "/api/compare", { copy: await file.files[0].text() });
+      said.replaceChildren(el("div", { className: "note" + (same ? "" : " bad") }, same ? T.copyGood : T.copyBad));
+      file.value = "";
+    } catch (err) { fail(said)(err); }
+  } });
+  show(el("h1", {}, T.copyTitle), el("p", { className: "muted" }, T.copyBody), el("div", { className: "plate" }, el("p", {}, T.copyWarn),
+    el("div", { className: "row" }, el("button", { className: "main", onclick: async () => { try { save(key.path.split(/[\\/]/).pop(), (await call("POST", "/api/copy", { passphrase })).copy); } catch (err) { fail(said)(err); } } }, T.copySave),
+      el("button", { onclick: () => file.click() }, T.copyCheck), el("button", { onclick: next }, T.later)), file, said));
+}
+
+function ready(problem) {
+  const bad = el("div", {}, problem && note(problem));
+  const file = el("input", { type: "file", accept: ".json,application/json", onchange: async () => {
+    try { given = { list: JSON.parse(await file.files[0].text()) }; } catch { given = { list: null }; }
+    review();
+  } });
+  show(el("h1", {}, T.readyTitle), key.test && el("div", { className: "note warn" }, T.test), el("p", {}, T.readyBody), bad,
+    el("div", { className: "plate" }, el("label", { className: "field" }, T.readyFile, file)),
+    el("div", { className: "plate" }, info(T.yourKey, T.publicBody), el("p", {}, key.name), el("p", { className: "muted" }, el("code", {}, key.path)),
+      el("div", { className: "row" }, el("button", { onclick: () => save("owner-public.json", JSON.stringify(key.public, null, 2) + "\n") }, T.publicSave))));
+}
+
+function facts(d) {
+  const lines = [];
+  if (d.routes) lines.push(T.carries.replace("{d}", () => d.routes.join(", ")));
+  if (d.exit) lines.push(T.exit);
+  if (d.gateway) lines.push(T.gateway);
+  if (d.profile) lines.push(T.profile);
+  if (d.vless_sha256) lines.push(T.vless + " (" + d.vless_sha256.slice(0, 12) + ")");
+  for (const h of d.homes || []) lines.push(T.home.replace("{d}", () => h.at) + " (" + h.port + ")");
+  for (const p of d.pages || []) lines.push(T.page.replace("{d}", () => p.name) + " (" + [p.at, p.scheme + "://" + p.address, ...(p.keys || []).map((k) => T.pageKey.replace("{d}", () => k)), ...(p.other_origins ? [T.pageOthers] : [])].join(", ") + ")");
+  return [d.fingerprint && el("div", {}, T.code + " ", el("code", {}, d.fingerprint)), el("small", {}, [d.addresses.join(", "), ...lines].join(" · "))];
+}
+
+async function review(except = []) {
+  let r;
+  try { r = await call("POST", "/api/review", { list: given.list, except }); }
+  catch (err) { given = null; return ready(err); }
+  const one = (c, out) => el("li", { className: out ? "out" : "" }, el("span", { className: "kind " + c.kind }, T.kinds[c.kind]), el("b", {}, c.device.name || c.device.node_id), facts(c.device),
+    c.was && el("div", { className: "note warn" }, el("b", {}, T.was + ": " + c.differs.map((d) => T.differs[d] || d).join(", ")), c.was.name !== c.device.name && el("div", {}, c.was.name), facts(c.was)),
+    (c.kind === "new" || out) && el("button", { onclick: () => review(out ? except.filter((id) => id !== c.device.node_id) : [...except, c.device.node_id]) }, out ? T.leaveIn : T.leave));
+  const serious = ["clock", "no_copy", "console_behind", "console_ahead", "console_list_unusable"];
+  const [field, passphrase] = secret(T.pass, null, { autocomplete: "current-password" });
+  const bad = el("div"), host = given.back && given.back.host;
+  const same = r.changes.filter((c) => c.kind === "same"), changed = r.changes.filter((c) => c.kind !== "same");
+  const outside = given.list.devices.filter((d) => except.includes(d.node_id));
+  const form = el("form", { className: "plate", onsubmit: async (e) => {
+    e.preventDefault();
+    const button = form.querySelector("button"); button.disabled = true; button.textContent = T.signing;
+    try { done(await call("POST", "/api/sign", { shown: r.shown, passphrase: passphrase.value })); }
+    catch (err) { button.disabled = false; button.textContent = label; fail(bad)(err); passphrase.select(); }
+  } }, field, bad);
+  const label = host ? T.signBack.replace("{d}", () => host) : T.sign;
+  form.append(el("div", { className: "row" }, el("button", { className: "main" }, label), el("button", { type: "button", onclick: () => { const to = given.back; given = null; to ? location.assign(to) : ready(); } }, T.cancel)));
+  show(el("h1", {}, T.reviewTitle), el("p", {}, T.reviewBody), key.test && el("div", { className: "note warn" }, T.test),
+    (r.notes || []).map((n) => note(n, serious.includes(n.code) ? "bad" : "warn")),
+    el("div", { className: "plate" }, el("b", {}, T.count.replace("{d}", r.devices)), changed.length || outside.length ? el("ul", { className: "changes" }, changed.map((c) => one(c)), outside.map((d) => one({ kind: "new", device: { ...d, fingerprint: "" } }, true))) : el("p", {}, T.none),
+      same.length > 0 && el("ul", { className: "changes" }, same.map((c) => one(c))),
+      r.held.length > 0 && el("details", {}, el("summary", {}, T.left + " (" + r.held.length + ")"), el("ul", { className: "changes" }, r.held.map((d) => el("li", {}, el("b", {}, d.name || d.node_id), facts(d)))))),
+    form);
+}
+
+function done(signed) {
+  const to = given.back;
+  show(el("h1", {}, T.doneTitle), !signed.kept && el("div", { className: "note bad", role: "alert" }, el("b", {}, T.notKept[0]), T.notKept[1]), el("p", {}, to ? T.doneBack.replace("{d}", () => to.host) : T.doneFile),
+    el("div", { className: "row" }, el("button", { className: to ? "" : "main", onclick: () => save("devices-signed.json", signed.bundle) }, T.save)));
+  given = null;
+  if (to && signed.kept) {
+    const bytes = new TextEncoder().encode(signed.bundle);
+    let text = "";
+    for (const b of bytes) text += String.fromCharCode(b);
+    to.hash = "signed-list=" + btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    location.assign(to);
+  }
+}
+
+const next = () => (given ? review() : ready());
+async function begin() {
+  arrived();
+  try { key = await call("GET", "/api/key"); } catch (err) { return err.code === "no_public" ? publicAgain(err) : show(note(err)); }
+  key ? next() : makeKey();
+}
+window.addEventListener("hashchange", begin);
+begin();
+</script>
+</body>
+</html>

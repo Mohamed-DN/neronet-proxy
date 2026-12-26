@@ -23,6 +23,8 @@ dump size and the host; time your own drill.
 
 1. Stop writers on the damaged deployment if it still runs:
    `podman compose --profile backup stop backend backup`.
+   With `NERONET_RESTART=always` a stopped backend starts again with the engine, in the middle of a restore too: use
+   `rm --stop --force backend backup` instead of `stop`, and `up -d backend` instead of `start`.
 2. On the same host, or a new one with the deployment's `.env` restored from its
    separate recovery store (restic does not hold it), bring the stack up with the
    same project name and secrets.

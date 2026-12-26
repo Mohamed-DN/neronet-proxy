@@ -207,6 +207,9 @@ async function formatNode(row, telemetry, viewer) {
     // The home networks whose things it may open for others (ADR 0058).
     lan_networks: row.lan_networks || [],
     lan_whole: Boolean(row.lan_whole),
+    // Whether its tunnels can combine X25519 with ML-KEM (ADR 0050).
+    hybrid_handshake: (row.node_capabilities || []).includes('hybrid-kex-v1'),
+    lan_wakes: (row.node_capabilities || []).includes('lan-wake-v1'),
     profile_gateway_endpoint: row.profile_gateway_endpoint || null,
     is_profile_gateway: Boolean(row.profile_gateway_endpoint),
     is_default_profile_gateway: Boolean(row.profile_gateway_endpoint && row.is_default_profile_gateway),

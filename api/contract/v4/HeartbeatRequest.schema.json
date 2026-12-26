@@ -121,6 +121,9 @@
           "type": "string",
           "maxLength": 32,
           "pattern": "^[a-z_]+$"
+        },
+        "wakes": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

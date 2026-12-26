@@ -6,6 +6,7 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
+const ServiceCheck = require('../services/ServiceCheck');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
 const DoorCertificates = require('../services/DoorCertificates');
@@ -95,6 +96,17 @@ const CHECKS = {
   requestable: (value) => yesOrNo(value, 'requestable'),
   // Phones may open it at the address it has at home (ADR 0067).
   home_address: (value) => yesOrNo(value, 'home_address'),
+  // Woken when somebody opens it and it sleeps (ADR 0073).
+  wake: (value) => yesOrNo(value, 'wake'),
+  // The shared folder of a file service; empty takes it away. People paste what their computer shows.
+  folder(value) {
+    const parts = (typeof value === 'string' ? value : '?').trim().split(/[\\/]+/);
+    const folder = parts.filter(Boolean).join('/');
+    if (folder.length > 200 || /[:*?"<>|\p{Cc}]/u.test(folder) || parts.some((part) => /^\.{1,2}$/.test(part))) {
+      throw bad('folder must be the name of a shared folder', 'invalid_folder');
+    }
+    return folder || null;
+  },
   // Opened over https by the door of the device (ADR 0064).
   page: (value) => yesOrNo(value, 'page'),
   other_origins: (value) => yesOrNo(value, 'other_origins')
@@ -110,7 +122,9 @@ const checked = (body, fields) => Object.fromEntries(fields.map((field) => [fiel
 /** Who is let in and until when. The end is always stated, so that an access without one is on purpose. */
 function grantOf(value) {
   const { subject, id, minutes } = value && typeof value === 'object' ? value : {};
-  if (!['user', 'device', 'everyone'].includes(subject)) throw bad('subject must be user, device or everyone');
+  if (!['user', 'device', 'group', 'everyone'].includes(subject)) {
+    throw bad('subject must be user, device, group or everyone');
+  }
   if (subject !== 'everyone' && (typeof id !== 'string' || !id || id.length > 64)) throw bad('id is required');
   return { subject, id, minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }) };
 }
@@ -129,7 +143,14 @@ const audit = (req, eventType, service, message, metadata) =>
     metadata
   });
 
-const grantState = ({ id, subject, user_id, node_id, expires_at }) => ({ id, subject, user_id, node_id, expires_at });
+const grantState = ({ id, subject, user_id, node_id, group_id, expires_at }) => ({
+  id,
+  subject,
+  user_id,
+  node_id,
+  ...(group_id && { group_id }),
+  expires_at
+});
 const serviceState = ({
   id,
   node_id,
@@ -148,7 +169,9 @@ const serviceState = ({
   page,
   other_origins,
   page_keys,
-  home_address
+  home_address,
+  wake,
+  folder
 }) => ({
   id,
   node_id,
@@ -159,8 +182,9 @@ const serviceState = ({
   port,
   requestable,
   ...(dns_label ? { dns_label } : {}),
+  ...(folder ? { folder } : {}),
   ...(page ? { page, other_origins, page_keys } : {}),
-  ...(lan_host ? { lan_host, lan_port, home_address } : {}),
+  ...(lan_host ? { lan_host, lan_port, home_address, wake } : {}),
   ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
 });
 
@@ -213,6 +237,30 @@ router.delete(
   })
 );
 
+// Why a service of theirs does not open (ADR 0079), and to tell an administrator.
+router.post(
+  '/:id/checks',
+  route(async (req, res) => {
+    res.status(201).json(await ServiceCheck.start(orgOf(req), req.params.id, req.user.id));
+  })
+);
+
+router.get(
+  '/:id/checks/:check',
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id));
+  })
+);
+
+router.post(
+  '/:id/checks/:check/tell',
+  route(async (req, res) => {
+    await ServiceCheck.tell(orgOf(req), req.params.id, req.params.check, req.user.id);
+    res.json({ ok: true });
+  })
+);
+
 // --- Whoever runs the network --------------------------------------------------
 
 router.get(
@@ -247,17 +295,19 @@ router.post(
       ...(body.kind === ServiceAccess.NETWORK
         ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
         : body.lan_host === undefined
-          ? checked({ home_address: false, ...body }, ['port', 'home_address'])
-          : checked({ home_address: false, ...body }, [
+          ? checked({ home_address: false, wake: false, ...body }, ['port', 'home_address', 'wake'])
+          : checked({ home_address: false, wake: false, ...body }, [
               'lan_host',
               'lan_port',
               'home_address',
+              'wake',
               ...(body.port === undefined ? [] : ['port'])
             ])),
       // Made from the name when it is left out.
       ...(body.page
         ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }
         : {}),
+      ...(body.folder === undefined ? {} : checked(body, ['folder'])),
       ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);
@@ -267,6 +317,17 @@ router.post(
       access
     });
     res.status(201).json({ service: serviceState(service) });
+  })
+);
+
+router.delete(
+  '/:id/troubles/:check',
+  requireAdministrator,
+  route(async (req, res) => {
+    const seen = await ServiceAccess.visibleOf(orgOf(req), actorOf(req).seesHidden);
+    if (!seen.has(req.params.id)) throw Object.assign(bad('no such service', 'no_such_service'), { status: 404 });
+    await ServiceCheck.settle(req.params.id, req.params.check);
+    res.json({ ok: true });
   })
 );
 
@@ -504,7 +565,7 @@ router.delete(
   '/:id/access/:accessId',
   requireAdministrator,
   route(async (req, res) => {
-    const { service, grant } = await ServiceAccess.withdraw(
+    const { service, grant, still } = await ServiceAccess.withdraw(
       orgOf(req),
       req.params.id,
       req.params.accessId,
@@ -513,7 +574,8 @@ router.delete(
     await audit(req, 'SERVICE_ACCESS_WITHDRAWN', service, `Access to the service ${service.name} withdrawn`, {
       before: grantState(grant)
     });
-    res.json({ deleted: grant.id });
+    // The groups that still let the same person or device in.
+    res.json({ deleted: grant.id, ...(still.length > 0 && { still_in: still }) });
   })
 );
 

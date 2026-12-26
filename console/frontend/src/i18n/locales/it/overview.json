@@ -89,6 +89,18 @@
       "action": "Apri le regole"
     }
   },
+  "care": {
+    "nobody": "Gli avvisi non arrivano a nessuno",
+    "nobodyBody": "Se un disco si riempie o un gateway si ferma, nessuno lo viene a sapere. Attivali sul tuo telefono o su questo computer.",
+    "nobodyAction": "Attiva gli avvisi",
+    "low": "Sul disco di questo server resta poco spazio",
+    "full": "Il disco di questo server è pieno",
+    "room": "Liberi {{free}} su {{total}}.",
+    "diskBody": "Quando è pieno nessuno può più entrare, nessun dispositivo può aggiungersi e non si fanno copie di sicurezza. I dispositivi collegati vanno avanti per un po'. Libera spazio sul computer su cui gira NeroNet, per esempio vecchi download e vecchie immagini di Docker, oppure dagli un disco più grande. Non cancellare mai i volumi di NeroNet.",
+    "wasOff": "Il server si era spento: da {{from}} a {{to}}.",
+    "erases": "Tutto quello che c’è su questo server si cancella il {{date}}, se nessuno conferma di esserci",
+    "erasesAction": "Conferma che ci sei"
+  },
   "storage": {
     "title": "Dischi",
     "fine": "Tutto bene",
@@ -118,7 +130,7 @@
       },
       "new-files-refused": {
         "title": "I file nuovi vengono rifiutati",
-        "body": "Prima copia altrove ciò che è stato salvato per ultimo. Non riavviare NeroFS prima di averlo fatto."
+        "body": "Prima copia su un altro computer ciò che è stato salvato per ultimo. Fino ad allora non riavviare NeroFS e ferma la sua copia di sicurezza notturna, che lo riavvia."
       },
       "disk-hangs": {
         "title": "Un disco non risponde",
@@ -130,11 +142,11 @@
       },
       "disk-full": {
         "title": "Un disco è pieno",
-        "body": "Tra poco non si potrà salvare niente di nuovo. Libera spazio o aggiungi un disco."
+        "body": "Tra poco non si potrà salvare niente di nuovo. Elimina dalla cartella condivisa ciò che non serve più, o aggiungi un disco. Non cancellare mai a mano nelle cartelle interne di NeroFS."
       },
       "disk-low": {
         "title": "Su un disco resta poco spazio",
-        "body": "Libera spazio prima che sia pieno."
+        "body": "Elimina dalla cartella condivisa ciò che non serve più, prima che sia pieno. Non cancellare mai a mano nelle cartelle interne di NeroFS."
       },
       "damage-found": {
         "title": "Sono stati trovati dati danneggiati",
@@ -146,11 +158,11 @@
       },
       "backup-late": {
         "title": "La copia di sicurezza è in ritardo",
-        "body": "Non c'è una copia recente e controllata."
+        "body": "Non c'è una copia recente e controllata. Tieni l'ultima buona."
       },
       "backup-incomplete": {
         "title": "L'ultima copia di sicurezza non è completa",
-        "body": "Una parte dei dati è rimasta fuori."
+        "body": "Una parte dei dati è rimasta fuori. Tieni l'ultima copia buona."
       },
       "backup-unknown": {
         "title": "Nessuno controlla le copie di sicurezza",
@@ -158,7 +170,7 @@
       },
       "snapshots-stopped": {
         "title": "Le istantanee si sono fermate",
-        "body": "Da un giorno non se ne riescono a fare. Forse sono troppe: elimina qualcuna vecchia."
+        "body": "Da un giorno non se ne riescono a fare. \"sudo nerofs status\" dice perché. Non cancellare istantanee prima di averlo letto."
       },
       "store-unreachable": {
         "title": "Il deposito remoto non risponde",

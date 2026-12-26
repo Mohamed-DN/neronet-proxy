@@ -11,13 +11,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
-	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
 
 	"github.com/sovereign/proxy/v4/pkg/flowtable"
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
 )
 
 // Whole home networks (ADR 0061).

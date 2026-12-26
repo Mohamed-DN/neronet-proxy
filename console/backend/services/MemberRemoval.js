@@ -7,6 +7,7 @@
  * owner of the organisation, or the network would stop with the person who installed them.
  */
 
+const { blockingGroupsOf } = require('./AccessGroups');
 const AclEngine = require('./AclEngine');
 const AppAuthService = require('./AppAuthService');
 const ConsoleSessionService = require('./ConsoleSessionService');
@@ -111,6 +112,7 @@ async function removeMember(orgId, userId, actor) {
       if (isOwner && others.length === 0) {
         throw new Error('Cannot remove the last owner of the organization');
       }
+      const unblocked = await blockingGroupsOf(client, orgId, userId);
       const removed = await client.query(
         'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING role',
         [orgId, userId]
@@ -125,7 +127,14 @@ async function removeMember(orgId, userId, actor) {
           [orgId, userId]
         );
 
-      const result = { role: removed.rows[0].role, held: [], kept: [], hidden: [], account_suspended: false };
+      const result = {
+        role: removed.rows[0].role,
+        held: [],
+        kept: [],
+        hidden: [],
+        account_suspended: false,
+        left_blocking: unblocked
+      };
       const user = (
         await client.query(
           'SELECT role, status, organization_id, blocked_in_organization_id FROM users WHERE id = $1 FOR UPDATE',

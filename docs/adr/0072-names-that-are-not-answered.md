@@ -48,10 +48,13 @@ home already: two filters in a row leave nobody able to say which one closed a p
 - A device that chose an exit on another machine resolves there, so the choice of the exit counts and not that of its gateway.
 - The filter at home sees the gateway ask, not each device, and shows them as one.
 - `SOVEREIGN_NAME_LISTS` names another place with the same files, for a server without the Internet. The connection there is
-  what vouches for the lists, so it should be https: with plain http, anybody on the way can change them.
+  what vouches for the lists, so it should be https: with plain http, anybody on the way can change them. A device may
+  fetch the lists 12 times in an hour.
 - One name that the filter at home does not answer goes to the usual resolver, and says nothing of the filter. Only a
   question of the gateway's own decides whether the filter rests, and only one ends that. A refusal counts as no answer
   when the gateway's own question is refused too, because Pi-hole refuses everything over its limit.
+- A person whose devices ask a filter in somebody's home reads so on the page of their devices, because whoever runs that
+  filter can see the names.
 
 ## Tried
 

@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/mod/semver"
-
 	"github.com/sovereign/proxy/v4/internal/durable"
 )
 
@@ -30,8 +28,9 @@ func (i *Installer) Recovery() ([]byte, error) {
 		rec.URL(), time.Now().Format(time.DateOnly), env), nil
 }
 
-// secretRE is what the program makes itself. A sheet is a file somebody hands over, and its values end up in .env.
-var secretRE = regexp.MustCompile(`^[0-9a-f]{32,128}$`)
+// secretRE is what the program makes itself, or what somebody chose for a server that was taken over later. A sheet is a
+// file somebody hands over, and its values end up in .env, where only these characters stand for themselves.
+var secretRE = regexp.MustCompile(`^([A-Za-z0-9_./:,@%+=~*-]{8,256}|'[^'\r\n]{8,256}')$`)
 
 // readSheet takes the secrets out of a recovery sheet, and nothing else.
 func readSheet(text string) (map[string]string, error) {
@@ -52,7 +51,12 @@ func (i *Installer) Copy(ctx context.Context) error {
 	if rec == nil || !rec.Ready {
 		return &Problem{Code: "no_server"}
 	}
-	return i.run(ctx, "copy", func(ctx context.Context) error { return i.backupNow(ctx, rec.Settings) })
+	return i.run(ctx, "copy", func(ctx context.Context) error {
+		if err := i.backupNow(ctx, rec.Settings); err != nil {
+			return err
+		}
+		return i.tidy(ctx, false) // the data from before an update was only kept for want of this backup
+	})
 }
 
 func (i *Installer) backupNow(ctx context.Context, s Settings) error {
@@ -137,11 +141,11 @@ func (i *Installer) TakeCopy(r io.Reader) error {
 // Restore makes this machine the server that a copy was taken from. TakeCopy comes first. An installation that was begun
 // here with other secrets is in the way: it is deleted only when replace says so.
 func (i *Installer) Restore(ctx context.Context, s Settings, sheet string, replace bool) error {
-	s, err := s.Clean()
+	s, err := s.chosen()
 	if err != nil {
 		return err
 	}
-	s.Door = false // it needs the home network, which is off
+	s.Door, s.Waker, s.Strict, s.Signed = false, false, false, false // buttons for later
 	given, err := readSheet(sheet)
 	if err != nil {
 		return err
@@ -171,8 +175,8 @@ var setRE = regexp.MustCompile(`\b\d{8}T\d{6}Z\b`)
 func (i *Installer) restore(ctx context.Context, s Settings, given map[string]string, begun bool) error {
 	if begun {
 		// Its database would refuse the secrets of the backup.
-		if rec := i.Status().Record; rec != nil {
-			if _, err := i.compose(ctx, rec.Settings, "--profile", "backup", "down", "--volumes", "--remove-orphans"); err != nil {
+		if i.Status().Record != nil {
+			if err := errors.Join(i.takeAway(ctx, i.project()), i.removeOwnVolumes(ctx, i.project())); err != nil {
 				return err
 			}
 		}
@@ -221,7 +225,7 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 	}
 	// As scripts/ops/restore.sh does: devices know higher version numbers than the backup, and nobody could check in to a
 	// dead man's switch meanwhile.
-	if _, err := tool(Pipes{}, "backup-restore", "settle-db"); err != nil {
+	if _, err := tool(Pipes{}, "backup-restore", "settle-db", "--restored"); err != nil {
 		return err
 	}
 	if err := i.start(ctx, s); err != nil {
@@ -231,35 +235,4 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 		return err
 	}
 	return os.Remove(filepath.Join(i.Dir, copyFile))
-}
-
-// Update brings the server to the version of this program. A backup is made first, and without it nothing changes.
-func (i *Installer) Update(ctx context.Context) error {
-	rec := i.Status().Record
-	switch {
-	case rec == nil || !rec.Ready:
-		return &Problem{Code: "no_server"}
-	case semver.Compare(i.Version, rec.Version) <= 0:
-		return &Problem{Code: "not_newer"}
-	}
-	return i.run(ctx, "update", func(ctx context.Context) error {
-		if err := i.backupNow(ctx, rec.Settings); err != nil {
-			return err
-		}
-		i.step("files")
-		if err := writeFiles(i.Dir, rec.Settings, i.Images, nil); err != nil {
-			return err
-		}
-		if err := i.download(ctx, rec.Settings); err != nil {
-			return err
-		}
-		// A file mounted into a container stays the old one until the container is made again.
-		if err := i.start(ctx, rec.Settings, "--force-recreate"); err != nil {
-			return err
-		}
-		if err := i.backups(ctx, rec.Settings); err != nil {
-			return err
-		}
-		return i.remember(Record{Settings: rec.Settings, Version: i.Version, Ready: true})
-	})
 }

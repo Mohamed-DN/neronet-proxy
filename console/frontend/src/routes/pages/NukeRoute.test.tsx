@@ -419,27 +419,25 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       return jsonResponse({});
     });
 
-    renderNuke();
-
-    // Switch to the DMS tab
-    const dmsTab = screen.getByRole('tab', { name: /Countdown/i });
-    await user.click(dmsTab);
+    // Where the alert before the deadline leads.
+    renderNuke(['/nuke?tab=countdown']);
 
     // Another administrator may have set it, or replaced it.
-    expect(await screen.findByText(/Set by second_admin, .*2026.*erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Set by second_admin, .*2026/)).toBeInTheDocument();
+    expect(screen.getByText(/everything is erased on .*2027/)).toBeInTheDocument();
 
     // Nothing on the page may state, in the operator's name, that no legal order was received.
     expect(screen.queryByText(/Transparency signal|Valid signature|SUBPOENAS|WARRANT CANARY/i)).toBeNull();
 
     // Fill passphrase and submit heartbeat
-    const passInput = screen.getByPlaceholderText(/Owner's main password/i);
+    const passInput = screen.getByLabelText(/Phrase to confirm with/i);
     await user.type(passInput, 'owner-secret-passphrase-2026');
 
-    const resetBtn = screen.getByRole('button', { name: /Restart the countdown/i });
+    const resetBtn = screen.getByRole('button', { name: 'I am here' });
     await user.click(resetBtn);
 
     await waitFor(() => {
-      expect(screen.getByText(/Done: the countdown has started again./i)).toBeInTheDocument();
+      expect(screen.getByText('Done: the time starts again.')).toBeInTheDocument();
     });
   });
 

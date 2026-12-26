@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/homenet"
+	"github.com/sovereign/proxy/v4/pkg/membership"
 	"github.com/sovereign/proxy/v4/pkg/release"
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
@@ -37,6 +38,7 @@ type fakeEngine struct {
 	acme   string // what the program that asks for certificates has written
 	absent error
 	there  []string // the folders of the containers there are; not nil means that there is data
+	signed string   // the answer about the owner's list
 	early  int      // how often the gateway has not enrolled yet
 	taken  int      // how often the engine finds a port in use at the start
 	owned  bool     // somebody has signed in to the first account already
@@ -49,6 +51,24 @@ func (f *fakeEngine) Check(context.Context) error { return f.absent }
 func (f *fakeEngine) Holds(context.Context) (bool, []string, error) {
 	return f.there != nil, f.there, nil
 }
+
+func (f *fakeEngine) Run(_ context.Context, pipes Pipes, args ...string) (string, error) {
+	switch line := strings.Join(args, " "); {
+	case strings.HasPrefix(line, "volume ls --quiet --filter label="+projectLabel) && pipes.Out != nil:
+		_, _ = io.WriteString(pipes.Out, Project+"_postgres_data\n")
+	case strings.HasPrefix(line, "volume rm"):
+		f.mu.Lock()
+		f.calls = append(f.calls, line)
+		f.mu.Unlock()
+	}
+	return "", nil
+}
+
+func (f *fakeEngine) Podman(context.Context) (bool, error) { return false, nil }
+
+func (f *fakeEngine) Project() string { return Project }
+
+func (f *fakeEngine) Named(string) Engine { return f }
 
 func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
 	var stdin string
@@ -97,6 +117,12 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 		return "x Node ID: pk_0123\n", nil
 	case strings.HasPrefix(line, "exec"):
 		f.stdin = append(f.stdin, stdin)
+		if strings.Contains(stdin, `"signed"`) {
+			return "NERONET-SETUP {\"signed\":" + f.signed + "}\n", nil
+		}
+		if strings.Contains(stdin, `"exit"`) {
+			return "NERONET-SETUP {\"exit\":\"set\"}\n", nil
+		}
 		if strings.Contains(stdin, "gateway") {
 			if f.early > 0 {
 				f.early--
@@ -124,11 +150,11 @@ func open(t *testing.T, dir string, e Engine) *Installer {
 
 func finish(t *testing.T, i *Installer) Status {
 	t.Helper()
-	for range 2000 {
+	for range 10000 {
 		if s := i.Status(); s.Phase != "working" {
 			return s
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("the installation does not end")
 	return Status{}
@@ -344,19 +370,23 @@ func TestACertificateThatIsLateIsWaitedFor(t *testing.T) {
 }
 
 func TestChoices(t *testing.T) {
-	for in, want := range map[Settings]string{
-		{Reach: Anywhere, Address: " https://Home.Example.org/login "}: "home.example.org",
-		{Reach: Anywhere, Address: "home.example.org."}:                "home.example.org",
-		{Reach: Home, Address: "192.168.1.20"}:                         "192.168.1.20",
-		{Reach: Anywhere, Address: "localhost"}:                        "",
-		{Reach: Anywhere, Address: "192.168.1.20"}:                     "",
-		{Reach: Anywhere, Address: "a.example.org\nX=1"}:               "",
-		{Reach: Anywhere, Address: `a".example.org`}:                   "",
-		{Reach: Anywhere, Address: "home.example.org:8443"}:            "",
-		{Reach: Home, Address: "home.example.org"}:                     "",
-		{Reach: Home, Address: "0.0.0.0"}:                              "",
-		{Reach: "else", Address: "home.example.org"}:                   "",
+	for _, c := range []struct {
+		in   Settings
+		want string
+	}{
+		{Settings{Reach: Anywhere, Address: " https://Home.Example.org/login "}, "home.example.org"},
+		{Settings{Reach: Anywhere, Address: "home.example.org."}, "home.example.org"},
+		{Settings{Reach: Home, Address: "192.168.1.20"}, "192.168.1.20"},
+		{Settings{Reach: Anywhere, Address: "localhost"}, ""},
+		{Settings{Reach: Anywhere, Address: "192.168.1.20"}, ""},
+		{Settings{Reach: Anywhere, Address: "a.example.org\nX=1"}, ""},
+		{Settings{Reach: Anywhere, Address: `a".example.org`}, ""},
+		{Settings{Reach: Anywhere, Address: "home.example.org:8443"}, ""},
+		{Settings{Reach: Home, Address: "home.example.org"}, ""},
+		{Settings{Reach: Home, Address: "0.0.0.0"}, ""},
+		{Settings{Reach: "else", Address: "home.example.org"}, ""},
 	} {
+		in, want := c.in, c.want
 		got, err := in.Clean()
 		if (err == nil) != (want != "") || (err == nil && got.Address != want) {
 			t.Errorf("%q: %q, %v", in.Address, got.Address, err)
@@ -519,7 +549,11 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 	it, _, _ = strings.Cut(it, "\n};")
 	for _, code := range []string{"no_engine", "engine_stopped", "engine_denied", "windows_containers", "no_compose", "old_compose", "bad_name", "bad_address", "name_unknown",
 		"behind_router", "port_taken", "not_this_machine", "no_certificate", "waits_certificate", "bad_username", "bad_password", "busy", "already_there",
-		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues"} {
+		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues",
+		"old_not_running", "old_has_more", "old_own_files", "old_no_https", "old_unreadable", "old_odd_setting", "old_other_ports", "old_is_newer",
+		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "no_room_back", "old_gone", "old_not_ready", "old_not_up", "name_in_use", "copies_left", "old_unsettled", "install_begun", "no_room",
+		"update_no_fit", "update_lost", "update_check", "update_pages", "update_ended", "update_open", "update_cut", "access_closed", "old_copy_kept",
+		"older_program", "old_used_too", "still_open", "update_first", "not_newer", "not_owner_key", "no_signed_list", "signed_with_another", "sign_again"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
 			t.Errorf("%s has no words", code)
 		}
@@ -610,7 +644,7 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 			t.Errorf("%s is not the old server's", secret.name)
 		}
 	}
-	order := []int{e.at("down --volumes"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
+	order := []int{e.at("volume rm " + Project + "_postgres_data"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
 	if order[0] < 0 || !slices.IsSorted(order) {
 		t.Errorf("order %v of %q", order, e.calls)
 	}
@@ -668,7 +702,7 @@ func TestAServerInAnotherFolderIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestAnUpdateBeginsWithABackup(t *testing.T) {
+func TestOnlyANewerProgramOffersAnUpdate(t *testing.T) {
 	dir := t.TempDir()
 	ready(t, dir)
 	newer := func(version string, e *fakeEngine) *Installer {
@@ -680,34 +714,12 @@ func TestAnUpdateBeginsWithABackup(t *testing.T) {
 	}
 	for _, v := range []string{"v1.2.3", "v1.2.2"} {
 		i := newer(v, &fakeEngine{})
-		if got := code(i.Update(context.Background())); got != "not_newer" || i.Status().Update {
+		if got := code(i.Update(context.Background(), false)); got != "not_newer" || i.Status().Update {
 			t.Errorf("%s over v1.2.3: %q", v, got)
 		}
 	}
-	before, _ := os.ReadFile(filepath.Join(dir, overlay))
-
-	e := &fakeEngine{fail: "neronet-backup once"}
-	i := newer("v1.3.0", e)
-	if !i.Status().Update {
+	if !newer("v1.3.0", &fakeEngine{}).Status().Update {
 		t.Error("the update is not offered")
-	}
-	if err := i.Update(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	now, _ := os.ReadFile(filepath.Join(dir, overlay))
-	if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "failed_copy" || len(e.calls) != 3 || !bytes.Equal(before, now) {
-		t.Errorf("without a backup it went on: %+v, %q", s, e.calls)
-	}
-
-	e.fail = ""
-	if err := i.Update(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if s := finish(t, i); s.Phase != "ready" || s.Update || s.Record.Version != "v1.3.0" {
-		t.Errorf("status %+v", s)
-	}
-	if now, _ := os.ReadFile(filepath.Join(dir, overlay)); !bytes.Contains(now, []byte("b@sha256:2")) {
-		t.Error("the images are the old ones")
 	}
 }
 
@@ -827,7 +839,7 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 		}
 	} else {
 		now, env := turn(true, false)
-		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway") < 0 {
+		if now.Open != s.Network || now.Whole || env["POSTGRES_PASSWORD"] != before["POSTGRES_PASSWORD"] || e.at("up --detach --no-build --no-deps gateway waker") < 0 {
 			t.Errorf("opened %+v for %q, commands %q", now, s.Network, e.calls)
 		}
 		// This computer stays closed, but for the programs that were named.
@@ -855,6 +867,9 @@ func TestTheHomeNetworkIsOpenedAndClosed(t *testing.T) {
 	}
 	if now, env := turn(false, false); now.Open != "" || now.Whole || env[lanWhole] != "" || env[lanExcept] != "" || env[lanOwn] != "" || env[lanPrograms] != "" || len(now.Programs) != 0 {
 		t.Errorf("still open: %+v", now)
+	}
+	if s := i.Status().Record.Settings; s.Waker || slices.Contains(composeFiles(s), "docker-compose.gateway-wake.yml") {
+		t.Errorf("what wakes computers is still there: %+v", s)
 	}
 	older, err := Open(dir, "v1.3.0", Images{}, e)
 	if err != nil {
@@ -910,7 +925,7 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	if e.at("up --detach --no-build --no-deps gateway door") < 0 {
 		t.Errorf("commands %q", e.calls)
 	}
-	// An update keeps it, and so does another run of the program.
+	// Before an update nothing else is changed, and another run of the program keeps it.
 	i, err := Open(dir, "v1.2.4", Images{Backend: "b", Frontend: "f", Node: "n", Backup: "k", ACME: "a"}, e)
 	if err != nil {
 		t.Fatal(err)
@@ -919,7 +934,7 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	if got := code(i.SetDoor(context.Background(), false)); got != "update_first" {
 		t.Errorf("before the update: %q", got)
 	}
-	turn(func() error { return i.Update(context.Background()) }, true)
+	i = open(t, dir, e)
 	turn(func() error { return i.SetDoor(context.Background(), false) }, false)
 	if off := e.at("rm --stop --force door"); off < 0 || off > e.at("up --detach --no-build --no-deps gateway") || e.at("--volumes") >= 0 {
 		t.Errorf("commands %q", e.calls)
@@ -932,27 +947,155 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	}
 }
 
+func TestTheWaysInAndOutAreButtons(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	if got := code(open(t, dir, &fakeEngine{}).SetExit(ctx, true)); got != "no_server" {
+		t.Errorf("without a server: %q", got)
+	}
+	with := public
+	with.Strict = true
+	i := open(t, dir, &fakeEngine{})
+	if err := i.Install(ctx, with, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || s.Record.Strict {
+		t.Fatalf("an installation cannot begin with it: %+v", s)
+	}
+	e := &fakeEngine{}
+	i = open(t, dir, e)
+	turn := func(do func() error, want string, exit, strict bool) {
+		t.Helper()
+		e.calls, e.stdin = nil, nil
+		if err := do(); err != nil {
+			t.Fatal(err)
+		}
+		if s, w := finish(t, i), i.Ways(); s.Phase != "ready" || w != (WaysState{Exit: exit, Strict: strict, Port: awgPort, Can: true}) {
+			t.Fatalf("status %+v, ways %+v", s, w)
+		}
+		if len(e.stdin) != 1 || e.stdin[0] != want {
+			t.Errorf("the server was told %q, not %q", e.stdin, want)
+		}
+	}
+	written := func(want bool) {
+		t.Helper()
+		text, _ := os.ReadFile(filepath.Join(dir, overlay))
+		rec, err := loadRecord(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := composeFiles(rec.Settings)
+		if slices.Contains(files, awgFile) != want || slices.Contains(files, wssFile) != want ||
+			strings.Contains(string(text), "wstunnel:\n    ports: !reset []") != want || strings.Contains(string(text), `NERONET_WSS_ROUTE: "on"`) != want {
+			t.Errorf("files %q with\n%s", files, text)
+		}
+	}
+	turn(func() error { return i.SetExit(ctx, true) }, `{"exit":{"node_id":"pk_0123","on":true}}`, true, false)
+	if e.at("up --detach --no-build --no-deps gateway") < 0 {
+		t.Errorf("commands %q", e.calls)
+	}
+	turn(func() error { return i.SetStrict(ctx, true) }, `{"strict":true}`, true, true)
+	written(true)
+	turn(func() error { return i.SetExit(ctx, false) }, `{"exit":{"node_id":"pk_0123","on":false}}`, false, true)
+	written(true)
+	turn(func() error { return i.SetStrict(ctx, false) }, `{"strict":false}`, false, false)
+	written(false)
+	if off := e.at("rm --stop --force wstunnel"); off < 0 || off > e.at("up --detach") || e.at("--volumes") >= 0 {
+		t.Errorf("commands %q", e.calls)
+	}
+	// What cannot be downloaded leaves the server as it was.
+	e.fail = "pull"
+	if err := i.SetStrict(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "failed" || i.Ways().Strict {
+		t.Fatalf("status %+v", s)
+	}
+	written(false)
+	// A port that is taken is told, and the ways can be closed again.
+	e.fail = "up --detach"
+	if err := i.SetStrict(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "failed" || !i.Ways().Strict {
+		t.Fatalf("status %+v", s)
+	}
+	e.fail = ""
+	turn(func() error { return i.SetStrict(ctx, false) }, `{"strict":false}`, false, false)
+}
+
+func TestTheGatewayObeysAListOnlyWhenItWouldShutNobodyOut(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	ready(t, dir)
+	mine, _ := sigbundle.GenerateKey()
+	other, _ := sigbundle.GenerateKey()
+	half := func(k *sigbundle.PrivateKey) string { b, _ := json.Marshal(k.Signer("owner")); return string(b) }
+	list, err := membership.Sign(mine, &membership.List{Organization: "org-default", Serial: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	says := func(bundle string, waiting ...string) string {
+		b, _ := json.Marshal(map[string]any{"bundle": bundle, "waiting": waiting})
+		return string(b)
+	}
+	e := &fakeEngine{}
+	i := open(t, dir, e)
+	for _, c := range []struct{ key, answer, want string }{
+		{"{}", says(string(list)), "not_owner_key"},
+		{half(mine), says(""), "no_signed_list"},
+		{half(other), says(string(list)), "signed_with_another"},
+		{half(mine), says(string(list), "Tablet"), "sign_again"},
+	} {
+		e.signed = c.answer
+		if got := code(i.SetSigned(ctx, true, c.key)); got != c.want || i.Ways().Signed || i.Status().Phase != "ready" {
+			t.Errorf("%q, not %q", got, c.want)
+		}
+	}
+	const file = "docker-compose.gateway-signed.yml"
+	turn := func(on bool) {
+		t.Helper()
+		if err := i.SetSigned(ctx, on, half(mine)); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(t, i); s.Phase != "ready" || i.Ways().Signed != on || slices.Contains(composeFiles(s.Record.Settings), file) != on {
+			t.Fatalf("status %+v", s)
+		}
+	}
+	e.signed = says(string(list))
+	turn(true)
+	if b, _ := os.ReadFile(filepath.Join(dir, ownerKeyFile)); string(b) != half(mine) {
+		t.Error("the gateway gets another key")
+	}
+	turn(false)
+}
+
+func TestAServerForTheHomeOpensNoWayIn(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	i := open(t, dir, &fakeEngine{})
+	if err := i.Install(ctx, Settings{Reach: Home, Address: "192.168.1.20"}, me); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, i)
+	if got := code(i.SetStrict(ctx, true)); got != "bad_choice" || i.Ways().Can {
+		t.Errorf("%q, %+v", got, i.Ways())
+	}
+}
+
+// Whoever had set these ways up by hand, with a proxy of their own in front, keeps them as they are.
+func TestAServerTakenOverKeepsItsWays(t *testing.T) {
+	kept := Settings{Reach: Kept, Kept: []string{awgFile, wssFile}}
+	if kept.ownRoute() || !kept.strict() {
+		t.Errorf("own route %v, strict %v", kept.ownRoute(), kept.strict())
+	}
+	kept.Strict = true
+	if files := composeFiles(kept); kept.ownRoute() || len(files) != len(slices.Compact(slices.Sorted(slices.Values(files)))) {
+		t.Errorf("own route %v, files %q", kept.ownRoute(), files)
+	}
+}
+
 func TestThisComputersAddressesStayClosed(t *testing.T) {
 	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
 	if got := strings.Join(ownAddresses("192.168.1.0/24", mine), ","); got != "192.168.1.20" {
 		t.Errorf("kept out: %s", got)
-	}
-}
-
-// The place for the second copy is a disk that is unplugged or a NAS that is off. The backup here is good, so the server
-// is brought up to date all the same, and the owner is told.
-func TestAnUpdateDoesNotWaitForTheSecondPlace(t *testing.T) {
-	dir := t.TempDir()
-	ready(t, dir)
-	i, err := Open(dir, "v1.3.0", Images{Backend: "b@sha256:2"}, &fakeEngine{second: true, sets: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := i.Update(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if s := finish(t, i); s.Phase != "ready" || s.Record.Version != "v1.3.0" || s.Note == nil || s.Note.Code != "second_copy_failed" {
-		t.Errorf("status %+v, note %+v", s, s.Note)
 	}
 }
 

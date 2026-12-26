@@ -122,6 +122,24 @@ describe('the filter for names', () => {
     if (db) await db.cleanup();
   });
 
+  it('tells a person whose names a filter at home sees', async () => {
+    assert.strictEqual((await choose(gateway, { mode: 'own', resolver: '192.168.1.5' })).status, 200);
+    await pool.query(
+      `INSERT INTO nodes (id, user_id, name, public_key, role, organization_id, overlay_ipv4, overlay_ipv6, device_kind, gateway_node_id)
+       VALUES ('names-phone', 'names-member', 'phone', $1, 'CLIENT_ORIGIN', $2, '100.91.0.9', 'fd91::9', 'profile', $3)`,
+      [crypto.randomBytes(32).toString('hex'), ORG, gateway.id]
+    );
+    const mine = async (who) => (await send(who, 'get', `${FILTER}/mine`)).body;
+    try {
+      assert.deepStrictEqual([await mine('member'), await mine('admin')], [{ devices: ['phone'] }, { devices: [] }]);
+      await choose(gateway, { mode: 'lists' });
+      assert.deepStrictEqual(await mine('member'), { devices: [] });
+    } finally {
+      await pool.query("DELETE FROM nodes WHERE id = 'names-phone'");
+      await choose(gateway, { mode: 'none' });
+    }
+  });
+
   it('is off, and asks nobody, until an administrator turns it on', async () => {
     await NameLists.sweep();
     assert.deepStrictEqual(asked, []);

@@ -7,8 +7,12 @@ import {
   MESH_CIDR,
   deviceAt,
   deviceName,
+  destinationOf,
+  groupIdOf,
   serviceOf,
+  sourceOf,
   trafficOf,
+  type NamedGroup,
   type Protocol,
   type Traffic
 } from './ruleModel';
@@ -25,8 +29,15 @@ export function trafficWords(t: TFunction, traffic: Traffic): string {
     : t('services.portRange', { protocol: name, from: port_start, to: port_end });
 }
 
-/** The device's name, "All devices", or the address when it names something else. */
-export function endWords(t: TFunction, cidr: string, nodes: readonly MeshNode[]): string {
+/** The device's name, that of a group, "All devices", or the address when it names something else. */
+export function endWords(
+  t: TFunction,
+  cidr: string,
+  nodes: readonly MeshNode[],
+  groups: readonly NamedGroup[] = []
+): string {
+  const group = groupIdOf(cidr);
+  if (group) return t('ends.group', { name: groups.find((g) => g.id === group)?.name ?? group });
   if (cidr === MESH_CIDR) return t('ends.allDevices');
   if (cidr === ANY_CIDR) return t('anyAddress');
   const device = deviceAt(cidr, nodes);
@@ -40,11 +51,12 @@ export function verdictWhy(t: TFunction, result: AclSimulationResult, nodes: rea
   if (/home network|may (not )?use|^A rule closes/.test(reason))
     return t(allowed ? 'preview.homeYes' : 'preview.homeNo');
   if (rule) {
+    const groups = [rule.source_group, rule.destination_group].filter((g) => g !== undefined);
     return t('preview.matchedRule', {
       priority: rule.priority,
       action: t(rule.action === 'ACCEPT' ? 'form.actionAccept' : 'form.actionDrop'),
-      from: endWords(t, rule.source_cidr ?? '', nodes),
-      to: endWords(t, rule.destination_cidr ?? '', nodes),
+      from: endWords(t, sourceOf(rule), nodes, groups),
+      to: endWords(t, destinationOf(rule), nodes, groups),
       what: trafficWords(t, trafficOf(rule))
     });
   }

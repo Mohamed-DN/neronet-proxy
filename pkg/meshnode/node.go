@@ -105,6 +105,8 @@ type Params struct {
 	LANWhole LANWhole
 	// LANOwn names the computer around a node in a container (lannetwork.go).
 	LANOwn LANOwn
+	// LANWakeSocket leads to the helper that wakes computers for a node in a container (lanwakehelper.go).
+	LANWakeSocket string
 	// PostQuantum is "preferred" (also when empty), "required" or "off": see postquantum.go.
 	PostQuantum PostQuantumMode
 	// PostQuantumProfiles says that this node serves stock WireGuard devices although PostQuantum is
@@ -532,7 +534,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		}
 	}
 	if mode != dataplane.ModeOff {
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability)
 		if p.DoorSocket != "" {
 			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
 		}
@@ -706,6 +708,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					if !hbResp.Acknowledged {
 						log.Printf("[SOVEREIGN-NODE] WARNING: control plane did not acknowledge heartbeat for %s", nodeID)
 					}
+
+					netmaps.checkServices(ctx, ctrlClient, hbResp.ServiceChecks)
 
 					// Asked for a new key. On success the node starts again with it, so this loop ends; on
 					// failure it is asked again at the next beat.
@@ -1253,6 +1257,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		LANNetworks:     p.LANNetworks,
 		LANWhole:        p.LANWhole,
 		LANOwn:          p.LANOwn,
+		LANWakeSocket:   p.LANWakeSocket,
 		PostQuantum:     p.PostQuantum,
 
 		PostQuantumProfiles: p.PostQuantumProfiles,

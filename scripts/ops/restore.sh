@@ -96,6 +96,6 @@ else
   tool backup-restore verify-db --repo "$repository" --set "$set_id"
   tool backup-restore verify-volume --repo "$repository" --set "$set_id"
   # The version counters go ahead, and the dead man's switches get their time again: see settle-db.sql.
-  tool backup-restore settle-db
+  tool backup-restore settle-db --restored
   echo "restored set $set_id ($repository); restart backend and frontend after checking deployment secrets"
 fi

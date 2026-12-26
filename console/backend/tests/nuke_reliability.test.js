@@ -6,6 +6,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { NAMESPACE, initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const { settleAuditWrites } = require('../utils/audit');
 const NukeEngine = require('../modules/nuke/NukeEngine');
+const AccountRemoval = require('../services/AccountRemoval');
 const nukeModule = require('../modules/nuke');
 const AclEngine = require('../services/AclEngine');
 const EnrollmentService = require('../services/EnrollmentService');
@@ -48,6 +49,24 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     closeValkey();
     if (dbHelper) await dbHelper.cleanup();
   });
+
+  /** A year passes for the database right after the round has given the time back. */
+  async function clockSteps() {
+    const realQuery = pool.query.bind(pool);
+    pool.query = async (text, ...rest) => {
+      const result = await realQuery(text, ...rest);
+      if (/THEN next_deadline_at/.test(text)) {
+        await realQuery(
+          `UPDATE dead_man_switch SET updated_at = updated_at - INTERVAL '1 year',
+                  next_deadline_at = next_deadline_at - INTERVAL '1 year'`
+        );
+      }
+      return result;
+    };
+    return () => {
+      pool.query = realQuery;
+    };
+  }
 
   it('does not report a check-in the database did not record', async () => {
     await addUserWithSwitch('usr-dms-hb', { expired: false });
@@ -163,7 +182,7 @@ describe("The dead man's switch fails loudly and destroys once", () => {
   it('does not say that a timer is set or taken back when the database did not record it', async () => {
     await addUserWithSwitch('usr-dms-db', { expired: false });
     const inAnHour = new Date(Date.now() + 3600_000).toISOString();
-    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 86_400 };
+    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86_400 };
     const realQuery = pool.query.bind(pool);
     pool.query = (text, ...rest) =>
       /^\s*(UPDATE users SET scheduled|INSERT INTO dead_man)/.test(text)
@@ -185,13 +204,19 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     await addUserWithSwitch('usr-root-1', { expired: false });
     await addUserWithSwitch('usr-root-2', { expired: false });
     assert.strictEqual(await checkInReminder(), null);
-    await NukeEngine.setupOwnerDMS('usr-root-1', { passphrase: 'first-phrase', heartbeat_interval_seconds: 86_400 });
-    await NukeEngine.setupOwnerDMS('usr-root-2', { passphrase: 'second-phrase', heartbeat_interval_seconds: 172_800 });
+    await NukeEngine.setupOwnerDMS('usr-root-1', {
+      passphrase: 'first-phrase',
+      heartbeat_interval_seconds: 7 * 86_400
+    });
+    await NukeEngine.setupOwnerDMS('usr-root-2', {
+      passphrase: 'second-phrase',
+      heartbeat_interval_seconds: 14 * 86_400
+    });
 
     const { rows } = await pool.query(
       "SELECT user_id, heartbeat_interval_seconds::int AS every FROM dead_man_switch WHERE switch_tier = 'owner_global'"
     );
-    assert.deepStrictEqual(rows, [{ user_id: 'usr-root-2', every: 172_800 }]);
+    assert.deepStrictEqual(rows, [{ user_id: 'usr-root-2', every: 14 * 86_400 }]);
     await assert.rejects(() => NukeEngine.heartbeatOwnerDMS('usr-root-1', 'first-phrase'), /Invalid owner passphrase/);
     assert.strictEqual((await NukeEngine.heartbeatOwnerDMS('usr-root-1', 'second-phrase')).success, true);
     assert.match(await checkInReminder(), /check in to it now/);
@@ -213,7 +238,7 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     // Two administrators at once: the last one wins, and neither gets an error.
     await Promise.all(
       ['usr-root-1', 'usr-root-2'].map((id) =>
-        NukeEngine.setupOwnerDMS(id, { passphrase: `of-${id}`, heartbeat_interval_seconds: 86_400 })
+        NukeEngine.setupOwnerDMS(id, { passphrase: `of-${id}`, heartbeat_interval_seconds: 7 * 86_400 })
       )
     );
     const winner = (await NukeEngine.getOwnerDMSStatus()).set_by;
@@ -257,7 +282,7 @@ describe("The dead man's switch fails loudly and destroys once", () => {
       await assert.rejects(() => personal(seconds), { status: 400 }, `personal ${seconds}`);
       await assert.rejects(() => platform(seconds), { status: 400 }, `platform ${seconds}`);
     }
-    await assert.rejects(() => platform(3600), { status: 400 });
+    await assert.rejects(() => platform(6 * 86_400), { status: 400 });
     await assert.rejects(() => platform(400 * 86_400), { status: 400 });
   });
 
@@ -286,7 +311,7 @@ describe("The dead man's switch fails loudly and destroys once", () => {
   });
 
   it('gives the switches of a restored server their time again', async () => {
-    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 172_800 };
+    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 14 * 86_400 };
     await addUserWithSwitch('usr-dms-away', { expired: true });
     await NukeEngine.setupOwnerDMS('usr-root-old', setting);
     await pool.query(
@@ -344,6 +369,42 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     );
   });
 
+  it('erases nothing when the clock steps ahead between giving the time back and looking who is due', async () => {
+    const back = await clockSteps();
+    await addUserWithSwitch('usr-root-clock', { expired: false });
+    await addUserWithSwitch('usr-dms-clock', { expired: false });
+    await NukeEngine.setupOwnerDMS('usr-root-clock', {
+      passphrase: 'a-phrase',
+      heartbeat_interval_seconds: 7 * 86_400
+    });
+    try {
+      await NukeEngine.checkExpiredDeadManSwitches();
+    } finally {
+      back();
+    }
+    const { rows } = await pool.query("SELECT id FROM users WHERE id LIKE 'usr-%-clock' ORDER BY id");
+    assert.deepStrictEqual(
+      rows.map((row) => row.id),
+      ['usr-dms-clock', 'usr-root-clock']
+    );
+    assert.strictEqual((await NukeEngine.getOwnerDMSStatus()).status, 'active');
+    // The next round takes the step into account.
+    await NukeEngine.checkExpiredDeadManSwitches();
+    assert.ok((await NukeEngine.getOwnerDMSStatus()).seconds_remaining > 6 * 86_400);
+    await pool.query("DELETE FROM users WHERE id LIKE 'usr-%-clock'");
+  });
+
+  it('says that the switch of the platform is off when the account that set it goes', async () => {
+    await addUserWithSwitch('usr-root-gone', { expired: false });
+    await NukeEngine.setupOwnerDMS('usr-root-gone', { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86_400 });
+    await AccountRemoval.deleteAccount('usr-root-gone', { id: 'usr-root-gone', username: 'usr-root-gone' });
+    assert.strictEqual((await NukeEngine.getOwnerDMSStatus()).configured, false);
+    const { rows } = await pool.query(
+      "SELECT message FROM audit_events WHERE event_type = 'NUKE_SWITCH_OFF' ORDER BY sequence_num DESC LIMIT 1"
+    );
+    assert.match(rows[0]?.message, /the account of usr-root-gone, who had set it, was deleted/);
+  });
+
   it('deletes no account by its date while the clock may be wrong', async () => {
     await addUserWithSwitch('usr-sched-clock', { expired: false });
     await pool.query("UPDATE users SET scheduled_deletion_at = NOW() - INTERVAL '1 day' WHERE id = 'usr-sched-clock'");
@@ -362,7 +423,7 @@ describe("The dead man's switch fails loudly and destroys once", () => {
 
   // Last: it erases the database of these tests.
   it('erases the platform to the end, however often that is interrupted', async () => {
-    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 86_400 };
+    const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86_400 };
     const platformSwitch = async () =>
       (await pool.query("SELECT status FROM dead_man_switch WHERE switch_tier = 'owner_global'")).rows[0]?.status;
     const people = async () => (await pool.query('SELECT id FROM users ORDER BY id')).rows.map((row) => row.id);

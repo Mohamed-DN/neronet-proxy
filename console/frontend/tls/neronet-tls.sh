@@ -27,6 +27,7 @@
 #   healthz.conf  the status of the loopback /healthz: 503 while there is no certificate
 #   hsts.conf     Strict-Transport-Security for the console document (acme only)
 #   http01.conf   the port 80 server (acme only)
+#   strict.conf   the way to the WebSocket tunnel, when NERONET_WSS_ROUTE is "on"
 set -u
 
 DIR=/etc/nginx/neronet
@@ -57,6 +58,35 @@ return 200 "ok\n";
 EOF
   put hsts.conf < /dev/null
   put http01.conf < /dev/null
+}
+
+# The path is a secret that people's laptops hold, so it stays out of both logs: the one of errors names the request too,
+# whenever the service behind it is away. nginx starts without that service, and answers 502 there.
+strict_route() {
+  if [ "${NERONET_WSS_ROUTE:-}" != on ]; then
+    put strict.conf < /dev/null
+    return
+  fi
+  case "${NERONET_WSS_PATH_PREFIX:-}" in
+    '' | *[!A-Za-z0-9_-]*) die "NERONET_WSS_ROUTE=on needs NERONET_WSS_PATH_PREFIX, letters, digits, _ and - only" ;;
+  esac
+  [ "${#NERONET_WSS_PATH_PREFIX}" -ge 16 ] || die "NERONET_WSS_PATH_PREFIX is too short to be a secret"
+  put strict.conf << EOF
+location /$NERONET_WSS_PATH_PREFIX/ {
+    access_log off;
+    error_log /dev/null emerg;
+    set \$wss_upstream "wstunnel:8444";
+    proxy_pass http://\$wss_upstream\$request_uri;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host \$host;
+    proxy_set_header Cookie "";
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+}
+EOF
 }
 
 tls_pending() {
@@ -165,6 +195,7 @@ watch() {
 
 setup() {
   mkdir -p "$DIR"
+  strict_route
   case "$MODE" in
     internal)
       tls_internal

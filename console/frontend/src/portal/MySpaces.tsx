@@ -17,7 +17,6 @@ import {
 import { useMyServices } from '../services/queries/services';
 import { NAME, failureText, spaceAddress, spaceRefusal, spaceSize, usedOf, wholeGib } from '../services/spaceWords';
 import { Button } from '../ui/Button';
-import { CodeText } from '../ui/CodeText';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
 import { FormField } from '../ui/FormField';
@@ -25,10 +24,9 @@ import { WithHint } from '../ui/Hint';
 import { Input } from '../ui/Input';
 import { OwnPasswordField } from '../ui/OwnPasswordField';
 import { RowList } from '../ui/RowList';
-import { Segmented } from '../ui/Segmented';
 import { Select } from '../ui/Select';
 import { useToast } from '../ui/Toast';
-import { PLATFORMS, detectPlatform, type Platform } from './platform';
+import { HowToOpen } from './HowToOpen';
 
 function Problem({ error }: { error: unknown }) {
   const { t } = useTranslation('spaces');
@@ -134,7 +132,6 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
 /** Address, name, password and the steps, for the device in the person's hand or another one. */
 function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void }) {
   const { t } = useTranslation(['spaces', 'portal']);
-  const [platform, setPlatform] = useState<Platform>(() => detectPlatform() ?? 'windows');
   const show = useSpacePassword();
   const lost = useNewSpacePassword();
   const { data: services = [] } = useMyServices();
@@ -142,14 +139,6 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
   const [own, setOwn] = useState('');
   // Only here, and gone with the dialog.
   const password = show.data?.password;
-  const line = (label: string, value: string) => (
-    <div>
-      <dt className="text-caption text-muted">{label}</dt>
-      <dd>
-        <CodeText copyable>{value}</CodeText>
-      </dd>
-    </div>
-  );
 
   return (
     <Dialog
@@ -164,18 +153,13 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
         </Button>
       }
     >
-      <div className="space-y-5">
-        <Segmented
-          label={t('open.device')}
-          value={platform}
-          onChange={setPlatform}
-          options={PLATFORMS.map((p) => ({ value: p, label: t(`add.platform.${p}`, { ns: 'portal' }) }))}
-        />
-        <dl className="space-y-3">
-          {line(t('open.address'), spaceAddress(space, platform))}
-          {line(t('open.user'), space.name)}
-          {password && line(t('open.password'), password)}
-        </dl>
+      <HowToOpen
+        addressFor={(platform) => spaceAddress(space, platform)}
+        lines={[
+          [t('open.user'), space.name],
+          ...(password ? [[t('open.password'), password] as [string, string]] : [])
+        ]}
+      >
         {password ? (
           <p role="status" className="rounded-control bg-warning-subtle p-3 text-body text-content">
             {t('open.once')}
@@ -211,15 +195,10 @@ function OpenDialog({ space, onClose }: { space: MySpace; onClose: () => void })
         {!/^(own_password_|sign_in_again)/.test((show.error as { code?: string } | null)?.code ?? '') && (
           <Problem error={show.error} />
         )}
-        <ol className="list-decimal space-y-2 ps-5 text-body text-content">
-          {(['first', 'second', 'third'] as const).map((step) => (
-            <li key={step}>{t(`steps.${platform}.${step}`)}</li>
-          ))}
-        </ol>
-        <p className="text-caption text-muted">
-          {t(!way?.granted || way.available ? 'open.away' : way.needs_device ? 'open.noDevice' : 'open.shut')}
-        </p>
-      </div>
+      </HowToOpen>
+      <p className="mt-5 text-caption text-muted">
+        {t(!way?.granted || way.available ? 'open.away' : way.needs_device ? 'open.noDevice' : 'open.shut')}
+      </p>
     </Dialog>
   );
 }

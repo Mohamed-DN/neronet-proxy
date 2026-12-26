@@ -117,6 +117,16 @@ describe('MeRoute', () => {
     expect(screen.getByText('Not connected yet')).toBeInTheDocument();
   });
 
+  it('says that a filter in a home sees the names of the sites, and on which devices', async () => {
+    auth.user = { id: 'u1', username: 'anna', role: 'user' };
+    const nodes = stubApi(() => json({ nodes: [ANNA_PHONE] }));
+    vi.stubGlobal('fetch', (url: string) =>
+      url.includes('/name-filter/mine') ? Promise.resolve(json({ devices: ['Anna phone'] })) : nodes(url)
+    );
+    await renderMe();
+    expect(await screen.findByText(/^On Anna phone the names of the sites you open/)).toBeInTheDocument();
+  });
+
   it('shows the name a device is reachable by, as text, only when it has one', async () => {
     auth.user = { id: 'u1', username: 'anna', role: 'user', org_role: 'member' };
     stubApi(() =>

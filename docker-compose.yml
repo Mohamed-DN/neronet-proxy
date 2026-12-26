@@ -28,6 +28,9 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# NERONET_RESTART=always brings a server back also after its engine alone has died. Docker then stops the containers that
+# went on running, counts that as somebody's wish, and "unless-stopped" leaves them off, after the next power cut too.
+# With "always" a container that you stop comes back with the engine: "down" is what ends it. neronet-server sets it.
 x-node-build: &node-build
   # Every node-image service builds from the same recipe. Naming the image once
   # lets Compose build it a single time per `up --build`.
@@ -35,7 +38,7 @@ x-node-build: &node-build
     context: .
     dockerfile: docker/Dockerfile.node
   image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
-  restart: unless-stopped
+  restart: ${NERONET_RESTART:-unless-stopped}
   logging: *logging
   networks:
     - neronet-isolated-mesh
@@ -152,7 +155,7 @@ services:
   # 1. PostgreSQL 18
   postgres:
     image: postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     environment:
       - POSTGRES_USER=neronet
@@ -172,7 +175,7 @@ services:
   # 2. Valkey 9.1 (Redis-compatible in-memory state bus and session store)
   valkey:
     image: valkey/valkey:9.1-alpine@sha256:c2047d12bffb8c00e1aafbb2b64322250bc3ca09a3da7e0cb740d678969e94bc
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     volumes:
       - valkey_data:/data
@@ -190,7 +193,7 @@ services:
     build:
       context: ./console/backend
       dockerfile: Dockerfile
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     ports:
       - "127.0.0.1:${NERONET_API_PORT:-8081}:8081"
@@ -285,7 +288,7 @@ services:
     build:
       context: ./console/frontend
       dockerfile: Dockerfile
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     environment:
       # The reverse proxy allowed to name the real client (docker-compose.proxy.yml).
@@ -427,7 +430,7 @@ services:
   backup:
     <<: *backup
     profiles: ["backup"]
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     # Long enough for a running cycle to finish; restic copes with being killed, but a
     # cycle that is allowed to end leaves nothing for the next one to clean up.
@@ -493,7 +496,7 @@ services:
   postgres-debug:
     profiles: ["debug-ports"]
     image: alpine/socat:1.8.0.1
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     command: ["TCP-LISTEN:5432,fork,reuseaddr", "TCP:postgres:5432"]
     ports:
@@ -507,7 +510,7 @@ services:
   valkey-debug:
     profiles: ["debug-ports"]
     image: alpine/socat:1.8.0.1
-    restart: unless-stopped
+    restart: ${NERONET_RESTART:-unless-stopped}
     logging: *logging
     command: ["TCP-LISTEN:6379,fork,reuseaddr", "TCP:valkey:6379"]
     ports:

@@ -74,3 +74,52 @@ func TestOnlyTheControlPlanesOwnWordExcludesANode(t *testing.T) {
 		}
 	}
 }
+
+// While a server is being updated, everything is answered with 503 (ADR 0078). To a device that is no answer at all: it
+// keeps its credential, does not enrol again, and is not out of the mesh.
+func TestAServerBeingUpdatedRefusesNobody(t *testing.T) {
+	status := http.StatusServiceUnavailable
+	carried := ""
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		carried = r.Header.Get("Authorization")
+		if r.URL.Path == "/v4/control/heartbeat" && status == http.StatusOK {
+			_ = json.NewEncoder(w).Encode(HeartbeatResponse{Acknowledged: true, NewCredential: "nnt1_new"})
+			return
+		}
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"error":"The server is being updated. Try again in a few minutes.","code":"updating"}`))
+	}))
+	defer s.Close()
+	ctx := context.Background()
+	c := NewClient(s.URL)
+	c.SetAuthToken("fleet")
+	beat := func() error { _, err := c.SendHeartbeat(ctx, "n", nil, 0, 0, 0, 0, false); return err }
+	status = http.StatusOK
+	if err := beat(); err != nil {
+		t.Fatal(err)
+	}
+	for _, status = range []int{http.StatusServiceUnavailable, http.StatusBadGateway} {
+		for name, call := range map[string]func() error{
+			"heartbeat": beat,
+			"netmap":    func() error { _, err := c.Netmap(ctx, "n", 0); return err },
+			"changes":   func() error { _, err := c.AwaitChange(ctx, 0); return err },
+			"probes":    func() error { _, err := c.PollProbes(ctx); return err },
+			"rules":     func() error { _, _, err := c.SyncACLs(ctx, "n", 0); return err },
+			"routes":    func() error { _, _, err := c.SyncRoutes(ctx, "n", 0); return err },
+			"challenge": func() error { _, err := c.GetChallenge(ctx); return err },
+		} {
+			err := call()
+			if err == nil {
+				t.Errorf("%s: %d passes for an answer", name, status)
+			}
+			for _, refusal := range []error{ErrUnauthorized, ErrNodeUnknown, ErrExcluded, ErrKeyRotated, ErrChangesUnsupported} {
+				if errors.Is(err, refusal) {
+					t.Errorf("%s: %d is taken for %q", name, status, refusal)
+				}
+			}
+			if name != "challenge" && carried != "Bearer nnt1_new" {
+				t.Errorf("%s: after %d the node sent %q", name, status, carried)
+			}
+		}
+	}
+}

@@ -28,6 +28,11 @@ const FORGOTTEN_DAYS = 7;
 const QUIET_MINUTES = 60;
 /** The least time between two alerts from one cause: whoever controls it can always make more. */
 const CAUSE_MINUTES = 10;
+/** How long before the switch of the platform erases everything it is told, each day again. */
+const ERASE_SOON = "LEAST(d.heartbeat_interval_seconds / 4 * INTERVAL '1 second', INTERVAL '7 days')";
+/** The switch that erases soon. While nothing has looked at it for minutes its date may still move: the time off is given back. */
+const ERASING_SOON = `d.switch_tier = 'owner_global' AND d.status = 'active' AND d.next_deadline_at < NOW() + ${ERASE_SOON}
+     AND d.updated_at BETWEEN NOW() - INTERVAL '5 minutes' AND NOW() + INTERVAL '5 minutes'`;
 /** What the private half of the identity is sealed for. No organisation has this id. */
 const SEALED_FOR = 'server:push';
 /** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
@@ -72,6 +77,11 @@ const OPEN = `
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
+  -- Somebody cannot open a service and says so (ADR 0079).
+  SELECT 'trouble:' || c.id, 'trouble', s.organization_id, 'troubles-of:' || md5(c.user_id), NULL, FALSE
+    FROM service_checks c JOIN services s ON s.id = c.service_id JOIN nodes n ON n.id = s.node_id
+   WHERE c.told_at IS NOT NULL AND ${visible}
+  UNION ALL
   -- Somebody asks for a file space, or for a new password of theirs (ADR 0071).
   SELECT CASE s.status WHEN 'waiting' THEN 'space:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
          FALSE
@@ -87,7 +97,10 @@ const OPEN = `
      AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
      AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
           OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id)
-          OR EXISTS (SELECT 1 FROM services h WHERE h.node_id = n.id AND h.lan_network IS NOT NULL))
+          OR EXISTS (SELECT 1 FROM services h WHERE h.node_id = n.id AND h.lan_network IS NOT NULL)
+          -- The computer with the storage server, which says nothing more itself then. One that said it stops has its time.
+          OR EXISTS (SELECT 1 FROM storage_servers s WHERE s.node_id = n.id AND ${StorageAlerts.REMEMBERED}
+                       AND (NOT s.stopped OR s.heard_at < NOW() - INTERVAL '${StorageAlerts.STOPPED_MINUTES} minutes')))
   UNION ALL
   -- Each problem is news once, and again when it becomes urgent. Hashed, because the parts together are longer
   -- than a subject may be.
@@ -171,6 +184,27 @@ const OPEN = `
    WHERE m.role IN ('owner', 'admin') AND u.role <> 'super-admin' AND u.status = 'active'
      AND GREATEST(m.authority_since, u.authority_since) > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
   UNION ALL
+  -- The disk of this server (ServerDisk.js), for whoever runs the platform.
+  SELECT 'server-disk:' || d.level || ':' || EXTRACT(EPOCH FROM d.since)::bigint, 'server-disk', '${DEFAULT_ORG}',
+         'the-server', NULL, TRUE
+    FROM server_disk d WHERE d.level <> 'fine' AND d.measured_at > NOW() - INTERVAL '10 minutes'
+  UNION ALL
+  -- The switch of the platform erases everything soon (ADR 0081): told with a quarter of its time left, or a week, and then
+  -- once a day.
+  SELECT 'erase-soon:' || FLOOR(EXTRACT(EPOCH FROM d.next_deadline_at - NOW()) / 86400)::int || ':'
+           || EXTRACT(EPOCH FROM d.last_heartbeat_at)::bigint, 'erase-soon', '${DEFAULT_ORG}', NULL, NULL, TRUE
+    FROM dead_man_switch d WHERE ${ERASING_SOON}
+  UNION ALL
+  -- Somebody set it, changed it or turned it off. Also whoever did it is told: it may be another person with their password.
+  SELECT 'erase-changed:' || a.id, CASE a.event_type WHEN 'NUKE_SWITCH_OFF' THEN 'erase-off' ELSE 'erase-set' END,
+         '${DEFAULT_ORG}', NULL, NULL, TRUE
+    FROM audit_events a
+   WHERE a.event_type IN ('NUKE_SWITCH_SET', 'NUKE_SWITCH_OFF') AND a.created_at > NOW() - INTERVAL '1 day'
+  UNION ALL
+  -- This server was off (ServerStops.js). Told once the devices had time to come back, so that it can say whether they did.
+  SELECT 'server-off:' || EXTRACT(EPOCH FROM o.stopped_at)::bigint, 'server-off', '${DEFAULT_ORG}', NULL, NULL, TRUE
+    FROM server_stops o WHERE $1 AND o.back_at > NOW() - INTERVAL '1 day'
+  UNION ALL
   SELECT 'administrator:' || u.id || ':' || (EXTRACT(EPOCH FROM u.authority_since) * 1000000)::bigint,
          'administrator', '${DEFAULT_ORG}', 'administrators-of-the-platform', u.id, TRUE
     FROM users u
@@ -196,6 +230,7 @@ const RUNS_IT = `(${MAY_HEAR}) OR (u.status = 'active' AND EXISTS (SELECT 1 FROM
   WHERE m.user_id = u.id AND m.organization_id = b.organization_id AND m.role IN ('owner', 'admin')))`;
 
 let push = WebPush.send;
+let retriesOf = RETRY_MS;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
 
 /** This server's identity, made the first time it is needed. A browser subscribes to its public half. */
@@ -239,6 +274,31 @@ async function overview(userId) {
   return { public_key: (await identity()).publicKey, browsers: rows };
 }
 
+/** Whether an alert of an organisation reaches somebody: a browser that is turned on and got the last one. */
+async function anybodyHears(organizationId) {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
+      WHERE b.organization_id = $1 AND b.failed_at IS NULL AND (${RUNS_IT}) LIMIT 1`,
+    [organizationId]
+  );
+  return rowCount === 1;
+}
+
+/** When the switch of the platform erases everything, once that is near enough to be told; null before. */
+async function erasesSoonAt() {
+  const { rows } = await getPgPool().query(`SELECT d.next_deadline_at FROM dead_man_switch d WHERE ${ERASING_SOON}`);
+  return rows[0]?.next_deadline_at ?? null;
+}
+
+/** Whether what concerns the whole server reaches somebody who runs it. */
+async function platformHears() {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
+      WHERE b.failed_at IS NULL AND u.role = 'super-admin' AND (${RUNS_IT}) LIMIT 1`
+  );
+  return rowCount === 1;
+}
+
 /** Whether an account may be told what waits in an organisation. */
 async function mayHear(userId, organizationId) {
   const { rowCount } = await getPgPool().query(
@@ -258,7 +318,7 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
       WHERE (SELECT COUNT(*) FROM alert_browsers WHERE user_id = $3 AND endpoint_hash <> $4) < ${MAX_BROWSERS}
      ON CONFLICT (endpoint_hash) DO UPDATE SET organization_id = $2, user_id = $3, subscription = $5, label = $6,
        language = $7, failed_at = NULL
-     RETURNING id`,
+     RETURNING id, sent_at IS NULL AS untold`,
     [
       `alr-${crypto.randomUUID()}`,
       organizationId,
@@ -269,7 +329,10 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
       language
     ]
   );
-  return rows[0]?.id ?? null;
+  if (rows.length === 0) return null;
+  // From here on every sweep finds this browser. Text, because a Date has no microseconds.
+  const { rows: clock } = await pool.query('SELECT clock_timestamp()::text AS since');
+  return { ...rows[0], ...clock[0] };
 }
 
 /** By its id, or by the hash of its address: that is what a browser knows of itself when somebody signs out in it. */
@@ -282,7 +345,7 @@ async function removeBrowser(userId, id) {
 }
 
 /** One message to one browser, and what became of it. */
-async function tell(browser, message, server, retries = RETRY_MS) {
+async function tell(browser, message, server, retries = retriesOf) {
   const pool = getPgPool();
   let outcome = 'failed';
   try {
@@ -320,7 +383,7 @@ async function trial(userId, id) {
  * it. What a stop of the server cut off is told once more, and what the push service did not take is tried for an hour; the
  * console shows its reason meanwhile.
  */
-async function sweep({ settled = true } = {}) {
+async function sweep({ settled: known = true } = {}) {
   const pool = getPgPool();
   // Opened before anything is marked as told: without the key nobody could be.
   const anybody = await pool.query('SELECT 1 FROM alert_browsers LIMIT 1');
@@ -329,12 +392,12 @@ async function sweep({ settled = true } = {}) {
     `WITH open AS (${OPEN}),
           ended AS (UPDATE alerts_told a SET ended_at = NOW()
                      WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                       -- Whether a device is silent is not known yet.
-                       AND ($1 OR a.subject NOT LIKE 'silent%')),
+                       -- What takes a while to be known after a start is not over because of that.
+                       AND ($1 OR a.subject NOT SIMILAR TO '(silent|server-off)%')),
           forgotten AS (DELETE FROM alerts_told a
                          WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                           AND ($1 OR a.subject NOT LIKE 'silent%')),
+                           AND ($1 OR a.subject NOT SIMILAR TO '(silent|server-off)%')),
           -- New, back after an end and not told within the hour, or not finished: cut off once, or refused.
           told AS (INSERT INTO alerts_told AS a (subject, organization_id, device)
                    SELECT subject, organization_id, device FROM open
@@ -344,70 +407,111 @@ async function sweep({ settled = true } = {}) {
                        WHERE r.device = open.device AND r.told_at > NOW() - INTERVAL '${CAUSE_MINUTES} minutes'
                          AND r.told_at <= NOW() -- a later one is from before the clock was set back
                          AND (r.finished_at IS NOT NULL OR r.subject <> open.subject))
-                   ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL,
+                   ON CONFLICT (subject) DO UPDATE SET told_at = NOW(), ended_at = NULL, finished_at = NULL, reached = FALSE,
                        tries = CASE WHEN a.finished_at IS NULL THEN a.tries + 1 ELSE 1 END,
                        refused = CASE WHEN a.finished_at IS NULL THEN a.refused ELSE 0 END
-                     WHERE (a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes')
+                     -- Back after an end, or it reached nobody: once an hour.
+                     WHERE ((a.ended_at IS NOT NULL OR (a.finished_at IS NOT NULL AND NOT a.reached))
+                            AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes')
                         OR (a.finished_at IS NULL AND a.tries - a.refused < 2
                             AND a.told_at < NOW() - INTERVAL '${CUT_OFF_MINUTES} minutes')
                    RETURNING subject)
      SELECT open.* FROM open JOIN told USING (subject)`,
-    [settled, EXIT_ROLES]
+    [known, EXIT_ROLES]
   );
   if (fresh.length === 0) return 0;
-  const { told, unheard } = server ? await tellAll(fresh, server) : { told: 0, unheard: new Set() };
+  const { told, reached, unheard } = server ? await tellAll(fresh, server) : { told: 0, reached: [], unheard: [] };
   await pool.query(
-    `UPDATE alerts_told SET refused = refused + (subject = ANY($2))::int,
+    `UPDATE alerts_told SET refused = refused + (subject = ANY($2))::int, reached = reached OR subject = ANY($3),
             finished_at = CASE WHEN subject = ANY($2) AND refused + 1 < ${MOST_REFUSED} THEN NULL ELSE NOW() END
       WHERE subject = ANY($1)`,
-    [fresh.map((f) => f.subject), [...unheard]]
+    [fresh.map((f) => f.subject), unheard, reached]
   );
   return told;
 }
 
 /**
- * Tells everybody who may hear it: one message for each kind. Answers with how many were delivered, and which subjects
- * were sent to somebody and reached no one.
+ * Tells a browser that was just turned on what is open already: until now nobody may have heard of it. What no sweep has
+ * told yet is left to the next one, which tells this browser too, and so did those that began `since` it is there.
  */
-async function tellAll(fresh, server) {
+async function catchUp(id, since) {
+  const pool = getPgPool();
+  const { rows: open } = await pool.query(
+    `SELECT open.* FROM (${OPEN}) open JOIN alerts_told a USING (subject)
+      WHERE a.finished_at IS NOT NULL AND (a.told_at < $3 OR NOT a.reached)`,
+    [settled(), EXIT_ROLES, since]
+  );
+  if (open.length === 0) return;
+  const { reached } = await tellAll(open, await openIdentity(), id);
+  await pool.query('UPDATE alerts_told SET reached = TRUE WHERE subject = ANY($1)', [reached]);
+}
+
+/**
+ * Tells everybody who may hear it, or one browser of theirs: one message for each kind. Answers with how many messages were
+ * delivered, which subjects reached somebody, and which were sent and reached no one.
+ */
+async function tellAll(fresh, server, only = null) {
   const { rows: browsers } = await getPgPool().query(
     `SELECT b.*, u.role = 'super-admin' AS on_platform, (${MAY_HEAR}) AS acts
-       FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE ${RUNS_IT}`
+       FROM alert_browsers b JOIN users u ON u.id = b.user_id WHERE ($1::text IS NULL OR b.id = $1) AND (${RUNS_IT})`,
+    [only]
   );
   const concerns = (browser, f) => {
     if (f.kind === 'password') return f.about === browser.user_id;
     if (f.about === browser.user_id) return false;
+    if (f.kind.startsWith('erase-') || f.kind.startsWith('server-')) return browser.on_platform;
     // Who runs the platform hears of every organisation's: in one of a single person nobody else could.
     if (f.kind === 'administrator' && browser.on_platform) return true;
     if (f.platform) return false;
     return f.organization_id === browser.organization_id && (browser.acts || f.kind === 'administrator');
   };
+  const off = fresh.some((f) => f.kind === 'server-off') ? await require('./ServerStops').last() : null;
+  // Also what was told before the server went off, or this is a second try: only what is silent now says whether all is back.
+  const silent = off
+    ? (await getPgPool().query(`SELECT * FROM (${OPEN}) open WHERE kind LIKE 'silent%'`, [true, EXIT_ROLES])).rows
+    : [];
   const outcomes = await Promise.all(
     browsers.flatMap(({ on_platform, acts, ...browser }) => {
-      const kinds = new Map();
-      for (const f of fresh) {
-        if (concerns({ ...browser, on_platform, acts }, f))
-          kinds.set(f.kind, [...(kinds.get(f.kind) || []), f.subject]);
-      }
-      return [...kinds].map(async ([kind, subjects]) => ({
-        subjects,
-        outcome: await tell(browser, { kind, count: subjects.length }, server)
-      }));
+      const mine = fresh.filter((f) => concerns({ ...browser, on_platform, acts }, f));
+      // One message after the server was off, not one more for each thing that did not come back.
+      const wasOff = off && mine.some((f) => f.kind === 'server-off');
+      const kinds = Map.groupBy(mine, (f) => (wasOff && f.kind.startsWith('silent') ? 'server-off' : f.kind));
+      return [...kinds].map(async ([kind, of]) => {
+        const away = silent.filter((f) => concerns({ ...browser, on_platform, acts }, f)).length;
+        const message =
+          kind === 'server-off'
+            ? { kind, count: 1, from: off?.stopped_at, to: off?.back_at, away }
+            : { kind, count: of.length };
+        return { subjects: of.map((f) => f.subject), outcome: await tell(browser, message, server) };
+      });
     })
   );
   const ended = (outcome) => outcomes.filter((o) => o.outcome === outcome);
-  const heard = new Set(ended('sent').flatMap((o) => o.subjects));
-  return {
-    told: ended('sent').length,
-    unheard: new Set(
-      ended('failed')
-        .flatMap((o) => o.subjects)
-        .filter((s) => !heard.has(s))
-    )
-  };
+  const about = (list) => [...new Set(list.flatMap((o) => o.subjects))];
+  const reached = about(ended('sent'));
+  return { told: ended('sent').length, reached, unheard: about(ended('failed')).filter((s) => !reached.includes(s)) };
 }
 
 let timer = null;
+/** When this server found that it had been off, or its database: the time of the process alone does not show that. */
+let foundOff = -Infinity;
+const settleAgain = () => {
+  foundOff = performance.now();
+};
+/** After a stop of the server every device looks silent until it has reported again. */
+const settled = () => Math.min(steadyMs(), performance.now() - foundOff) > SILENT_MINUTES * 60_000;
+
+/**
+ * Whether the database was away, or this server, and nobody has looked at how long yet, or another instance found it.
+ * Devices could not report meanwhile, and after this they need their time. services/ServerStops.js writes both down.
+ */
+async function backLately() {
+  const { rows } = await getPgPool().query(
+    `SELECT EXISTS (SELECT 1 FROM server_alive WHERE seen_at < NOW() - INTERVAL '3 minutes')
+         OR EXISTS (SELECT 1 FROM server_stops WHERE back_at > NOW() - INTERVAL '${SILENT_MINUTES} minutes') AS lately`
+  );
+  return rows[0].lately;
+}
 
 function startSweeper(intervalMs = 10_000) {
   if (timer || !isPostgres()) return;
@@ -416,8 +520,7 @@ function startSweeper(intervalMs = 10_000) {
     if (running) return;
     running = true;
     try {
-      // After a stop of the server every device looks silent until it has reported again.
-      await sweep({ settled: steadyMs() > SILENT_MINUTES * 60_000 });
+      await sweep({ settled: settled() && !(await backLately()) });
     } catch (err) {
       logger.warn(`[ALERTS] looking for what to tell failed: ${err.message}`);
     } finally {
@@ -429,11 +532,18 @@ function startSweeper(intervalMs = 10_000) {
 
 module.exports = {
   LANGUAGES,
+  SILENT_MINUTES,
+  settleAgain,
+  backLately,
   OPEN,
   openIdentity,
   overview,
   mayHear,
   addBrowser,
+  anybodyHears,
+  platformHears,
+  erasesSoonAt,
+  catchUp,
   removeBrowser,
   trial,
   sweep,
@@ -441,5 +551,8 @@ module.exports = {
   /** For tests: what takes the place of the push services. */
   setPush: (send) => {
     push = send || WebPush.send;
+  },
+  setRetries: (retries) => {
+    retriesOf = retries || RETRY_MS;
   }
 };

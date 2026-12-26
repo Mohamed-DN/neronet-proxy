@@ -120,6 +120,51 @@ describe('things of the home network', () => {
     assert.deepStrictEqual(await shares(), [{ port: 20000, host: '192.168.1.51', host_port: 631 }]);
   });
 
+  it('has a sleeping computer woken when an administrator wants that and the device can', async () => {
+    const { id } = (await add({ wake: true })).body.service;
+    const state = async () => (await listed()).find((s) => s.id === id).wake;
+    assert.strictEqual(await state(), 'unable', 'the device is too old for it');
+    assert.strictEqual((await shares())[0].wake, undefined);
+
+    await pool.query(
+      "UPDATE nodes SET node_capabilities = array_append(node_capabilities, 'lan-wake-v1') WHERE id = $1",
+      [gateway.id]
+    );
+    try {
+      assert.strictEqual(await state(), 'unknown');
+      assert.deepStrictEqual(await shares(), [{ port: 631, host: '192.168.1.50', host_port: 631, wake: true }]);
+      const beat = (wakes) =>
+        request(app)
+          .post('/v4/control/heartbeat')
+          .set('Authorization', `Bearer ${gateway.credential}`)
+          .send({ node_id: gateway.id, lan_shares: [{ port: 631, state: 'no_answer', ...wakes }] });
+      assert.strictEqual((await beat({ wakes: true })).status, 200);
+      assert.strictEqual(await state(), 'ready');
+      await change(id, { name: 'Computer' });
+      assert.strictEqual(await state(), 'ready');
+      await change(id, { lan_host: '192.168.1.77' });
+      assert.strictEqual(await state(), 'unknown', 'another computer has another card');
+      await change(id, { wake: false });
+      assert.strictEqual(await state(), 'off');
+      assert.strictEqual((await shares())[0].wake, undefined);
+      await change(id, { wake: true });
+      await beat({ wakes: true });
+      await change(id, { wake: false });
+      await change(id, { wake: true });
+      assert.strictEqual(await state(), 'unknown', 'the device has not heard of the change yet');
+
+      const program = { name: 'Web', kind: 'web', port: 80, lan_host: undefined, lan_port: undefined };
+      assert.strictEqual((await add({ ...program, wake: true })).body.code, 'invalid_request');
+      const web = (await add(program)).body.service;
+      assert.strictEqual((await change(web.id, { wake: true })).status, 400);
+    } finally {
+      await pool.query(
+        "UPDATE nodes SET node_capabilities = array_remove(node_capabilities, 'lan-wake-v1') WHERE id = $1",
+        [gateway.id]
+      );
+    }
+  });
+
   it('refuses what the device does not offer', async () => {
     for (const [extra, status, code] of [
       [{ lan_host: '192.168.2.50' }, 400, 'outside_home_network'],

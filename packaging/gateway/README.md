@@ -182,6 +182,22 @@ there. The door calls only the addresses the node offers in any case.
 
 Going back to a package without the door: remove it first as in the table, or the node will not start.
 
+## NeroFS on this server (optional, off by default)
+
+If NeroFS runs here too, one command lets it say what is wrong with the storage: a full disk, a disk that gives errors, a
+late backup. The console shows it on the overview and rings the phones that have alerts on.
+
+```sh
+sudo neronet-nerofs on        # both sides; the gateway restarts, NeroFS does not
+sudo neronet-nerofs status
+sudo neronet-nerofs off
+```
+
+They share the directory `/run/neronet`, where only the node writes and only NeroFS may enter. Names, paths and addresses do
+not go there. If another NeroNet program on this server already keeps its state in that directory, the command says so and
+changes nothing. Whose device is calling ([WHOIS](https://github.com/Mohamed-DN/neronet-proxy/blob/main/docs/WHOIS.md)) is not
+part of this: the gateway runs without a network interface, so NeroFS sees its visitors as this server.
+
 ## The mesh exit (optional, off by default)
 
 With `SOVEREIGN_ENABLE_EXIT_BRIDGE=true` in `node.env` this server registers as a mesh exit

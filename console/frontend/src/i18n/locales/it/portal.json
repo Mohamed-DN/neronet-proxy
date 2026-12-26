@@ -24,6 +24,7 @@
     "error": {
       "title": "Impossibile caricare i tuoi dispositivi"
     },
+    "namesSeen": "Su {{devices}} i nomi dei siti che apri passano da un filtro in casa di qualcuno. Chi lo gestisce può vederli.",
     "blocked_one": "{{count}} dei tuoi dispositivi è bloccato. Chiedi il motivo a un amministratore.",
     "blocked_other": "{{count}} dei tuoi dispositivi sono bloccati. Chiedi il motivo a un amministratore.",
     "row": {

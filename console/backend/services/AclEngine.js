@@ -15,6 +15,7 @@ const crypto = require('crypto');
 
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const logger = require('../utils/logger');
+const { rangeBeside, groupsOf, withMembers, withNames, atOneMoment } = require('./AccessGroups');
 
 // --- IPv4 CIDR helpers -------------------------------------------------------
 
@@ -33,7 +34,9 @@ function ipToInt(ip) {
 
 /** Parse "10.0.0.0/8" into a range. Accepts a bare address as a /32. */
 function parseCidr(cidr) {
-  const text = String(cidr || '').trim();
+  // A range that is not there is a mistake of the caller, never "everything".
+  if (cidr === undefined || cidr === null) throw new TypeError('a rule without a range was read as one with it');
+  const text = String(cidr).trim();
   if (!text || text === 'any' || text === '*') {
     return { first: 0, last: 4294967295 };
   }
@@ -56,6 +59,34 @@ function cidrContains(cidr, ip) {
   const value = ipToInt(ip);
   if (!range || value === null) return false;
   return value >= range.first && value <= range.last;
+}
+
+/**
+ * Whether one end of a rule, 'source' or 'destination', covers an address. Every reader of rules asks here: that end is a
+ * range or a group (ADR 0082), and a group covers more when it blocks than when it lets in (services/AccessGroups.js).
+ */
+function covers(rule, end, address) {
+  if (!rule[`${end}_group_id`]) return cidrContains(rule[`${end}_cidr`], address);
+  const members = rule[`${end}_members`];
+  if (!members) throw new Error(`rule ${rule.id} came without the members of its group`);
+  return members[String(rule.action).toUpperCase() === 'ACCEPT' ? 'allow' : 'block'].has(address);
+}
+
+/** One end of a rule in words, for the simulator and the audit trail. */
+const endWords = (rule, end) =>
+  rule[`${end}_group_id`] ? `the group ${rule[`${end}_group`]?.name || rule[`${end}_group_id`]}` : rule[`${end}_cidr`];
+
+/** What is stored for one end of a rule: a group with the range that is safe beside it, or a range. */
+function storedEnd(rule, end, action) {
+  const group = rule[`${end}_group_id`] || null;
+  return { group, cidr: group ? rangeBeside(action) : rule[`${end}_cidr`] || '0.0.0.0/0' };
+}
+
+function refuseGroupsEverywhere(ends, organizationId) {
+  if (organizationId || !ends.some((end) => end.group)) return;
+  throw Object.assign(new Error('a rule for every organisation cannot name a group, which belongs to one'), {
+    status: 400
+  });
 }
 
 // --- Port ranges --------------------------------------------------------------
@@ -128,8 +159,13 @@ async function getEpoch(name, client = null) {
  * Call this whenever the compiled result could differ: a rule changed, or the set of
  * nodes changed. Missing the second case is the subtle failure -- rules stay
  * identical while the peers they expand to do not.
+ *
+ * Inside a transaction both versions are held from the first change of either, always in this order: triggers move
+ * them again at the commit (migrations 065 and 130), and two writers that took them the other way round would stop
+ * each other. A transaction changes mesh_epochs only through here.
  */
 async function bumpEpoch(name, client = null) {
+  if (client && isPostgres()) await client.query('SELECT hold_mesh_versions()');
   await query(
     'UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = $1',
     [name],
@@ -198,17 +234,26 @@ async function listRules(organizationId, client = null) {
       []
     );
   }
-  const stored = await query(
-    `SELECT * FROM acl_rules WHERE enabled = TRUE AND (organization_id = $1 OR organization_id IS NULL)
-      ORDER BY ${RULE_ORDER}`,
-    [organizationId],
-    `SELECT * FROM acl_rules WHERE enabled = 1 AND (organization_id = ? OR organization_id IS NULL)
-      ORDER BY priority ASC, id ASC`,
-    [organizationId],
-    client
-  );
+  const stored = await ownRules(organizationId, client);
   const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined);
   return withServices([...stored, ...services]);
+}
+
+async function ownRules(organizationId, client) {
+  const read = (on) =>
+    query(
+      `SELECT * FROM acl_rules WHERE enabled = TRUE AND (organization_id = $1 OR organization_id IS NULL)
+      ORDER BY ${RULE_ORDER}`,
+      [organizationId],
+      `SELECT * FROM acl_rules WHERE enabled = 1 AND (organization_id = ? OR organization_id IS NULL)
+      ORDER BY priority ASC, id ASC`,
+      [organizationId],
+      on
+    );
+  const rules = await read(client);
+  if (groupsOf(rules).length === 0) return rules;
+  // Rules and members as they were at one moment, or a map could hold the rules of before with the members of after.
+  return atOneMoment(client, async (on) => withMembers(await read(on), organizationId, on));
 }
 
 /**
@@ -218,18 +263,19 @@ async function listRules(organizationId, client = null) {
 async function listRulesForEditing(organizationId) {
   const scope = organizationId === undefined ? '' : 'WHERE organization_id = $1 OR organization_id IS NULL';
   const params = organizationId === undefined ? [] : [organizationId];
-  return query(
+  const rules = await query(
     `SELECT * FROM acl_rules ${scope} ORDER BY ${RULE_ORDER}`,
     params,
     `SELECT * FROM acl_rules ${scope.replace('$1', '?')} ORDER BY priority ASC, id ASC`,
     params
   );
+  return withNames(rules);
 }
 
 /** One rule by id, enabled or not; null when there is none. */
 async function listRuleById(id) {
   const rows = await query('SELECT * FROM acl_rules WHERE id = $1', [id], 'SELECT * FROM acl_rules WHERE id = ?', [id]);
-  return rows[0] || null;
+  return (await withNames(rows))[0] || null;
 }
 
 /**
@@ -243,16 +289,19 @@ async function createRule(
   refusePortRange(rule);
   const id = rule.id || `acl-${crypto.randomBytes(6).toString('hex')}`;
   const ports = portRangeOf(rule);
+  const action = (rule.action || 'ACCEPT').toUpperCase();
+  const [source, destination] = ['source', 'destination'].map((end) => storedEnd(rule, end, action));
+  refuseGroupsEverywhere([source, destination], organizationId);
 
   const values = [
     id,
     Number(rule.priority) || 100,
-    rule.source_cidr || '0.0.0.0/0',
-    rule.destination_cidr || '0.0.0.0/0',
+    source.cidr,
+    destination.cidr,
     (rule.protocol || 'ALL').toUpperCase(),
     ports.start,
     ports.end,
-    (rule.action || 'ACCEPT').toUpperCase(),
+    action,
     rule.description || '',
     organizationId,
     rule.enabled === undefined ? true : Boolean(rule.enabled)
@@ -267,9 +316,9 @@ async function createRule(
   }
 
   const inserted = await query(
-    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING organization_id`,
-    values,
+    `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled, source_group_id, destination_group_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING organization_id`,
+    [...values, source.group, destination.group],
     `INSERT INTO acl_rules (id, priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, organization_id, enabled)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...values.slice(0, 10), values[10] ? 1 : 0],
@@ -370,6 +419,9 @@ async function nodeScope(nodeId) {
  * policy cannot be read. See opensByDefault for how rules change that.
  */
 async function compileFor(nodeId, { candidateRule = null } = {}) {
+  // First, so that a change meanwhile gives new rules under the old number, and they are asked for once more. The other
+  // way round old rules would count as the newest.
+  const epoch = await getEpoch('acl');
   const self = await nodeScope(nodeId);
   if (!self) return null;
 
@@ -404,10 +456,13 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
     const stored = await listRuleById(candidateRule.id);
     const replaced = stored && [null, self.organization_id].includes(stored.organization_id) ? stored : null;
     rules = rules.filter((r) => r.id !== candidateRule.id);
-    if (candidateRule.enabled) rules.push({ ...candidateRule, created_at: replaced ? replaced.created_at : undefined });
+    const [candidate] = await withMembers(
+      [{ ...candidateRule, created_at: replaced ? replaced.created_at : undefined }],
+      self.organization_id
+    );
+    if (candidate.enabled) rules.push(candidate);
     rules = withServices(rules);
   }
-  const epoch = await getEpoch('acl');
 
   if (rules.length === 0) {
     const open = self.default_policy === 'open';
@@ -429,7 +484,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
 
     for (const peer of peers) {
       // Outbound: this node is the source, the peer is the destination.
-      if (cidrContains(rule.source_cidr, self.overlay_ipv4) && cidrContains(rule.destination_cidr, peer.overlay_ipv4)) {
+      if (covers(rule, 'source', self.overlay_ipv4) && covers(rule, 'destination', peer.overlay_ipv4)) {
         outbound.push({
           allowed_peer_vip: peer.overlay_ipv4,
           protocol: rule.protocol,
@@ -441,7 +496,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
       }
 
       // Inbound: the peer is the source, this node is the destination.
-      if (cidrContains(rule.source_cidr, peer.overlay_ipv4) && cidrContains(rule.destination_cidr, self.overlay_ipv4)) {
+      if (covers(rule, 'source', peer.overlay_ipv4) && covers(rule, 'destination', self.overlay_ipv4)) {
         inbound.push({
           allowed_peer_vip: peer.overlay_ipv4,
           protocol: rule.protocol,
@@ -487,6 +542,13 @@ function allowAll(peerVip) {
   };
 }
 
+/** What an update says about one end: a range takes the place of a group, and a group that of a range. */
+function endOf(updates, end) {
+  const [cidr, group] = [`${end}_cidr`, `${end}_group_id`];
+  if (updates[group]) return { [group]: updates[group], [cidr]: undefined };
+  return updates[cidr] !== undefined ? { [cidr]: updates[cidr], [group]: null } : {};
+}
+
 async function updateRule(id, updates = {}) {
   const existingRows = await query(
     'SELECT * FROM acl_rules WHERE id = $1',
@@ -498,9 +560,6 @@ async function updateRule(id, updates = {}) {
   const existing = existingRows[0];
 
   const priority = updates.priority !== undefined ? Number(updates.priority) : Number(existing.priority);
-  const source_cidr = updates.source_cidr !== undefined ? updates.source_cidr : existing.source_cidr;
-  const destination_cidr =
-    updates.destination_cidr !== undefined ? updates.destination_cidr : existing.destination_cidr;
   const protocol = (updates.protocol !== undefined ? updates.protocol : existing.protocol).toUpperCase();
   const merged = {
     port_start: updates.port_start !== undefined ? updates.port_start : existing.port_start,
@@ -512,6 +571,9 @@ async function updateRule(id, updates = {}) {
   const action = (updates.action !== undefined ? updates.action : existing.action).toUpperCase();
   const description = updates.description !== undefined ? updates.description : existing.description;
   const enabled = updates.enabled !== undefined ? Boolean(updates.enabled) : Boolean(existing.enabled);
+  const ends = ['source', 'destination'].map((end) => storedEnd({ ...existing, ...endOf(updates, end) }, end, action));
+  refuseGroupsEverywhere(ends, existing.organization_id);
+  const [source_cidr, destination_cidr] = ends.map((end) => end.cidr);
 
   for (const cidr of [source_cidr, destination_cidr]) {
     if (!parseCidr(cidr)) {
@@ -523,15 +585,29 @@ async function updateRule(id, updates = {}) {
 
   const updatedRows = await query(
     `UPDATE acl_rules SET priority = $1, source_cidr = $2, destination_cidr = $3, protocol = $4,
-     port_start = $5, port_end = $6, action = $7, description = $8, enabled = $9, updated_at = NOW() WHERE id = $10 RETURNING *`,
-    [priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, enabled, id],
+     port_start = $5, port_end = $6, action = $7, description = $8, enabled = $9, updated_at = NOW(),
+     source_group_id = $11, destination_group_id = $12 WHERE id = $10 RETURNING *`,
+    [
+      priority,
+      source_cidr,
+      destination_cidr,
+      protocol,
+      port_start,
+      port_end,
+      action,
+      description,
+      enabled,
+      id,
+      ends[0].group,
+      ends[1].group
+    ],
     `UPDATE acl_rules SET priority = ?, source_cidr = ?, destination_cidr = ?, protocol = ?,
      port_start = ?, port_end = ?, action = ?, description = ?, enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
     [priority, source_cidr, destination_cidr, protocol, port_start, port_end, action, description, enabled ? 1 : 0, id]
   );
 
   await bumpEpoch('acl');
-  if (isPostgres()) return updatedRows[0] || null;
+  if (isPostgres()) return (await withNames(updatedRows))[0] || null;
   const legacyRows = await query(
     'SELECT * FROM acl_rules WHERE id = $1',
     [id],
@@ -578,11 +654,36 @@ async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 's
   return peered.length > 0;
 }
 
+/** Which of these addresses are devices of hidden compartments. */
+async function hiddenAmong(organizationId, addresses, client) {
+  const org = organizationId || DEFAULT_ORG;
+  const hidden = `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND hc.is_hidden = TRUE)`;
+  const read = (first, second, third) =>
+    `SELECT n.overlay_ipv4 FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = ${first}
+        AND n.overlay_ipv4 IN (${second}, ${third}) AND ${hidden}`;
+  const params = [org, ...addresses];
+  const rows = await query(read('$1', '$2', '$3'), params, read('?', '?', '?'), params, client);
+  return new Set(rows.map((r) => r.overlay_ipv4));
+}
+
+/**
+ * Whether a rule is about a packet, as far as whoever asks may know. An address in `unseen` is judged as one that no
+ * device has: it is in no group, and no service lets it in or runs on it. What an administrator wrote as a range still
+ * counts, because it says the same about an address that is not in use.
+ */
+function concerns(rule, source, destination, unseen) {
+  if (unseen.has(source) && (rule.source_group_id || (rule.service_id && rule.action === 'ACCEPT'))) return false;
+  if (unseen.has(destination) && (rule.destination_group_id || rule.service_id)) return false;
+  return covers(rule, 'source', source) && covers(rule, 'destination', destination);
+}
+
 const matchedRule = (rule) => ({
   id: rule.id,
   priority: rule.priority,
-  source_cidr: rule.source_cidr,
-  destination_cidr: rule.destination_cidr,
+  ...(rule.source_group_id ? { source_group: rule.source_group } : { source_cidr: rule.source_cidr }),
+  ...(rule.destination_group_id
+    ? { destination_group: rule.destination_group }
+    : { destination_cidr: rule.destination_cidr }),
   protocol: rule.protocol,
   port_start: rule.port_start,
   port_end: rule.port_end,
@@ -592,6 +693,9 @@ const matchedRule = (rule) => ({
 
 /**
  * Simulate packet evaluation against current ACL rules and mesh default policy.
+ *
+ * Below the root tier the device of a hidden compartment gets the answer of an address nobody has, whatever really
+ * becomes of its packets: any other answer would say that it is there.
  */
 async function simulatePacket({
   source_ip,
@@ -636,10 +740,13 @@ async function simulatePacket({
     return { ...said, packet };
   }
 
+  const unseen =
+    accessTier === 'root' ? new Set() : await hiddenAmong(organizationId, [source_ip, destination_ip], client);
+
   // An address that stands for something at home (ADR 0061).
   const home = await require('./WholeNetwork').simulate({
     organizationId,
-    source: source_ip,
+    source: unseen.has(source_ip) ? null : source_ip,
     destination: destination_ip,
     protocol: proto,
     port: portNum,
@@ -669,10 +776,7 @@ async function simulatePacket({
   for (const rule of rules) {
     if (!rule.enabled) continue;
 
-    // Check CIDRs
-    const srcMatch = cidrContains(rule.source_cidr, source_ip);
-    const dstMatch = cidrContains(rule.destination_cidr, destination_ip);
-    if (!srcMatch || !dstMatch) continue;
+    if (!concerns(rule, source_ip, destination_ip, unseen)) continue;
 
     // Check protocol
     const ruleProto = (rule.protocol || 'ALL').toUpperCase();
@@ -686,7 +790,7 @@ async function simulatePacket({
     return {
       verdict: rule.action,
       matched_rule: matchedRule(rule),
-      reason: `Matched rule #${rule.priority} (${rule.id}): ${rule.action} ${rule.protocol} from ${rule.source_cidr} to ${rule.destination_cidr}`,
+      reason: `Matched rule #${rule.priority} (${rule.id}): ${rule.action} ${rule.protocol} from ${endWords(rule, 'source')} to ${endWords(rule, 'destination')}`,
       packet: {
         source_ip,
         destination_ip,
@@ -736,8 +840,12 @@ async function compilePreview(nodeId, candidateRule = null) {
     normalized = {
       id: candidateRule.id || 'candidate-preview',
       priority: Number(candidateRule.priority) || 100,
-      source_cidr: candidateRule.source_cidr || '0.0.0.0/0',
-      destination_cidr: candidateRule.destination_cidr || '0.0.0.0/0',
+      ...(candidateRule.source_group_id
+        ? { source_group_id: candidateRule.source_group_id }
+        : { source_cidr: candidateRule.source_cidr || '0.0.0.0/0' }),
+      ...(candidateRule.destination_group_id
+        ? { destination_group_id: candidateRule.destination_group_id }
+        : { destination_cidr: candidateRule.destination_cidr || '0.0.0.0/0' }),
       protocol: (candidateRule.protocol || 'ALL').toUpperCase(),
       port_start: ports.start,
       port_end: ports.end,
@@ -760,6 +868,9 @@ async function nodeOrganization(nodeId) {
 module.exports = {
   parseCidr,
   cidrContains,
+  covers,
+  endOf,
+  endWords,
   portRangeOf,
   invalidPortRange,
   getEpoch,

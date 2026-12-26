@@ -253,7 +253,7 @@ role check today.
 | `POST /api/compartments/peerings/create`, `DELETE /peerings/:peeringId` | `subnet.peer` | O, A, N |
 | `POST /api/compartments/:id/members` | `subnet.assign_device` | O, A, N |
 | `GET /api/nuke/state`, `/user/*`, `/personal-dms/*` | self | any |
-| `POST /api/nuke/owner-dms/setup`, `/heartbeat` | `emergency.manage` | P |
+| `POST /api/nuke/owner-dms/setup`, `/off`, `/heartbeat` | `emergency.manage` | P |
 | `GET /api/nuke/owner-dms/status` | `emergency.read` | P |
 | `POST /api/nuke/owner-dms/trigger` | `emergency.trigger` | P |
 | `POST /api/nuke/legal-hold` | `erasure.hold` | O, A |

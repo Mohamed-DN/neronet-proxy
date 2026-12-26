@@ -428,6 +428,9 @@
           "type": "integer",
           "maximum": 65535,
           "minimum": 1
+        },
+        "wake": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

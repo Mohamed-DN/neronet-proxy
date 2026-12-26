@@ -28,16 +28,17 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
-	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/icmp"
-	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
 	"gvisor.dev/gvisor/pkg/waiter"
+
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
+	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/tcp"
 )
 
 type netTun struct {
@@ -75,6 +76,9 @@ func CreateNetTUN(localAddresses, dnsServers []netip.Addr, mtu int) (tun.Device,
 	if tcpipErr != nil {
 		return nil, nil, fmt.Errorf("could not enable TCP SACK: %v", tcpipErr)
 	}
+	if err := (*Net)(dev).SetCongestionControl(tcp.CCMeasured); err != nil {
+		return nil, nil, err
+	}
 	dev.notifyHandle = dev.ep.AddNotify(dev)
 	tcpipErr = dev.stack.CreateNIC(1, dev.ep)
 	if tcpipErr != nil {
@@ -110,6 +114,15 @@ func CreateNetTUN(localAddresses, dnsServers []netip.Addr, mtu int) (tun.Device,
 
 	dev.events <- tun.EventUp
 	return dev, (*Net)(dev), nil
+}
+
+// SetCongestionControl chooses what the connections opened from now on use. It is CCMeasured from the start.
+func (net *Net) SetCongestionControl(name string) error {
+	option := tcpip.CongestionControlOption(name)
+	if err := net.stack.SetTransportProtocolOption(tcp.ProtocolNumber, &option); err != nil {
+		return fmt.Errorf("could not choose the congestion control: %v", err)
+	}
+	return nil
 }
 
 func (tun *netTun) Name() (string, error) {

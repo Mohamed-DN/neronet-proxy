@@ -18,7 +18,7 @@ go build -o neronet-sign.exe .\cmd\neronet-sign
 .\neronet-sign.exe setup
 ```
 
-Or double-click `neronet-sign.exe` and choose 1. The key is in `%AppData%\NeroNet\signing`. On a work
+Or double-click `neronet-sign.exe`: a page opens and makes it. The key is in `%AppData%\NeroNet\signing`. On a work
 account Windows may copy that folder to the company's server; the key in it stays encrypted.
 
 ### macOS (Terminal)
@@ -59,7 +59,7 @@ valid.
    that workflow run (cosign), records where every file was built and leaves a draft.
    The first time, open each new package on the repository's Packages page and make it public: GitHub makes new ones
    private, and `neronet-server` could not download them.
-2. Sign and publish with one command (on Windows `.\neronet-sign.exe`), or open the program and choose 3. Packages
+2. Sign and publish with one command (on Windows `.\neronet-sign.exe`), or run `neronet-sign menu` and choose 3. Packages
    built elsewhere are named at the end:
 
    ```sh

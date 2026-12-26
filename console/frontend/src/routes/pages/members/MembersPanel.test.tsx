@@ -96,7 +96,13 @@ describe('MembersPanel', () => {
   it('says what happens to each device before it removes somebody, and what happened after', async () => {
     const user = userEvent.setup();
     // Somebody made them an auditor after this page read the list: that role is the one to give back.
-    answer.body = { role: 'auditor', held: ['n1'], kept: ['n2'], account_suspended: true };
+    answer.body = {
+      role: 'auditor',
+      held: ['n1'],
+      kept: ['n2'],
+      account_suspended: true,
+      left_blocking: [{ id: 'g', name: 'Guests' }]
+    };
     const { container } = show();
     await user.click(await remove('marco'));
     const dialog = await screen.findByRole('dialog', { name: 'Remove marco from the network?' });
@@ -112,6 +118,7 @@ describe('MembersPanel', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
     expect(screen.getByText(/1 device now waits for approval/)).toBeInTheDocument();
     expect(screen.getByText(/Their account is stopped/)).toBeInTheDocument();
+    expect(screen.getByText(/a rule blocks: Guests\./)).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
     await user.click(screen.getByRole('button', { name: 'Put back' }));
@@ -286,6 +293,28 @@ describe('MembersPanel', () => {
       ['PUT /api/users/usr-marco', { password: 'long enough', current_password: 'mine' }],
       ['POST /api/shared-sign-in/people/usr-marco/disconnect', { current_password: 'mine' }]
     ]);
+  });
+
+  it('leaves the role to NeroID, except for making somebody an owner or no longer one', async () => {
+    const user = userEvent.setup();
+    const shared = { shared_sign_in: true, role_from_provider: true };
+    people = [
+      person('sara', 'owner'),
+      person('marco', 'auditor', shared),
+      person('ada', 'owner', shared),
+      person('luca', 'member')
+    ];
+    show();
+    const roles = async (name: string) => {
+      await user.click(await screen.findByRole('combobox', { name: `Role of ${name}` }));
+      const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
+      await user.keyboard('{Escape}');
+      return names;
+    };
+    expect(await roles('marco')).toEqual(['Owner', 'Viewer']);
+    expect(await roles('ada')).toEqual(['Owner', 'Member']);
+    expect(await roles('luca')).toHaveLength(5);
+    expect(screen.getAllByText('NeroID decides it')).toHaveLength(1);
   });
 
   it('shows who comes in with NeroID, but no way to disconnect them, to who is not a platform administrator', async () => {

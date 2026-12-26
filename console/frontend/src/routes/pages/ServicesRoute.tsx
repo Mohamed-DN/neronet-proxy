@@ -21,6 +21,7 @@ import { NetworkDialog } from './services/NetworkDialog';
 import { Refusal } from './services/Refusal';
 import { ServiceCard, accessName } from './services/ServiceCard';
 import { ServiceDialog } from './services/ServiceDialog';
+import { Troubles } from './services/Troubles';
 import { WaitingRequests } from './services/WaitingRequests';
 import { isHome, type Offer } from './services/homeModel';
 
@@ -96,6 +97,7 @@ export default function ServicesRoute() {
       ) : (
         <div className="space-y-4">
           <WaitingRequests services={list} mayDecide={mayDecide} />
+          <Troubles services={list} mayDecide={mayDecide} />
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {list.map((service) => (
               <ServiceCard
@@ -171,7 +173,16 @@ export default function ServicesRoute() {
         busy={withdraw.isPending}
         onConfirm={() =>
           open?.what === 'withdraw' &&
-          withdraw.mutate({ service: open.service.id, access: open.access.id }, { onSuccess: close })
+          withdraw.mutate(
+            { service: open.service.id, access: open.access.id },
+            {
+              onSuccess: (res) => {
+                close();
+                const still = res?.still_in?.map((g) => g.name).join(', ');
+                if (still) notify(t('withdraw.still', { ...leaving, groups: still }), { tone: 'info' });
+              }
+            }
+          )
         }
       >
         <Refusal error={withdraw.error} />

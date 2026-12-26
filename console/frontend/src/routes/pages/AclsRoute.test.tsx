@@ -193,6 +193,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
   let impactAsked: unknown[] = [];
   let batches: Array<{ rules: AclRule[] }> = [];
   let impactAnswer: AclImpact = impactOf([]);
+  let groups: Array<{ id: string; name: string }> = [];
   const failure = {
     test_id: 'apt-1',
     organization_id: 'org-test',
@@ -214,6 +215,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     impactAsked = [];
     batches = [];
     impactAnswer = impactOf([]);
+    groups = [];
     vi.restoreAllMocks();
   });
 
@@ -323,6 +325,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
           epoch: 5
         });
       }
+
+      if (urlStr.endsWith('/api/groups')) return jsonResponse({ groups });
 
       // 7. GET /api/nodes
       if (urlStr.includes('/api/nodes')) {
@@ -607,6 +611,26 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     });
   });
 
+  it('9b. Says why a test about an address that is not in use is not saved', async () => {
+    const base = setupFetchMock();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) =>
+        String(url).endsWith('/api/acl/tests') && init?.method === 'POST'
+          ? jsonResponse({ error: 'x', code: 'no_such_address' }, 400)
+          : base(url, init)
+      )
+    );
+    const user = userEvent.setup();
+    renderAcls();
+    await user.click(await screen.findByTestId('preview-simulator-button'));
+    await user.click(await screen.findByText(/Test a packet/i));
+    expect(await screen.findByText(/Devices of hidden sub-networks are judged only/)).toBeInTheDocument();
+    await user.click(screen.getByTestId('simulate-packet-submit'));
+    await user.click(await screen.findByTestId('save-as-policy-test'));
+    expect(await screen.findByText(/one of the addresses belongs to no device you can see/)).toBeInTheDocument();
+  });
+
   it('10. A failed default-policy change says so inline and never opens a native alert', async () => {
     const base = setupFetchMock();
     vi.stubGlobal(
@@ -804,5 +828,31 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
     await waitFor(() => expect(rulesState[0]).toMatchObject({ protocol: 'ICMP', port_start: 0, port_end: 65535 }));
     expect(rulesState[0]!.description).toMatch(/ping/i);
+  });
+
+  it('21. Writes a rule for a group, and reads the groups by their names', async () => {
+    groups = [{ id: 'agr-1', name: 'Family' }];
+    rulesState = [
+      { ...mockRules[0]!, source_cidr: '100.64.0.0/32', source_group_id: 'agr-1', source_group: groups[0] },
+      mockRules[1]!
+    ];
+    const server = setupFetchMock();
+    vi.stubGlobal('fetch', server);
+    const user = userEvent.setup();
+    renderAcls();
+    const table = await screen.findByRole('table', { name: 'Access rules' });
+    expect(table).toHaveTextContent('Group Family');
+    expect(table).not.toHaveTextContent('100.64.0.0/32');
+
+    await user.click(screen.getByTestId('add-rule-button'));
+    await choose(user, 'From', 'Group Family');
+    await choose(user, 'To', 'HQ Core Gateway');
+    await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
+    await waitFor(() => expect(screen.queryByTestId('save-rule-button')).not.toBeInTheDocument());
+    const created = server.mock.calls.find(([url, init]) => /\/acl\/rules$/.test(url) && init?.method === 'POST');
+    const body = JSON.parse(String(created?.[1]?.body));
+    expect(body).toMatchObject({ source_group_id: 'agr-1', destination_cidr: '100.64.10.1/32' });
+    expect(body).not.toHaveProperty('source_cidr');
+    expect(JSON.stringify(impactAsked.at(-1))).toContain('"source_group_id":"agr-1"');
   });
 });

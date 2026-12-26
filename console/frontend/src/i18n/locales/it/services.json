@@ -39,6 +39,8 @@
     "description": "Una nota per chi lo usa (facoltativa)",
     "port": "Porta {{port}}",
     "portNumber": "Porta",
+    "folder": "Cartella condivisa (facoltativa)",
+    "folderHint": "Il suo nome sul server di file, per esempio NeroFS. L'indirizzo che le persone ricevono la apre subito.",
     "portHint": "Quella abituale è già scritta. Cambiala se il programma ne usa un'altra.",
     "desktopHere": "Su quel computer apri “Condividi questo schermo” (per ora solo Linux). Chi scegli lo apre poi dal browser, dopo un sì di chi è davanti a quel computer.",
     "desktopOther": "Su questa porta serve il programma di quel desktop remoto. La porta 7610 è quella che si apre nel browser.",
@@ -64,6 +66,10 @@
     "pageHome": "Il tratto dentro casa, dal dispositivo alla pagina, non è cifrato.",
     "pageKey": "Il programma ha già un suo certificato: dopo il salvataggio ti chiediamo di accettarne la chiave.",
     "sameAddress": "Usa lo stesso nome anche fuori casa",
+    "wake": "Sveglialo quando qualcuno lo apre",
+    "wakeHint": "Per un computer che va a dormire. Chi può aprirlo lo sveglia aprendolo, e può volerci un minuto.",
+    "wakeFirst": "Prima consenti il Wake-on-LAN nelle impostazioni del computer, e collegalo con il cavo.",
+    "wakePage": "Una pagina aperta in https non lo sveglia. Aperta con il suo indirizzo e la porta, sì.",
     "sameAddressHint": "Un tuo nome che porta a {{address}} lo apre così a casa e fuori, senza cambiare nulla sui dispositivi.",
     "portHintOther": "Il numero indicato nella guida del programma.",
     "missing": "Il pulsante si attiva quando i campi obbligatori sono compilati."
@@ -73,10 +79,11 @@
     "giveTitle": "Fai entrare qualcuno in {{name}}",
     "giveBody": "L'accesso finisce da solo quando decidi tu.",
     "who": "Chi può usarlo?",
-    "whoHint": "Una persona, un dispositivo o tutti quelli della rete.",
+    "whoHint": "Una persona, un dispositivo, un gruppo o tutti quelli della rete.",
     "choose": "Scegli…",
     "nobody": "Nessuno per ora",
     "everyone": "Tutti quelli della rete",
+    "group": "Gruppo {{name}}",
     "person": "{{name}} (persona)",
     "device": "{{name}} (dispositivo)",
     "howLong": "Per quanto tempo?",
@@ -101,6 +108,12 @@
     },
     "nameWaits": "I telefoni e i PC con l'app WireGuard non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo.",
     "sameAddressWaits": "Fuori casa non funziona ancora: prima aggiorna NeroNet su {{devices}}.",
+    "asleep": "Ora non risponde",
+    "sleeps": "Si sveglia quando qualcuno lo apre.",
+    "wake": {
+      "unknown": "Non si può ancora svegliare: accendilo una volta e aspetta qualche minuto. Se resta così, {{device}} non è nella stessa rete o gira in un contenitore separato.",
+      "unable": "Non si può svegliare: aggiorna NeroNet su {{device}}, che deve girare su Linux."
+    },
     "signAgain": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: va firmata di nuovo.",
     "signAfterUpdate": "La lista dei dispositivi firmata da chi gestisce la rete non ha questo indirizzo di casa: aggiorna NeroNet su {{devices}}, poi va firmata di nuovo."
   },
@@ -116,6 +129,7 @@
   },
   "trouble": {
     "noDevice": "Dispositivo sconosciuto",
+    "emptyGroup": "Nel gruppo non c’è ancora nessun dispositivo.",
     "noOther": "Nella rete non c'è ancora nessun altro dispositivo.",
     "namedRule": "Resta fuori per la regola «{{rule}}».",
     "rule": "Resta fuori per una regola di accesso.",
@@ -142,6 +156,7 @@
   },
   "withdraw": {
     "title": "Togliere {{who}} da {{name}}?",
+    "still": "{{who}} entra ancora in {{name}} con: {{groups}}.",
     "body": "Perde l'accesso in pochi secondi, anche se lo sta usando adesso.",
     "confirm": "Togli"
   },
@@ -158,6 +173,8 @@
     "until": "Fino al {{when}}",
     "unavailable": "Ora non si raggiunge",
     "needsDevice": "Indica qual è il tuo dispositivo",
+    "filesPassword": "Il nome e la password sono quelli del server di file. Se non li hai, chiedili a chi lo gestisce.",
+    "wakes": "Se dorme, aprirlo lo sveglia. Aspetta un minuto, poi riprova.",
     "ask": "Chiedi di usarlo",
     "askNamed": "Chiedi di usare {{name}}",
     "asked": "Richiesta inviata",
@@ -184,6 +201,8 @@
     "home_address_taken": "Un altro servizio usa già questo indirizzo e questa porta anche fuori casa. Da fuori un dispositivo può raggiungerne uno solo.",
     "too_many_services": "Ci sono troppi servizi. Togline uno prima.",
     "too_many_grants": "Questo servizio ha troppe voci. Togline qualcuna, oppure fai entrare tutti.",
+    "no_such_group": "Quel gruppo non c’è più.",
+    "group_with_spaces": "Questo server di file dà spazi alle persone una per una: qui non si può mettere un gruppo.",
     "own_device": "Il servizio gira su quel dispositivo, quindi non gli serve un accesso.",
     "no_such_device": "Quel dispositivo non c'è più.",
     "no_such_person": "Quella persona non è più nella rete.",
@@ -192,6 +211,7 @@
     "no_such_request": "Qualcuno ha già risposto a quella richiesta.",
     "already_asked": "L'hai già chiesto. Deve rispondere un amministratore.",
     "too_many_requests": "Troppe richieste. Aspetta una risposta, o domani.",
+    "invalid_folder": "Scrivi il nome della cartella condivisa come sta sul server di file, per esempio NeroFS.",
     "invalid_address": "L'indirizzo è fatto di quattro numeri, per esempio 192.168.1.50.",
     "no_home_network": "Questo dispositivo non apre la sua rete di casa.",
     "outside_home_network": "Questo indirizzo non è nella rete di casa del dispositivo.",
@@ -368,5 +388,43 @@
       "more": "Possono essercene altri: li vedi dopo aver detto che conosci questi.",
       "failing": "L'ultimo controllo non è riuscito. NeroNet riprova da solo."
     }
+  },
+  "check": {
+    "ask": "Non si apre?",
+    "askNamed": "{{name}} non si apre?",
+    "title": "Perché {{name}} non si apre",
+    "close": "Chiudi",
+    "again": "Riprova",
+    "tell": "Avvisa un amministratore",
+    "told": "Inviato.",
+    "failed": "Non è stato possibile controllare.",
+    "device": {
+      "connected": "Un tuo dispositivo è collegato",
+      "connected_theirs": "Un dispositivo di {{who}} è collegato",
+      "away": "Nessun tuo dispositivo è collegato. Accendi NeroNet, o l'app WireGuard, su quello che usi",
+      "away_theirs": "Nessun dispositivo di {{who}} è collegato",
+      "unknown": "Non sappiamo quale dispositivo sia tuo",
+      "unknown_theirs": "Non si sa quale dispositivo sia di {{who}}"
+    },
+    "allowed": "Hai il permesso",
+    "allowed_theirs": "{{who}} ha il permesso",
+    "closed": "Dai tuoi dispositivi è chiuso. Può aprirlo solo un amministratore",
+    "closed_theirs": "Dai dispositivi di {{who}} è chiuso",
+    "on": "{{name}} è acceso",
+    "off": "{{name}} non risponde: è spento o senza Internet",
+    "held": "{{name}} aspetta che un amministratore lo approvi",
+    "offSince": "{{name}} non risponde: è spento o senza Internet. Ultime notizie {{ago}}",
+    "program": {
+      "asked": "Chiedo a {{name}} se il programma risponde. Ci vogliono al massimo 25 secondi",
+      "answers": "Il programma risponde",
+      "silent": "Il programma non risponde: si è fermato, oppure il suo computer dorme",
+      "unknown": "Da qui non si vede se il programma risponde"
+    },
+    "well": "Qui va tutto bene. Chiudi la pagina o l'app dove non si apriva e riprova. Se non basta, spegni e riaccendi NeroNet sul tuo dispositivo.",
+    "sentTitle_one": "{{count}} servizio non si apre",
+    "sentTitle_other": "{{count}} servizi non si aprono",
+    "sent": "{{who}} non riesce ad aprire {{name}}",
+    "settle": "Fatto",
+    "settleNamed": "{{name}}: risolto per {{who}}"
   }
 }

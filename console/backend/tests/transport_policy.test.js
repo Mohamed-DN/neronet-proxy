@@ -10,6 +10,7 @@ process.env.SOVEREIGN_VALIDATE_RESPONSES = 'true';
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
+const OrgService = require('../services/OrgService');
 const NetmapService = require('../services/NetmapService');
 const RevocationEngine = require('../services/RevocationEngine');
 const TransportPolicyService = require('../services/TransportPolicyService');
@@ -188,6 +189,87 @@ describe('Transport policy authority', () => {
         // Absent, not false: an older node gets the document it always got.
         assert.ok(!('hybrid_handshake' in seenByOne), 'an older peer was announced as hybrid');
         assert.ok(!('hybrid_handshake' in seenByOlder), 'an older node was told to use hybrid');
+      }
+    });
+
+    it('are the only ones left when the organisation wants no other', async () => {
+      const setTo = (require_hybrid) =>
+        OrgService.updateOrganization('org-default', { require_hybrid }, { id: null, username: 'test' });
+      const before = await netmap(app, one.id);
+      await setTo(true);
+      try {
+        const ofOne = await netmap(app, one.id);
+        assert.ok(ofOne.version > before.version, 'the nodes would not fetch the change');
+        assert.deepStrictEqual(
+          ofOne.peers.map((p) => p.node_id),
+          [two.id]
+        );
+        for (const older of [a, legacy]) assert.deepStrictEqual((await netmap(app, older.id)).peers, []);
+      } finally {
+        await setTo(false);
+      }
+      const after = await netmap(app, one.id);
+      assert.deepStrictEqual(after.peers, before.peers);
+      await assert.rejects(setTo('yes'), { status: 400 });
+    });
+
+    it('are not made the only ones before somebody has seen who would be left out', async () => {
+      const pool = db.pool;
+      await pool.query(`INSERT INTO users (id, username, email, password_hash, role, status, organization_id)
+        VALUES ('usr-hyb', 'hyb', 'hyb@example.org', 'x', 'super-admin', 'active', 'org-default')`);
+      const account = { id: 'usr-hyb', username: 'hyb', role: 'super-admin', organization_id: 'org-default' };
+      const tokens = {};
+      for (const tier of ['root', 'standard'])
+        tokens[tier] = await issueConsoleTestToken({ ...account, compartment_access: tier });
+      const ask = (method, path, tier = 'root') =>
+        request(app)[method](`/api/organizations/org-default${path}`).set('Authorization', `Bearer ${tokens[tier]}`);
+      // More devices than one page of the list holds, and one that this account may not know of.
+      await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, node_capabilities)
+        SELECT 'hyb-' || i, 'usr-hyb', 'hyb-' || i, '100.99.0.' || i, 'fd99::' || i, 'hyb-' || i, 'org-default', 'mesh', CASE WHEN i < 130 THEN '{hybrid-kex-v1}'::text[] ELSE '{}' END
+          FROM generate_series(1, 130) i`);
+      await pool.query(`INSERT INTO compartments (id, organization_id, name, slug, is_hidden)
+        VALUES ('cmp-hyb', 'org-default', 'hyb', 'hyb', TRUE)`);
+      await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, compartment_id)
+        VALUES ('hyb-secret', 'usr-hyb', 'hyb-secret', '100.99.1.1', 'fd99::1:1', 'hyb-secret', 'org-default', 'mesh', 'cmp-hyb')`);
+      try {
+        const names = (list) => list.map((d) => d.name);
+        const { body } = await ask('get', '/post-quantum');
+        assert.ok(names(body.without).includes('hyb-130') && names(body.without).includes('hyb-secret'));
+        assert.ok(!names(body.without).includes('hyb-1') && body.devices > 130);
+        const below = (await ask('get', '/post-quantum', 'standard')).body;
+        assert.ok(!names(below.without).includes('hyb-secret'));
+        assert.strictEqual(below.devices, body.devices - 1);
+
+        assert.deepStrictEqual([below.others, body.others], [true, false]);
+
+        const refused = await ask('put', '').send({ require_hybrid: true });
+        assert.deepStrictEqual([refused.status, refused.body.code], [409, 'devices_left_out']);
+        assert.deepStrictEqual(refused.body.without, body.without);
+        assert.strictEqual((await OrgService.getOrganization('org-default')).require_hybrid, false);
+        // Another administrator lets in a second gateway while the question is open: what was confirmed is not that.
+        await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, profile_gateway_endpoint)
+          VALUES ('hyb-gw', 'usr-hyb', 'hyb-gw', '100.99.1.2', 'fd99::1:2', 'hyb-gw', 'org-default', 'mesh', 'gw.example:51820')`);
+        for (const word of [true, body.seen]) {
+          const stale = await ask('put', '').send({ require_hybrid: true, leave_out: word });
+          assert.strictEqual(stale.status, 409);
+          assert.ok(stale.body.without.some((d) => d.name === 'hyb-gw' && d.phones));
+        }
+        const { seen } = (await ask('get', '/post-quantum')).body;
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: true, leave_out: seen })).status, 200);
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: false })).status, 200);
+        // Whoever may not know of a hidden device is asked all the same, and is not told that there is one.
+        const { rows: were } = await pool.query("SELECT id, node_capabilities FROM nodes WHERE id NOT LIKE 'hyb-%'");
+        await pool.query("UPDATE nodes SET node_capabilities = '{hybrid-kex-v1}' WHERE id <> 'hyb-secret'");
+        const blind = await ask('put', '', 'standard').send({ require_hybrid: true });
+        assert.deepStrictEqual([blind.status, blind.body.without, blind.body.others], [409, [], true]);
+        const agreed = { require_hybrid: true, leave_out: blind.body.seen };
+        assert.strictEqual((await ask('put', '', 'standard').send(agreed)).status, 200);
+        for (const { id, node_capabilities: had } of were)
+          await pool.query('UPDATE nodes SET node_capabilities = $2 WHERE id = $1', [id, had]);
+        assert.strictEqual((await ask('put', '').send({ require_hybrid: false })).status, 200);
+      } finally {
+        await pool.query("DELETE FROM nodes WHERE id LIKE 'hyb-%'");
+        await pool.query("DELETE FROM compartments WHERE id = 'cmp-hyb'");
       }
     });
 

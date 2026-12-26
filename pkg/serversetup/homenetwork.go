@@ -134,6 +134,17 @@ func (i *Installer) SetHomeNetwork(ctx context.Context, open, whole bool, progra
 		if err := writeEnv(i.Dir, s, values); err != nil {
 			return err
 		}
+		if s.Waker && !open && !whole {
+			if _, err := i.compose(ctx, s, "rm", "--stop", "--force", "waker"); err != nil {
+				return err
+			}
+		}
+		if s.Waker != (open || whole) {
+			s.Waker = open || whole
+			if err := i.rewrite(s); err != nil {
+				return err
+			}
+		}
 		return i.gateway(ctx, s)
 	})
 }
@@ -195,6 +206,9 @@ func (i *Installer) gateway(ctx context.Context, s Settings) error {
 	services := []string{"gateway"}
 	if s.Door {
 		services = append(services, "door")
+	}
+	if s.Waker {
+		services = append(services, "waker")
 	}
 	_, err := i.up(ctx, s, []string{"up", "--detach", "--no-build", "--no-deps"}, services...)
 	return err

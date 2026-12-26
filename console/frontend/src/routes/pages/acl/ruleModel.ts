@@ -66,8 +66,29 @@ export function serviceOf(traffic: Traffic): ServiceId | null {
   return found?.id ?? null;
 }
 
-export const sourceOf = (rule: Partial<AclRule>) => rule.source_cidr || rule.src_cidr || ANY_CIDR;
-export const destinationOf = (rule: Partial<AclRule>) => rule.destination_cidr || rule.dst_cidr || ANY_CIDR;
+const GROUP = 'group:';
+/** One end of a rule as the pages hold it: a range, or this for a group. */
+export const groupEnd = (id: string) => `${GROUP}${id}`;
+export const groupIdOf = (end: string): string | null => (end.startsWith(GROUP) ? end.slice(GROUP.length) : null);
+
+export function sourceOf(rule: Partial<AclRule>): string {
+  const group = rule.source_group_id ?? rule.source_group?.id;
+  return group ? groupEnd(group) : rule.source_cidr || rule.src_cidr || ANY_CIDR;
+}
+export function destinationOf(rule: Partial<AclRule>): string {
+  const group = rule.destination_group_id ?? rule.destination_group?.id;
+  return group ? groupEnd(group) : rule.destination_cidr || rule.dst_cidr || ANY_CIDR;
+}
+
+/** A draft as the server takes it. */
+export function toRule({ source_cidr, destination_cidr, ...rest }: RuleDraft): Partial<AclRule> {
+  const [from, to] = [groupIdOf(source_cidr), groupIdOf(destination_cidr)];
+  return {
+    ...rest,
+    ...(from ? { source_group_id: from } : { source_cidr: source_cidr.trim() }),
+    ...(to ? { destination_group_id: to } : { destination_cidr: destination_cidr.trim() })
+  };
+}
 
 /** "100.64.1.5/32" and "100.64.1.5" are the same single address. */
 export function singleAddress(cidr: string): string | null {
@@ -95,6 +116,8 @@ export function deviceAt(cidr: string, nodes: readonly MeshNode[]): MeshNode | n
 export function pickableDevices(nodes: readonly MeshNode[]): MeshNode[] {
   return nodes.filter((n) => n.overlay_ipv4).sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
 }
+
+export type NamedGroup = { id: string; name: string };
 
 export type RuleDraft = Required<
   Pick<AclRule, 'priority' | 'source_cidr' | 'destination_cidr' | 'port_start' | 'port_end' | 'description' | 'enabled'>

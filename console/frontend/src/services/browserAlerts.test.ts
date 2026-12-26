@@ -36,12 +36,25 @@ describe('an alert as it is shown', () => {
     await fire('push', message({ kind: 'silent-storage', count: 1, language: 'it' }));
     await fire('push', message({ kind: 'administrator', count: 1, language: 'it' }));
     await fire('push', message({ kind: 'silent-files', count: 1, language: 'en' }));
+    await fire('push', message({ kind: 'erase-soon', count: 1, language: 'it' }));
     expect(shown.map(([title, options]) => [title, options.data])).toEqual([
       ['Qualcuno ha toccato una trappola (2)', '/decoys'],
-      ['A device others go through is silent', '/nodes'],
+      ['An important device is silent', '/nodes'],
       ["L'archivio non risponde", '/'],
       ['Un amministratore è nuovo o ha una password nuova', '/users'],
-      ['Nothing is heard from the file server', '/']
+      ['Nothing is heard from the file server', '/'],
+      ['Tra poco si cancella tutto sul server', '/nuke?tab=countdown']
+    ]);
+  });
+
+  it('says from when to when the server was off, and whether all is back', async () => {
+    const { fire, shown } = worker();
+    const [from, to] = [new Date(2026, 11, 25, 3, 12), new Date(2026, 11, 25, 3, 40)].map((d) => d.toISOString());
+    await fire('push', message({ kind: 'server-off', count: 1, language: 'it', from, to, away: 0 }));
+    await fire('push', message({ kind: 'server-off', count: 1, language: 'en', from, to, away: 2 }));
+    expect(shown.map(([title, options]) => [title, options.body?.replace(/\s/g, ' '), options.data])).toEqual([
+      ['Il server si era spento', '3:12 – 3:40. È tornato tutto.', '/'],
+      ['The server was off', '3:12 AM – 3:40 AM. Not back yet: 2.', '/nodes']
     ]);
   });
 

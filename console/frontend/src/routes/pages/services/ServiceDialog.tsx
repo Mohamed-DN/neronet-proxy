@@ -41,6 +41,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [name, setName] = useState(service?.name ?? '');
   // What somebody wrote; until then it follows the name of a new service, and stays what it is for one that exists.
   const [writtenLabel, setLabel] = useState<string | null>(null);
+  const [folder, setFolder] = useState(service?.folder ?? '');
   const [description, setDescription] = useState(service?.description ?? '');
   // What somebody wrote; until then the usual port of the kind. For a thing of the home network it is the port of the
   // thing, and the server chooses the one of the device.
@@ -48,6 +49,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const [behind, setBehind] = useState(Boolean(service?.lan_host));
   const [address, setAddress] = useState(service?.lan_host ?? '');
   const [sameAddress, setSameAddress] = useState(service?.home_address ?? false);
+  const [wake, setWake] = useState(service?.wake !== undefined && service.wake !== 'off');
   const [protocol, setProtocol] = useState<'TCP' | 'UDP'>(service?.protocol === 'UDP' ? 'UDP' : 'TCP');
   const [requestable, setRequestable] = useState(service?.requestable ?? false);
   const [access, setAccess] = useState(NO_ACCESS);
@@ -56,6 +58,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
 
   const networks = nodes.find((n) => n.id === host)?.lan_networks ?? [];
   const lan = service ? Boolean(service.lan_host) : behind && networks.length > 0;
+  const mayWake = lan && (Boolean(nodes.find((n) => n.id === host)?.lan_wakes) || wake);
   const seldomOnDevice = kind === 'printer' || kind === 'camera';
 
   // neronet-desk runs on a device of the network; a computer beside it shows its screen the way Windows does.
@@ -96,9 +99,10 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
       protocol: lan ? ('TCP' as const) : protocol,
       requestable,
       ...(offered || service?.page ? { page } : {}),
+      ...(kind === 'files_smb' && (folder.trim() || service?.folder) ? { folder: folder.trim() } : {}),
       ...(writtenLabel ? { dns_label: writtenLabel } : {}),
       ...(lan
-        ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress }
+        ? { lan_host: address.trim(), lan_port: Number(port), home_address: sameAddress, ...(mayWake ? { wake } : {}) }
         : { port: Number(port) })
     };
     try {
@@ -196,6 +200,17 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             onChange={(e) => setSameAddress(e.target.checked)}
           />
         )}
+        {mayWake && (
+          <div className="space-y-1">
+            <Checkbox
+              label={t('form.wake')}
+              hint={t('form.wakeHint')}
+              checked={wake}
+              onChange={(e) => setWake(e.target.checked)}
+            />
+            {wake && <p className="text-body text-ink-muted">{t(page ? 'form.wakePage' : 'form.wakeFirst')}</p>}
+          </div>
+        )}
         <FormField label={t('form.name')} required>
           <Input
             value={name}
@@ -217,6 +232,19 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             spellCheck={false}
           />
         </FormField>
+        {kind === 'files_smb' && (
+          <FormField label={t('form.folder')} hint={t('form.folderHint')}>
+            <Input
+              value={folder}
+              onChange={(e) => setFolder(e.target.value)}
+              placeholder="NeroFS"
+              maxLength={200}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          </FormField>
+        )}
         <FormField label={t('form.description')}>
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
         </FormField>

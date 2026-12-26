@@ -40,6 +40,9 @@ podman compose start backend
 podman compose restart frontend
 ```
 
+Con `NERONET_RESTART=always` un backend fermato riparte insieme al motore dei contenitori, anche a metà di un
+ripristino: usa `rm --stop --force backend backup` al posto di `stop`, e `up -d backend` al posto di `start`.
+
 Un ripristino reale porta anche avanti i contatori di versione in `mesh_epochs`, così nessun nodo scambia
 le regole ripristinate per una versione che ha già.
 

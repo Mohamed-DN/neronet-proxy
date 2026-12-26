@@ -59,6 +59,14 @@ export function useAlerts(): UseQueryResult<AlertsData, Error> {
   });
 }
 
+/** Whether an alert of this organisation would reach anybody. Undefined for who is not told and until it is known. */
+export function useAnybodyHears(): boolean | undefined {
+  return useQuery({
+    queryKey: [...queryKeys.alerts, 'heard'],
+    queryFn: ({ signal }) => apiRequest<{ anybody_hears?: boolean } | null>('/alerts', { signal })
+  }).data?.anybody_hears;
+}
+
 function useAlertMutation<T, R>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({

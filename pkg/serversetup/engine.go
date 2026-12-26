@@ -32,6 +32,14 @@ type Engine interface {
 	// Holds says whether the engine has containers, also stopped ones, or data under the server's name, and the
 	// folders the containers were started from.
 	Holds(ctx context.Context) (bool, []string, error)
+	// Run runs one command of the engine itself and returns what it printed.
+	Run(ctx context.Context, pipes Pipes, args ...string) (string, error)
+	// Podman says whether the engine is Podman, also behind the docker command.
+	Podman(ctx context.Context) (bool, error)
+	// Project is the name of everything the server owns in the engine.
+	Project() string
+	// Named is the same engine, with Compose commands about the containers of that name.
+	Named(project string) Engine
 }
 
 // Pipes are what a command reads and where its output goes. Without Out, the output is part of what Compose returns.
@@ -105,6 +113,25 @@ func (c commandLine) Check(ctx context.Context) error {
 	return nil
 }
 
+func (c commandLine) Project() string { return c.project }
+
+func (c commandLine) Named(project string) Engine { return commandLine{project} }
+
+func (c commandLine) Run(ctx context.Context, pipes Pipes, args ...string) (string, error) {
+	return c.run(ctx, "", pipes, args...)
+}
+
+func (c commandLine) Podman(ctx context.Context) (bool, error) {
+	if strings.TrimSuffix(filepath.Base(c.program()), ".exe") == "podman" {
+		return true, nil
+	}
+	out, err := c.run(ctx, "", Pipes{}, "version", "--format", "{{range .Server.Components}}{{.Name}} {{end}}")
+	if err != nil {
+		return false, &failure{err: err, output: out}
+	}
+	return strings.Contains(out, "Podman"), nil
+}
+
 func (c commandLine) Compose(ctx context.Context, dir string, files []string, pipes Pipes, args ...string) (string, error) {
 	all := []string{"compose", "--project-name", c.project, "--ansi", "never", "--env-file", envFile}
 	for _, f := range files {
@@ -120,18 +147,25 @@ func (c commandLine) Holds(ctx context.Context) (bool, []string, error) {
 		var printed bytes.Buffer
 		said, err := c.run(ctx, "", Pipes{Out: &printed}, args...)
 		if err != nil {
-			return nil, &failure{err: err, output: shorten(said)}
+			return nil, &failure{err: err, output: said}
 		}
 		return strings.FieldsFunc(printed.String(), func(r rune) bool { return r == '\n' || r == '\r' }), nil
 	}
-	ours := "label=com.docker.compose.project=" + c.project
-	volumes, err := lines("volume", "ls", "--quiet", "--filter", ours)
-	if err != nil {
-		return false, nil, err
+	var volumes, containers []string
+	for _, project := range []string{c.project, c.project + secondly} {
+		ours := "label=com.docker.compose.project=" + project
+		v, err := lines("volume", "ls", "--quiet", "--filter", ours)
+		if err != nil {
+			return false, nil, err
+		}
+		found, err := lines("ps", "--all", "--quiet", "--filter", ours)
+		if err != nil {
+			return false, nil, err
+		}
+		volumes, containers = append(volumes, v...), append(containers, found...)
 	}
-	containers, err := lines("ps", "--all", "--quiet", "--filter", ours)
-	if err != nil || len(containers) == 0 {
-		return len(volumes) > 0, nil, err
+	if len(containers) == 0 {
+		return len(volumes) > 0, nil, nil
 	}
 	folders, err := lines(append([]string{"inspect", "--type", "container", "--format", `{{index .Config.Labels "com.docker.compose.project.working_dir"}}`}, containers...)...)
 	slices.Sort(folders)

@@ -36,18 +36,66 @@ inglese). Esce con ogni versione, per Windows, macOS e Linux. Fino alla prima ve
 Riapri il programma per:
 
 - **salvare un backup** su un altro disco. Il server fa backup anche da solo, ma soltanto sul proprio disco;
-- **aggiornare**: fa un backup, poi porta il server alla versione del programma. "Cerca una nuova versione" scarica e
-  controlla un programma più recente quando lo chiedi, mai da solo;
+- **aggiornare**: fa un backup, poi porta il server alla versione del programma, su una copia dei dati. Che cosa succede
+  intanto è scritto [più sotto](#che-cosa-succede-durante-un-aggiornamento). "Cerca una nuova versione" scarica e controlla
+  un programma più recente quando lo chiedi, mai da solo;
 - **spostare il server**: sul nuovo computer spunta "Ho il backup di un altro server" e dagli il backup e il foglio di
   recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
   almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
+
+Ci sono altri due pulsanti, spenti finché non li premi ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md), in inglese):
+
+- **Uscire su Internet da questo computer.** Poi, quando aggiungi un dispositivo, spunta «Fai passare tutto il traffico
+  dalla rete». Chi lo fa compare su Internet con l'indirizzo della tua linea. Se lo spegni, quei dispositivi restano
+  senza Internet finché non li aggiungi di nuovo.
+- **Reti che bloccano le VPN** apre altri due ingressi, per uffici, alberghi e Paesi che fermano le VPN. Uno passa dalla
+  porta TCP 443 del sito e non chiede niente al router. L'altro vuole la porta UDP 51821 inoltrata al computer. La guida
+  dice quando qualcuno è entrato l'ultima volta da ognuno: è l'unica prova che funziona, quindi provalo da una rete così
+  o da un telefono con i dati mobili. Un server solo per la casa non ha questo pulsante.
+
+**Un server che hai avviato a mano** dal repository compare quando si apre la guida: con "Gestiscilo da qui"
+aggiornamenti, backup, rete di casa e pagine https diventano pulsanti
+([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md), in inglese). Apri il programma con l'utente che ha
+avviato il server. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente a metà, riparte il
+vecchio server com'era. Dopo, il vecchio resta sul computer, spento. Non riavviarlo dalla sua cartella, e lascia la
+cartella dov'è: lì ci sono i certificati. Per tornare indietro usa `docker compose -p neronet-server down`
+(`neronet-server-2` dopo un numero dispari di aggiornamenti; i dati restano, e `stop` non basta, perché i contenitori ripartono con il computer) e avvia i vecchi contenitori, senza quello che è cambiato nel frattempo. Con Podman, prima
+`systemctl --user disable neronet-server.service`, senza `--user` come root.
 
 Su una macchina senza schermo avvialo con `-from-another-computer` e apri altrove l'indirizzo che stampa. I file sono
 in `/var/lib/neronet-server` su Linux come root, altrimenti nella cartella `NeroNet/server` delle impostazioni
 dell'utente. Un'impostazione che aggiungi a quel `.env` resta. Un computer ha un solo server di questo tipo: da
 un'altra cartella o da un altro utente il programma si rifiuta e dice quale cartella ha trovato. Se trova
 dati ma nessuna cartella, cerca prima l'utente che ha installato il server. I dati di una cartella che non c'è davvero
-più si possono solo cancellare, con `docker compose -p neronet-server down --volumes`.
+più si possono solo cancellare, con `docker compose -p neronet-server down --volumes` e lo stesso per
+`neronet-server-2`.
+
+### Che cosa succede durante un aggiornamento
+
+La nuova versione parte accanto alla vecchia, su una copia dei dati, e non risponde a nessuno. Il programma controlla che
+persone, dispositivi e regole siano gli stessi, che i dati si leggano e che le pagine si aprano. Solo allora la nuova
+versione prende il posto della vecchia. Se qualcosa non va, o se manca la corrente, riparte la vecchia versione com'era, e
+la guida dice perché ([ADR 0078](../adr/0078-an-update-that-goes-back.md), in inglese). Il sito manca per qualche minuto,
+al massimo 45.
+
+- I dispositivi collegati restano collegati. Quelli che passano da un ripetitore perdono il collegamento circa un minuto
+  dopo il sito, e lo riprendono con lui.
+- Non si può togliere l'accesso a nessuno, e un accesso che scade in quel momento dura finché il sito non torna. Se ti
+  hanno appena rubato un dispositivo, premi **Chiudi subito tutti gli accessi** nella guida: da questo server non
+  entra più nessuno, nemmeno tu, finché non premi «Fai rientrare i dispositivi». Prima di farlo togli nel sito il
+  dispositivo rubato. I dispositivi che si raggiungono già direttamente non vengono staccati.
+- Se apri il programma una seconda volta, ti riporta alla pagina già aperta.
+- Se la nuova versione si ferma dopo essersi aperta, la vecchia non torna da sola: qualcuno può aver già usato la nuova.
+  La guida mostra allora il pulsante **Torna alla versione di prima**. Dopo mancherà quello che è stato fatto nel
+  frattempo. Resta sul computer per sette giorni. Le persone e i dispositivi tolti nel frattempo, e le password cambiate,
+  tornano come prima: se ce ne sono, premi prima **Chiudi subito tutti gli accessi**, toglili di nuovo nel sito e solo
+  allora fai rientrare i dispositivi. La cancellazione di un account, o un interruttore di sicurezza a tempo, annullati nel
+  frattempo tornano attivi e aspettano una settimana: annullali di nuovo. Qualche
+  app può chiedere di accedere di nuovo.
+- I dati della vecchia versione vengono cancellati quando la nuova ha fatto il suo primo backup. Senza backup vengono
+  svuotati dopo sette giorni. Chi smonta il disco può ancora trovarci dati cancellati: se per te conta, cifra il disco.
+- I contenitori si chiamano a turno `neronet-server` e `neronet-server-2`. Alcuni volumi, come i backup e l'identità del
+  gateway, tengono per sempre il primo nome: non cancellare a mano quello che sembra il più vecchio.
 
 ### Spazio per i trasferimenti veloci
 
@@ -149,21 +197,27 @@ Un nodo può controllare gli altri dispositivi su un elenco firmato da te: così
 server potrebbe aggiungerne uno ([ADR 0047](../adr/0047-signed-device-list.md)). È facoltativo, nodo per nodo, e per
 ora vale solo per `sovereign-node`.
 
-1. Sul tuo computer apri `neronet-sign` e scegli 1 per creare la chiave, se non l'hai già
-   ([passi per Windows, macOS e Linux](rilasci.md)). La chiave e la sua frase segreta non vanno mai sul server.
-2. Salva la risposta di `GET /api/organizations/{id}/device-list` in `devices.json` e trascina quel file su
-   `neronet-sign`, oppure lancia `neronet-sign devices.json`. Mostra ogni cambiamento dall'ultimo elenco che hai firmato,
-   chiede conferma e scrive accanto `devices-signed.json`. Conserva una copia di ogni elenco vicino alla chiave; su un altro
-   computer indica l'ultimo con `neronet-sign members -devices devices.json -previous FILE`.
-3. Caricalo: `PUT /api/organizations/{id}/device-list` `{"bundle":"<contenuto di devices-signed.json>"}`. Se risponde `older_list` e l'elenco
-   presente non è tuo, prima eliminalo con `DELETE` allo stesso indirizzo.
-4. Copia `owner-public.json` su ogni nodo e imposta `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a
-   `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il registro non segnala rifiuti, togli la seconda impostazione.
+1. Sul tuo computer apri `neronet-sign`. Nel browser si apre una pagina che crea la chiave
+   ([dove trovare il programma](rilasci.md)). Salva una seconda copia su una chiavetta. La chiave e la sua frase segreta
+   non vanno mai sul server.
+2. Nella console apri **Impostazioni > Elenco firmato dei dispositivi** e premi **Firma su questo computer**. Il programma
+   mostra ogni cambiamento dall'ultimo elenco che hai firmato. Confronta il codice di un dispositivo nuovo con quello che
+   mostra lui, lascia fuori quello che non conosci, e firma. L'elenco firmato torna da solo nella console.
+3. Fallo rispettare al gateway. Su un server gestito da `neronet-server` apri la sua guida e dai `owner-public.json` a «Solo
+   dispositivi firmati da te». Lo accetta solo quando l'elenco c'è, è firmato con quella chiave e ha tutti i dispositivi come
+   sono adesso. Su un server che avvii tu con i container aggiungi
+   [docker-compose.gateway-signed.yml](../../docker-compose.gateway-signed.yml). Su ogni altro nodo copia il file e imposta
+   `SOVEREIGN_MEMBERSHIP_KEYS=/percorso/owner-public.json`, prima insieme a `SOVEREIGN_MEMBERSHIP_MODE=warn`. Quando il
+   registro non segnala rifiuti, togli la seconda impostazione.
 
-Ripeti i passi 2 e 3 dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una
-chiave. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto, togli l'impostazione sul nodo e
-riavvialo.
+Firma di nuovo dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o un'uscita, o sostituito una chiave: la
+console dice chi aspetta. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto spegnilo dalla guida,
+oppure togli l'impostazione sul nodo e riavvialo. Dopo il passaggio a un altro computer la guida lo trova spento.
 
+- Senza la pagina: scarica l'elenco nella console, lancia `neronet-sign devices.json` e consegna `devices-signed.json`. Il
+  programma conserva una copia di ogni elenco vicino alla chiave; su un altro computer indica l'ultimo con
+  `neronet-sign members -devices devices.json -previous FILE`. Lo stesso è a `GET`, `PUT` `{"bundle":"..."}` e `DELETE`
+  `/api/organizations/{id}/device-list`.
 - Una sola chiave per più organizzazioni, o un nodo che passa a un'altra: imposta `SOVEREIGN_MEMBERSHIP_ORG` con il suo id.
 - Un gateway con dispositivi VLESS richiede anche `SOVEREIGN_VLESS_DEST`, il server di ripiego dell'organizzazione come
   `host:porta`. L'identificativo VLESS è conservato sul server: con un database rubato si entra come quei
@@ -265,15 +319,21 @@ cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate 
 
 ### L'interruttore dell'uomo morto di tutta la piattaforma
 
-Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. Ce n'è uno solo, l'ultimo
-impostato. Per impostarlo serve la password dell'amministratore stesso, e il tempo va da 1 a 366 giorni
-(`POST /api/nuke/owner-dms/setup`); il registro di audit conserva chi l'ha fatto e di chi era quello sostituito, e ogni
-amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
+Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. È spento finché un
+amministratore di piattaforma non lo attiva, in **Cancellazione dei dati > Conto alla rovescia**. Servono la sua password e una frase, che
+serve poi a ogni conferma; il tempo va da 7 a 366 giorni. **Cambia** e **Spegni** sono nello stesso posto. Ogni
+amministratore di piattaforma vede chi l'ha impostato e fino a quando, riceve un avviso quando qualcuno lo imposta o lo
+spegne, e uno al giorno quando sta per scadere, al massimo da una settimana prima. Lo dice in rosso anche la panoramica. Se ne va con l'account di chi l'ha impostato. Una volta
 scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Prima della scadenza, il tempo in cui il server è rimasto spento per più di cinque minuti
 viene restituito, perché nessuno poteva confermare: chi può tenere spento il server può quindi anche tenere fermo l'interruttore. Ogni sessione ha cinque
 tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
 chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
 impostare le password nascoste.
+
+Che cosa cancella, come anche **Cancella tutti i dati ora**: tutte le organizzazioni con persone, dispositivi, regole e
+registro, anche sotto blocco legale. Restano le copie di sicurezza, il file delle impostazioni, i log del server e quello che
+sta sui dispositivi e sui server dei file. Il server è poi come nuovo, e al riavvio **torna valida la prima password scritta
+nel suo file delle impostazioni**: mettetene prima una nuova.
 
 ### Per cancellare un'organizzazione servono due persone
 
@@ -329,6 +389,24 @@ Cosa sapere prima di scrivere una regola:
 Una prova della policy (`/api/acl/tests`) registra ciò che deve continuare a
 funzionare; una modifica che la romperebbe viene rifiutata.
 
+### Gruppi
+
+**Accesso > Gruppi** mette persone e dispositivi sotto un nome solo, per esempio «Famiglia»
+([ADR 0082](../adr/0082-groups.md)). Scegli il gruppo in un servizio o a uno dei due capi di una regola: chi aggiungi
+dopo è già dentro, e chi togli è subito fuori.
+
+- Una persona vale per tutti i suoi dispositivi, anche quelli che aggiungerà domani.
+- Prima di aggiungere o togliere qualcuno, la pagina mostra quali collegamenti si aprono o si chiudono. Togliere una
+  persona da un gruppo che una regola blocca apre qualcosa.
+- Un gruppo senza dispositivi non fa entrare nessuno. Una regola che lo permette chiude lo stesso il resto di una rete
+  aperta, come ogni regola che permette qualcosa.
+- Chi viene tolto dall'organizzazione esce dai gruppi. Se una regola ne blocca uno, rimetti la persona nel gruppo quando
+  torna: la pagina dice quale, quando la togli.
+- Un gruppo in uso non si può eliminare: la pagina dice quali servizi e quali regole lo usano.
+- Chi togli da un servizio può entrare ancora attraverso un gruppo. La pagina lo dice, con il nome del gruppo.
+- Un server dei file che dà spazi alle persone non accetta gruppi: gli spazi si danno uno per uno.
+- Limiti: 100 gruppi, 200 fra persone e dispositivi in ognuno, 500 dispositivi in tutto dietro un gruppo.
+
 ### Servizi
 
 **Accesso > Servizi** dà un nome a qualcosa che gira su un dispositivo: le foto, una
@@ -345,7 +423,13 @@ fino a quando.
   Compaiono in cima alla pagina.
 
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
-aprirlo.
+aprirlo. Per una cartella condivisa il pulsante mostra l'indirizzo e i passi per ogni tipo di dispositivo. Scrivi il nome
+della cartella sul server dei file, per esempio `NeroFS`, in «Cartella condivisa» del servizio: l'indirizzo apre subito
+quella.
+
+Sotto ogni servizio c'è **Non si apre?**. Dice in quattro righe se un loro dispositivo è collegato, se hanno il permesso, se il
+computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). Con un pulsante lo
+mandano a te: lo trovi in cima a **Servizi**, finché premi «Fatto».
 
 **Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
 un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome
@@ -375,7 +459,7 @@ avvisi del browser ([ADR 0064](../adr/0064-https-door.md)). È spento finché no
 Servono una parte finale dei nomi dentro un dominio pubblico e un certificato per `*.` quella parte. NeroNet può prenderlo
 e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo chi lo gestisce.
 
-1. Su un server installato con `neronet-server`, apri la sua guida, attiva la rete di casa e poi «Pagine web di casa con il
+1. Su un server gestito da `neronet-server`, apri la sua guida, attiva la rete di casa e poi «Pagine web di casa con il
    lucchetto». Su un server che avvii tu con i container, aggiungi [docker-compose.gateway-door.yml](../../docker-compose.gateway-door.yml) ai file
    del gateway; le prime righe dicono che cosa impostare. Verso Internet non si apre niente. Con il
    pacchetto `neronet-gateway` segui il suo [README](../../packaging/gateway/README.md). Su un altro server Linux avvia
@@ -466,6 +550,21 @@ possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'el
   fermo sull'indirizzo di lì.
 - Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver messo la spunta o cambiato indirizzo o dispositivo.
 
+**Un computer che va a dormire.** Modifica il suo servizio e spunta «Sveglialo quando qualcuno lo apre». Da quel momento chi può
+aprirlo lo sveglia aprendolo. È spento finché non metti la spunta.
+
+1. Sul computer consenti il Wake-on-LAN: nelle impostazioni del BIOS o UEFI, e in Windows sulla scheda di rete, alla voce
+   Risparmio energia. Collegalo con il cavo: via Wi-Fi quasi nessun computer si sveglia.
+2. Lascialo acceso qualche minuto, così il dispositivo accanto vede la sua scheda di rete. L'indirizzo della scheda resta su
+   quel dispositivo.
+3. Lascialo dormire e apri il servizio da fuori. Può volerci un minuto. Se l'app rinuncia prima, riprova.
+
+- Il dispositivo accanto deve restare acceso, avere Linux ed essere nella stessa rete: non dietro un secondo router, e non in un
+  contenitore con una rete sua. Ci pensa la guida del tuo server NeroNet quando attivi la rete di casa. Su un server di cui avvii tu i
+  container, aggiungi [docker-compose.gateway-wake.yml](../../docker-compose.gateway-wake.yml) ai file.
+- Anche ciò che apre il servizio da solo, per esempio una copia automatica delle foto, sveglia il computer.
+- Una pagina aperta in https non lo sveglia. Aperta con il suo indirizzo e la porta, sì.
+
 #### Tutta la rete di casa
 
 Per ogni dispositivo scegli: solo lui, oppure anche tutto quello che c'è nella sua rete. Cinque
@@ -547,7 +646,8 @@ niente. È spento finché non scegli, per ogni gateway o uscita:
 
 I nomi dei tuoi servizi funzionano in tutti e due i casi, anche un nome tuo che apre da fuori qualcosa di casa.
 
-NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni.
+NeroNet non annota che cosa viene chiesto. Il tuo filtro forse sì: guarda nelle sue impostazioni. Chi ha un
+dispositivo che lo usa legge in **I miei dispositivi** che chi gestisce il filtro può vedere i nomi dei siti che apre.
 
 Non vale per un dispositivo con la VPN spenta, per le app di NeroNet quando non usano un'uscita, per un browser con un DNS
 sicuro scelto a mano e per il Relay privato di iCloud. Se un dispositivo esce da un'altra macchina, conta quello che hai
@@ -557,12 +657,18 @@ scelto per quell'uscita.
 
 **Impostazioni > Avvisi su questo telefono o computer** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
-aspetta, o quando un gateway, un'uscita o un dispositivo che apre un'altra rete non risponde
-da 10 minuti. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
+aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
+da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.
+Chi gestisce la piattaforma viene avvisato quando resta poco spazio sul disco del server stesso: quando è pieno
+nessuno può entrare e nessun dispositivo può aggiungersi. La **Panoramica** dice allora che cosa fare. Se il server si era spento per più di
+5 minuti, riceve un solo avviso quando torna: da che ora a che ora, e se è tornato tutto. Ti avvisa anche quando un'altra persona diventa owner o amministratore o riceve
 una password nuova, e quando qualcun altro cambia la tua. Chi gestisce la piattaforma lo sa per
 gli owner e gli amministratori nuovi di ogni organizzazione. Questi avvisi arrivano al massimo ogni
 dieci minuti, con il numero delle persone. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
 essere avvisato.
+
+Finché nessuno ha attivato gli avvisi, la **Panoramica** lo dice. Non si perde niente: quello che non va ancora viene
+detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno viene ritentato ogni ora.
 
 - Su iPhone o iPad metti prima la console sulla schermata Home (Condividi, Aggiungi alla
   schermata Home) e aprila da lì. Apple permette gli avvisi solo così.
@@ -587,8 +693,8 @@ Se su un dispositivo c'è NeroFS e i due sono collegati, la **Panoramica** mostr
 bene, che cosa non va e che cosa fare, oppure che NeroFS non risponde. I problemi veri arrivano
 anche come avvisi, le note no. Un avviso non dice mai il nome di un file.
 
-Il collegamento è spento finché chi gestisce quel computer non lo accende, da tutte e due le
-parti: il nodo con `-storage-socket`, NeroFS con `nerofs alerts neronet on`
+Il collegamento è spento finché chi gestisce quel computer non lo accende. Con il pacchetto `neronet-gateway` basta un
+comando, `sudo neronet-nerofs on`. Altrimenti si accende da tutte e due le parti: il nodo con `-storage-socket`, NeroFS con `nerofs alerts neronet on`
 ([What is wrong with the storage](../STORAGE_ALERTS.md), in inglese). NeroFS lo sa fare dal 23
 dicembre 2026.
 
@@ -624,9 +730,11 @@ circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoc
 
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
 ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
-due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano. Quando
-tutti i nodi sono aggiornati, imposta `SOVEREIGN_POST_QUANTUM=required` su ciascuno per
-rifiutare i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il
+due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano.
+**Impostazioni > Protezione dai computer quantistici** dice quali dispositivi non possono ancora, e lì un interruttore li
+lascia fuori finché non sono aggiornati. Con un gateway lasciato fuori perdono gli altri dispositivi anche i telefoni che
+passano da lui. Perché un nodo lo pretenda qualunque cosa dica la console, imposta su di lui
+`SOVEREIGN_POST_QUANTUM=required`: rifiuta allora i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il
 nginx della console la offre). Aggiorna la console prima dei nodi, oppure riavviali
 dopo. Con `required` un gateway rifiuta anche i dispositivi con WireGuard standard, il cui
 handshake è classico con una chiave pre-condivisa: per servirli imposta

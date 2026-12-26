@@ -62,6 +62,12 @@ interface. Two consecutive runs on 12 November 2026, commit `9c54d91`, all named
 During the wss phase iptables still counted one more dropped UDP packet: the device's kernel
 WireGuard retrying the old endpoint once. It never reached the network.
 
+## Set-up on a server that `neronet-server` looks after
+
+Press "Networks that block VPNs" in its guide. The console's own nginx passes the secret path to the tunnel
+(`NERONET_WSS_ROUTE=on` for the `frontend` service), so there is no port and no proxy to set up. The guide also opens
+AmneziaWG on UDP 51821.
+
 ## Set-up behind Nginx Proxy Manager (the usual case)
 
 On the NeroNet host:

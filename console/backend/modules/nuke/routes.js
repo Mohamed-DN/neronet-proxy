@@ -3,6 +3,7 @@ const router = express.Router();
 const { authenticateToken, requireRole } = require('../../middleware/auth');
 const NukeEngine = require('./NukeEngine');
 const CanaryService = require('../../services/CanaryService');
+const AlertService = require('../../services/AlertService');
 const { deletionRefusal } = require('../../services/AccountRemoval');
 const { RemovalError } = require('../../services/MemberRemoval');
 const { isPostgres, getPgPool } = require('../../db/index');
@@ -253,6 +254,14 @@ router.post(
   }
 );
 
+router.post('/owner-dms/off', authenticateToken, requireRole('super-admin'), confirmSwitch, async (req, res, next) => {
+  try {
+    return res.status(200).json(await NukeEngine.turnOffOwnerDMS(req.user.id, { ipAddress: req.ip }));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // 2. Owner Heartbeat
 router.post(
   '/owner-dms/heartbeat',
@@ -287,7 +296,8 @@ router.post(
 router.get('/owner-dms/status', authenticateToken, requireRole('super-admin'), async (req, res, next) => {
   try {
     const status = await NukeEngine.getOwnerDMSStatus(req.user.id);
-    return res.status(200).json(status);
+    // Without anybody who hears, the reminder before the deadline reaches no one, and that has to be known.
+    return res.status(200).json({ ...status, reminder_heard: await AlertService.platformHears() });
   } catch (err) {
     next(err);
   }

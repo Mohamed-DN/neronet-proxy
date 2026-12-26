@@ -80,7 +80,8 @@ function normaliseDestination(text) {
 function internetRulesFrom(rules, deviceVip) {
   const out = [];
   for (const rule of rules) {
-    if (!AclEngine.cidrContains(rule.source_cidr, deviceVip)) continue;
+    // A group holds devices of the mesh, never something on the internet.
+    if (rule.destination_group_id || !AclEngine.covers(rule, 'source', deviceVip)) continue;
     const range = AclEngine.parseCidr(rule.destination_cidr);
     if (!range) continue;
     if (range.first >= OVERLAY_FIRST && range.last <= OVERLAY_LAST) continue;

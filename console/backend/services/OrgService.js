@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool, transaction } = require('../db/index');
 const { parseEnding } = require('../utils/meshNames');
+const crypto = require('node:crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
 
@@ -138,6 +139,32 @@ class OrgService {
   /**
    * Update an organization
    */
+  /**
+   * Which devices with the NeroNet program cannot do the hybrid handshake (ADR 0050), and how many there are with it. Who may
+   * not know that a compartment exists is not told of its devices either, not even how many: they come with the root tier.
+   * `others` says to everybody else that there may be more, whether or not there are.
+   */
+  static async hybridDevices(orgId, accessTier) {
+    const { rows } = await getPgPool().query(
+      `SELECT COALESCE(n.name, n.id) AS name, n.id, (n.profile_gateway_endpoint IS NOT NULL) AS phones,
+              'hybrid-kex-v1' = ANY(n.node_capabilities) AS hybrid
+         FROM nodes n
+         LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
+        WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.device_kind IS DISTINCT FROM 'profile'
+          AND ($2 = 'root' OR c.is_hidden IS NOT TRUE)
+        ORDER BY phones DESC, name`,
+      [orgId, accessTier]
+    );
+    const lacking = rows.filter((r) => !r.hybrid);
+    // What somebody who confirms has seen: the same word only for the same devices.
+    const seen = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(lacking.map((r) => [r.id, r.phones]).sort()))
+      .digest('hex');
+    const without = lacking.map(({ name, phones }) => ({ name, phones }));
+    return { devices: rows.length, without, others: accessTier !== 'root', seen };
+  }
+
   static async updateOrganization(
     orgId,
     {
@@ -151,7 +178,8 @@ class OrgService {
       search_domain,
       require_device_approval,
       device_key_lifetime_days,
-      device_key_rotation_days
+      device_key_rotation_days,
+      require_hybrid
     },
     actor
   ) {
@@ -233,12 +261,13 @@ class OrgService {
       params.push(ending);
     }
 
-    if (require_device_approval !== undefined) {
-      if (typeof require_device_approval !== 'boolean') {
-        throw Object.assign(new Error('require_device_approval must be true or false'), { status: 400 });
+    for (const [column, on] of Object.entries({ require_device_approval, require_hybrid })) {
+      if (on === undefined) continue;
+      if (typeof on !== 'boolean') {
+        throw Object.assign(new Error(`${column} must be true or false`), { status: 400 });
       }
-      updates.push(`require_device_approval = $${idx++}`);
-      params.push(require_device_approval);
+      updates.push(`${column} = $${idx++}`);
+      params.push(on);
     }
     for (const [column, days] of Object.entries({ device_key_lifetime_days, device_key_rotation_days })) {
       if (days === undefined) continue;
@@ -269,7 +298,7 @@ class OrgService {
     if (default_policy) {
       await require('./AclEngine').bumpEpoch('acl');
     }
-    if (search_domain !== undefined) await require('./AclEngine').bumpNetmap();
+    if (search_domain !== undefined || require_hybrid !== undefined) await require('./AclEngine').bumpNetmap();
 
     logAuditEvent({
       eventType: 'ORG_UPDATE',
@@ -305,7 +334,7 @@ class OrgService {
       `SELECT m.id AS membership_id, m.role, m.created_at AS joined_at,
               u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role,
               -- Who comes in through the shared sign-in, and who has a password here beside it (ADR 0069).
-              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
+              c.id IS NOT NULL AS shared_sign_in, c.organization_id = m.organization_id AS role_from_provider, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
               u.blocked_in_organization_id = $1 AS blocked_here, u.blocked_by_role = 'owner' AS blocked_by_owner
               ${factors ? ', u.totp_enabled AS has_authenticator' : ''}
        FROM memberships m

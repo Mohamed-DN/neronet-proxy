@@ -60,9 +60,19 @@ the standard every current browser has, also with the console closed.
 - The console needs a certificate the browser trusts, and the server a way to the Internet.
 - An alert the server was stopped in the middle of, as at an update, is told once more after
   its next start. Somebody may then hear it twice.
-- An alert whose delivery failed three times is lost; the page then says that the last one did
-  not arrive. The console still shows its reason.
-- The server cannot tell of its own end. That takes something outside of it.
+- An alert whose delivery failed three times is tried again after an hour, for as long as its reason is there. The page
+  says that the last one did not arrive.
+- An alert that reached nobody stays open (migration 121). The first browser that turns alerts on hears what is still
+  wrong, and the overview says when nobody would hear anything.
+- The room left on the disk of the server is measured once a minute, in the folder where the program keeps its data. With
+  less than 3 GiB, and again with less than 1 GiB, whoever runs the platform is told, and nobody else. A database on
+  another machine is not seen.
+- A computer with a storage server counts as one that others go through. After an orderly stop it has two hours.
+- The server cannot tell of its own end. That takes something outside of it. It tells afterwards: it writes down every minute
+  that it runs (migration 127), and after a gap of more than 5 minutes whoever runs the platform gets one message with the two
+  times. It comes 10 minutes after the start, when it is known whether the devices others go through are back, and counts
+  those that are not instead of one more message for them. Two gaps with less than 10 minutes between them are one. The
+  times are in the message, which the push service cannot read, and no reason is given: nothing here knows it.
 - A server of one's own for messages, such as ntfy, would keep the browser makers out. It is
   left for later: on an iPhone it passes through Apple all the same.
 - Tried with the example of RFC 8291, and with a message handed to the real service worker in

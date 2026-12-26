@@ -109,9 +109,7 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
     // something else happens to change it.
     if (client) {
       // A shred rolls back the revocations and the version nodes observe together.
-      await client.query(
-        "UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name IN ('acl', 'netmap')"
-      );
+      await bumpEpoch('acl', client);
     } else {
       await bumpEpoch('acl');
       logger.info(`Revoked ${revoked.length} key(s), reason: ${reason}.`);

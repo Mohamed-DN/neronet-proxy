@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,10 +47,18 @@ func (a Account) check() error {
 var Steps = map[string][]string{
 	"install": {"files", "download", "start", "account", "phones", "backup"},
 	"restore": {"files", "download", "data", "start", "phones", "backup"},
-	"update":  {"copy", "files", "download", "start", "backup"},
+	// Until "open" passes, the old server can start again as it was.
+	"update":  {"copy", "files", "download", "compare", "stop", "carry", "start", "check", "switch", "open", "settle"},
 	"copy":    {"copy"},
 	"network": {"start"},
 	"door":    {"start"},
+	"exit":    {"start"},
+	"signed":  {"start"},
+	"strict":  {"download", "start"},
+	// Until "stop" the old server runs; from "start" on the new one does.
+	"takeover": {"files", "download", "compare", "stop", "carry", "start", "backup", "switch"},
+	"settle":   {"settle"},
+	"access":   {"start"},
 }
 
 // Status is what the guide shows.
@@ -65,6 +74,10 @@ type Status struct {
 	Record  *Record  `json:"server,omitempty"`
 	Version string   `json:"version"`
 	Update  bool     `json:"update"` // this program is newer than the server
+	// GivenBack says that a takeover was cut in the middle and the old server runs again.
+	GivenBack bool `json:"givenBack,omitempty"`
+	// Closing says that access is to be closed, and that it is not certain yet that it is.
+	Closing bool `json:"closing,omitempty"`
 }
 
 // Installer looks after the server in one folder.
@@ -80,6 +93,15 @@ type Installer struct {
 	more   []string // further Compose files, for a test
 	queues queues
 	wait   time.Duration // between two looks at the gateway; a test shortens it
+	boot   starter
+	podman bool   // found out before every task
+	trying bool   // a takeover runs, and the new server must not start with the machine yet
+	giveUp func() // ends a takeover or an update
+	within string // the step to show, when others are parts of it
+	on     string // the project that Compose commands are about, where it is not the one of the record
+	saving sync.Mutex
+	reshut bool // somebody closed all access while it was being opened
+	visit  func(ctx context.Context, frontend container, s Settings) error
 }
 
 // Open reads what is in the folder.
@@ -88,11 +110,18 @@ func Open(dir, version string, img Images, engine Engine) (*Installer, error) {
 	if err != nil {
 		return nil, err
 	}
-	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second}
+	i := &Installer{Dir: dir, Version: version, Images: img, Engine: engine, queues: hostQueues, wait: 2 * time.Second, boot: systemd{}, visit: visitPages}
 	i.status = Status{Phase: "new", Version: version, Record: rec}
 	if rec != nil && rec.Ready {
 		i.status.Phase, i.status.URL = "ready", rec.URL()
 		i.status.Update = semver.Compare(version, rec.Version) > 0
+		i.status.Closing = rec.Closed
+		if version == rec.Version && rec.Next == nil {
+			// The files and what is remembered are written one after the other, and the power can go in between.
+			if err := writeCompose(dir, rec.Settings, img); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return i, nil
 }
@@ -117,8 +146,9 @@ func (i *Installer) begin(task string) error {
 	if i.busy {
 		return &Problem{Code: "busy"}
 	}
-	i.busy = true
+	i.busy, i.within = true, ""
 	i.status.Phase, i.status.Task, i.status.Step, i.status.Problem, i.status.Waiting, i.status.Note, i.status.Log = "working", task, "", nil, nil, nil, ""
+	i.status.GivenBack = false
 	return nil
 }
 
@@ -128,12 +158,15 @@ func (i *Installer) end(err error) {
 	i.busy, i.status.Waiting = false, nil
 	if err == nil {
 		i.status.Phase, i.status.Step = "ready", ""
+		if i.status.Record == nil {
+			i.status.Phase = "new" // a takeover that was given up
+		}
 		return
 	}
 	i.status.Phase = "failed"
 	var f *failure
 	if errors.As(err, &f) {
-		i.status.Log = f.output
+		i.status.Log = shorten(hideSecrets(i.Dir, f.output)) // in this order: half a secret is not found
 	}
 	if !errors.As(err, &i.status.Problem) {
 		i.status.Problem = &Problem{Code: "failed_" + i.status.Step, Detail: err.Error()}
@@ -154,11 +187,38 @@ func (i *Installer) compose(ctx context.Context, s Settings, args ...string) (st
 }
 
 func (i *Installer) piped(ctx context.Context, s Settings, pipes Pipes, args ...string) (string, error) {
-	out, err := i.Engine.Compose(ctx, i.Dir, append(composeFiles(s), i.more...), pipes, args...)
+	files := append(composeFiles(s), i.more...)
+	if i.trying {
+		files = append(files, trial)
+	}
+	out, err := i.Engine.Named(i.project()).Compose(ctx, i.Dir, files, pipes, args...)
 	if err != nil {
-		return out, &failure{err: err, output: shorten(out)}
+		return out, &failure{err: err, output: out}
 	}
 	return out, nil
+}
+
+var secretName = regexp.MustCompile(`(?i)passw|secret|token|key|credential`)
+
+// hideSecrets takes the server's secrets out of what the page shows and people send on: the ones this program made, and
+// whatever the owner added to .env under a name that says so.
+func hideSecrets(dir, text string) string {
+	have, err := readEnv(dir)
+	if err != nil {
+		return text
+	}
+	var hide []string
+	for name, v := range have {
+		made := slices.ContainsFunc(secrets, func(s secret) bool { return s.name == name })
+		if v = strings.Trim(v, `'"`); made && v != "" || secretName.MatchString(name) && len(v) >= 8 {
+			hide = append(hide, v)
+		}
+	}
+	slices.SortFunc(hide, func(a, b string) int { return len(b) - len(a) }) // one can hold another
+	for _, v := range hide {
+		text = strings.ReplaceAll(text, v, "•••")
+	}
+	return text
 }
 
 // shorten keeps the end of a long output, which is where the reason is.
@@ -173,11 +233,11 @@ func shorten(s string) string {
 // Install starts the installation and returns at once; Status follows it. It can be run again after a failure: what
 // is there is kept.
 func (i *Installer) Install(ctx context.Context, s Settings, a Account) error {
-	s, err := s.Clean()
+	s, err := s.chosen()
 	if err != nil {
 		return err
 	}
-	s.Door = false // it needs the home network, which is off
+	s.Door, s.Waker, s.Strict, s.Signed = false, false, false, false // buttons for later
 	if err := a.check(); err != nil {
 		return err
 	}
@@ -226,10 +286,32 @@ func (i *Installer) run(ctx context.Context, task string, do func(context.Contex
 	if err := i.Engine.Check(ctx); err != nil {
 		return err
 	}
+	if rec := i.Status().Record; rec != nil && task != "settle" && task != "back" {
+		switch {
+		case rec.Ready && semver.Compare(i.Version, rec.Version) < 0 && task != "access" && task != "copy":
+			return &Problem{Code: "older_program", Detail: rec.Version} // it would bring its own old files
+		case rec.Next != nil:
+			return &Problem{Code: "old_unsettled"}
+		case rec.Closed && task != "access" && task != "copy":
+			return &Problem{Code: "access_closed"} // it would start the gateway again
+		}
+	}
+	podman, err := i.Engine.Podman(ctx)
+	if err != nil {
+		return err
+	}
 	if err := i.begin(task); err != nil {
 		return err
 	}
-	go func() { i.end(do(context.WithoutCancel(ctx))) }()
+	i.podman = podman
+	go func() {
+		ctx := context.WithoutCancel(ctx)
+		err := do(ctx)
+		if i.closed() { // whatever the task started, and also when it failed
+			err = errors.Join(err, i.shutWays(ctx))
+		}
+		i.end(err)
+	}()
 	return nil
 }
 
@@ -257,20 +339,25 @@ func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
 // then new ones.
 func (i *Installer) prepare(ctx context.Context, s Settings, given map[string]string) error {
 	i.step("files")
-	if os.Geteuid() == 0 {
-		// The server works without it, only fast transfers are slower: no reason to stop.
-		_ = i.queues.raise()
-	}
+	i.widenQueues()
 	if err := os.MkdirAll(i.Dir, 0o700); err != nil {
 		return err
 	}
-	if err := writeFiles(i.Dir, s, i.Images, given); err != nil {
+	if err := writeFiles(i.Dir, s, i.Images, i.restarts(given)); err != nil {
 		return err
 	}
 	if err := i.remember(Record{Settings: s, Version: i.Version}); err != nil {
 		return err
 	}
 	return i.download(ctx, s)
+}
+
+// widenQueues gives the tunnels' sockets their room. The server works without it, only fast transfers are slower: no
+// reason to stop.
+func (i *Installer) widenQueues() {
+	if os.Geteuid() == 0 {
+		_ = i.queues.raise()
+	}
 }
 
 // finish opens the way for phones, turns the backups on and remembers that the server is complete.
@@ -282,18 +369,43 @@ func (i *Installer) finish(ctx context.Context, s Settings) error {
 	if err := i.backups(ctx, s); err != nil {
 		return err
 	}
+	if err := i.startsWithMachine(ctx); err != nil {
+		return err
+	}
 	return i.remember(Record{Settings: s, Version: i.Version, Ready: true})
 }
 
 func (i *Installer) backups(ctx context.Context, s Settings) error {
 	i.step("backup")
-	_, err := i.compose(ctx, s, "--profile", "backup", "up", "--detach", "--no-build", "backup")
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	// Without what it depends on: the backend can be what has to be repaired.
+	_, err := i.compose(ctx, s, "--profile", "backup", "up", "--detach", "--no-build", "--no-deps", "backup")
 	return err
 }
 
-func (i *Installer) step(name string) { i.set(func(s *Status) { s.Step = name }) }
+func (i *Installer) step(name string) {
+	if i.within != "" {
+		name = i.within
+	}
+	i.set(func(s *Status) { s.Step = name })
+}
+
+// whole shows one step from now on, whatever steps it is made of.
+func (i *Installer) whole(name string) {
+	i.within = name
+	i.step(name)
+}
 
 func (i *Installer) remember(r Record) error {
+	i.saving.Lock()
+	defer i.saving.Unlock()
+	if was := i.Status().Record; was != nil {
+		if r.Old == nil {
+			r.Old = was.Old
+		}
+		r.Project, r.Leaving, r.WentBack, r.Copies, r.Closed, r.Both = was.Project, was.Leaving, was.WentBack, was.Copies, was.Closed, was.Both
+	}
 	if err := r.save(i.Dir); err != nil {
 		return err
 	}
@@ -320,8 +432,8 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 		go func() { defer close(watching); i.watchCertificate(watch, s) }()
 		defer func() { stop(); <-watching }()
 	}
-	args := append([]string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}, more...)
-	out, err := i.up(up, s, args)
+	args := []string{"up", "--detach", "--no-build", "--wait", "--wait-timeout", "600", "--remove-orphans"}
+	out, err := i.up(up, s, args, more...)
 	// A port that was free a moment ago: something that has just ended can hold it for a few seconds more.
 	for range 2 {
 		if err == nil || portTaken(out) == "" {
@@ -332,7 +444,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 			return err
 		case <-time.After(5 * i.wait):
 		}
-		out, err = i.up(up, s, args)
+		out, err = i.up(up, s, args, more...)
 	}
 	if port := portTaken(out); err != nil && port != "" {
 		return errors.Join(&Problem{Code: "port_taken", Detail: port}, err)
@@ -340,7 +452,7 @@ func (i *Installer) start(ctx context.Context, s Settings, more ...string) error
 	if err != nil && s.Reach == Anywhere {
 		// The usual reason on a public server, and one that no log line says in words a person can use.
 		if log, refused := i.certificateRefused(ctx, s); refused {
-			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: shorten(log)})
+			return errors.Join(&Problem{Code: "no_certificate", Detail: s.Address}, &failure{err: err, output: log})
 		}
 	}
 	return err
@@ -399,6 +511,12 @@ func (i *Installer) watchCertificate(ctx context.Context, s Settings) {
 type setupAnswer struct {
 	Account string `json:"account"`
 	Gateway string `json:"gateway"`
+	Exit    string `json:"exit"`
+	Ways    Ways   `json:"ways"`
+	Signed  struct {
+		Bundle  string   `json:"bundle"`
+		Waiting []string `json:"waiting"`
+	} `json:"signed"`
 }
 
 // firstSetup hands something to the server on standard input: nothing of it is in a file or a process list.
@@ -425,18 +543,27 @@ func (i *Installer) firstSetup(ctx context.Context, s Settings, what map[string]
 
 var nodeIDRE = regexp.MustCompile(`Node ID: ([A-Za-z0-9_-]+)`)
 
+// gatewayID is the device that the server runs itself, as it says when it starts. Nothing yet when it has not started.
+func (i *Installer) gatewayID(ctx context.Context, s Settings) (id, log string, err error) {
+	log, err = i.compose(ctx, s, "logs", "--no-log-prefix", "gateway")
+	if all := nodeIDRE.FindAllStringSubmatch(log, -1); len(all) > 0 {
+		id = all[len(all)-1][1]
+	}
+	return id, log, err
+}
+
 // nameGateway tells the server which device phones connect through: the one it runs itself.
 func (i *Installer) nameGateway(ctx context.Context, s Settings) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	for {
-		log, err := i.compose(ctx, s, "logs", "--no-log-prefix", "gateway")
+		id, log, err := i.gatewayID(ctx, s)
 		if err != nil {
 			return err
 		}
-		if all := nodeIDRE.FindAllStringSubmatch(log, -1); len(all) > 0 {
+		if id != "" {
 			answer, err := i.firstSetup(ctx, s, map[string]any{"gateway": map[string]string{
-				"node_id": all[len(all)-1][1], "endpoint": net.JoinHostPort(s.Address, "51820"),
+				"node_id": id, "endpoint": net.JoinHostPort(s.Address, "51820"),
 			}})
 			if err != nil {
 				return err
@@ -447,7 +574,7 @@ func (i *Installer) nameGateway(ctx context.Context, s Settings) error {
 		}
 		select {
 		case <-ctx.Done():
-			return &failure{err: errNoAnswer, output: shorten(log)}
+			return &failure{err: errNoAnswer, output: log}
 		case <-time.After(i.wait):
 		}
 	}
@@ -462,7 +589,7 @@ type Finding struct {
 // Look finds what would go wrong with these choices. It asks nobody outside but the name servers this machine
 // already uses.
 func (i *Installer) Look(ctx context.Context, s Settings) ([]Finding, error) {
-	s, err := s.Clean()
+	s, err := s.chosen()
 	if err != nil {
 		return nil, err
 	}

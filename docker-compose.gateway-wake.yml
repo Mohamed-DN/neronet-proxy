@@ -1,0 +1,39 @@
+# Wakes a sleeping computer of the home network when somebody who may use it opens it (ADR 0073). It needs
+# docker-compose.gateway.yml and Linux. Off unless you include this file.
+#
+#   NERONET_EXTRA_COMPOSE_FILE="docker-compose.gateway.yml docker-compose.gateway-wake.yml"
+#   NERONET_LAN_NETWORKS=192.168.1.0/24            # the home network whose computers may be woken
+#
+# Then tick "Wake it when somebody opens it" in the service of that computer.
+#
+# The gateway is in a network of its own, where it sees no network card of the home. This second container has the network of
+# the computer for two things: to read which card has an address, and to send the packet that wakes it. It listens on no
+# port, has no capability and no key, and answers the gateway alone, over a socket in a volume that only the two share.
+services:
+  gateway:
+    environment:
+      - SOVEREIGN_WAKE_SOCKET=/run/neronet-wake/wake.sock
+    volumes:
+      - wake-gateway:/run/neronet-wake
+
+  waker:
+    image: ${NERONET_NODE_IMAGE:-neronet-node:dev}
+    restart: ${NERONET_RESTART:-unless-stopped}
+    # Bounded, as in docker-compose.yml.
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+    network_mode: host
+    command: ["wake-helper", "-socket=/run/neronet-wake/wake.sock"]
+    environment:
+      - SOVEREIGN_LAN_NETWORKS=${NERONET_LAN_NETWORKS:-}
+      - SOVEREIGN_LAN_AUTO=false
+    volumes:
+      - wake-gateway:/run/neronet-wake
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+volumes:
+  wake-gateway:

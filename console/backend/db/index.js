@@ -57,6 +57,27 @@ function getDatabase() {
   return getPgPool();
 }
 
+/**
+ * Waits until the database answers, for the programs that the installer runs. While containers come and go, an engine can
+ * leave names unanswered for most of a minute (Podman 4.9 did, 45 seconds once), and the installer takes a failure for the end of what
+ * it is doing. The server itself gives up sooner, because those who ask it ask again.
+ */
+async function databaseAnswers(patience = 90_000) {
+  dbConfig.postgres.connectionTimeoutMillis = 10_000;
+  const until = Date.now() + patience;
+  for (;;) {
+    try {
+      return await getPgPool().query('SELECT 1');
+    } catch (err) {
+      // 57P03: the database is starting up.
+      const away =
+        ['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', '57P03'].includes(err.code) || /timeout/i.test(err.message);
+      if (!away || Date.now() > until) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
 async function closeDatabase() {
   if (pgPoolInstance) {
     const pool = pgPoolInstance;
@@ -121,6 +142,7 @@ module.exports = {
   getPgPool,
   getDatabase,
   closeDatabase,
+  databaseAnswers,
   closeSqlite,
   query,
   transaction,

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 
 import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
+import type { Trouble } from './serviceCheck';
 
 /** What a service is, in the words of whoever uses it. The server knows the same list (ADR 0053). */
 export const SERVICE_KINDS = [
@@ -18,7 +19,7 @@ export const SERVICE_KINDS = [
 /** `network` is a whole home network (ADR 0061). It has a form of its own, so it is not in the list to choose from. */
 export type ServiceKind = (typeof SERVICE_KINDS)[number] | 'network';
 
-export type AccessSubject = 'user' | 'device' | 'everyone';
+export type AccessSubject = 'user' | 'device' | 'group' | 'everyone';
 
 /** Somebody let in, and whether it comes to anything: a rule, a sub-network or an unknown device may still stop it. */
 export interface ServiceAccess {
@@ -28,6 +29,9 @@ export interface ServiceAccess {
   node_id: string | null;
   username: string | null;
   device_name: string | null;
+  /** For a group (ADR 0082); `devices` are then those of all who are in it. */
+  group_id?: string | null;
+  group_name?: string | null;
   /** Null when it has no end. */
   expires_at: string | null;
   devices: number;
@@ -93,12 +97,16 @@ export interface NetworkService extends Partial<HomeNetwork> {
   /** The gateways of the phones that do not answer such names yet, by name. */
   outdated?: string[];
   device_blocked: boolean;
+  /** The shared folder of a file service, which its address then leads into. */
+  folder?: string | null;
   /** Set for a thing of the home network, such as a printer: the port of the device leads there (ADR 0058). */
   lan_host?: string | null;
   lan_port?: number | null;
   /** Phones may open it at its home address from outside too (ADR 0067), and the gateways that cannot do that yet. */
   home_address?: boolean;
   home_address_waits?: string[];
+  /** Whether it is woken when somebody opens it (ADR 0073). `unknown` until its device has seen it on. */
+  wake?: 'off' | 'unable' | 'unknown' | 'ready';
   /** The owner's signed list does not have it as it is now; `waits` are the devices to update before signing again. */
   sign_again?: { waits: string[] };
   /** What the device last said of it; null until it has said something. */
@@ -115,6 +123,8 @@ export interface NetworkService extends Partial<HomeNetwork> {
   };
   access: ServiceAccess[];
   requests: ServiceRequest[];
+  /** Absent from an older control plane. */
+  troubles?: Trouble[];
 }
 
 /** The device that opens the pages of the network over https, and those that could. */
@@ -167,12 +177,13 @@ export type DoorCertificate =
 export type ServiceFields = Pick<NetworkService, 'name' | 'description' | 'kind' | 'protocol' | 'requestable'> & {
   node_id: string;
   page?: boolean;
+  folder?: string;
   /** Left out, the server makes one from the name. */
   dns_label?: string;
 } & (
     | { port: number }
     // The server chooses the port of the device.
-    | { lan_host: string; lan_port: number; home_address: boolean }
+    | { lan_host: string; lan_port: number; home_address: boolean; wake?: boolean }
   );
 
 /** What can be said of a whole network when it is opened, and changed later. */
@@ -200,6 +211,10 @@ export type MyService = {
       device_name: string;
       /** The device only leads to it: what answers is beside it, in the home network. */
       at_home?: boolean;
+      /** The shared folder it leads into. */
+      folder?: string;
+      /** Opening it wakes it when it sleeps. */
+      wakes?: boolean;
       /** Set for a whole network. */
       home?: {
         network: string;
@@ -348,7 +363,10 @@ export const useGiveAccess = () =>
 
 export const useWithdrawAccess = () =>
   useServiceMutation(({ service, access }: { service: string; access: string }) =>
-    apiRequest(`${pathOf(service)}/access/${encodeURIComponent(access)}`, { method: 'DELETE' })
+    apiRequest<{ still_in?: Array<{ id: string; name: string }> } | null>(
+      `${pathOf(service)}/access/${encodeURIComponent(access)}`,
+      { method: 'DELETE' }
+    )
   );
 
 export const useAnswerRequest = () =>

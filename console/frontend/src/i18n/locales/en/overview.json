@@ -89,6 +89,18 @@
       "action": "Open the rules"
     }
   },
+  "care": {
+    "nobody": "Alerts reach nobody",
+    "nobodyBody": "Nobody would be told if a disk fills up or a gateway stops. Turn them on, on your phone or on this computer.",
+    "nobodyAction": "Turn on alerts",
+    "low": "Little room is left on the disk of this server",
+    "full": "The disk of this server is full",
+    "room": "{{free}} of {{total}} are free.",
+    "diskBody": "When it is full, nobody can sign in, no device can join and no backup is made. Devices that are connected go on for a while. Free space on the computer NeroNet runs on, for example old downloads and old Docker images, or give it a larger disk. Never delete the volumes of NeroNet.",
+    "wasOff": "The server was off: {{from}} to {{to}}.",
+    "erases": "Everything on this server is erased on {{date}} unless somebody confirms that they are there",
+    "erasesAction": "Confirm that you are there"
+  },
   "storage": {
     "title": "Disks",
     "fine": "All is well",
@@ -118,7 +130,7 @@
       },
       "new-files-refused": {
         "title": "New files are refused",
-        "body": "First copy what was saved last to another place. Do not restart NeroFS before that."
+        "body": "First copy what was saved last to another computer. Until then do not restart NeroFS, and stop its nightly backup: it restarts it."
       },
       "disk-hangs": {
         "title": "A disk does not answer",
@@ -130,11 +142,11 @@
       },
       "disk-full": {
         "title": "A disk is full",
-        "body": "Nothing new can be saved soon. Make room or add a disk."
+        "body": "Nothing new can be saved soon. Delete what you no longer need through the shared folder, or add a disk. Never delete anything inside the folders of NeroFS by hand."
       },
       "disk-low": {
         "title": "Little room is left on a disk",
-        "body": "Make room before it is full."
+        "body": "Delete what you no longer need through the shared folder before it is full. Never delete anything inside the folders of NeroFS by hand."
       },
       "damage-found": {
         "title": "Damaged data was found",
@@ -146,11 +158,11 @@
       },
       "backup-late": {
         "title": "The backup is late",
-        "body": "There is no recent backup that was checked."
+        "body": "There is no recent backup that was checked. Keep the last good one."
       },
       "backup-incomplete": {
         "title": "The last backup is not complete",
-        "body": "Some data had to be left out."
+        "body": "Some data had to be left out. Keep the last good backup."
       },
       "backup-unknown": {
         "title": "Nobody checks the backups",
@@ -158,7 +170,7 @@
       },
       "snapshots-stopped": {
         "title": "Snapshots have stopped",
-        "body": "None could be made for a day. There may be too many: delete some old ones."
+        "body": "None could be made for a day. \"sudo nerofs status\" says why. Do not delete any before you have read it."
       },
       "store-unreachable": {
         "title": "The remote store is not answering",

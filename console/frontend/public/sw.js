@@ -44,8 +44,14 @@ const ALERTS = {
     decoy: ['Somebody touched a decoy', 'Open NeroNet to see which device it was.'],
     device: ['A device is waiting for you', 'Approve it or refuse it in NeroNet.'],
     request: ['Somebody asks for access', 'Answer in NeroNet.'],
+    trouble: ['Somebody cannot open a service', 'Open NeroNet to see what is wrong.'],
     space: ['A request about a space for files', 'Answer in NeroNet.'],
-    silent: ['A device others go through is silent', 'It has not answered for 10 minutes.'],
+    silent: ['An important device is silent', 'It has not answered for 10 minutes. Is it on, and connected?'],
+    'server-disk': ['The disk of your NeroNet server is filling up', 'Open NeroNet to see what to do before it stops.'],
+    'server-off': ['The server was off', ''],
+    'erase-soon': ['Everything on the server will soon be erased', 'Confirm in NeroNet that you are still there.'],
+    'erase-set': ['Somebody set when everything is erased', 'Was it not you or a colleague? Look at once in NeroNet.'],
+    'erase-off': ['The automatic erasure was turned off', 'Was it not you or a colleague? Look at once in NeroNet.'],
     storage: ['Something is wrong with the storage', 'Open NeroNet to see what to do.'],
     'silent-storage': ['The storage server does not answer', 'Its computer is on. Check that NeroFS is running.'],
     'silent-files': ['Nothing is heard from the file server', 'For 15 minutes. Is it on, and connected?'],
@@ -77,8 +83,17 @@ const ALERTS = {
     decoy: ['Qualcuno ha toccato una trappola', 'Apri NeroNet per vedere quale dispositivo è stato.'],
     device: ['Un dispositivo ti aspetta', 'Approvalo o rifiutalo in NeroNet.'],
     request: ['Qualcuno chiede un accesso', 'Rispondi in NeroNet.'],
+    trouble: ['Qualcuno non riesce ad aprire un servizio', 'Apri NeroNet per vedere che cosa non va.'],
     space: ['Una richiesta per uno spazio dei file', 'Rispondi in NeroNet.'],
-    silent: ['Un dispositivo da cui passano gli altri non risponde', 'Non dà notizie da 10 minuti.'],
+    silent: ['Un dispositivo importante non risponde', 'Non dà notizie da 10 minuti. È acceso e collegato?'],
+    'server-disk': [
+      'Il disco del tuo server NeroNet si sta riempiendo',
+      'Apri NeroNet per vedere che cosa fare prima che si fermi.'
+    ],
+    'server-off': ['Il server si era spento', ''],
+    'erase-soon': ['Tra poco si cancella tutto sul server', 'Conferma in NeroNet che ci sei.'],
+    'erase-set': ['Qualcuno ha impostato la cancellazione di tutto', 'Non siete stati voi? Guarda subito in NeroNet.'],
+    'erase-off': ['La cancellazione automatica è stata spenta', 'Non siete stati voi? Guarda subito in NeroNet.'],
     storage: ["Qualcosa non va nell'archivio", 'Apri NeroNet per vedere che cosa fare.'],
     'silent-storage': ["L'archivio non risponde", 'Il suo computer è acceso. Controlla che NeroFS sia in funzione.'],
     'silent-files': ['Il server dei file non dà notizie', 'Da 15 minuti. È acceso e collegato?'],
@@ -115,8 +130,14 @@ const PAGES = {
   device: '/nodes',
   request: '/services',
   space: '/services',
+  trouble: '/services',
   silent: '/nodes',
   storage: '/',
+  'server-disk': '/',
+  'server-off': '/',
+  'erase-soon': '/nuke?tab=countdown',
+  'erase-set': '/nuke?tab=countdown',
+  'erase-off': '/nuke?tab=countdown',
   'silent-storage': '/',
   'silent-files': '/',
   certificate: '/services',
@@ -127,6 +148,16 @@ const PAGES = {
   password: '/'
 };
 
+/** From when to when it was off, in the time of whoever reads it, and whether what others go through is back. */
+function wasOff({ language, from, to, away }) {
+  const [start, end] = [new Date(from), new Date(to)];
+  const day = start.toDateString() === end.toDateString() ? {} : { day: 'numeric', month: 'short' };
+  const at = (time) => time.toLocaleString(language, { ...day, hour: 'numeric', minute: '2-digit' });
+  const all = language === 'it' ? 'È tornato tutto.' : 'Everything is back.';
+  const some = language === 'it' ? 'Non sono ancora tornati' : 'Not back yet';
+  return `${at(start)} – ${at(end)}. ${away > 0 ? `${some}: ${away}.` : all}`;
+}
+
 self.addEventListener('push', (event) => {
   let alert = {};
   try {
@@ -135,7 +166,8 @@ self.addEventListener('push', (event) => {
     // Shown all the same: a browser that receives a push and shows nothing loses the permission.
   }
   const kind = Object.hasOwn(PAGES, alert.kind) ? alert.kind : 'other';
-  const [title, body] = (alert.language === 'it' ? ALERTS.it : ALERTS.en)[kind];
+  const [title, text] = (alert.language === 'it' ? ALERTS.it : ALERTS.en)[kind];
+  const body = kind === 'server-off' ? wasOff(alert) : text;
   event.waitUntil(
     self.registration.showNotification(alert.count > 1 ? `${title} (${alert.count})` : title, {
       body,
@@ -143,7 +175,7 @@ self.addEventListener('push', (event) => {
       tag: kind,
       renotify: true,
       icon: '/brand/icon-192.png',
-      data: PAGES[kind] || '/'
+      data: alert.away > 0 ? '/nodes' : PAGES[kind] || '/'
     })
   );
 });

@@ -1,0 +1,70 @@
+{
+  "title": "Gruppi",
+  "description": "Persone e dispositivi sotto un nome solo. Lo usi nei servizi e nelle regole: quando cambi il gruppo, cambia dappertutto. Una persona vale per i suoi dispositivi, anche quelli che aggiunge domani.",
+  "create": "Crea un gruppo",
+  "loadFailed": "I gruppi non si caricano.",
+  "hidden": "I dispositivi delle sotto-reti nascoste non sono mostrati qui.",
+  "saving": "Un momento…",
+  "empty": {
+    "title": "Nessun gruppo",
+    "body": "Per esempio «Famiglia»: scegli il gruppo in un servizio, e chi aggiungi dopo entra senza altri passaggi."
+  },
+  "card": {
+    "rename": "Cambia il nome di {{name}}",
+    "delete": "Elimina {{name}}",
+    "nobody": "Non c’è ancora nessuno.",
+    "devices_one": "{{count}} dispositivo",
+    "devices_other": "{{count}} dispositivi",
+    "device": "dispositivo",
+    "takeOut": "Togli {{who}} da {{name}}",
+    "add": "Aggiungi"
+  },
+  "uses": {
+    "none": "Non è ancora usato in nessun servizio e in nessuna regola.",
+    "services": "Servizi",
+    "rules": "Regole",
+    "unseen": "Lo usa anche qualcosa che non puoi vedere."
+  },
+  "createTitle": "Crea un gruppo",
+  "createSave": "Crea",
+  "renameTitle": "Cambia il nome di {{name}}",
+  "renameSave": "Salva",
+  "addTitle": "Aggiungi a {{name}}",
+  "addSave": "Aggiungi",
+  "name": "Nome",
+  "note": "Nota (facoltativa)",
+  "pick": {
+    "who": "Chi ne fa parte?",
+    "search": "Cerca un nome",
+    "person": "{{name}} (persona)",
+    "device": "{{name}} (dispositivo)",
+    "none": "Nessun nome corrisponde.",
+    "nobody": "Sono già tutti nel gruppo."
+  },
+  "delete": {
+    "title": "Eliminare {{name}}?",
+    "body": "Le persone e i dispositivi restano. Il gruppo non si recupera.",
+    "used": "Prima toglilo da dove è usato:",
+    "confirm": "Elimina"
+  },
+  "takeOut": {
+    "title": "Togliere {{who}} da {{name}}?",
+    "used": "Vale subito, in tutti i servizi e le regole che usano il gruppo.",
+    "unused": "Il gruppo non è usato: non cambia l’accesso di nessuno.",
+    "confirm": "Togli"
+  },
+  "errors": {
+    "failed": "Non è cambiato nulla.",
+    "policyTests": "Non è cambiato nulla: queste verifiche non passerebbero più.",
+    "invalid_name": "Scrivi un nome da 1 a 64 caratteri, con almeno una lettera o un numero.",
+    "name_taken": "C’è già un gruppo con questo nome.",
+    "too_many_groups": "Hai già 100 gruppi: eliminane uno.",
+    "too_many_members": "Un gruppo tiene al massimo 200 persone e dispositivi: dividilo in due.",
+    "group_too_large": "Il gruppo arriverebbe a più di 500 dispositivi: dividilo in due.",
+    "group_in_use": "Il gruppo è usato: prima toglilo dai servizi e dalle regole.",
+    "no_such_group": "Quel gruppo non c’è più.",
+    "no_such_member": "Non è più nel gruppo.",
+    "no_such_person": "Quella persona non è più nella rete.",
+    "no_such_device": "Quel dispositivo non c’è più."
+  }
+}

@@ -574,9 +574,9 @@ async function compileNetmap(nodeId) {
   // and by each binary. A node with no organisation is in the default one, as the peer
   // query below already treats it.
   const orgPolicy = await query(
-    'SELECT allowed_transports FROM organizations WHERE id = $1',
+    'SELECT allowed_transports, require_hybrid FROM organizations WHERE id = $1',
     [self.organization_id || 'org-default'],
-    'SELECT NULL AS allowed_transports',
+    'SELECT NULL AS allowed_transports, 0 AS require_hybrid',
     []
   );
   const transports = await TransportPolicyService.planFor(self, orgPolicy[0] ? orgPolicy[0].allowed_transports : null);
@@ -851,6 +851,9 @@ async function compileNetmap(nodeId) {
     // hand this node a key and endpoints it is not allowed to use.
     const pair = transports.peer(row);
     if (!pair) continue;
+    // ADR 0050: the organisation may leave out the pairs that can only do a classical key exchange. Both documents do.
+    const hybrid = TransportPolicyService.pairIsHybrid(self, row);
+    if (!hybrid && orgPolicy[0]?.require_hybrid) continue;
 
     // A gateway this node may not talk to is held for the devices behind it only.
     const allowed = [];
@@ -922,7 +925,7 @@ async function compileNetmap(nodeId) {
       peerEntry.relay_homes = pair.relay_homes;
     }
     // ADR 0050. Left out rather than false: an older node's document stays what it was.
-    if (TransportPolicyService.pairIsHybrid(self, row)) {
+    if (hybrid) {
       peerEntry.hybrid_handshake = true;
     }
 

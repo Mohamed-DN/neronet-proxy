@@ -4,6 +4,7 @@
  */
 
 const crypto = require('crypto');
+const { isDeepStrictEqual } = require('util');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { normalisePublicKeyHex } = require('../utils/crypto');
@@ -172,15 +173,44 @@ async function homesOnList(orgId) {
   };
 }
 
+/** What the list here does not say yet: devices that joined, changed or went since the owner signed it. */
+function waiting(list, devices) {
+  const signed = new Map(read(list.bundle).devices.map((d) => [d?.node_id, d]));
+  const named = (d) => d.name || d.node_id;
+  const out = { new: [], changed: [], removed: [] };
+  for (const { held, ...d } of devices) {
+    if (held) continue;
+    const was = signed.get(d.node_id);
+    signed.delete(d.node_id);
+    if (!was) out.new.push(named(d));
+    else if (!isDeepStrictEqual(was, d)) out.changed.push(named(d));
+  }
+  for (const d of signed.values()) if (d) out.removed.push(String(named(d)));
+  return out;
+}
+
+/** The devices that say they check their peers against the list. */
+async function checkedBy(orgId) {
+  const { rows } = await getPgPool().query(
+    `SELECT COALESCE(name, id) AS name FROM nodes
+      WHERE COALESCE(organization_id, 'org-default') = $1 AND $2 = ANY(node_capabilities) ORDER BY 1`,
+    [orgId, CAPABILITY]
+  );
+  return rows.map((r) => r.name);
+}
+
 /** Everything the owner needs to sign the next list. */
 async function exportFor(orgId) {
   const list = await stored(orgId);
+  const devices = await devicesOf(orgId);
   return {
     organization_id: orgId,
     serial: list ? Number(list.serial) : null,
     uploaded_at: list ? list.uploaded_at.toISOString() : null,
     bundle: list ? list.bundle : '',
-    devices: await devicesOf(orgId),
+    devices,
+    waiting: list ? waiting(list, devices) : null,
+    checked_by: await checkedBy(orgId),
     homes_wait_for: await homesWaitFor(orgId),
     pages_wait_for: await pagesWaitFor(orgId),
     home_addresses_wait_for: await homeAddressesWaitFor(orgId)

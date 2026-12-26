@@ -115,6 +115,11 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           govulncheck ./cmd/... ./pkg/...
 
+      # The changed copies in third_party have other paths, which govulncheck does not know.
+      - name: Copied modules, known holes and newer versions
+        if: ${{ !cancelled() }}
+        run: python3 scripts/ci/check-copied-modules.py
+
       - name: govulncheck, security daemon
         if: ${{ !cancelled() }}
         run: |

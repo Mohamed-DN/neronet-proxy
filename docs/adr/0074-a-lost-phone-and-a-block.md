@@ -41,6 +41,8 @@ reset to take over an account.
 
 - An owner who knows a member's password and takes away their app can become that member until the member notices. The
   record, the notice and the day of point 4 make it visible; they do not prevent it.
+- A block holds the devices as they are. It does not stop an administrator from giving a held device to somebody else, nor
+  anybody who knows a key that admits devices without approval.
 - After an unblock the person is a member like any other: they may delete a device that waits and add it anew, as every
   member may. Whoever wants to go on checking their devices turns on the approval of new ones for everybody.
 - Accounts suspended before this version keep the devices they had in the network. Suspending them once more, by the

@@ -13,7 +13,7 @@ import ServicesRoute from './ServicesRoute';
 const NODES = [
   { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2', dns_name: 'nas.casa.neronet' },
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
-  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'] }
+  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'], lan_wakes: true }
 ];
 const seenAt = (address: string) => [{ ip_address: address, port: 51820, is_stun_discovered: true }];
 /** Three devices that agreed to open their whole network. The first two are in one place, all three have the same addresses. */
@@ -82,6 +82,7 @@ let services: NetworkService[];
 let door: Door | null;
 let certificate: DoorCertificate | null;
 let refuse: { status: number; body: unknown } | null;
+let answer: unknown;
 let sent: Array<{ method: string; path: string; body: unknown }>;
 
 const json = (body: unknown, status = 200) =>
@@ -110,6 +111,7 @@ beforeEach(() => {
   certificate = null;
   nodes = NODES;
   refuse = null;
+  answer = {};
   sent = [];
   vi.stubGlobal(
     'fetch',
@@ -123,8 +125,9 @@ beforeEach(() => {
           certificate = method === 'DELETE' ? { on: false, authority: 'letsencrypt.org' } : ORDERED;
           return json({ ...certificate, token_forgotten: false }, method === 'POST' ? 201 : 200);
         }
-        return json({});
+        return json(answer);
       }
+      if (path === '/groups') return json({ groups: [{ id: 'agr-1', name: 'Family' }] });
       if (path === '/services') return json({ services });
       if (path === '/services/door' && door) return json(door);
       if (path === '/services/door/certificate' && certificate) return json(certificate);
@@ -228,6 +231,7 @@ describe('ServicesRoute', () => {
       lan_host: '192.168.1.50',
       lan_port: 631,
       home_address: false,
+      wake: false,
       access: []
     });
   });
@@ -291,6 +295,29 @@ describe('ServicesRoute', () => {
     expect(sent[0]?.body).not.toHaveProperty('port');
   });
 
+  it('has a sleeping computer of the home woken, and says how that stands', async () => {
+    const pc = { ...PHOTOS, name: 'PC', node_id: 'n-home', lan_host: '192.168.1.20', lan_port: 3389 };
+    services = [{ ...pc, wake: 'off' as const, lan_state: 'no_answer' as const }];
+    const { container } = renderPage();
+    expect(await screen.findByText(/It does not answer. Is it on/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change PC' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Wake it when somebody opens it' }));
+    expect(screen.getByText(/Allow Wake-on-LAN in the computer's settings/)).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    services = [{ ...pc, wake: 'ready' as const, lan_state: 'no_answer' as const }];
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.20', wake: true }));
+    expect(await screen.findByText('No answer now')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Explanation: No answer now' })).toBeInTheDocument();
+    expect(screen.queryByText(/It does not answer. Is it on/)).not.toBeInTheDocument();
+  });
+
+  it.each(['unknown', 'unable'] as const)('says why a computer cannot be woken: %s', async (wake) => {
+    services = [{ ...PHOTOS, lan_host: '192.168.1.20', lan_port: 3389, wake }];
+    renderPage();
+    expect(await screen.findByText(/It cannot be woken/)).toBeInTheDocument();
+  });
+
   it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {
     const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.1.178', lan_port: 445 };
     services = [files];
@@ -298,17 +325,20 @@ describe('ServicesRoute', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Change Files' }));
     const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
     expect(same).not.toBeChecked();
+    await userEvent.type(screen.getByRole('textbox', { name: /^Shared folder/ }), 'NeroFS');
     await userEvent.click(same);
     expect(screen.getByText(/a name of your own that leads to 192\.168\.1\.178 then opens it/i)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    services = [{ ...files, home_address: true, home_address_waits: ['gate'] }];
+    services = [{ ...files, folder: 'NeroFS', home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true }));
+    await waitFor(() =>
+      expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true, folder: 'NeroFS' })
+    );
     expect(await screen.findByText(/leads to 192\.168\.1\.178 opens this service/)).toBeInTheDocument();
     await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
     expect(screen.getByText('192.168.1.178/32')).toBeVisible();
     expect(
-      screen.getByText(/Write smb:\/\/your-name in the Files app .* \\\\your-name in File Explorer/)
+      screen.getByText(/Write smb:\/\/your-name\/NeroFS in the Files app .* \\\\your-name\\NeroFS in File Explorer/)
     ).toBeVisible();
     await expectNoAxeViolations(container);
     expect(screen.getByText(/does not work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
@@ -367,6 +397,38 @@ describe('ServicesRoute', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take off' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/services/svc-1/access/acc-1' });
+  });
+
+  it('lets a whole group in', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a service' }));
+    await choose(/What is it/, 'Web page');
+    await choose(/On which device/, 'nas');
+    await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
+    await choose(/Who may use it/, 'Group Family');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ access: [{ subject: 'group', id: 'agr-1' }] });
+  });
+
+  it('shows a group, and says so when a person taken off still gets in through one', async () => {
+    const family = {
+      id: 'acc-2',
+      subject: 'group' as const,
+      user_id: null,
+      username: null,
+      devices: 0,
+      devices_open: 0
+    };
+    services = [{ ...PHOTOS, access: [access({}), access({ ...family, group_id: 'agr-1', group_name: 'Family' })] }];
+    renderPage();
+    const line = (await screen.findByText('Group Family')).closest('li') as HTMLElement;
+    expect(line).toHaveTextContent('There is no device in the group yet.');
+
+    answer = { still_in: [{ id: 'agr-1', name: 'Family' }] };
+    await userEvent.click(screen.getByRole('button', { name: 'Take anna off Photos' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take off' }));
+    expect(await screen.findByText('anna still gets into Photos through: Family.')).toBeInTheDocument();
   });
 
   it('answers a request', async () => {

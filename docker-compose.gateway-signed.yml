@@ -1,0 +1,14 @@
+# The profile gateway obeys the owner's signed list of devices (ADR 0047): it refuses a device that somebody who took over the
+# server adds. It needs docker-compose.gateway.yml. Off unless you include this file.
+#
+#   NERONET_EXTRA_COMPOSE_FILE="docker-compose.gateway.yml docker-compose.gateway-signed.yml"
+#
+# Put owner-public.json, the public half of your key, beside this file, and hand in a signed list first: Settings, "Signed
+# list of devices". Without a list the gateway has no devices.
+services:
+  gateway:
+    environment:
+      - SOVEREIGN_MEMBERSHIP_KEYS=/run/neronet/owner-public.json
+      - SOVEREIGN_MEMBERSHIP_MODE=${NERONET_MEMBERSHIP_MODE:-enforce}
+    volumes:
+      - ./owner-public.json:/run/neronet/owner-public.json:ro

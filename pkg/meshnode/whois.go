@@ -374,8 +374,8 @@ func giveToGroup(path, group string) error {
 		}
 	}
 	gid, err := strconv.Atoi(g.Gid)
-	if err != nil {
-		return err
+	if err != nil || hasGroup(path, gid) {
+		return err // the sandbox of a service may forbid chown altogether
 	}
 	return os.Chown(path, -1, gid)
 }
