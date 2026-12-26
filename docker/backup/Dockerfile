@@ -17,7 +17,7 @@ RUN apk add --no-cache postgresql18 postgresql18-client postgresql18-contrib jq 
 COPY --from=restic /usr/bin/restic /usr/bin/restic
 
 COPY neronet-backup.sh /usr/local/bin/neronet-backup
-COPY digest-key.sql digest-all.sql settle-db.sql /usr/local/share/neronet-backup/
+COPY digest-key.sql digest-all.sql settle-db.sql closed-since.sql /usr/local/share/neronet-backup/
 
 # Created in the image, owned by the unprivileged user: an empty named volume mounted
 # over a path that exists in the image takes the image's ownership, and one mounted

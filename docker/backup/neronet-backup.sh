@@ -707,7 +707,7 @@ cmd_verify_db() {
 cmd_settle_db() {
   set -- "${1:-}"
   # shellcheck disable=SC2016 # the dollars are PostgreSQL's
-  [ "$1" != --restored ] || set -- "$1" -c 'DO $$ BEGIN IF to_regclass('\''server_alive'\'') IS NOT NULL THEN DELETE FROM server_alive; END IF; IF to_regclass('\''dead_man_switch'\'') IS NOT NULL THEN UPDATE dead_man_switch SET webhook_url = '\'''\'' WHERE webhook_url <> '\'''\''; IF FOUND THEN RAISE NOTICE '\''the web address that the switch of the platform tells was taken off: this may be a copy'\''; END IF; END IF; END $$'
+  [ "$1" != --restored ] || set -- "$1" -f "$SHARE/closed-since.sql" -c 'DO $$ BEGIN IF to_regclass('\''server_alive'\'') IS NOT NULL THEN DELETE FROM server_alive; END IF; IF to_regclass('\''dead_man_switch'\'') IS NOT NULL THEN UPDATE dead_man_switch SET webhook_url = '\'''\'' WHERE webhook_url <> '\'''\''; IF FOUND THEN RAISE NOTICE '\''the web address that the switch of the platform tells was taken off: this may be a copy'\''; END IF; END IF; END $$'
   shift
   psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql" "$@"
 }

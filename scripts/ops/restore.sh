@@ -98,4 +98,10 @@ else
   # The version counters go ahead, and the dead man's switches get their time again: see settle-db.sql.
   tool backup-restore settle-db --restored
   echo "restored set $set_id ($repository); restart backend and frontend after checking deployment secrets"
+  red='' plain=''
+  [ ! -t 2 ] || { red=$(printf '\033[31m') plain=$(printf '\033[0m'); }
+  cat >&2 <<EOF
+${red}WARNING: people blocked or removed, devices removed, keys revoked and tokens replaced after the time printed above
+are as they were before. Go through them and do it again before you let anybody back in: docs/en/backup-restore.md${plain}
+EOF
 fi
