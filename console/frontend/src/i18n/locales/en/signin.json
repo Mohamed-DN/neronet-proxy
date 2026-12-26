@@ -1,10 +1,12 @@
 {
   "or": "or",
   "button": "Sign in with NeroID",
+  "buttonNew": "Create a new account",
   "leaving": "Opening NeroID",
   "returning": "Signing you in. One moment.",
   "failed": "Signing in with NeroID did not work.",
   "problem": {
+    "first_time": "This is your first time here with NeroID. If you already have an account in NeroNet, sign in with your name and password, then connect NeroID under My devices.",
     "no_access": "NeroID knows you, but you have no role in NeroNet yet. Ask whoever runs NeroID for one, then try again.",
     "address_taken": "There is already an account here with your e-mail address. Sign in as always, with your password, and connect NeroID on the My devices page.",
     "deleted": "Your NeroNet account was deleted. If you think that is a mistake, ask an administrator.",

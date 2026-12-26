@@ -25,6 +25,7 @@ const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../db/index');
 const { passwordProblem } = require('../utils/passwordRule');
 const AccountEmail = require('./AccountEmail');
+const AccountName = require('./AccountName');
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -303,6 +304,9 @@ function readAcceptance(body) {
   return { username, password, kind: hasToken ? 'token' : 'code', secret: hasToken ? body.token : body.code };
 }
 
+const nameInUse = () =>
+  new InvitationError(409, 'username_taken', 'That username is already in use. Choose another one.');
+
 async function secretHash(kind, secret) {
   if (kind === 'token') {
     return typeof secret === 'string' && TOKEN_PATTERN.test(secret) ? sha256Hex(secret) : null;
@@ -353,6 +357,12 @@ async function accept(body) {
       throw unavailable();
     }
 
+    // The invitation is not spent: the person picks another name and tries again.
+    if (await AccountName.isTaken(client, username)) {
+      await client.query('ROLLBACK');
+      throw nameInUse();
+    }
+
     const userId = `usr-${crypto.randomBytes(8).toString('hex')}`;
     const passwordHash = await bcrypt.hash(password, 10);
     const created = await client.query(
@@ -363,12 +373,9 @@ async function accept(body) {
       [userId, username, invitation.email || `${username}@sovereign.local`, passwordHash, invitation.organization_id]
     );
     if (created.rows.length === 0) {
-      // The invitation is not spent: the person picks another name and tries again.
+      // Somebody was faster. Lost a race for the address, not the name: do not blame the name.
       await client.query('ROLLBACK');
-      const nameTaken = await pool.query('SELECT 1 FROM users WHERE username = $1', [username]);
-      // Lost a race for the address, not the name: do not blame the name.
-      if (nameTaken.rows.length === 0) throw unavailable();
-      throw new InvitationError(409, 'username_taken', 'That username is already in use. Choose another one.');
+      throw (await AccountName.isTaken(pool, username)) ? nameInUse() : unavailable();
     }
     await client.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
       `mem-${crypto.randomBytes(8).toString('hex')}`,

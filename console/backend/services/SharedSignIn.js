@@ -59,13 +59,17 @@ async function enabledConfig() {
   return Oidc.openConfig(row);
 }
 
-/** Starts a sign-in. fresh: the person has to prove there again who they are, also when they are signed in. */
-async function start({ fresh = false } = {}) {
+/**
+ * Starts a sign-in. fresh: the person has to prove there again who they are, also when they are signed in. isNew: they have been
+ * asked, and have no account here yet.
+ */
+async function start({ fresh = false, isNew = false } = {}) {
   const row = await enabledConfig();
   return Protocol.begin(row, {
     redirectUri: row.redirect_uri,
     purpose: 'sign_in',
-    prompt: fresh ? 'login' : undefined
+    prompt: fresh ? 'login' : undefined,
+    isNew
   });
 }
 

@@ -286,6 +286,7 @@ platform administrator turns it on, and NeroNet works the same without it.
 3. Compare the fingerprint of the key with that of `neroid-product show neronet`. If it differs, stop.
 4. Copy the secret from `/etc/neroid/neronet.secret`, then delete that file.
 5. People who have an account here connect it on **My devices**, or in **Settings**, with their password.
+   Whoever goes to the shared sign-in first is asked whether they have an account here, so nobody gets a second one by mistake.
 
 - **Who gets in.** People with one of the two NeroNet roles there: administrator of the organisation, or member. A change of
   role or a block reaches the console within 15 minutes.

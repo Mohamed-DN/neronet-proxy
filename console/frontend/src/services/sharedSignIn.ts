@@ -62,6 +62,8 @@ export interface Arrival {
   problem?: unknown;
   /** NeroNet still wants its own second step. */
   mfa?: { token: string; enrolment: MfaEnrolment | null };
+  /** They came from NeroID for the first time and sign in to the account they have, to connect the two. */
+  toConnect?: boolean;
   /** The account was connected ('done'), or why not. */
   connected?: unknown;
 }

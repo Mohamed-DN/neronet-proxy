@@ -293,6 +293,7 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
 3. Confronta l'impronta della chiave con quella di `neroid-product show neronet`. Se è diversa, fermati.
 4. Copia il segreto da `/etc/neroid/neronet.secret`, poi cancella quel file.
 5. Chi ha già un account lo collega da **I miei dispositivi**, o da **Impostazioni**, con la sua password.
+   A chi passa prima dall'accesso comune viene chiesto se ha già un account qui, così nessuno se ne ritrova due per sbaglio.
 
 - **Chi entra.** Chi ha lì uno dei due ruoli di NeroNet: amministratore dell'organizzazione, o membro. Un cambio di ruolo o
   un blocco arriva alla console entro 15 minuti.

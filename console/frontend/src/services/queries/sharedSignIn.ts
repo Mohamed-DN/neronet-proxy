@@ -26,8 +26,9 @@ export function useSharedOffer(ask: boolean): UseQueryResult<SharedOffer, ApiErr
   });
 }
 
-export const startSharedSignIn = (fresh: boolean) =>
-  apiPost<{ authUrl: string }>(`${BASE}/start`, fresh ? { fresh } : {});
+/** `isNew`: they have said that they have no account here yet. */
+export const startSharedSignIn = (fresh: boolean, isNew = false) =>
+  apiPost<{ authUrl: string }>(`${BASE}/start`, { ...(fresh && { fresh }), ...(isNew && { is_new: true }) });
 
 export interface SharedAccount {
   available: boolean;

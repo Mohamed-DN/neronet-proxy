@@ -136,7 +136,7 @@ paths:
 
   /shared-sign-in/start:
     post:
-      summary: Start a sign-in there, finished at /auth/oidc/callback. fresh asks the person again who they are. Public
+      summary: Start a sign-in there, finished at /auth/oidc/callback. fresh asks the person again who they are, is_new says that they have no account here yet. Public
       responses:
         "200":
           description: authUrl

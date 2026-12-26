@@ -9,7 +9,7 @@ import { readArrival, setArrival } from '../services/sharedSignIn';
 import { AuthenticatorSetup } from '../components/AuthenticatorSetup';
 import { Button, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
 import { LoginBrandMap } from './LoginBrandMap';
-import { NEXT_PARAM, safeNextPath } from './paths';
+import { NEXT_PARAM, ROUTES, safeNextPath } from './paths';
 import { ServerAway } from './RequireAuth';
 
 // The words of the shared sign-in are not needed to draw the page, so the form does not wait for them.
@@ -80,7 +80,11 @@ export default function LoginRoute() {
   const usernameRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
 
-  const next = safeNextPath(params.get(NEXT_PARAM));
+  // Somebody who came from NeroID and has an account here connects the two next: that is done under My devices.
+  const [toConnect] = useState(
+    () => readArrival().toConnect || (problem as { code?: string } | undefined)?.code === 'first_time'
+  );
+  const next = readArrival().toConnect ? ROUTES.me : safeNextPath(params.get(NEXT_PARAM));
 
   useEffect(() => {
     usernameRef.current?.focus();
@@ -105,7 +109,8 @@ export default function LoginRoute() {
     setSubmitting(true);
     setError(null);
     setProblem(undefined);
-    setArrival();
+    // The page is drawn anew when they are in, so it is kept there.
+    setArrival(toConnect ? { toConnect } : {});
     try {
       await login(username, password);
       // The redirect happens through isAuthenticated on the next render, so a

@@ -51,7 +51,9 @@ router.get(
 router.post(
   '/start',
   oidcStartLimiter,
-  answer(async (req, res) => leave(req, res, await SharedSignIn.start({ fresh: req.body?.fresh === true })))
+  answer(async (req, res) =>
+    leave(req, res, await SharedSignIn.start({ fresh: req.body?.fresh === true, isNew: req.body?.is_new === true }))
+  )
 );
 
 router.use(authenticateToken);

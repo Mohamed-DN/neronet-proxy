@@ -95,8 +95,8 @@ describe('the shared sign-in', () => {
       .post('/api/auth/oidc/callback')
       .set('Cookie', cookieOf(begun))
       .send({ organization_id: 'org-default', ...back });
-  async function signIn(sub, options) {
-    const begun = await start();
+  async function signIn(sub, options, said = { is_new: true }) {
+    const begun = await start(said);
     assert.equal(begun.status, 200, JSON.stringify(begun.body));
     return finish(begun, idp.authorize(begun.body.authUrl, sub, options));
   }
@@ -226,7 +226,7 @@ describe('the shared sign-in', () => {
 
     it('refuses another state, a code of somebody else, and either one twice', async () => {
       const sub = person([MEMBER]);
-      const [mine, theirs] = [await start(), await start()];
+      const [mine, theirs] = [await start({ is_new: true }), await start({ is_new: true })];
       const [me, them] = [idp.authorize(mine.body.authUrl, sub), idp.authorize(theirs.body.authUrl, sub)];
       assert.equal((await finish(mine, { ...me, state: them.state })).status, 401);
       assert.equal((await finish(mine, them)).status, 401);
@@ -413,6 +413,31 @@ describe('the shared sign-in', () => {
         idp.tamperRenewal = tamperRenewal;
         assert.equal((await refresh(session)).status, 401, what);
       }
+    });
+
+    it('asks who comes for the first time whether they are new, while somebody here has not connected their account', async () => {
+      const sub = person([MEMBER], 'Greta@people.test');
+      const ended = idp.revoked?.length;
+      const asked = await signIn(sub, undefined, {});
+      assert.deepEqual([asked.status, asked.body.code], [401, 'first_time']);
+      assert.equal(await roleOf(sub), undefined, 'no account was made');
+      if (ended !== undefined) assert.ok(idp.revoked.length > ended, 'and the session there is over');
+      assert.equal((await signIn(sub)).status, 200);
+      assert.equal((await signIn(sub, undefined, {})).status, 200, 'asked once');
+    });
+
+    it('takes the plain name while it is free, whatever its letters, and no name of an office', async () => {
+      const nameOf = async (sub) =>
+        (await query('SELECT username FROM users WHERE oidc_sub = $1', [sub])).rows[0].username;
+      const come = async (email) => {
+        const sub = person([MEMBER], email);
+        assert.equal((await signIn(sub)).status, 200);
+        return nameOf(sub);
+      };
+      assert.equal(await come('nina@people.test'), 'nina');
+      assert.match(await come('Nina@other.test'), /^Nina-[0-9a-f]{4}$/);
+      assert.match(await come('admin@people.test'), /^admin-[0-9a-f]{4}$/);
+      assert.match(await come('al@people.test'), /^al-[0-9a-f]{4}$/);
     });
 
     it('goes on for a quarter of an hour without the provider, and not longer', async () => {
