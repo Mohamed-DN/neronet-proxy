@@ -727,6 +727,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						continue
 					}
 
+					netmaps.homes.heartbeat(time.Now())
 					if !hbResp.Acknowledged {
 						log.Printf("[SOVEREIGN-NODE] WARNING: control plane did not acknowledge heartbeat for %s", nodeID)
 					}

@@ -116,17 +116,19 @@ func (h *netmapHolder) transportReport(request *control.HeartbeatRequest) {
 	request.PeerPaths = peerPathReport(peers, revoked, failClosed, m.dev.SampleAuthenticatedPaths(), m.mux, rtts, now)
 }
 
-// homesHeldFor is how long a node goes on naming the relays it was last connected to.
-const homesHeldFor = 10 * time.Minute
+// homesHeldFor is how long a node goes on naming the relays it lost, from the first heartbeat that gets through. The
+// console says that a relay nobody reaches has no devices after two minutes, so it is less than that.
+const homesHeldFor = 90 * time.Second
 
 // heldHomes remembers the relays a node was last connected to. After a cut the first heartbeat often gets through a moment
 // before the relay connection does. Saying "no relay" then takes the way to this node from its peers just when it comes back,
-// and gives it to them again seconds later. So for a while the node names the relays that it is connecting to again. The
-// console forgets them by itself when no heartbeat comes.
+// and gives it to them again seconds later. So the node names the relays that it is connecting to again: for as long as no
+// heartbeat gets through, which nobody hears, and a little longer.
 type heldHomes struct {
-	mu   sync.Mutex
-	last []string
-	seen time.Time
+	mu      sync.Mutex
+	last    []string
+	lost    bool      // the node is connected to none of them
+	through time.Time // the first heartbeat that got through since
 }
 
 // now is what to report when the node is connected to these relays.
@@ -137,11 +139,23 @@ func (h *heldHomes) now(homes []string, allowed bool, at time.Time) []string {
 	case !allowed:
 		h.last = nil
 	case len(homes) > 0:
-		h.last, h.seen = homes, at
-	case at.Sub(h.seen) > homesHeldFor:
-		h.last = nil
+		h.last, h.lost, h.through = homes, false, time.Time{}
+	default:
+		h.lost = true
+		if !h.through.IsZero() && at.Sub(h.through) >= homesHeldFor {
+			h.last = nil
+		}
 	}
 	return h.last
+}
+
+// heartbeat notes that one got through.
+func (h *heldHomes) heartbeat(at time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.lost && h.through.IsZero() {
+		h.through = at
+	}
 }
 
 // rttView is what the report reads from the prober.

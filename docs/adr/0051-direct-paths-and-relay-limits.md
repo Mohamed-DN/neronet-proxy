@@ -152,12 +152,13 @@ and up to ten more of waiting. Devices with a direct path were not affected: the
 
 - A relay that says nothing for 3 s while it is written to is asked for an answer, and without one after 5 s it is dialled
   anew. Nothing is asked on a connection that carries nothing.
-- While there is something to send, a relay that cannot be reached is tried again after at most 2 s, and one try to connect ends
-  after 4 s. With nothing to send the waits grow to 5 s instead of 10: a home server only waits for others, so it was the last
+- While there is something to send, a relay that cannot be reached is tried again after at most 2 s, and one try to connect
+  to an address ends after 4 s. Finding the addresses of its name does not count, and a second address gets its turn after
+  0.3 s. With nothing to send the waits grow to 5 s instead of 10: a home server only waits for others, so it was the last
   one back.
 - The first heartbeat after a cut often left a moment before the relay connection stood and said "no relay". The peers then
-  lost the way to this node just when it came back. The node now goes on naming the relays it was connected to, for at most ten
-  minutes; the console forgets them by itself after two minutes without a heartbeat.
+  lost the way to this node just when it came back. The node now goes on naming the relays it was connected to for as long as no
+  heartbeat gets through, and for 90 s after the first that does.
 
 Two devices behind carrier routers, 10 ms on each line, a call every fifth of a second
 (`scripts/dev/net-bench.py cuts`). Seconds from the return to the first answer, median and worst, of six cuts before and three
@@ -186,4 +187,7 @@ with WireGuard's own keepalive. The throughput over the relay did not change. Al
   line where a call takes 43 ms, they took about 120 ms, at worst 130 to 250, where the system allows receive buffers of 1.3 MB
   (`net.core.rmem_max`), and 100 to 250 ms, at worst 400 to 650, elsewhere. Losing packets instead of reading more
   slowly brought the usual call back to 43 ms, but one stream then got 30 to 66 Mbit/s of the 180.
+- On a very slow line that only sends, below about 200 kbit/s, the question to a quiet relay waits behind what is already on
+  its way for more than 5 s, and the connection is replaced again and again. TCP inside the tunnel hears answers and is not
+  affected. This is reasoned, not measured.
 - Battery use was not measured. The node wakes less while idle, which is not the same thing.
