@@ -123,7 +123,7 @@ async function removeMember(orgId, userId, actor) {
       // back to the organisation. It is told to the nodes, whose services ask them who is calling.
       const forget = () =>
         client.query(
-          `UPDATE nodes SET person_user_id = NULL, person_source = NULL
+          `UPDATE nodes SET person_user_id = NULL, person_source = NULLIF(person_source, 'declared')
             WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
           [orgId, userId]
         );

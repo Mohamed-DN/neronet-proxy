@@ -59,6 +59,8 @@ computer only: that one is off too when the power is.
   signature is the one time that a push service judges.
 - A new node leaves its report out when an older server refuses it. A server that goes back a version sends none, and the
   watch forgets what it had until the server is new again.
+- A server that starts ends "quiet until". With two behind one name, the one that starts ends the quiet of the one that stops: to be
+  settled when there are two.
 
 ## Not done
 

@@ -484,6 +484,8 @@ type WatchTrialResult struct {
 // WatchOrder is what the watch sends when the server does not answer.
 type WatchOrder struct {
 	Version string `json:"version"`
+	// ToldHeard says that the report of having told is written down. Until then the node repeats it.
+	ToldHeard bool `json:"told_heard,omitempty"`
 	// Messages are there only when the node reported another version.
 	Messages *[]WatchMessage `json:"messages,omitempty" jsonschema:"maxItems=20"`
 	// QuietSeconds says that the server is about to stop on purpose, and for how long that is no news.

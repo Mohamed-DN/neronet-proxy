@@ -48,7 +48,7 @@ interface Answer {
   server_disk?: ServerDisk | null;
   server_stop?: ServerStop | null;
   /** The device that tells when this server does not answer; null when none was chosen. */
-  server_watch?: { name: string; ended: boolean } | null;
+  server_watch?: { ended: boolean } | null;
   /** When the switch of the platform erases everything, once that is near. */
   erases_at?: string | null;
 }

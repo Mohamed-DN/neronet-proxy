@@ -81,13 +81,13 @@ describe('what somebody has to see to, on the overview', () => {
     unmount();
     const { unmount: next } = show(
       { anybody_hears: true },
-      { server_stop: { ...stop, seen_by: 'Oracle' }, server_watch: { name: 'Oracle', ended: false } }
+      { server_stop: { ...stop, seen_by: 'Oracle' }, server_watch: { ended: false } }
     );
     expect(await screen.findByText(/^Oracle could not reach the server: .*2026/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
     next();
-    show({ anybody_hears: true }, { server_watch: { name: 'Oracle', ended: true } });
-    expect(await screen.findByText('Oracle no longer watches the server from outside')).toBeInTheDocument();
+    show({ anybody_hears: true }, { server_watch: { ended: true } });
+    expect(await screen.findByText('No device watches the server from outside any more')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Choose a device again' })).toHaveAttribute('href', '/settings');
   });
 

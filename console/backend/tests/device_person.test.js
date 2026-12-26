@@ -284,7 +284,11 @@ describe('The person behind a device', () => {
     await pool.query("UPDATE nodes SET admission_hold = NULL WHERE id = 'node-laptop'");
     assert.strictEqual(await personOf('node-laptop'), null);
     const left = await pool.query("SELECT person_user_id, person_source FROM nodes WHERE id = 'node-laptop'");
-    assert.deepStrictEqual(left.rows[0], { person_user_id: null, person_source: null }, 'nor who said it');
+    assert.deepStrictEqual(
+      left.rows[0],
+      { person_user_id: null, person_source: 'assigned' },
+      "nobody's until somebody says"
+    );
     await put('adminA', 'node-laptop', { user_id: fx.ids.member2A }).expect(400);
     const rejoin = "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-x', $1, $2, 'member')";
     assert.ok(await moves(() => pool.query(rejoin, [fx.ids.member2A, org])));

@@ -97,6 +97,12 @@ function createApp() {
   // separately and more tightly than ordinary API traffic.
   // Enrolment is metered by address; everything a registered node does after that is
   // metered by its credential, with a generous per-address ceiling on top.
+  // A proxy or a tunnel in front of a server that is off answers in its place. By this a device knows who did
+  // (pkg/control), also where the answer is that it asks too often.
+  app.use('/v4/control', function controlMark(_req, res, next) {
+    res.set('X-Nero-Control', '1');
+    next();
+  });
   mountNodeControlLimits(app);
   app.use('/v4/control', goBridgeRoutes);
 

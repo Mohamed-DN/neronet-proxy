@@ -122,6 +122,9 @@ func TestWatchTellsOnceThatHomeIsSilent(t *testing.T) {
 		if r := h.beat(&control.WatchOrder{Version: "v1"}); !r.Told {
 			t.Fatal("it does not report that it told")
 		}
+		if r := h.beat(&control.WatchOrder{Version: "v1", ToldHeard: true}); !r.Told {
+			t.Fatal("it takes an answer that did not hear it for one that did")
+		}
 		if r := h.beat(&control.WatchOrder{Version: "v1"}); r.Told {
 			t.Fatal("reported twice")
 		}
