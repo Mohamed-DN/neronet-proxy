@@ -217,6 +217,14 @@ async function set(organizationId, { mode, devices, defaultPolicy }, { seesHidde
           WHERE id = $1`,
         [organizationId, mode, defaultPolicy ?? null]
       );
+      if (mode === 'off') {
+        // Also those that are blocked or signed out now, which would come back later without having been shown.
+        await client.query(
+          `DELETE FROM own_devices o USING nodes n
+            WHERE n.id = o.node_id AND COALESCE(n.organization_id, 'org-default') = $1 AND ($2 OR NOT ${hidden})`,
+          [organizationId, seesHidden]
+        );
+      }
       const chosen = new Set(devices);
       const known = (await devicesOf(organizationId, client)).filter((d) => !d.shut && (seesHidden || !d.hidden));
       if (devices.some((id) => !known.some((d) => d.id === id))) {

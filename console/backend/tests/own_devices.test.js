@@ -271,6 +271,31 @@ describe('the devices of one person', () => {
     assert.strictEqual(await told(), 2);
   });
 
+  it('are not told of a device that an administrator names while the switch is off, but when it is turned on', async () => {
+    const AlertService = require('../services/AlertService');
+    const told = async () =>
+      (await pool.query(AlertService.OPEN, [true, AlertService.EXIT_ROLES])).rows.filter((f) => f.kind === 'own-device')
+        .length;
+    const name = () => call('admin', 'put', `/nodes/${idOf('anna-phone')}/person`, { user_id: PERSON.anna });
+    assert.strictEqual((await name()).status, 200);
+    assert.strictEqual(await told(), 0);
+    await turn('person', ['anna-laptop', 'anna-phone']);
+    assert.strictEqual(await told(), 2);
+    await call('anna', 'delete', `/devices/${idOf('anna-phone')}/own`);
+    await name();
+    assert.deepStrictEqual(await reaches(), ['anna-laptop>anna-phone', 'anna-phone>anna-laptop']);
+  });
+
+  it('are all forgotten when it is turned off, the blocked ones too', async () => {
+    await turn('person', ['anna-laptop', 'anna-phone']);
+    await set('anna-phone', 'is_quarantined = TRUE');
+    await turn('off');
+    assert.strictEqual((await pool.query('SELECT 1 FROM own_devices')).rowCount, 0);
+    await turn('person', ['anna-laptop']);
+    await set('anna-phone', 'is_quarantined = FALSE');
+    assert.deepStrictEqual(await reaches(), [], 'it comes back without anybody having ticked it');
+  });
+
   it('stop sending when a device begins to carry the traffic of others', async () => {
     const before = await start();
     await set('anna-phone', "role = 'EXIT_BRIDGE'");
