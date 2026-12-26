@@ -68,10 +68,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: go vet
-        run: go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/killswitch/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/
+        run: go vet ./pkg/clientcore/ ./pkg/dataplane/ ./pkg/killswitch/ ./pkg/statedir/ ./cmd/neronet-windows/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/
 
       - name: Unit tests (Windows)
-        run: go test ./pkg/keystore/ ./pkg/clientcore/ ./pkg/killswitch/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ -count=1
+        run: go test ./pkg/keystore/ ./pkg/clientcore/ ./pkg/killswitch/ ./pkg/statedir/ ./cmd/neronet-appd/ ./cmd/neronet-appctl/ -count=1
 
       - name: Kill switch marshalling tests with the collector always running
         run: |
