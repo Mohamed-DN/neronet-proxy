@@ -256,7 +256,7 @@ describe('SettingsRoute', () => {
     const policy = () => screen.getByRole('combobox', { name: 'Traffic with no rule' });
     await u.click(policy());
     await u.click(await screen.findByRole('option', { name: 'Allowed' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog', { name: 'Allow traffic with no rule?' });
     expect(await within(dialog).findByText(/1 connection between devices would open/i)).toBeInTheDocument();
     expect(calls).toEqual(['POST /api/acl/impact']);
     // Changing one's mind leaves all as it was.

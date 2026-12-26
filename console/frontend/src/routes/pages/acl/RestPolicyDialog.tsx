@@ -28,7 +28,7 @@ export function RestPolicyDialog({ next, onClose, onSaved }: RestPolicyDialogPro
     <ConfirmDialog
       open
       onOpenChange={(open) => !open && !update.isPending && onClose()}
-      title={t('defaultPolicyCard.confirmTitle')}
+      title={t(opens ? 'defaultPolicyCard.confirmTitleAllow' : 'defaultPolicyCard.confirmTitleDeny')}
       description={t(opens ? 'defaultPolicyCard.confirmDescAllow' : 'defaultPolicyCard.confirmDescDeny')}
       confirmLabel={t(opens ? 'defaultPolicyCard.confirmAllow' : 'defaultPolicyCard.confirmDeny')}
       tone={opens ? 'primary' : 'danger'}

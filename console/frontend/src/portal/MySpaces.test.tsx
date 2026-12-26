@@ -92,7 +92,7 @@ describe('MySpaces', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ask for a space' }));
     const size = within(screen.getByRole('dialog')).getByRole('textbox', { name: /^Size/ });
     expect(size).toHaveValue('30');
-    expect(size).toHaveAccessibleDescription(/Without a yes up to 30 GB\./);
+    expect(size).toHaveAccessibleDescription(/Without a yes up to 30 GB$/);
   });
 
   it('counts what is free as the server does', () => {

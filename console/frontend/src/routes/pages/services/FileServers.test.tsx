@@ -219,7 +219,7 @@ describe('FileServers', () => {
     await userEvent.clear(count!);
     await userEvent.type(count!, '1');
     expect(save).toBeDisabled();
-    expect(size).toHaveAccessibleDescription('0 in both, or in neither.');
+    expect(size).toHaveAccessibleDescription('Put 0 in both fields, or in neither.');
     await userEvent.clear(size!);
     await userEvent.type(size!, '20');
     await userEvent.click(save);

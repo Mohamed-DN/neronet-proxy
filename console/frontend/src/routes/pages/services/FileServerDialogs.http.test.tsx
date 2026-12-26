@@ -23,7 +23,7 @@ it('gives no command that the file server would refuse when the console is open 
     </QueryClientProvider>
   );
   await userEvent.click(screen.getByRole('button', { name: 'Make a new token' }));
-  expect(await screen.findByText(/^Open the console by its https address/)).toBeInTheDocument();
+  expect(await screen.findByText(/Open the console by its https address/)).toBeInTheDocument();
   expect(screen.queryByText(/nerofs-spaces connect/)).toBeNull();
   expect(screen.queryByText(token)).toBeNull();
 });
