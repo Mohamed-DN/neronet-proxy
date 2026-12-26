@@ -95,6 +95,8 @@ const ERASED_LAST = [
   'removed_sign_ins',
   'resting_service_addresses',
   'resting_service_names',
+  'telegram_links',
+  'telegram_bot',
   'alert_browsers',
   'alerts_told',
   'push_identity',

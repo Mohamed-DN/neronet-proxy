@@ -735,6 +735,70 @@ paths:
         "200":
           description: "`outcome`: `sent`, `failed`, or `gone` when the browser no longer wants any"
 
+  /alerts/telegram:
+    put:
+      summary: Give the server its own bot on Telegram, or a new token for it (ADR 0086). Only whoever runs the platform
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, current_password]
+              properties:
+                token: { type: string, description: What BotFather gave. It is sealed and never shown again }
+                current_password: { type: string }
+                totp_code: { type: string }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`telegram` with the name of the bot"
+        "400":
+          description: "`telegram_token_refused`, or a wrong password or code"
+        "409":
+          description: "`telegram_bot_in_use`: another program reads what is written to this bot"
+        "502":
+          description: "`telegram_no_answer`"
+    delete:
+      summary: Forget the bot and every chat linked with it
+      responses:
+        "200":
+          description: Forgotten
+  /alerts/telegram/link:
+    post:
+      summary: Begin to link your own private chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, time_zone]
+              properties:
+                language: { type: string, enum: [en, it] }
+                time_zone: { type: string, description: For the times in an alert, example: Europe/Rome }
+      responses:
+        "200":
+          description: "`url` that opens the bot with a code, good once and for ten minutes"
+    get:
+      summary: How far that is. The bot listens only when this is asked
+      responses:
+        "200":
+          description: "`state` (`none`, `waiting`, `came`), the `name` of who came, and `trouble` when Telegram cannot be read"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: Given up
+  /alerts/telegram/link/confirm:
+    post:
+      summary: It is you who came. From now on that chat is told, and gets a trial at once
+      responses:
+        "200":
+          description: "`id` of the chat, which is turned off and tried like a browser, and the `outcome` of the trial"
+        "409":
+          description: "`no_telegram_link` when nobody came or the time is over"
+
   /server-watch:
     get:
       summary: The device elsewhere that tells the platform's administrators when this server does not answer (ADR 0085)
