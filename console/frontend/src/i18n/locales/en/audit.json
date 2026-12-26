@@ -207,6 +207,7 @@
     "SPACE_ASKED": "A file space was asked for",
     "SPACE_REQUEST_WITHDRAWN": "Request for a file space withdrawn",
     "SPACE_CLOSED": "File space closed",
+    "SPACE_PUT_AWAY": "File space taken off the list",
     "SPACE_RESIZED": "Size of a file space changed",
     "SPACE_PASSWORD_ASKED": "Password of a file space asked for",
     "SPACE_NEW_PASSWORD_ASKED": "New password for a file space asked for",

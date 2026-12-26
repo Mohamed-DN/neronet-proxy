@@ -17,6 +17,7 @@ const SPACE: ManagedSpace = {
   failure: null,
   used_bytes: 0,
   created_at: '2026-12-24T10:00:00Z',
+  number: 1900000000,
   user_id: 'usr-anna',
   username: 'anna',
   reason: ''
@@ -132,7 +133,7 @@ describe('FileServers', () => {
     const closed: ManagedSpace = { ...SPACE, status: 'closed' };
     const failed: ManagedSpace = { ...SPACE, id: 'spc-2', name: 'ben', status: 'failed', failure: 'total_reached' };
     const sent = renderWith([{ ...SERVER, spaces: [closed, failed] }]);
-    expect(await screen.findByText(/^sudo nerofs space open anna && /)).toBeInTheDocument();
+    expect(await screen.findByText(/^sudo nerofs space open anna --id 1900000000 && /)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-2/request', null]]));
   });
@@ -153,7 +154,7 @@ describe('FileServers', () => {
       user_id: null
     };
     const sent = renderWith([{ ...SERVER, spaces: [stuck, missing] }]);
-    expect(await screen.findByText('sudo nerofs space close anna')).toBeInTheDocument();
+    expect(await screen.findByText('sudo nerofs space close anna --id 1900000000')).toBeInTheDocument();
     expect(screen.getByText(/NeroNet cannot close it/)).toBeInTheDocument();
     expect(screen.getByText(/does not know it any more/)).toBeInTheDocument();
     expect(screen.getByText(/anna, account deleted/)).toBeInTheDocument();
