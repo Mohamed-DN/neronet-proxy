@@ -161,6 +161,12 @@ func (i *Installer) wakeOld(ctx context.Context, rec Record) (broken bool, err e
 		if _, err := i.compose(ctx, rec.Settings, append([]string{"--profile", "backup", "up", "--detach", "--no-build", "--no-deps"}, off...)...); err != nil {
 			return false, err
 		}
+		// Somebody may have closed all access while they started, and the backup and the copy take long.
+		if i.closed() {
+			if err := i.shutWays(ctx); err != nil {
+				return false, err
+			}
+		}
 		if was, err = i.containers(ctx, projectLabel+"="+i.project()); err != nil {
 			return false, err
 		}

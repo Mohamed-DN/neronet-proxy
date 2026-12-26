@@ -373,3 +373,40 @@ func TestWhatIsLeftOfAUsedVersionStays(t *testing.T) {
 		}
 	})
 }
+
+// Access is closed while an update starts what was off of the old server: the way in comes up after it was taken away.
+func TestAccessThatIsClosedWhileTheOldServerWakesStaysClosed(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		for _, b := range h.boxes {
+			h.halt(b)
+		}
+		i := at(t, dir, "v1.1.0", h)
+		closed, open := false, 0
+		h.hook = func(line string) {
+			if closed && gateways(h) > 0 {
+				if open == 0 {
+					t.Logf("a gateway runs at %q", line)
+				}
+				open++
+			}
+			if !closed && strings.HasPrefix(line, Project+" ") && strings.Contains(line, " up ") && strings.Contains(line, "gateway") {
+				closed = true
+				if err := i.CloseAccess(ctxOf(t)); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		s := update(t, i)
+		if !closed {
+			t.Fatalf("never closed: %+v %+v", s, s.Problem)
+		}
+		t.Logf("%d commands with a gateway", open)
+		if open > 4 {
+			t.Errorf("closed, and a gateway ran during %d commands", open)
+		}
+		if gateways(h) > 0 {
+			t.Error("a gateway runs in the end")
+		}
+	})
+}
