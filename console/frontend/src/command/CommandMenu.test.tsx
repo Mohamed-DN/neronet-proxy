@@ -116,7 +116,7 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
     const listbox = await screen.findByRole('listbox');
     expect(within(listbox).getByRole('option', { name: 'Devices' })).toBeInTheDocument();
     expect(within(listbox).queryByRole('option', { name: 'Users' })).not.toBeInTheDocument();
-    expect(within(listbox).queryByRole('option', { name: 'Add device' })).not.toBeInTheDocument();
+    expect(within(listbox).queryByRole('option', { name: 'Add a device' })).not.toBeInTheDocument();
   });
 
   it('a device name match opens that device', async () => {
