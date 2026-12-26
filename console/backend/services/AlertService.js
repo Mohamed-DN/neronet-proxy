@@ -10,6 +10,7 @@ const { CryptoShreddingService, AUTHORITY_HOURS } = require('./CryptoShreddingSe
 const FileSpaces = require('./FileSpaces');
 const { EXIT_ROLES } = require('./ExitService');
 const StorageAlerts = require('./StorageAlerts');
+const TelegramBot = require('./TelegramBot');
 const WebPush = require('./WebPush');
 const logger = require('../utils/logger');
 const { steadyMs } = require('../utils/steadyClock');
@@ -285,17 +286,17 @@ const hashOf = (endpoint) => crypto.createHash('sha256').update(endpoint).digest
 /** What the page shows somebody: the key to subscribe with, and their own browsers of every organisation, also when they may hear nothing more. */
 async function overview(userId) {
   const { rows } = await getPgPool().query(
-    `SELECT id, label, created_at, sent_at, failed_at, endpoint_hash FROM alert_browsers
+    `SELECT id, way, label, created_at, sent_at, failed_at, endpoint_hash FROM alert_browsers
       WHERE user_id = $1 ORDER BY created_at`,
     [userId]
   );
   return { public_key: (await identity()).publicKey, browsers: rows };
 }
 
-/** Whether an alert of an organisation reaches somebody, and on a phone: a browser that is turned on and got the last one. */
+/** Whether an alert of an organisation reaches somebody, and on a phone: one that is turned on and got the last one. */
 async function anybodyHears(organizationId) {
   const { rows } = await getPgPool().query(
-    `SELECT COUNT(*) > 0 AS anybody, COALESCE(bool_or(b.label ~ '(iPhone|iPad|Android)'), FALSE) AS phone
+    `SELECT COUNT(*) > 0 AS anybody, COALESCE(bool_or(b.way = 'telegram' OR b.label ~ '(iPhone|iPad|Android)'), FALSE) AS phone
        FROM alert_browsers b JOIN users u ON u.id = b.user_id
       WHERE b.organization_id = $1 AND b.failed_at IS NULL AND (${RUNS_IT})`,
     [organizationId]
@@ -309,11 +310,12 @@ async function erasesSoonAt() {
   return rows[0]?.next_deadline_at ?? null;
 }
 
-/** Whether what concerns the whole server reaches somebody who runs it. */
-async function platformHears() {
+/** Whether what concerns the whole server reaches somebody who runs it, by any way or by this one. */
+async function platformHears(way = null) {
   const { rowCount } = await getPgPool().query(
     `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
-      WHERE b.failed_at IS NULL AND u.role = 'super-admin' AND (${RUNS_IT}) LIMIT 1`
+      WHERE b.failed_at IS NULL AND ($1::text IS NULL OR b.way = $1) AND u.role = 'super-admin' AND (${RUNS_IT}) LIMIT 1`,
+    [way]
   );
   return rowCount === 1;
 }
@@ -327,13 +329,16 @@ async function mayHear(userId, organizationId) {
   return rowCount === 1;
 }
 
-/** Tells this browser from now on. A browser that belonged to another account changes hands: it is the same screen. */
-async function addBrowser(userId, organizationId, subscription, { label, language }) {
+/**
+ * Tells this browser from now on, or this chat (ADR 0086). One that belonged to another account changes hands: it is the same
+ * screen.
+ */
+async function addBrowser(userId, organizationId, subscription, { label, language, way = 'browser' }) {
   const pool = getPgPool();
   const hash = hashOf(subscription.endpoint);
   const { rows } = await pool.query(
-    `INSERT INTO alert_browsers (id, organization_id, user_id, endpoint_hash, subscription, label, language)
-     SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text
+    `INSERT INTO alert_browsers (id, organization_id, user_id, endpoint_hash, subscription, label, language, way)
+     SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text
       WHERE (SELECT COUNT(*) FROM alert_browsers WHERE user_id = $3 AND endpoint_hash <> $4) < ${MAX_BROWSERS}
      ON CONFLICT (endpoint_hash) DO UPDATE SET organization_id = $2, user_id = $3, subscription = $5, label = $6,
        language = $7, failed_at = NULL
@@ -345,7 +350,8 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
       hash,
       await CryptoShreddingService.sealForOrg(organizationId, JSON.stringify(subscription)),
       label,
-      language
+      language,
+      way
     ]
   );
   if (rows.length === 0) return null;
@@ -353,6 +359,10 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
   const { rows: clock } = await pool.query('SELECT clock_timestamp()::text AS since');
   return { ...rows[0], ...clock[0] };
 }
+
+/** Somebody has one chat: who links another one means that instead. */
+const keepOneChat = (userId, id) =>
+  getPgPool().query("DELETE FROM alert_browsers WHERE user_id = $1 AND way = 'telegram' AND id <> $2", [userId, id]);
 
 /** By its id, or by the hash of its address: that is what a browser knows of itself when somebody signs out in it. */
 async function removeBrowser(userId, id) {
@@ -371,10 +381,13 @@ async function tell(browser, message, server, retries = retriesOf) {
     const subscription = JSON.parse(
       await CryptoShreddingService.openForOrg(browser.organization_id, browser.subscription)
     );
+    const topic = BACK.includes(message.kind) ? WebPush.SERVER_TOPIC : undefined;
     for (const ms of retries) {
       if (ms) await wait(ms);
-      const topic = BACK.includes(message.kind) ? WebPush.SERVER_TOPIC : undefined;
-      outcome = await push(subscription, { ...message, language: browser.language }, server, { topic });
+      outcome =
+        browser.way === 'telegram'
+          ? await TelegramBot.tell(subscription, message, browser.language)
+          : await push(subscription, { ...message, language: browser.language }, server, { topic });
       if (outcome !== 'failed') break;
     }
   } catch (err) {
@@ -584,6 +597,7 @@ module.exports = {
   platformHears,
   erasesSoonAt,
   catchUp,
+  keepOneChat,
   removeBrowser,
   trial,
   sweep,

@@ -32,7 +32,7 @@ async function browsersOf(userId = null) {
   const { rows } = await getPgPool().query(
     `SELECT b.id, b.organization_id, b.subscription, b.language, b.endpoint_hash
        FROM alert_browsers b JOIN users u ON u.id = b.user_id
-      WHERE u.role = 'super-admin' AND (${AlertService.RUNS_IT}) AND ($1::text IS NULL OR u.id = $1)
+      WHERE b.way = 'browser' AND u.role = 'super-admin' AND (${AlertService.RUNS_IT}) AND ($1::text IS NULL OR u.id = $1)
       ORDER BY b.created_at DESC, b.id LIMIT ${MOST}`,
     [userId]
   );
@@ -203,7 +203,7 @@ async function view(organizationId) {
   return {
     watch: rows[0] ?? null,
     devices: await candidates(organizationId),
-    anybody_hears: await AlertService.platformHears()
+    anybody_hears: await AlertService.platformHears('browser')
   };
 }
 
