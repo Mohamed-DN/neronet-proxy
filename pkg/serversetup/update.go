@@ -228,7 +228,8 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 			return &Problem{Code: "name_in_use", Detail: next.Project}
 		}
 	}
-	if !rec.Both {
+	// A record from before `both` was kept has another project's name after an update: the first name is its own too.
+	if !rec.Both && rec.Project == "" {
 		// Its data alone can be there, without a container that says whose it is. What this server left itself comes later.
 		volumes, err := i.engine(ctx, "volume", "ls", "--quiet")
 		if err != nil {

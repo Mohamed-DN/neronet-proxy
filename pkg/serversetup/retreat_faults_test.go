@@ -2,6 +2,7 @@ package serversetup
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -214,16 +215,102 @@ func TestTheDataOfAnotherServerWithTheSecondNameIsLeftAlone(t *testing.T) {
 	})
 }
 
-// What this server left behind itself is not taken for another one, also after an update that went well.
+// What this server left behind itself is not taken for another one, also after an update that went well, and also when a
+// program that did not write down yet that both names are its own made that update.
 func TestWhatAnUpdateLeftDoesNotRefuseTheNext(t *testing.T) {
 	both(t, func(t *testing.T, podman bool) {
-		h, dir := livedIn(t, podman)
-		if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" {
-			t.Fatalf("%+v %+v", s, s.Problem)
+		for _, earlier := range []bool{false, true} {
+			h, dir := livedIn(t, podman)
+			if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" {
+				t.Fatalf("%+v %+v", s, s.Problem)
+			}
+			rec, err := loadRecord(dir)
+			if err != nil || !rec.Both {
+				t.Fatalf("%+v, %v", rec, err)
+			}
+			rec.Both = !earlier
+			if err := rec.save(dir); err != nil {
+				t.Fatal(err)
+			}
+			h.volumes[Project+"_postgres_data"] = "made late"
+			if s := update(t, at(t, dir, "v1.2.0", h)); s.Phase != "ready" || h.serves() != Project || h.volumes[Project+"_postgres_data"] == "made late" {
+				t.Errorf("earlier %v: %+v %+v, %q serves", earlier, s, s.Problem, h.serves())
+			}
 		}
-		h.volumes[Project+"_postgres_data"] = "made late"
-		if s := update(t, at(t, dir, "v1.2.0", h)); s.Phase != "ready" || h.serves() != Project || h.volumes[Project+"_postgres_data"] == "made late" {
-			t.Errorf("%+v %+v, %q serves", s, s.Problem, h.serves())
+	})
+}
+
+// The container that empties copies deletes by itself, so a cut at any moment around it must not leave one that reaches
+// what the next update uses.
+func TestWhatEmptiesTheCopiesIsGoneBeforeTheNextUpdate(t *testing.T) {
+	t.Parallel()
+	both(t, func(t *testing.T, podman bool) {
+		for cut := 0; ; cut++ {
+			h, dir := livedIn(t, podman)
+			h.loses, h.refuse = true, "volume rm"
+			seen := false
+			h.hook = func(line string) {
+				if !seen && strings.HasPrefix(line, "volume rm") {
+					seen = true
+					h.left = cut
+				}
+			}
+			update(t, at(t, dir, "v1.1.0", h))
+			ended := !h.off
+			h.hook, h.refuse, h.loses = nil, "", false
+			h.again(true, false)
+			settleNow(t, at(t, dir, "v1.1.0", h))
+			h.hook = func(line string) {
+				for _, b := range h.boxes {
+					if b.service != "forget" || !b.running {
+						continue
+					}
+					for _, name := range b.volumes {
+						if slices.ContainsFunc(h.boxes, func(o *box) bool {
+							return o != b && o.running && slices.Contains(slices.Collect(maps.Values(o.volumes)), name)
+						}) {
+							t.Errorf("cut %d: %s is in use and will be emptied, at %q", cut, name, line)
+						}
+					}
+				}
+			}
+			if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" || h.serves() != second || h.content() == "" {
+				t.Fatalf("cut %d: %+v %+v, %q serves", cut, s, s.Problem, h.serves())
+			}
+			if !seen {
+				t.Fatal("nothing was to be deleted")
+			}
+			if ended {
+				return
+			}
+		}
+	})
+}
+
+// Until the devices are let in, access counts as closed: a cut in between leaves it so.
+func TestAccessThatWasBeingOpenedIsShutAfterACut(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		for cut := 0; ; cut++ {
+			h, dir := livedIn(t, podman)
+			i := at(t, dir, "v1.0.0", h)
+			if err := i.CloseAccess(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			h.left = cut
+			err := i.OpenAccess(ctxOf(t))
+			if err == nil {
+				finish(t, i)
+			}
+			if !h.off {
+				if cut < 2 || gateways(h) != 1 {
+					t.Errorf("%d cuts, %v, %d gateways", cut, err, gateways(h))
+				}
+				return
+			}
+			h.again(true, false)
+			if s := settleNow(t, at(t, dir, "v1.0.0", h)); !s.Record.Closed || gateways(h) != 0 {
+				t.Fatalf("cut %d: %+v, %d gateways", cut, s, gateways(h))
+			}
 		}
 	})
 }
