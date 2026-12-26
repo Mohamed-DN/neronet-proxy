@@ -402,8 +402,19 @@ describe('file spaces', () => {
       const [mine] = (await call('anna', 'get', '/mine')).body.spaces.filter((s) => s.name === name);
       assert.deepStrictEqual([mine.status, mine.stuck], ['closing', true]);
       await call('anna', 'delete', `/${own}/request`).expect(409);
+      const number = refusal === 'not_ours' ? 1900000001 : 1900000002;
+      const listed = (await call('admin', 'get', '/')).body.providers[0].spaces.find((s) => s.id === own);
+      assert.strictEqual(listed.number, number);
       await call('admin', 'delete', `/${own}/request`).expect(204);
       assert.strictEqual((await space(name)).status, 'withdrawn');
+      const { rows } = await pool.query(
+        'SELECT event_type, message, metadata_json AS details FROM audit_events WHERE target_id = $1',
+        [own]
+      );
+      const [event] = rows.filter((r) => ['SPACE_PUT_AWAY', 'SPACE_REQUEST_WITHDRAWN'].includes(r.event_type));
+      assert.strictEqual(event.event_type, 'SPACE_PUT_AWAY');
+      assert.match(event.message, /may still be open there/);
+      assert.deepStrictEqual([event.details.number, event.details.person], [number, 'spc-anna']);
     }
   });
 

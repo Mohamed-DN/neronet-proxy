@@ -161,7 +161,9 @@ def main(lab):
     waited = until(lambda: lab.mine('carla').get('stuck'), PATIENCE)
     check('a closing that is refused for good is told', waited is not None, lab.mine('carla'))
     check('it is still open in NeroFS', re.search(r'\bopen\b', lab.in_nerofs('carla')), lab.in_nerofs('carla'))
-    lab.nerofs('space', 'close', 'carla')
+    # The command that the console shows for it, with the number: one of that name may be another space.
+    listed = [s for p in lab.api('GET', '/spaces')['providers'] for s in p['spaces'] if s['id'] == left]
+    lab.nerofs('space', 'close', 'carla', '--id', str(listed[0]['number']))
     check('its owner closes it there', re.search(r'\bclosed\b', lab.in_nerofs('carla')), lab.in_nerofs('carla'))
     lab.api('DELETE', f'/spaces/{left}/request')
     lab.api('DELETE', f'/spaces/{space}/request')

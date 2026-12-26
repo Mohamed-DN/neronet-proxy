@@ -71,7 +71,9 @@ async function lockProvider(client, organizationId, providerId) {
 
 async function lockSpace(client, organizationId, spaceId) {
   const { rows } = await client.query(
-    `SELECT s.*, p.name AS provider_name, p.max_gib, ${STUCK} AS stuck FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+    `SELECT s.*, p.name AS provider_name, p.max_gib, ${STUCK} AS stuck,
+            COALESCE((SELECT username FROM users WHERE id = s.user_id), s.person_name) AS username
+       FROM spaces s JOIN space_providers p ON p.id = s.provider_id
       WHERE s.id = $1 AND p.organization_id = $2 FOR UPDATE OF s`,
     [spaceId, organizationId]
   );
@@ -269,7 +271,7 @@ async function takeBack(organizationId, spaceId, { userId, isAdministrator }) {
     if (space.user_id !== userId && !(isAdministrator && over)) throw refuse(404, 'no_such_space', 'no such space');
     if (space.status !== 'waiting' && !over) throw refuse(409, 'already_answered', 'this request was answered already');
     await client.query("UPDATE spaces SET status = 'withdrawn', person_name = NULL WHERE id = $1", [spaceId]);
-    return space;
+    return { ...space, leftThere: ended };
   });
 }
 
@@ -486,6 +488,7 @@ async function list(organizationId, { seesHidden }) {
     rights: at(rights, p.id).map(({ provider_id, ...r }) => r),
     spaces: at(spaces, p.id).map((s) => ({
       ...spaceState(s),
+      number: s.number === null ? null : Number(s.number),
       user_id: s.user_id,
       username: s.username,
       reason: s.reason,

@@ -208,9 +208,21 @@ router.delete(
   '/:id/request',
   route(async (req, res) => {
     const space = await FileSpaces.takeBack(orgOf(req), req.params.id, whoAsks(req));
-    await audit(req, 'SPACE_REQUEST_WITHDRAWN', space.id, `The request for the space ${space.name} was put away`, {
-      before: space.status
-    });
+    if (space.leftThere) {
+      // The last trace of a space whose files may still be on the file server.
+      const open = space.stuck ? 'may still be open there' : 'was not known there any more';
+      const message = `The space ${space.name} (${space.number}) on ${space.provider_name} was put away; it ${open}`;
+      await audit(req, 'SPACE_PUT_AWAY', space.id, message, {
+        number: Number(space.number),
+        file_server: space.provider_name,
+        person: space.username,
+        may_be_open: space.stuck
+      });
+    } else {
+      await audit(req, 'SPACE_REQUEST_WITHDRAWN', space.id, `The request for the space ${space.name} was put away`, {
+        before: space.status
+      });
+    }
     res.status(204).end();
   })
 );

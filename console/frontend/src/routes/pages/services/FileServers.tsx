@@ -207,12 +207,14 @@ function Server({
                       : t(space.stuck ? 'stuck' : space.missing ? 'missing' : 'refused')}
                   </p>
                 )}
-                {space.stuck && <CodeText copyable>{`sudo nerofs space close ${space.name}`}</CodeText>}
+                {space.stuck && (
+                  <CodeText copyable>{`sudo nerofs space close ${space.name} --id ${space.number}`}</CodeText>
+                )}
                 {space.status === 'closed' && !space.missing && mayDecide && (
                   <details className="text-caption text-ink-muted">
                     <summary className="cursor-pointer">{t('reopen')}</summary>
                     <CodeText copyable>
-                      {`sudo nerofs space open ${space.name} && sudo nerofs-smb-bridge space-password ${space.name}`}
+                      {`sudo nerofs space open ${space.name} --id ${space.number} && sudo nerofs-smb-bridge space-password ${space.name}`}
                     </CodeText>
                   </details>
                 )}

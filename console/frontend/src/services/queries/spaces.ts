@@ -40,6 +40,8 @@ export interface SpaceOffer {
 }
 
 export type ManagedSpace = SpaceState & {
+  /** What the file server calls it: several can have had one name. Null until it is made. */
+  number: number | null;
   user_id: string | null;
   username: string | null;
   reason: string;
