@@ -119,12 +119,13 @@ func (r *routerPort) askAgain() {
 type openedPort struct {
 	*portmap.Mapping
 	until time.Time
+	told  bool // that the router does not close it
 }
 
 // owe remembers a port until it is closed. One that was only renewed is remembered once.
 func (r *routerPort) owe(m *portmap.Mapping) {
 	r.owed = slices.DeleteFunc(r.owed, func(o openedPort) bool { return o.External == m.External })
-	r.owed = append(r.owed, openedPort{m, time.Now().Add(m.Lease)})
+	r.owed = append(r.owed, openedPort{Mapping: m, until: time.Now().Add(m.Lease)})
 	if len(r.owed) > routerOwed {
 		r.owed = r.owed[1:]
 	}
@@ -150,7 +151,14 @@ func (r *routerPort) close(ctx context.Context) (left bool) {
 		all.Go(func() {
 			if err := o.Release(bye); err != nil {
 				failed[i] = true
-				log.Printf("[SOVEREIGN-NODE] The router did not say that it closed UDP port %d; it does so by itself at %s: %v", o.External.Port(), o.until.Format(time.TimeOnly), err)
+				if o.told {
+					return
+				}
+				then := "and may keep it open; it is asked again"
+				if time.Until(o.until) <= portmap.Lease {
+					then = "and does so by itself at " + o.until.Format(time.TimeOnly)
+				}
+				log.Printf("[SOVEREIGN-NODE] The router did not say that it closed UDP port %d, %s: %v", o.External.Port(), then, err)
 				return
 			}
 			log.Printf("[SOVEREIGN-NODE] The router closed UDP port %d", o.External.Port())
@@ -161,6 +169,7 @@ func (r *routerPort) close(ctx context.Context) (left bool) {
 	defer r.mu.Unlock()
 	for i, o := range owed {
 		if failed[i] {
+			o.told = true
 			r.owed = append(r.owed, o)
 		}
 	}
@@ -175,7 +184,7 @@ func (r *routerPort) run(ctx context.Context) {
 	defer r.close(ctx)
 	var wanted uint16
 	var told string
-	failed := 0
+	failed, unclosed := 0, 0
 	for {
 		r.mu.Lock()
 		on := r.on
@@ -184,13 +193,15 @@ func (r *routerPort) run(ctx context.Context) {
 		if !on {
 			var again <-chan time.Time
 			if r.close(ctx) {
-				again = time.After(routerRetry)
+				again = time.After(min(routerRetry<<min(unclosed, 10), routerRetryMax))
+				unclosed++
 			}
 			told, failed = "", 0
 			select {
 			case <-ctx.Done():
 				return
 			case <-r.wake:
+				unclosed = 0
 			case <-again:
 			}
 			continue

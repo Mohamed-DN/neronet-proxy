@@ -21,7 +21,7 @@ Home routers can open a port for a computer that asks: with NAT-PMP (RFC 6886), 
 3. **Only the node's own WireGuard port.** The console sends "yes" and no number, so nobody who controls it can open another
    port of the home. WireGuard answers nobody without a key.
 4. **The port closes** when the switch goes off, when the node ends, when it is removed, held or in quarantine, and when its
-   list of peers has become too old. A port that a busy router did not close is asked for again until its time is over. A node without power cannot close it: the router is asked for two hours at a time and
+   list of peers has become too old. A port that a busy router did not close is asked for again, less and less often, until its time is over. A node without power cannot close it: the router is asked for two hours at a time and
    closes it by itself. A router that knows only ports without an end (UPnP code 725), or that forgets the end it was asked for,
    is not used. A port that has become another computer's is left alone.
    A router that does not answer the question about its open ports may keep this one without an end, and nobody can tell.

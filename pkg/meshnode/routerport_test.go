@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -231,4 +232,26 @@ func TestRouterPortThatWasNotTakenIsClosed(t *testing.T) {
 	if r.address().IsValid() || r.close(t.Context()) || closed != 1 {
 		t.Fatalf("closed %d times", closed)
 	}
+}
+
+// The router with the port may be gone for good.
+func TestRouterPortIsAskedForLessAndLess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRouterPort(func() uint16 { return 1 })
+		var asked atomic.Int32
+		r.settle(&portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Lease: 1000 * time.Hour, Release: func(context.Context) error {
+			asked.Add(1)
+			return errors.New("no answer")
+		}}, nil, 0)
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); r.run(ctx) }()
+		time.Sleep(24 * time.Hour)
+		synctest.Wait()
+		if n := asked.Load(); n < 24 || n > 40 {
+			t.Errorf("asked %d times in a day", n)
+		}
+		stop()
+		<-done
+	})
 }

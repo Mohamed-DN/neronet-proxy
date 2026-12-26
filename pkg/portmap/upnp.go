@@ -113,12 +113,13 @@ func (r *upnpRouter) open(ctx context.Context, port uint16, m *Mapping) error {
 	wanted := m.External.Port()
 	outside := strconv.Itoa(int(wanted))
 	// Some routers give the port of another computer to whoever asks last. Two nodes in one home would take it from each other.
-	if is, err := r.look(ctx, port, wanted); err == nil && is != nil && is.theirs {
+	before, err := r.look(ctx, port, wanted)
+	if err == nil && before != nil && before.theirs {
 		return errTaken
 	}
 	// A router that only knows mappings without an end (code 725) opens none: the port would stay open after a computer
 	// that is gone.
-	_, err := r.call(ctx, "AddPortMapping",
+	_, err = r.call(ctx, "AddPortMapping",
 		"NewRemoteHost", "", "NewExternalPort", outside, "NewProtocol", "UDP",
 		"NewInternalPort", strconv.Itoa(int(port)), "NewInternalClient", r.self.String(), "NewEnabled", "1",
 		"NewPortMappingDescription", upnpName, "NewLeaseDuration", strconv.Itoa(int(seconds(Lease))))
@@ -127,6 +128,9 @@ func (r *upnpRouter) open(ctx context.Context, port uint16, m *Mapping) error {
 	}
 	if refused := (*Refused)(nil); errors.As(err, &refused) {
 		return err
+	}
+	if err != nil && before != nil {
+		return &Unclosed{m, err} // it was open before and is in use: the next try will tell
 	}
 	if err != nil {
 		return m.giveBack(ctx, err) // the answer was lost, and the port may be open

@@ -350,6 +350,22 @@ func TestAPortThatIsStillOpenIsHandedOn(t *testing.T) {
 	}
 }
 
+// The port is in use, and one lost answer is no reason to close it.
+func TestALostAnswerToARenewalClosesNothing(t *testing.T) {
+	r := newRouter(t)
+	r.upnp()
+	if _, err := ask(t, 0); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.loses = true
+	r.mu.Unlock()
+	var left *Unclosed
+	if m, err := ask(t, 0); !errors.As(err, &left) || len(r.mappings()) != 1 {
+		t.Fatalf("got %+v, %v, the router has %v", m, err, r.mappings())
+	}
+}
+
 func TestUPnPReadsADescriptionInLatin1(t *testing.T) {
 	r := newRouter(t)
 	r.describing = strings.Replace(strings.Replace(description, `"1.0"?>`, `"1.0" encoding="ISO-8859-1"?>`, 1), "<device>", "<device><friendlyName>Caf\xe9</friendlyName>", 1)
