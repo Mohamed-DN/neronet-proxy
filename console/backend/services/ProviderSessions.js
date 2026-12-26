@@ -35,7 +35,7 @@ const running = new Map();
 const read = async (sessionId, userId) =>
   (
     await getPgPool().query(
-      `SELECT u.id AS user_id, u.username, u.status, u.role, u.password_hash, u.oidc_sub, u.oidc_idp_id,
+      `SELECT u.id AS user_id, u.username, u.status, u.role, u.password_hash, u.oidc_sub, u.oidc_idp_id, u.provider_refused_at,
               p.id, p.config_id, p.sub, p.nonce, p.refresh_token, p.ended_at,
               p.confirmed_at > NOW() - $3 * INTERVAL '1 millisecond' AS confirmed,
               c.organization_id, c.enabled, c.strict, c.linked_use_password,
@@ -51,17 +51,19 @@ const read = async (sessionId, userId) =>
   ).rows[0];
 
 /**
- * Whether an account that is connected to the shared sign-in may not use the password it has here. The way in of an owner
- * and of an administrator of the platform always stays open.
+ * Whether an account that is connected to the shared sign-in may not use the password it has here: when the owner does not
+ * let such accounts, or when the shared sign-in said that this one has no access. The way in of an owner and of an
+ * administrator of the platform always stays open.
  */
 const mustUseProvider = (row) =>
-  Boolean(row.oidc_sub && row.strict && row.enabled && !row.linked_use_password && !row.owns) &&
+  Boolean(row.oidc_sub && row.strict && row.enabled && !row.owns) &&
+  (!row.linked_use_password || row.provider_refused_at !== null) &&
   row.role !== 'super-admin';
 
 /** Whether a right password is not enough for this account, new or in a session it opened before. */
 async function passwordIsClosed(client, userId) {
   const { rows } = await client.query(
-    `SELECT u.oidc_sub, u.role, c.strict, c.enabled, c.linked_use_password,
+    `SELECT u.oidc_sub, u.role, u.provider_refused_at, c.strict, c.enabled, c.linked_use_password,
             EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.role = 'owner'
                         AND m.organization_id = c.organization_id) AS owns
        FROM users u JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id WHERE u.id = $1`,
@@ -197,7 +199,7 @@ async function judge(row, config, idToken, askedAt) {
       }
       if (claims.sub !== row.sub) throw new Oidc.OidcError('ID token rejected: another subject');
       // An ordinary provider may leave the groups out of a renewal; then the role stays.
-      if (config.strict || Array.isArray(claims.groups)) role = Oidc.roleFrom(config, claims);
+      if (config.strict || Array.isArray(claims.groups)) role = await Oidc.askRole(config, claims);
     }
     const change = await Oidc.inTransaction(async (client) => {
       const user = (await client.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [row.user_id])).rows[0];

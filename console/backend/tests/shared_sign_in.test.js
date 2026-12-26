@@ -620,6 +620,26 @@ describe('the shared sign-in', () => {
       assert.equal((await lock(again)).status, 401);
     });
 
+    it('leaves no password to somebody who has no access there any more', async () => {
+      await account('gino', { orgRole: 'member' });
+      const sub = person([MEMBER]);
+      assert.equal((await connect((await localSignIn('gino')).body.token, sub)).status, 200);
+      await setting({ linked_use_password: true });
+      const [inside, shared] = [await localSignIn('gino'), await signIn(sub)];
+      assert.equal(inside.status, 200);
+
+      idp.people.get(sub).groups = [];
+      assert.equal((await refresh(shared)).status, 401);
+      assert.deepEqual([(await local('gino')).status, (await local('gino')).body.code], [403, 'use_shared_sign_in']);
+      assert.equal((await refresh(inside)).status, 401, 'nor one from before');
+      assert.equal((await signIn(sub)).body.code, 'no_access');
+
+      idp.people.get(sub).groups = [MEMBER];
+      assert.equal((await signIn(sub)).status, 200);
+      assert.equal((await local('gino')).status, 200);
+      await setting({ linked_use_password: false });
+    });
+
     it('is not left by somebody the provider has blocked, nor without asking it', async () => {
       await account('greta', { orgRole: 'member' });
       const [old, here] = [await localSignIn('greta'), await localSignIn('greta')];
