@@ -135,7 +135,7 @@ func (m *measuredState) drain(now tcpip.MonotonicTime) {
 		return
 	}
 	m.queued = now
-	if holds := max(m.s.SndCwnd/2, m.window()); holds < m.s.SndCwnd && !m.s.FastRecovery.Active {
+	if holds := max(m.s.SndCwnd/2, m.window(), 2); holds < m.s.SndCwnd && !m.s.FastRecovery.Active {
 		m.cut(holds)
 		m.s.SndCwnd, m.s.Ssthresh = holds, holds
 	}
