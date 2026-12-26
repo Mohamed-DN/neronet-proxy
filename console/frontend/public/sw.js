@@ -67,6 +67,10 @@ const ALERTS = {
       'Somebody got a certificate for your names',
       'NeroNet did not ask for it. Open NeroNet to see which one it is.'
     ],
+    'key-ends': [
+      'A key of another program is about to end',
+      'Its program stops then. Make a new one in NeroNet in time.'
+    ],
     'lists-silent': [
       'The lists of certificates cannot be read',
       'For days NeroNet has not seen whether others got one.'
@@ -115,6 +119,10 @@ const ALERTS = {
       'Qualcuno ha preso un certificato per i tuoi nomi',
       'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
     ],
+    'key-ends': [
+      'La chiave di un altro programma sta per scadere',
+      'Poi quel programma si ferma. Creane una nuova in NeroNet prima di allora.'
+    ],
     'lists-silent': [
       'Gli elenchi dei certificati non si leggono',
       'Da giorni NeroNet non può vedere se altri ne hanno preso uno.'
@@ -152,6 +160,7 @@ const PAGES = {
   certificate: '/services',
   page: '/services',
   'certificate-found': '/services',
+  'key-ends': '/settings',
   'lists-silent': '/services',
   administrator: '/users',
   password: '/'

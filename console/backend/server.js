@@ -46,6 +46,8 @@ const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const groupsRoutes = require('./routes/groups');
+const connectRoutes = require('./routes/connect');
+const connectKeysRoutes = require('./routes/connectKeys');
 const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
@@ -77,6 +79,9 @@ function createApp() {
 
   // Core Middleware
   app.use(securityHeaders);
+  // Other programs, with a key of their own (ADR 0084). Before everything that belongs to a browser or to a person: no page
+  // of another site may read it, no cookie counts, and no body is read.
+  app.use('/api/connect', connectRoutes);
   app.use(corsMiddleware);
   app.use('/api', corsMiddleware.refuseForeignChanges);
   app.use(express.json({ limit: '1mb' }));
@@ -130,6 +135,7 @@ function createApp() {
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
   app.use('/api/groups', groupsRoutes);
+  app.use('/api/connect-keys', connectKeysRoutes);
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);

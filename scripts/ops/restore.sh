@@ -53,10 +53,11 @@ stopped() {
     [ -z "$($COMPOSE --profile backup ps --status running -q "$service")" ] || die "stop $service before this"
   done
 }
-# An image from before settle-db would fail only after the database was replaced.
+# An image from before settle-db would fail only after the database was replaced, and one from before ADR 0084 would leave
+# ended keys alive.
 need_settle() {
   # shellcheck disable=SC2086
-  tool --entrypoint grep backup-restore -q 'settle-db)' /usr/local/bin/neronet-backup ||
+  tool --entrypoint grep backup-restore -q 'UPDATE connect_keys' /usr/local/bin/neronet-backup ||
     $COMPOSE --profile restore build backup-restore || die "cannot build $NERONET_BACKUP_IMAGE; nothing was changed"
 }
 if [ "$settle" = true ]; then

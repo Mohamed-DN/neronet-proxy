@@ -706,8 +706,9 @@ cmd_verify_db() {
 # And this may be a copy beside the real one: its switch must not tell an address that the platform is gone.
 cmd_settle_db() {
   set -- "${1:-}"
+  # What only a restored database needs. The keys for other programs end too (ADR 0084): new ones are made in the console.
   # shellcheck disable=SC2016 # the dollars are PostgreSQL's
-  [ "$1" != --restored ] || set -- "$1" -f "$SHARE/closed-since.sql" -c 'DO $$ BEGIN IF to_regclass('\''server_alive'\'') IS NOT NULL THEN DELETE FROM server_alive; END IF; IF to_regclass('\''dead_man_switch'\'') IS NOT NULL THEN UPDATE dead_man_switch SET webhook_url = '\'''\'' WHERE webhook_url <> '\'''\''; IF FOUND THEN RAISE NOTICE '\''the web address that the switch of the platform tells was taken off: this may be a copy'\''; END IF; END IF; END $$'
+  [ "$1" != --restored ] || set -- "$1" -f "$SHARE/closed-since.sql" -c 'DO $$ BEGIN IF to_regclass('\''server_alive'\'') IS NOT NULL THEN DELETE FROM server_alive; END IF; IF to_regclass('\''dead_man_switch'\'') IS NOT NULL THEN UPDATE dead_man_switch SET webhook_url = '\'''\'' WHERE webhook_url <> '\'''\''; IF FOUND THEN RAISE NOTICE '\''the web address that the switch of the platform tells was taken off: this may be a copy'\''; END IF; END IF; IF to_regclass('\''connect_keys'\'') IS NOT NULL THEN UPDATE connect_keys SET ended_at = NOW(), ended_why = '\''restore'\'' WHERE ended_at IS NULL; IF FOUND THEN RAISE NOTICE '\''the keys for other programs were ended: one that was ended since the backup would work again'\''; END IF; END IF; END $$'
   shift
   psql -X -q -1 -v ON_ERROR_STOP=1 -f "$SHARE/settle-db.sql" "$@"
 }

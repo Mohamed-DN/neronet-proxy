@@ -268,5 +268,62 @@
     "phones": "Anche i telefoni che passano da {{names}} perdono gli altri dispositivi.",
     "more": "{{names}} e altri {{count}}",
     "loadError": "Impossibile caricare i dispositivi"
+  },
+  "programs": {
+    "title": "Chiavi per altri programmi",
+    "hint": "Con una chiave un altro programma, per esempio quello della domotica, legge quello che gli permetti. Non entra nei dispositivi e non cambia le impostazioni. Quello che sta in un gruppo nascosto non si dice a nessuna chiave.",
+    "make": "Crea una chiave",
+    "none": "Ancora nessuna chiave.",
+    "loadError": "Non riesco a caricare le chiavi",
+    "short": {
+      "devices": "dispositivi",
+      "services": "servizi",
+      "alerts": "avvisi",
+      "wake": "non accende più niente"
+    },
+    "wakes": "accende {{name}}",
+    "until": "fino al {{when}}",
+    "used": "usata l'ultima volta il {{when}}",
+    "unused": "mai usata",
+    "ended": {
+      "person": "Chiusa il {{when}}",
+      "time": "Scaduta il {{when}}",
+      "maker": "Chiusa il {{when}}: chi l'ha creata non gestisce più la rete",
+      "restore": "Chiusa il {{when}}, al ripristino di una copia"
+    },
+    "end": "Chiudi",
+    "endLabel": "Chiudi la chiave {{name}}",
+    "endTitle": "Chiudere la chiave {{name}}?",
+    "endBody": "Il programma che la usa si ferma subito. Non si può annullare: gli servirà una chiave nuova.",
+    "makeTitle": "Una chiave per un altro programma",
+    "name": "Nome del programma",
+    "may": "Che cosa può fare",
+    "can": {
+      "devices": "Leggere i nomi dei dispositivi e quali sono collegati",
+      "services": "Leggere i nomi dei servizi e quali rispondono",
+      "alerts": "Leggere gli avvisi aperti",
+      "wake": "Accendere un computer"
+    },
+    "canHint": {
+      "devices": "Chi guarda a lungo può capire chi è in casa. Indirizzi e proprietari non si dicono.",
+      "alerts": "Su dispositivi, servizi, dischi e copie. Mai su persone e accessi.",
+      "wake": "Solo quello che scegli qui, al massimo sei volte in dieci minuti."
+    },
+    "which": "Quale computer",
+    "days": "Per quanto tempo",
+    "dayCount_one": "{{count}} giorno",
+    "dayCount_other": "{{count}} giorni",
+    "madeTitle": "La chiave per {{name}}",
+    "madeBody": "La vedi solo adesso. Copiala nel programma e non darla a nessun altro.",
+    "key": "Chiave",
+    "address": "Indirizzo",
+    "copied": "L'ho copiata",
+    "errors": {
+      "invalid_name": "Nel nome serve una lettera o una cifra.",
+      "name_in_use": "Un'altra chiave ha già questo nome.",
+      "too_many_keys": "Ci sono già 20 chiavi. Chiudine una che non ti serve più.",
+      "cannot_be_woken": "Questo computer non si può più accendere. Scegline un altro.",
+      "second_factor_setup": "Prima collega un'app dei codici al tuo account, più su in questa pagina."
+    }
   }
 }

@@ -612,6 +612,85 @@ paths:
   # ----------------------------------------------------------------------------
   # Alerts outside the console, in an administrator's own browsers (ADR 0056)
   # ----------------------------------------------------------------------------
+  /connect-keys:
+    get:
+      summary: The keys for other programs and those that ended lately, never the keys themselves (ADR 0084)
+      responses:
+        "200":
+          description: id, name, can, expires_at, last_used_on, made_by, wakes, ended_at, ended_why
+    post:
+      summary: Make a key for another program
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, can, current_password]
+              properties:
+                name: { type: string, maxLength: 64 }
+                can:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [devices, services, alerts, wake] }
+                days: { type: integer, minimum: 1, maximum: 365, default: 90 }
+                wake_service_id: { type: string, description: With "wake" only - the thing of a home network it may wake }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "201":
+          description: The key, shown this one time
+
+  /connect-keys/{id}:
+    delete:
+      summary: End a key
+      responses:
+        "200":
+          description: The program that uses it stops at once
+
+  /connect/v1/devices:
+    get:
+      summary: For another program - the devices and which are connected
+      security: [{ connectKey: [] }]
+      responses:
+        "200":
+          description: devices, each with id, name, kind (device, exit, relay, profile) and connected
+        "401":
+          description: The key does not work, for whatever reason
+
+  /connect/v1/services:
+    get:
+      summary: For another program - the services and which answer
+      security: [{ connectKey: [] }]
+      responses:
+        "200":
+          description: services, each with id, name and answers (null where nobody looks)
+        "401":
+          description: The key does not work, for whatever reason
+
+  /connect/v1/alerts:
+    get:
+      summary: For another program - the open alerts
+      security: [{ connectKey: [] }]
+      responses:
+        "200":
+          description: alerts, each with id, kind (devices, services, disks, backups), since and about
+        "401":
+          description: The key does not work, for whatever reason
+
+  /connect/v1/wake:
+    post:
+      summary: For another program - wake the computer of the key
+      security: [{ connectKey: [] }]
+      responses:
+        "202":
+          description: The device beside it is told with its next heartbeat
+        "404":
+          description: There is no such computer for this key
+        "409":
+          description: The device beside it is away or cannot wake it now
+
   /alerts:
     get:
       summary: The key a browser subscribes with, and your own browsers that are told
@@ -958,6 +1037,10 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    connectKey:
+      type: http
+      scheme: bearer
+      description: A key for another program (ADR 0084). It opens /connect/v1 and nothing else.
 
   schemas:
     Invitation:

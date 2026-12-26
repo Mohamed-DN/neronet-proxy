@@ -132,6 +132,7 @@ describe('MembersPanel', () => {
 
   it('blocks somebody after saying what stops, and says what is left to do when it is lifted', async () => {
     const user = userEvent.setup();
+    answer.body = { held: [], kept: [], ended_keys: ['Home automation'] };
     const { unmount } = show();
     await user.click(await screen.findByRole('button', { name: 'Block marco' }));
     const dialog = await screen.findByRole('dialog', { name: 'Block marco?' });
@@ -139,6 +140,7 @@ describe('MembersPanel', () => {
     expect(within(dialog).getByText(/Outside NeroNet nothing changes/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Block' }));
     expect(await screen.findByText('marco is blocked.')).toBeInTheDocument();
+    expect(screen.getByText(/^Home automation stopped working/)).toBeInTheDocument();
     expect(sent).toEqual([['POST /api/organizations/org-1/members/usr-marco/block', null]]);
     unmount();
 

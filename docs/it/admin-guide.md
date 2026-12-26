@@ -409,6 +409,30 @@ dopo è già dentro, e chi togli è subito fuori.
 - Un server dei file che dà spazi alle persone non accetta gruppi: gli spazi si danno uno per uno.
 - Limiti: 100 gruppi, 200 fra persone e dispositivi in ognuno, 500 dispositivi in tutto dietro un gruppo.
 
+### Chiavi per altri programmi
+
+**Impostazioni > Chiavi per altri programmi** permette a un altro programma, per esempio quello della domotica, di leggere un
+poco della rete ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Spunta che cosa può fare, scegli per quanto tempo e
+copia la chiave nel programma: si vede una volta sola.
+
+| Il programma chiede | Riceve |
+|---|---|
+| `GET /api/connect/v1/devices` | `devices`: `id`, `name`, `kind`, `connected` |
+| `GET /api/connect/v1/services` | `services`: `id`, `name`, `answers` (`true`, `false`, o `null` dove nessuno guarda) |
+| `GET /api/connect/v1/alerts` | `alerts`: `id`, `kind`, `since`, `about` |
+| `POST /api/connect/v1/wake` | `202` quando il computer della chiave verrà acceso, entro circa 15 secondi |
+
+- La chiave va nell'intestazione `Authorization: Bearer nnk_...`, solo con https, al massimo 60 volte al minuto.
+- Possono comparire campi e tipi nuovi: il programma deve ignorare quello che non conosce.
+- Una chiave non apre nessun dispositivo e non cambia niente. Quello che sta in una sotto-rete nascosta non si dice a
+  nessuna chiave.
+- Chi ha la chiave dei dispositivi e guarda a lungo può capire chi è in casa. Se perdi una chiave, premi **Chiudi**.
+- L'accensione vale per le cose di una rete di casa con l'accensione spuntata nel loro servizio.
+- Una chiave finisce alla sua data, dopo un anno al massimo, e quando chi l'ha creata viene bloccato, tolto o non gestisce più
+  la rete. Un avviso lo dice due settimane prima della data.
+- Il ripristino di una copia chiude tutte le chiavi. Se rimetti un'istantanea di tutta la macchina, guarda l'elenco: una
+  chiave che avevi chiuso dopo funziona di nuovo.
+
 ### Servizi
 
 **Accesso > Servizi** dà un nome a qualcosa che gira su un dispositivo: le foto, una

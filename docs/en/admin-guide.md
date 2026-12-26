@@ -397,6 +397,29 @@ is in there too, and whoever you take out is out at once.
 - A file server that gives spaces to people takes no groups: its spaces are given one by one.
 - Limits: 100 groups, 200 people and devices in each, 500 devices in all behind one group.
 
+### Keys for other programs
+
+**Settings > Keys for other programs** lets another program, such as one for home automation, read a little of the network
+([ADR 0084](../adr/0084-keys-for-other-programs.md)). Tick what it may do, choose for how long, and copy the key into the
+program: it is shown once.
+
+| The program asks | It gets |
+|---|---|
+| `GET /api/connect/v1/devices` | `devices`: `id`, `name`, `kind`, `connected` |
+| `GET /api/connect/v1/services` | `services`: `id`, `name`, `answers` (`true`, `false`, or `null` where nobody looks) |
+| `GET /api/connect/v1/alerts` | `alerts`: `id`, `kind`, `since`, `about` |
+| `POST /api/connect/v1/wake` | `202` when the computer of the key will be woken, within about 15 seconds |
+
+- The key goes in the header `Authorization: Bearer nnk_...`, only over https, at most 60 times a minute.
+- New fields and new kinds may appear: the program must pass over what it does not know.
+- A key opens no device and changes nothing. What is in a hidden sub-network is told to no key.
+- Whoever has the key for devices and watches for long can tell who is at home. If a key is lost, press **End**.
+- Waking works for things of a home network with waking ticked in their service.
+- A key ends on its date, a year at most, and when the person who made it is blocked, removed or no longer runs the network.
+  An alert says so two weeks before the date.
+- Restoring a backup ends all keys. After you put back a snapshot of the whole machine, look at the list: a key you had ended
+  since then works again.
+
 ### Services
 
 **Access > Services** gives a name to something that runs on a device: photos, a shared

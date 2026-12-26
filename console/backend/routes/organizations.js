@@ -421,7 +421,8 @@ router.put('/:id/members/:userId', requireOrgRole('owner'), async (req, res, nex
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    return res.status(200).json({ membership: updated });
+    const { ended_keys: endedKeys, ...membership } = updated;
+    return res.status(200).json({ membership, ended_keys: endedKeys });
   } catch (err) {
     if (err.message && err.message.includes('last owner')) {
       return res.status(400).json({ error: err.message });

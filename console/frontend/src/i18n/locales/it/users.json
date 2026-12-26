@@ -171,7 +171,8 @@
     "lostPhoneLabel": "Telefono perso: togli l'app dei codici di {{name}}",
     "removedTitle": "Persone tolte",
     "removedBody": "Non possono entrare. Se le rimetti, tornano come membri con il loro nome e la loro password, e i loro dispositivi aspettano la tua approvazione.",
-    "putBackLabel": "Rimetti {{name}} nella rete"
+    "putBackLabel": "Rimetti {{name}} nella rete",
+    "keysEnded": "Si sono fermati: {{names}}. La loro chiave era di {{name}}. Creane di nuove in Impostazioni."
   },
   "createUser": {
     "failed": "L'account non è stato creato.",

@@ -40,6 +40,7 @@ const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // lan-share-v1: the node opens things of its own network (ADR 0058).
 // service-check-v1: and says whether a service of its own answers (ADR 0079).
 // lan-wake-v1: and wakes a computer there that sleeps (ADR 0073).
+// lan-wake-now-v1: also when it is told to, with no visitor there (ADR 0084).
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
@@ -55,6 +56,7 @@ const KNOWN_CAPABILITIES = [
   'service-check-v1',
   HomeNetwork.CAPABILITY,
   HomeNetwork.WAKE_CAPABILITY,
+  HomeNetwork.WAKE_NOW_CAPABILITY,
   WholeNetwork.CAPABILITY,
   ServiceNames.CAPABILITY,
   ServiceNames.ADDRESS_CAPABILITY,

@@ -8,6 +8,7 @@
 
 const AccountRemoval = require('./AccountRemoval');
 const AclEngine = require('./AclEngine');
+const ConnectKeys = require('./ConnectKeys');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { nodeVisibility } = require('./FleetVisibility');
@@ -81,14 +82,14 @@ const openPart = ({ held, kept, hidden, spaces } = { held: [], kept: [], hidden:
   spaces
 });
 
-const recordBlock = (client, actor, orgId, person, taken, ipAddress) => {
+const recordBlock = (client, actor, orgId, person, taken, ipAddress, endedKeys = []) => {
   const told = openPart(taken.places.get(orgId));
   return record(client, actor, orgId, person, {
     eventType: 'ACCOUNT_BLOCK',
     message:
       `${person.username} blocked by ${actor.username}: sessions ended, ${told.held.length} devices now wait for ` +
       `approval, ${told.kept.length} that serve others passed to an owner, ${told.spaces.length} spaces closed`,
-    metadata: told,
+    metadata: { ...told, ...(endedKeys.length > 0 && { ended_keys: endedKeys }) },
     ipAddress
   });
 };
@@ -111,9 +112,10 @@ function block(orgId, userId, actor, { ipAddress } = {}) {
       platform ? null : orgId,
       platform ? null : role
     ]);
-    const audit = await recordBlock(client, actor, orgId, person, taken, ipAddress);
+    const ended = await ConnectKeys.endedNow(client, orgId, userId);
+    const audit = await recordBlock(client, actor, orgId, person, taken, ipAddress, ended);
     const { held, kept } = seesHidden(actor) ? taken : openPart(taken);
-    return { audit, held, kept };
+    return { audit, held, kept, ended_keys: ended };
   });
 }
 

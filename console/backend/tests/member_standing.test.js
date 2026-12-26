@@ -261,7 +261,7 @@ describe('Blocking a person and replacing a lost authenticator', () => {
 
       const res = await member('ms-blocked', 'block', admin.token);
       assert.strictEqual(res.status, 200, JSON.stringify(res.body));
-      assert.deepStrictEqual(res.body, { held: [laptop.id], kept: [exit.id] });
+      assert.deepStrictEqual(res.body, { held: [laptop.id], kept: [exit.id], ended_keys: [] });
       assert.strictEqual(await beat(laptop), 403);
       assert.strictEqual(await beat(exit), 200, 'the network does not stop with them');
       assert.strictEqual((await as(blocked.token, 'get', '/api/auth/me')).status, 401);

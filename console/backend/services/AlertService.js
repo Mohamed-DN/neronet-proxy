@@ -51,6 +51,23 @@ const visible = `NOT EXISTS (SELECT 1 FROM compartments c
 /** Whether what a device says of its storage server is worth an alert. */
 const onStorage = `n.admission_hold IS NULL AND NOT n.is_quarantined AND ${StorageAlerts.REMEMBERED} AND ${visible}`;
 
+/** A device others go through that does not answer. $1 and $2 as in OPEN. */
+const SILENT_DEVICE = `$1 AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
+     AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
+     AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
+     AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
+          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id)
+          OR EXISTS (SELECT 1 FROM services h WHERE h.node_id = n.id AND h.lan_network IS NOT NULL)
+          -- The one that tells when this server does not answer (ADR 0085).
+          OR EXISTS (SELECT 1 FROM server_watch w WHERE w.node_id = n.id AND w.ended_at IS NULL)
+          -- The computer with the storage server, which says nothing more itself then. One that said it stops has its time.
+          OR EXISTS (SELECT 1 FROM storage_servers s WHERE s.node_id = n.id AND ${StorageAlerts.REMEMBERED}
+                       AND (NOT s.stopped OR s.heard_at < NOW() - INTERVAL '${StorageAlerts.STOPPED_MINUTES} minutes')))`;
+
+/** A page closed because its program shows another key than the one that was accepted: made anew, or somebody else's. */
+const CLOSED_PAGE = `s.page AND s.page_state = 'other_key' AND s.page_keys <> '{}' AND s.page_seen_key IS NOT NULL
+     AND o.door_node_id = s.node_id AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}`;
+
 /**
  * Everything that waits for an administrator now. $1: whether devices had time to report since this process began.
  *
@@ -91,18 +108,7 @@ const OPEN = `
      AND (n.id IS NULL OR ${visible})
   UNION ALL
   SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, NULL, FALSE
-    FROM nodes n
-   WHERE $1 AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
-     AND n.last_heartbeat < NOW() - INTERVAL '${SILENT_MINUTES} minutes'
-     AND n.last_heartbeat > NOW() - INTERVAL '${FORGOTTEN_DAYS} days'
-     AND (n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL
-          OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p WHERE p->>'node_id' = n.id)
-          OR EXISTS (SELECT 1 FROM services h WHERE h.node_id = n.id AND h.lan_network IS NOT NULL)
-          -- The one that tells when this server does not answer (ADR 0085).
-          OR EXISTS (SELECT 1 FROM server_watch w WHERE w.node_id = n.id AND w.ended_at IS NULL)
-          -- The computer with the storage server, which says nothing more itself then. One that said it stops has its time.
-          OR EXISTS (SELECT 1 FROM storage_servers s WHERE s.node_id = n.id AND ${StorageAlerts.REMEMBERED}
-                       AND (NOT s.stopped OR s.heard_at < NOW() - INTERVAL '${StorageAlerts.STOPPED_MINUTES} minutes')))
+    FROM nodes n WHERE ${SILENT_DEVICE}
   UNION ALL
   -- Each problem is news once, and again when it becomes urgent. Hashed, because the parts together are longer
   -- than a subject may be.
@@ -161,11 +167,15 @@ const OPEN = `
      AND ${LONG_CHOSEN} AND c.created_at < NOW() - INTERVAL '${CERTIFICATE_DAYS} days'
      AND NOT COALESCE(c.not_before + (c.not_after - c.not_before) * 2 / 3 < NOW() - INTERVAL '${CERTIFICATE_DAYS} days', FALSE)
   UNION ALL
-  -- A page closed because its program shows another key than the one that was accepted: made anew, or somebody else's.
   SELECT 'page:' || md5(concat_ws('/', s.id, s.page_seen_key)), 'page', s.organization_id, 'pages-of:' || md5(n.id), NULL, FALSE
     FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
-   WHERE s.page AND s.page_state = 'other_key' AND s.page_keys <> '{}' AND s.page_seen_key IS NOT NULL
-     AND o.door_node_id = s.node_id AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${visible}
+   WHERE ${CLOSED_PAGE}
+  UNION ALL
+  -- A key of another program ends in two weeks, or in the last quarter of a shorter life (ADR 0084): nobody should find
+  -- out by what stops.
+  SELECT 'key-ends:' || k.id, 'key-ends', k.organization_id, NULL, NULL, FALSE
+    FROM connect_keys k WHERE k.ended_at IS NULL AND k.expires_at > NOW()
+     AND k.expires_at - LEAST(INTERVAL '14 days', (k.expires_at - k.created_at) / 4) < NOW()
   UNION ALL
   -- The lists were not read for days: without this, silence would mean that nobody got a certificate.
   SELECT 'lists-silent:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.lists_failing_since)::bigint, 'lists-silent',
@@ -533,6 +543,9 @@ async function backLately() {
   return rows[0].lately;
 }
 
+/** Whether a silent device is silent, and not only this server lately back. */
+const silenceIsKnown = async () => settled() && !(await backLately());
+
 function startSweeper(intervalMs = 10_000) {
   if (timer || !isPostgres()) return;
   let running = false;
@@ -540,7 +553,7 @@ function startSweeper(intervalMs = 10_000) {
     if (running) return;
     running = true;
     try {
-      await sweep({ settled: settled() && !(await backLately()) });
+      await sweep({ settled: await silenceIsKnown() });
     } catch (err) {
       logger.warn(`[ALERTS] looking for what to tell failed: ${err.message}`);
     } finally {
@@ -557,7 +570,11 @@ module.exports = {
   SILENT_MINUTES,
   settleAgain,
   backLately,
+  silenceIsKnown,
   OPEN,
+  SILENT_DEVICE,
+  CLOSED_PAGE,
+  EXIT_ROLES,
   openIdentity,
   overview,
   mayHear,

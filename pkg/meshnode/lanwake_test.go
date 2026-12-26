@@ -185,3 +185,42 @@ func TestTheWakePacket(t *testing.T) {
 		}
 	}
 }
+
+func TestAComputerIsWokenWhenTheControlPlaneSaysSo(t *testing.T) {
+	sleeping := func(wake bool) (*netmapHolder, *lanShares, control.LANShare, *atomic.Int64) {
+		lan, share, dial := lanHere(t, everybody)
+		awake, packets := asleep(t, lan)
+		share.Wake = wake
+		awake.Store(true)
+		lan.add([]control.LANShare{share})
+		if !heard(dial()) {
+			t.Fatal("the computer is not reached")
+		}
+		awake.Store(false)
+		holder := &netmapHolder{}
+		holder.set(&netmapManager{lan: lan})
+		return holder, lan, share, packets
+	}
+
+	// Nobody allowed it to be woken, or the port is none of this node's.
+	holder, _, share, packets := sleeping(false)
+	holder.wakePorts(t.Context(), []uint16{share.Port, share.Port + 1})
+	time.Sleep(200 * time.Millisecond)
+	if packets.Load() != 0 {
+		t.Fatal("a computer was woken although nobody turned that on")
+	}
+
+	holder, lan, share, packets := sleeping(true)
+	holder.wakePorts(t.Context(), []uint16{share.Port})
+	eventually(t, "the packet", func() bool { return packets.Load() == 1 })
+
+	// One that is on already needs nothing.
+	lan.waker.mu.Lock()
+	clear(lan.waker.sent)
+	lan.waker.mu.Unlock()
+	holder.wakePorts(t.Context(), []uint16{share.Port})
+	time.Sleep(200 * time.Millisecond)
+	if packets.Load() != 1 {
+		t.Error("a computer that is on was woken")
+	}
+}

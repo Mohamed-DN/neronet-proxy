@@ -38,6 +38,7 @@ const NameLists = require('../services/NameLists');
 const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
 const ServiceCheck = require('../services/ServiceCheck');
+const ConnectWake = require('../services/ConnectWake');
 const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
 const { firstFreeName } = require('../utils/deviceName');
@@ -838,6 +839,12 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
         res.set('Cache-Control', 'no-store');
         responsePayload.server_watch = watch;
       }
+      // What fails here must not cost a gateway its heartbeat.
+      const wake = await ConnectWake.askedOf(known[0]).catch((err) => {
+        logger.error(`[WAKE] ${nodeId} is not asked: ${err.message}`);
+        return [];
+      });
+      if (wake.length > 0) responsePayload.wake_ports = wake;
     }
 
     if (rotatedCred) {

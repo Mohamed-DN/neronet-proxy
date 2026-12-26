@@ -149,6 +149,13 @@
     },
     "server_watch": {
       "$ref": "#/$defs/WatchOrder"
+    },
+    "wake_ports": {
+      "items": {
+        "type": "integer"
+      },
+      "type": "array",
+      "maxItems": 8
     }
   },
   "additionalProperties": false,
