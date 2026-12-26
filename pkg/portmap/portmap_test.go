@@ -35,9 +35,11 @@ type router struct {
 	open       map[uint16]string // outside port: "client:port"
 	leases     []uint32
 	permanent  bool // knows only mappings without an end
+	left       int  // what it says of the time an open port has left
 	conflict   int  // refuses that many with "conflict"
 	pmpSilent  bool
 	pmpCode    uint16
+	pmpLonger  uint32 // seconds more than it was asked for
 	location   string // instead of its own
 	describing string // instead of the description
 	calls      []string
@@ -104,6 +106,9 @@ func (r *router) pmpAnswer(q []byte) []byte {
 	}
 	out = binary.BigEndian.AppendUint16(out, in)
 	out = binary.BigEndian.AppendUint16(out, port)
+	if lease > 0 {
+		lease += r.pmpLonger
+	}
 	return binary.BigEndian.AppendUint32(out, lease)
 }
 
@@ -171,7 +176,7 @@ func (r *router) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 			refuse(714)
 			return
 		}
-		answer = "<NewInternalPort>" + inner + "</NewInternalPort><NewInternalClient>" + client + "</NewInternalClient>"
+		answer = "<NewInternalPort>" + inner + "</NewInternalPort><NewInternalClient>" + client + "</NewInternalClient><NewLeaseDuration>" + strconv.Itoa(r.left) + "</NewLeaseDuration>"
 	case "AddPortMapping":
 		lease, _ := strconv.Atoi(in["NewLeaseDuration"])
 		if r.permanent && lease != 0 {
@@ -192,7 +197,7 @@ func (r *router) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 }
 
 func newRouter(t *testing.T) *router {
-	return &router{t: t, outside: "8.8.4.4", open: map[uint16]string{}}
+	return &router{t: t, left: 7000, outside: "8.8.4.4", open: map[uint16]string{}}
 }
 
 func ask(t *testing.T, wanted uint16) (*Mapping, error) {
@@ -217,6 +222,15 @@ func TestNATPMPOpensRenewsAndCloses(t *testing.T) {
 	}
 	if err := m.Release(t.Context()); err != nil || r.mapping(51821) != "" || r.mapping(51820) == "" {
 		t.Fatalf("after the release (%v) the router has %v", err, r.mappings())
+	}
+}
+
+func TestNATPMPForLongerThanAsked(t *testing.T) {
+	r := newRouter(t)
+	r.pmpLonger = 1
+	r.natpmp()
+	if m, err := ask(t, 0); err == nil || len(r.mappings()) != 0 {
+		t.Fatalf("got %+v, the router has %v", m, r.mappings())
 	}
 }
 
@@ -251,6 +265,43 @@ func TestUPnPLeavesThePortOfAnotherComputer(t *testing.T) {
 	}
 	if m.External.Port() < 20000 || r.mapping(51820) != "192.168.1.9:51820" || r.mapping(m.External.Port()) != "127.0.0.1:51820" {
 		t.Fatalf("got %+v, the router has %v", m, r.mappings())
+	}
+}
+
+// The lease ended while this computer slept, and another one took the port.
+func TestUPnPDoesNotCloseThePortOfAnotherComputer(t *testing.T) {
+	r := newRouter(t)
+	r.upnp()
+	m, err := ask(t, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.open[51820] = "192.168.1.9:51820"
+	r.mu.Unlock()
+	if err := m.Release(t.Context()); err != nil || r.mapping(51820) != "192.168.1.9:51820" {
+		t.Fatalf("after the release (%v) the router has %v", err, r.mappings())
+	}
+}
+
+// It takes the lease and keeps the port open all the same.
+func TestUPnPThatForgetsTheLease(t *testing.T) {
+	r := newRouter(t)
+	r.left = 0
+	r.upnp()
+	m, err := ask(t, 0)
+	var refused *Refused
+	if !errors.As(err, &refused) || refused.Code != 725 || len(r.mappings()) != 0 {
+		t.Fatalf("got %+v, %v, the router has %v", m, err, r.mappings())
+	}
+}
+
+func TestUPnPReadsADescriptionInLatin1(t *testing.T) {
+	r := newRouter(t)
+	r.describing = strings.Replace(strings.Replace(description, `"1.0"?>`, `"1.0" encoding="ISO-8859-1"?>`, 1), "<device>", "<device><friendlyName>Caf\xe9</friendlyName>", 1)
+	r.upnp()
+	if m, err := ask(t, 0); err != nil {
+		t.Fatalf("got %+v, %v", m, err)
 	}
 }
 

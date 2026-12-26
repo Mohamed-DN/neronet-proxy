@@ -40,9 +40,14 @@ func openNATPMP(ctx context.Context, l link, port, wanted uint16) (*Mapping, err
 	if got := binary.BigEndian.Uint16(answer[8:]); got != port {
 		return nil, fmt.Errorf("NAT-PMP: the router opened port %d and not %d", got, port)
 	}
+	lease := binary.BigEndian.Uint32(answer[12:])
+	if lease == 0 || lease > seconds(Lease) {
+		_, _ = askNATPMP(ctx, c, natpmpRequest(port, 0, 0), 16)
+		return nil, fmt.Errorf("NAT-PMP: asked to open a port for %v, the router says %d seconds", Lease, lease)
+	}
 	return &Mapping{
 		External: netip.AddrPortFrom(outside, binary.BigEndian.Uint16(answer[10:])),
-		Lease:    time.Duration(binary.BigEndian.Uint32(answer[12:])) * time.Second,
+		Lease:    time.Duration(lease) * time.Second,
 		With:     "NAT-PMP",
 		Release: func(ctx context.Context) error {
 			c, err := sockmark.DialUDP("udp4", nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(l.router, natpmpPort)))

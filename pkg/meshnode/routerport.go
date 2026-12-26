@@ -25,6 +25,8 @@ const (
 	// routerAnswer is how long one try may take, and routerGoodbye the last one, which closes the port.
 	routerAnswer  = 15 * time.Second
 	routerGoodbye = 2 * time.Second
+	// routerOwed is how many ports at routers of other networks are remembered to be closed.
+	routerOwed = 4
 )
 
 // RouterPortCapability tells the control plane that this node can ask its router.
@@ -41,6 +43,7 @@ type routerPort struct {
 	on    bool
 	moved bool // to another network: what was opened there is not ours to use here
 	now   *portmap.Mapping
+	owed  []openedPort // to be closed at the end, now among them
 	state control.RouterPortState
 }
 
@@ -112,22 +115,56 @@ func (r *routerPort) askAgain() {
 	}
 }
 
-// close asks the router to close the port, if one is open.
-func (r *routerPort) close(ctx context.Context) {
-	r.mu.Lock()
-	last := r.now
-	r.now, r.state = nil, control.RouterPortState{State: "asking"}
-	r.mu.Unlock()
-	if last == nil {
-		return
+// openedPort is a port that a router was made to open and that it closes by itself at the time until.
+type openedPort struct {
+	*portmap.Mapping
+	until time.Time
+}
+
+// owe remembers a port until it is closed. One that was only renewed is remembered once.
+func (r *routerPort) owe(m *portmap.Mapping) {
+	r.owed = slices.DeleteFunc(r.owed, func(o openedPort) bool { return o.External == m.External })
+	r.owed = append(r.owed, openedPort{m, time.Now().Add(m.Lease)})
+	if len(r.owed) > routerOwed {
+		r.owed = r.owed[1:]
 	}
+}
+
+// close asks for every port that a router may still have open for this node to be closed, also one this node no longer uses:
+// the router may have been busy, or the network have changed and come back. It says whether one is left to try again.
+func (r *routerPort) close(ctx context.Context) (left bool) {
+	r.mu.Lock()
+	r.now, r.state = nil, control.RouterPortState{State: "asking"}
+	owed := r.owed
+	r.owed = nil
+	r.mu.Unlock()
+
 	bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), routerGoodbye)
 	defer cancel()
-	if err := last.Release(bye); err != nil {
-		log.Printf("[SOVEREIGN-NODE] The router did not say that it closed UDP port %d; it does so by itself within %v: %v", last.External.Port(), portmap.Lease, err)
-		return
+	failed := make([]bool, len(owed))
+	var all sync.WaitGroup
+	for i, o := range owed {
+		if !time.Now().Before(o.until) {
+			continue
+		}
+		all.Go(func() {
+			if err := o.Release(bye); err != nil {
+				failed[i] = true
+				log.Printf("[SOVEREIGN-NODE] The router did not say that it closed UDP port %d; it does so by itself at %s: %v", o.External.Port(), o.until.Format(time.TimeOnly), err)
+				return
+			}
+			log.Printf("[SOVEREIGN-NODE] The router closed UDP port %d", o.External.Port())
+		})
 	}
-	log.Printf("[SOVEREIGN-NODE] The router closed UDP port %d", last.External.Port())
+	all.Wait()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, o := range owed {
+		if failed[i] {
+			r.owed = append(r.owed, o)
+		}
+	}
+	return len(r.owed) > 0
 }
 
 // run keeps the port open while it is wanted, until ctx ends, and then closes it.
@@ -145,14 +182,18 @@ func (r *routerPort) run(ctx context.Context) {
 		r.moved = false
 		r.mu.Unlock()
 		if !on {
-			r.close(ctx)
+			var again <-chan time.Time
+			if r.close(ctx) {
+				again = time.After(routerRetry)
+			}
 			told, failed = "", 0
 			select {
 			case <-ctx.Done():
 				return
 			case <-r.wake:
-				continue
+			case <-again:
 			}
+			continue
 		}
 
 		try, cancel := context.WithTimeout(ctx, routerAnswer)
@@ -188,6 +229,9 @@ func (r *routerPort) run(ctx context.Context) {
 func (r *routerPort) settle(m *portmap.Mapping, err error, failed int) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if err == nil {
+		r.owe(m)
+	}
 	if r.moved {
 		return "The network changed while the router was asked for a port"
 	}

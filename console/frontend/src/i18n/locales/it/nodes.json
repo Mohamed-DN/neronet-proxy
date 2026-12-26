@@ -268,7 +268,7 @@
   "router": {
     "title": "Porta sul router",
     "label": "Chiedi al router di aprire la porta",
-    "hint": "I dispositivi su rete mobile raggiungono questo in modo diretto e non attraverso un ponte. Chiede solo la porta di WireGuard, che non risponde a chi non ha una chiave.",
+    "hint": "I dispositivi su rete mobile raggiungono questo in modo diretto e non attraverso un ponte. Chiede solo la porta di WireGuard, che non risponde a chi non ha una chiave. È pensato per un computer che resta a casa, perché chiede al router di ogni rete privata in cui entra.",
     "off": "Spento: al router non viene chiesto nulla.",
     "silent": "Il dispositivo non ha ancora detto che cosa ha risposto il router.",
     "asking": "Sto chiedendo al router.",

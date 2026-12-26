@@ -268,7 +268,7 @@
   "router": {
     "title": "Port at the router",
     "label": "Ask the router to open the port",
-    "hint": "Devices on mobile networks then reach this one directly and not through a relay. It asks for the port of WireGuard only, which answers nobody without a key.",
+    "hint": "Devices on mobile networks then reach this one directly and not through a relay. It asks for the port of WireGuard only, which answers nobody without a key. It is meant for a computer that stays at home: it asks the router of every private network it joins.",
     "off": "Off: the router is not asked for anything.",
     "silent": "The device has not said yet what its router answered.",
     "asking": "Asking the router.",

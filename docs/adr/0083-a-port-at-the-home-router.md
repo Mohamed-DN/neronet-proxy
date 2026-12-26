@@ -21,8 +21,9 @@ Home routers can open a port for a computer that asks: with NAT-PMP (RFC 6886), 
 3. **Only the node's own WireGuard port.** The console sends "yes" and no number, so nobody who controls it can open another
    port of the home. WireGuard answers nobody without a key.
 4. **The port closes** when the switch goes off, when the node ends, when it is removed, held or in quarantine, and when its
-   list of peers has become too old. A node without power cannot close it: the router is asked for two hours at a time and
-   closes it by itself. A router that knows only ports without an end (UPnP code 725) is not used.
+   list of peers has become too old. A port that a busy router did not close is asked for again until its time is over. A node without power cannot close it: the router is asked for two hours at a time and
+   closes it by itself. A router that knows only ports without an end (UPnP code 725), or that forgets the end it was asked for,
+   is not used. A port that has become another computer's is left alone.
 5. **It comes back alone.** The node asks again every five minutes, at a change of network, and when the relays see it at
    another address. So a router that lost its power has the port again within five minutes. A node without an answer waits
    longer each time, up to an hour.
@@ -54,6 +55,9 @@ On the same lines one TCP stream had 106 to 202 Mbit/s and a round trip of 83 ms
 ## Consequences
 
 - Not tried yet with a router of a real home or a real carrier.
+- It is meant for a computer that stays at home: a laptop asks the router of every private network it joins.
+- Whoever floods the open port can keep a phone on the relay, because packets of unknown senders are limited for all of them
+  together.
 - Two devices that are both on mobile networks stay on the relay.
 - A node in a container network of its own asks the gateway of that network, where nobody answers. One that shares the
   network of its computer can ask.

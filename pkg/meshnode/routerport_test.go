@@ -103,7 +103,7 @@ func TestRouterPortIsClosedAtTheEnd(t *testing.T) {
 	r.want(true)
 	ctx, stop := context.WithCancel(t.Context())
 	r.open = func(context.Context, uint16, uint16) (*portmap.Mapping, error) {
-		return &portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Release: func(ctx context.Context) error {
+		return &portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Lease: portmap.Lease, Release: func(ctx context.Context) error {
 			released = ctx.Err() == nil
 			return nil
 		}}, nil
@@ -151,4 +151,72 @@ func TestRouterPortOfAnotherNetworkIsForgotten(t *testing.T) {
 	if r.address().IsValid() {
 		t.Fatal("kept")
 	}
+}
+
+// A port that the node no longer counts on may still be open.
+func TestRouterPortForgottenIsClosedAllTheSame(t *testing.T) {
+	for name, forget := range map[string]func(*routerPort){
+		"the network changed": func(r *routerPort) { r.networkChanged() },
+		"the router is busy":  func(r *routerPort) { r.askAgain() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var mu sync.Mutex
+				busy, open := false, false
+				r := newRouterPort(func() uint16 { return 1 })
+				set := func(is bool) { mu.Lock(); defer mu.Unlock(); busy = is }
+				answer := func(then bool) error {
+					mu.Lock()
+					defer mu.Unlock()
+					if busy {
+						return errors.New("busy")
+					}
+					open = then
+					return nil
+				}
+				still := func() bool { mu.Lock(); defer mu.Unlock(); return open }
+				r.open = func(context.Context, uint16, uint16) (*portmap.Mapping, error) {
+					if err := answer(true); err != nil {
+						return nil, err
+					}
+					return &portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Lease: portmap.Lease, Release: func(context.Context) error { return answer(false) }}, nil
+				}
+				ctx, stop := context.WithCancel(t.Context())
+				done := make(chan struct{})
+				go func() { defer close(done); r.run(ctx) }()
+				r.want(true)
+				time.Sleep(time.Second)
+				set(true)
+				forget(r)
+				time.Sleep(2 * time.Minute)
+				if r.address().IsValid() || !still() {
+					t.Fatal("the test is not in the state it wants")
+				}
+				r.want(false)
+				time.Sleep(time.Second) // still busy
+				set(false)
+				time.Sleep(routerRetry)
+				synctest.Wait()
+				if still() {
+					t.Fatal("the port stays open at the router")
+				}
+				stop()
+				<-done
+			})
+		})
+	}
+}
+
+func TestRouterPortIsNotClosedAfterItsLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRouterPort(func() uint16 { return 1 })
+		r.settle(&portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Lease: time.Hour, Release: func(context.Context) error {
+			t.Error("asked for a port that may be another one's")
+			return nil
+		}}, nil, 0)
+		time.Sleep(time.Hour)
+		if r.close(t.Context()) {
+			t.Error("something is left")
+		}
+	})
 }

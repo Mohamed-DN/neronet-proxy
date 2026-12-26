@@ -63,8 +63,7 @@ func openUPnP(ctx context.Context, l link, port, wanted uint16) (*Mapping, error
 	for range 4 {
 		if err = r.open(ctx, port, wanted); err == nil {
 			return &Mapping{External: netip.AddrPortFrom(outside, wanted), Lease: Lease, With: "UPnP", Release: func(ctx context.Context) error {
-				_, err := r.call(ctx, "DeletePortMapping", "NewRemoteHost", "", "NewExternalPort", strconv.Itoa(int(wanted)), "NewProtocol", "UDP")
-				return err
+				return r.close(ctx, port, wanted)
 			}}, nil
 		}
 		if !errors.Is(err, errTaken) {
@@ -77,23 +76,61 @@ func openUPnP(ctx context.Context, l link, port, wanted uint16) (*Mapping, error
 
 var errTaken = errors.New("UPnP: the port is another computer's")
 
+// entry is a port of the router: whether it leads to anything but this computer's port, and for how long it is open.
+type entry struct {
+	theirs  bool
+	forever bool
+}
+
+// look asks the router about a port outside; nil without an error means that it is not open. A few routers do not know the
+// question, which is an error too.
+func (r *upnpRouter) look(ctx context.Context, port, outside uint16) (*entry, error) {
+	got, err := r.call(ctx, "GetSpecificPortMappingEntry", "NewRemoteHost", "", "NewExternalPort", strconv.Itoa(int(outside)), "NewProtocol", "UDP")
+	if hasCode(err, 714) { // NoSuchEntryInArray
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &entry{
+		theirs:  strings.TrimSpace(got["NewInternalClient"]) != r.self.String() || strings.TrimSpace(got["NewInternalPort"]) != strconv.Itoa(int(port)),
+		forever: strings.TrimSpace(got["NewLeaseDuration"]) == "0",
+	}, nil
+}
+
+// close closes a port that is this computer's. The lease may have ended while it slept, and the port be another one's by now.
+func (r *upnpRouter) close(ctx context.Context, port, outside uint16) error {
+	if is, err := r.look(ctx, port, outside); err == nil && (is == nil || is.theirs) {
+		return nil
+	}
+	_, err := r.call(ctx, "DeletePortMapping", "NewRemoteHost", "", "NewExternalPort", strconv.Itoa(int(outside)), "NewProtocol", "UDP")
+	return err
+}
+
 func (r *upnpRouter) open(ctx context.Context, port, wanted uint16) error {
 	outside := strconv.Itoa(int(wanted))
 	// Some routers give the port of another computer to whoever asks last. Two nodes in one home would take it from each other.
-	entry, err := r.call(ctx, "GetSpecificPortMappingEntry", "NewRemoteHost", "", "NewExternalPort", outside, "NewProtocol", "UDP")
-	if err == nil && (strings.TrimSpace(entry["NewInternalClient"]) != r.self.String() || strings.TrimSpace(entry["NewInternalPort"]) != strconv.Itoa(int(port))) {
+	if is, err := r.look(ctx, port, wanted); err == nil && is != nil && is.theirs {
 		return errTaken
 	}
 	// A router that only knows mappings without an end (code 725) opens none: the port would stay open after a computer
 	// that is gone.
-	_, err = r.call(ctx, "AddPortMapping",
+	_, err := r.call(ctx, "AddPortMapping",
 		"NewRemoteHost", "", "NewExternalPort", outside, "NewProtocol", "UDP",
 		"NewInternalPort", strconv.Itoa(int(port)), "NewInternalClient", r.self.String(), "NewEnabled", "1",
 		"NewPortMappingDescription", upnpName, "NewLeaseDuration", strconv.Itoa(int(seconds(Lease))))
 	if hasCode(err, 718, 729) { // ConflictInMappingEntry, ConflictWithOtherMechanisms
-		err = errTaken
+		return errTaken
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// Some take the lease, say yes, and keep the port open without an end.
+	if is, err := r.look(ctx, port, wanted); err == nil && is != nil && is.forever && !is.theirs {
+		_ = r.close(ctx, port, wanted)
+		return &Refused{With: "UPnP", Code: 725, what: "an end of the port"}
+	}
+	return nil
 }
 
 // findUPnP asks the router, and nobody else, where its description is, and reads it.
@@ -227,7 +264,7 @@ func describe(ctx context.Context, client *http.Client, l link, where string) (*
 		Base   string     `xml:"URLBase"`
 		Device upnpDevice `xml:"device"`
 	}
-	if err := xml.NewDecoder(io.LimitReader(res.Body, upnpAnswer)).Decode(&root); err != nil {
+	if err := decoder(io.LimitReader(res.Body, upnpAnswer)).Decode(&root); err != nil {
 		return nil, fmt.Errorf("UPnP: the description cannot be read: %w", err)
 	}
 	service, control := root.Device.find(4)
@@ -274,10 +311,30 @@ func (r *upnpRouter) call(ctx context.Context, action string, args ...string) (m
 	return values, err
 }
 
+// decoder reads XML also from routers that write in Latin-1. Only names of things are in it, so near enough is enough for
+// the other sets of one byte for each letter.
+func decoder(from io.Reader) *xml.Decoder {
+	d := xml.NewDecoder(from)
+	d.CharsetReader = func(set string, in io.Reader) (io.Reader, error) {
+		switch strings.ToLower(set) {
+		case "us-ascii", "iso-8859-1", "iso-8859-15", "windows-1252":
+		default:
+			return nil, fmt.Errorf("UPnP: unknown character set %q", set)
+		}
+		raw, err := io.ReadAll(in) // from has an end
+		letters := make([]rune, len(raw))
+		for i, b := range raw {
+			letters[i] = rune(b)
+		}
+		return strings.NewReader(string(letters)), err
+	}
+	return d
+}
+
 // leaves reads the elements of an answer that hold only text, by name.
 func leaves(from io.Reader) (map[string]string, error) {
 	out := map[string]string{}
-	d := xml.NewDecoder(from)
+	d := decoder(from)
 	text := ""
 	for {
 		token, err := d.Token()
