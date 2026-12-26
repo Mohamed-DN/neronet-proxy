@@ -49,6 +49,12 @@ describe('why a service does not open', () => {
     expect(calls.at(-1)).toBe('POST /services/svc-1/checks/chk-1/tell');
   });
 
+  it('says that the computer waits for an administrator, and not that it is off', async () => {
+    show(dialog, { ...FOUND, computer: { name: 'nas', on: false, held: true }, program: 'unknown' });
+    expect(await screen.findByText('nas waits until an administrator approves it')).toBeInTheDocument();
+    expect(screen.queryByText(/no Internet/)).not.toBeInTheDocument();
+  });
+
   it('says nothing of the program of a computer that is off, and does not ask again', async () => {
     const since = new Date(Date.now() - 2 * 3_600_000).toISOString();
     show(dialog, { ...FOUND, device: 'away', computer: { name: 'nas', on: false, since }, program: 'unknown' });

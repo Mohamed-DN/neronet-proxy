@@ -407,6 +407,7 @@
     "closed_theirs": "It is closed to the devices of {{who}}",
     "on": "{{name}} is on",
     "off": "{{name}} does not answer: it is off or has no Internet",
+    "held": "{{name}} waits until an administrator approves it",
     "offSince": "{{name}} does not answer: it is off or has no Internet. Last heard of {{ago}}",
     "program": {
       "asked": "Asking {{name}} whether the program answers. It takes up to 25 seconds",

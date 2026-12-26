@@ -149,6 +149,19 @@ describe('why a service does not open', () => {
     assert.strictEqual(found.program, 'unknown');
   });
 
+  it('says that a computer waits for an administrator, and does not ask it', async () => {
+    for (const held of ['is_quarantined = TRUE', "admission_hold = 'pending_approval'"]) {
+      await pool.query(`UPDATE nodes SET ${held} WHERE id = $1`, [nas.id]);
+      try {
+        const found = await check();
+        assert.deepStrictEqual(found.computer, { name: 'nas', on: false, held: true });
+        assert.strictEqual(found.program, 'unknown');
+      } finally {
+        await pool.query('UPDATE nodes SET is_quarantined = FALSE, admission_hold = NULL WHERE id = $1', [nas.id]);
+      }
+    }
+  });
+
   it('tells nothing to whoever was not let in', async () => {
     const { id } = await check();
     for (const [who, method, path] of [

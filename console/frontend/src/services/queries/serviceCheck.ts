@@ -7,7 +7,7 @@ import { queryKeys } from './keys';
 export interface Findings {
   device: 'connected' | 'away' | 'unknown';
   allowed: boolean;
-  computer: { name: string; on: boolean; since?: string };
+  computer: { name: string; on: boolean; since?: string; held?: boolean };
   /** `asked` while the computer is looking, `unknown` when it cannot say. */
   program: 'asked' | 'answers' | 'silent' | 'unknown';
 }

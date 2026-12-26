@@ -23,7 +23,7 @@ const PROGRAM: Record<Findings['program'], State> = {
 /** What was found, one line each, in the words of whoever could not open it or, with `who`, of who helps them. */
 export function ServiceFindings({ found, who }: { found: Findings; who?: string }) {
   const { t, i18n } = useTranslation('services');
-  const { name, on, since } = found.computer;
+  const { name, on, since, held } = found.computer;
   const person = who ? { context: 'theirs', who } : {};
   const lines: Array<[string, State, string]> = [
     ['device', DEVICE[found.device], t(`check.device.${found.device}`, person)],
@@ -33,9 +33,11 @@ export function ServiceFindings({ found, who }: { found: Findings; who?: string 
       on ? 'good' : 'bad',
       on
         ? t('check.on', { name })
-        : since
-          ? t('check.offSince', { name, ago: formatRelativeTime(i18n.language, since) })
-          : t('check.off', { name })
+        : held
+          ? t('check.held', { name })
+          : since
+            ? t('check.offSince', { name, ago: formatRelativeTime(i18n.language, since) })
+            : t('check.off', { name })
     ],
     // Of a computer that is off nothing more is to be said.
     ...(on

@@ -79,19 +79,24 @@ async function start(organizationId, serviceId, userId) {
   if (!service) throw refuse(404, 'no_such_service', 'no such service');
 
   const { rows } = await pool.query(
-    `SELECT n.id, n.last_heartbeat, n.node_capabilities, s.port, s.protocol, s.lan_state FROM services s JOIN nodes n ON n.id = s.node_id
+    `SELECT n.id, n.last_heartbeat, n.node_capabilities, (n.is_quarantined OR n.admission_hold IS NOT NULL) AS held, s.port, s.protocol, s.lan_state FROM services s JOIN nodes n ON n.id = s.node_id
       WHERE s.id = $1`,
     [serviceId]
   );
   const host = rows[0];
   if (!host) throw refuse(404, 'no_such_service', 'no such service');
   const at = (await WholeNetwork.lastHeard([host])).get(host.id);
-  const on = Date.now() - at < WholeNetwork.GONE_AFTER_MS;
+  // One that is kept out may be on, but it carries nothing and gets nothing to do.
+  const on = !host.held && Date.now() - at < WholeNetwork.GONE_AFTER_MS;
   const looks = on && host.port && host.protocol === 'TCP' && (host.node_capabilities || []).includes(CAPABILITY);
   const found = {
     device: await theirDevices(organizationId, userId),
     allowed: service.available,
-    computer: { name: service.device_name, on, ...(!on && at > 0 && { since: new Date(at).toISOString() }) }
+    computer: {
+      name: service.device_name,
+      on,
+      ...(host.held ? { held: true } : !on && at > 0 && { since: new Date(at).toISOString() })
+    }
   };
   const check = await inTurn(userId, async (client) => {
     await requireRoom(client, userId); // again: many can come together

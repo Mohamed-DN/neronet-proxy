@@ -407,6 +407,7 @@
     "closed_theirs": "Dai dispositivi di {{who}} è chiuso",
     "on": "{{name}} è acceso",
     "off": "{{name}} non risponde: è spento o senza Internet",
+    "held": "{{name}} aspetta che un amministratore lo approvi",
     "offSince": "{{name}} non risponde: è spento o senza Internet. Ultime notizie {{ago}}",
     "program": {
       "asked": "Chiedo a {{name}} se il programma risponde. Ci vogliono al massimo 25 secondi",

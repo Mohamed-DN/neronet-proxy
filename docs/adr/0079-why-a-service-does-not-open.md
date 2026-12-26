@@ -15,7 +15,8 @@ Each service in "Your services" has "Does not open?". It shows four lines, and a
 1. **A device of the person is connected.** A device with our program, by its heartbeat; one with a store app, by the last
    handshake its gateway saw (ADR 0042).
 2. **They may use it**, as the list of services judges it (ADR 0053).
-3. **The computer is on**, by its heartbeat, with the time it was last heard of.
+3. **The computer is on**, by its heartbeat, with the time it was last heard of. One that waits for an administrator (ADR 0045)
+   is shown as that and is not asked.
 4. **The program answers.** Only the computer can say. The control plane puts the port into the answer to its next heartbeat, and
    the node opens a connection where a visitor would and closes it again. A thing of the home network is asked itself, and is
    not woken. The word comes back at once, within the 15 seconds between two heartbeats.
