@@ -169,7 +169,6 @@ class OrgService {
     orgId,
     {
       name,
-      default_policy,
       max_netmap_staleness_seconds,
       profile,
       default_transport,
@@ -191,13 +190,6 @@ class OrgService {
     if (name) {
       updates.push(`name = $${idx++}`);
       params.push(name);
-    }
-    if (default_policy) {
-      if (!['open', 'deny'].includes(default_policy)) {
-        throw new Error('Invalid default_policy: must be open or deny');
-      }
-      updates.push(`default_policy = $${idx++}`);
-      params.push(default_policy);
     }
     if (max_netmap_staleness_seconds !== undefined) {
       updates.push(`max_netmap_staleness_seconds = $${idx++}`);
@@ -294,10 +286,6 @@ class OrgService {
     );
     if (!res.rows.length) return null;
 
-    // The default policy is compiled into every node's policy; nodes re-sync on a new epoch.
-    if (default_policy) {
-      await require('./AclEngine').bumpEpoch('acl');
-    }
     if (search_domain !== undefined || require_hybrid !== undefined) await require('./AclEngine').bumpNetmap();
 
     logAuditEvent({

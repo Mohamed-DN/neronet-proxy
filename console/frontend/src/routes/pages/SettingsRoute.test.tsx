@@ -80,6 +80,36 @@ const GATEWAYS = [
   }
 ];
 
+const IMPACT = {
+  computed: true,
+  devices: 2,
+  truncated: false,
+  summary: { pairs: 1, losing: 0, gaining: 1, unchanged: 0 },
+  changes: [
+    {
+      source: { id: 'node-gw', name: 'HQ Gateway' },
+      destination: { id: 'node-gw2', name: 'Branch' },
+      lost: [],
+      gained: [{ protocol: 'ALL', port_start: 0, port_end: 65535 }],
+      still_open: [],
+      before: 'none',
+      after: 'all'
+    }
+  ],
+  every_organization: false
+};
+const REFUSED = {
+  test_id: 'pt-1',
+  organization_id: 'org-a',
+  source_ip: '100.64.10.1',
+  destination_ip: '100.64.10.2',
+  protocol: 'TCP',
+  port: 9100,
+  expect: 'DROP',
+  got: 'ACCEPT',
+  description: 'The printer stays closed'
+};
+
 interface RenderOptions {
   putStatus?: number;
   role?: string;
@@ -88,6 +118,7 @@ interface RenderOptions {
   deleteAnswer?: { status: number; body: unknown };
   withOrg?: boolean;
   modulesFail?: boolean;
+  policyRefused?: boolean;
   access?: { wireguard_wss: boolean; amneziawg: boolean; amneziawg_ready: boolean };
 }
 
@@ -99,9 +130,11 @@ function render({
   deleteAnswer = { status: 200, body: { removed: 'node-gw2' } },
   withOrg = true,
   modulesFail = false,
+  policyRefused = false,
   access = { wireguard_wss: true, amneziawg: false, amneziawg_ready: false }
 }: RenderOptions = {}) {
   let accessNow = access;
+  let policyNow = 'deny';
   const accessPuts: unknown[] = [];
   const puts: unknown[] = [];
   const gatewayPuts: unknown[] = [];
@@ -111,6 +144,12 @@ function render({
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       if (method !== 'GET') calls.push(`${method} ${url}`);
+      if (url === '/api/acl/impact') return json(IMPACT);
+      if (url === '/api/acl/default-policy' && method === 'PUT') {
+        if (policyRefused) return json({ error: 'policy_tests_failed', failures: [REFUSED] }, 409);
+        policyNow = JSON.parse(String(init?.body)).default_policy;
+        return json({ organization_id: 'org-a', default_policy: policyNow, epoch: 2 });
+      }
       if (url === '/api/organizations/org-a' && method === 'PUT') {
         const body = JSON.parse(String(init?.body));
         puts.push(body);
@@ -149,7 +188,7 @@ function render({
             id: 'org-a',
             name: 'A',
             slug: 'a',
-            default_policy: 'deny',
+            default_policy: policyNow,
             max_netmap_staleness_seconds: 300,
             profile: 'regulated'
           }
@@ -198,20 +237,67 @@ describe('SettingsRoute', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('saves through the API', async () => {
+  it('saves the number alone, so that an old page cannot put the policy back', async () => {
     const u = userEvent.setup();
     const { puts } = render();
     const input = await screen.findByDisplayValue('300');
     await u.clear(input);
     await u.type(input, '600');
-    await u.click(screen.getByRole('button', { name: 'Save: Traffic with no rule' }));
-    await waitFor(() => expect(puts).toEqual([{ default_policy: 'deny', max_netmap_staleness_seconds: 600 }]));
+    await u.click(screen.getByRole('button', { name: 'Save: Life of the list (seconds)' }));
+    await waitFor(() => expect(puts).toEqual([{ max_netmap_staleness_seconds: 600 }]));
+  });
+
+  it('shows who gains or loses what before the policy changes, and keeps the number being typed', async () => {
+    const u = userEvent.setup();
+    const { puts, calls } = render({ role: 'admin' });
+    const input = await screen.findByDisplayValue('300');
+    await u.clear(input);
+    await u.type(input, '600');
+    const policy = () => screen.getByRole('combobox', { name: 'Traffic with no rule' });
+    await u.click(policy());
+    await u.click(await screen.findByRole('option', { name: 'Allowed' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Allow traffic with no rule?' });
+    expect(await within(dialog).findByText(/1 connection between devices would open/i)).toBeInTheDocument();
+    expect(calls).toEqual(['POST /api/acl/impact']);
+    // Changing one's mind leaves all as it was.
+    await u.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(policy()).toHaveTextContent('Blocked');
+
+    await u.click(policy());
+    await u.click(await screen.findByRole('option', { name: 'Allowed' }));
+    const yes = () => screen.getByRole('button', { name: 'Allow traffic with no rule' });
+    await waitFor(() => expect(yes()).toBeEnabled());
+    await u.click(yes());
+    await waitFor(() => expect(policy()).toHaveTextContent('Allowed'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls).toContain('PUT /api/acl/default-policy');
+    expect(puts).toEqual([]);
+    expect(input).toHaveValue(600);
+  });
+
+  it('keeps the question open and names the policy test that refuses it', async () => {
+    const u = userEvent.setup();
+    render({ role: 'admin', policyRefused: true });
+    await u.click(await screen.findByRole('combobox', { name: 'Traffic with no rule' }));
+    await u.click(await screen.findByRole('option', { name: 'Allowed' }));
+    const yes = () => screen.getByRole('button', { name: 'Allow traffic with no rule' });
+    await waitFor(() => expect(yes()).toBeEnabled());
+    await u.click(yes());
+    expect(await within(screen.getByRole('dialog')).findByTestId('policy-test-failures')).toHaveTextContent(
+      'The printer stays closed'
+    );
+    expect(screen.getByRole('combobox', { name: 'Traffic with no rule', hidden: true })).toHaveTextContent('Blocked');
+  });
+
+  it('shows the policy without letting it change to whoever may not decide', async () => {
+    render({ role: 'user' });
+    expect(await screen.findByRole('combobox', { name: 'Traffic with no rule' })).toBeDisabled();
   });
 
   it('refuses to save, and calls nothing, when the session has no organization', async () => {
     const { calls } = render({ withOrg: false });
     expect(await screen.findByText(/not linked to an organization/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save: Traffic with no rule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save: Life of the list (seconds)' })).toBeNull();
     const urls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => u);
     expect(urls.some((u) => u.includes('org-default'))).toBe(false);
     expect(calls).toEqual([]);
@@ -227,7 +313,7 @@ describe('SettingsRoute', () => {
     const u = userEvent.setup();
     render({ putStatus: 403 });
     await screen.findByDisplayValue('300');
-    await u.click(screen.getByRole('button', { name: 'Save: Traffic with no rule' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Life of the list (seconds)' }));
     expect(
       await screen.findByText("Only the organization's owner or an administrator can change these settings.")
     ).toBeInTheDocument();

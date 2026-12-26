@@ -435,6 +435,9 @@ func (i *Installer) TakeOver(ctx context.Context, project string) error {
 		if err == nil {
 			return nil
 		}
+		if errors.Is(err, errOpened) {
+			return errors.Join(&Problem{Code: "old_unsettled"}, err) // people may have changed something: Settle goes on
+		}
 		if e := i.giveBack(context.WithoutCancel(ctx), o.Old); e != nil {
 			return errors.Join(notBack(o.Folder, e), err)
 		}
@@ -498,6 +501,11 @@ func (i *Installer) takeOver(ctx context.Context, o *oldServer) error {
 	}
 	i.step("carry")
 	if err := i.carry(ctx, pairs); err != nil {
+		return err
+	}
+	// Until the old server cannot come back, the new one answers only its own gateway: whatever somebody did in it would be
+	// lost on the way back (console/backend/services/Closed.js).
+	if _, err := i.helper(ctx, "echo trial > /data/closed; sync", i.project()+"_backend_data:/data"); err != nil {
 		return err
 	}
 	if err := i.start(ctx, s); err != nil {
@@ -956,6 +964,11 @@ func (i *Installer) mine(ctx context.Context, s Settings) ([]string, error) {
 	return idRE.FindAllString(out, -1), err
 }
 
+// errOpened says that a fault came when the new server had opened to everybody, or may have.
+var errOpened = errors.New("the new server may be open")
+
+// settleNew makes the new server the one that starts with the machine, and then opens it. After a cut in between its gateway
+// works, and people can sign in when the guide has been opened again: that is better than changes that get lost.
 func (i *Installer) settleNew(ctx context.Context, rec Record, containers []string) error {
 	if i.podman {
 		if err := i.startsWithMachine(ctx); err != nil {
@@ -964,12 +977,20 @@ func (i *Installer) settleNew(ctx context.Context, rec Record, containers []stri
 	} else if err := i.policy(ctx, restartAlways, containers...); err != nil {
 		return err
 	}
+	data := i.project() + "_backend_data"
+	if _, err := i.helper(ctx, "[ ! -e /data/closed ] || { echo checked > /data/.closed; sync; mv /data/.closed /data/closed; sync; }", data+":/data"); err != nil {
+		return errors.Join(errOpened, err)
+	}
 	rec.Ready = true
 	rec.Old = &Old{Project: rec.Old.Project, Folder: rec.Old.Folder, Units: rec.Old.Units}
 	if err := i.remember(rec); err != nil {
-		return err
+		return errors.Join(errOpened, err)
 	}
 	_ = os.Remove(filepath.Join(i.Dir, trial))
+	// The backend looks every half second. Whoever clicks on the address now should find it open.
+	if _, err := i.helper(ctx, "for n in $(seq 20); do [ -e /data/closed ] || exit 0; sleep 1; done; echo 'It has not opened yet.' >&2; exit 1", data+":/data:ro"); err != nil {
+		log.Printf("The new server takes longer to open: %v", err)
+	}
 	return nil
 }
 

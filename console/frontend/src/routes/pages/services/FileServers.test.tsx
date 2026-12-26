@@ -1,3 +1,4 @@
+// @vitest-environment-options { "url": "https://console.example.org/" }
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -88,7 +89,7 @@ describe('FileServers', () => {
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add a file server' }));
     expect(await screen.findByText(TOKEN)).toBeInTheDocument();
-    expect(screen.getByText(/nerofs-spaces connect http/)).toBeInTheDocument();
+    expect(screen.getByText('sudo nerofs-spaces connect https://console.example.org')).toBeInTheDocument();
     expect(sent()).toEqual([
       [
         'POST',
@@ -204,6 +205,27 @@ describe('FileServers', () => {
     expect(await screen.findByText('anna: 1 space without a yes, up to 50 GB')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Take the right away from anna' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/providers/spp-1/people/usr-anna', null]]));
+  });
+
+  it('refuses a right of spaces without a size, or the other way round', async () => {
+    const sent = renderWith([SERVER]);
+    await userEvent.click(await screen.findByRole('button', { name: /^Add a person/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('option', { name: 'ben' }));
+    const [count, size] = [/^Spaces/, /^GB/].map((name) => dialog.getByRole('textbox', { name }));
+    const save = dialog.getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    await userEvent.clear(count!);
+    await userEvent.type(count!, '1');
+    expect(save).toBeDisabled();
+    expect(size).toHaveAccessibleDescription('Put 0 in both fields, or in neither.');
+    await userEvent.clear(size!);
+    await userEvent.type(size!, '20');
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(sent()).toEqual([['PUT', '/providers/spp-1/people/usr-ben', { free_spaces: 1, free_gib: 20 }]])
+    );
   });
 
   it('shows an auditor everything and no buttons', async () => {

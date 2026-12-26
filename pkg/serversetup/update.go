@@ -1746,10 +1746,34 @@ func (i *Installer) CloseAccess(ctx context.Context) error {
 		return &Problem{Code: "no_server"}
 	}
 	i.set(func(s *Status) { s.Closing, i.reshut = true, true })
+	i.restOfWays(ctx, "no")
 	if err := i.change(func(r *Record) { r.Closed = true }); err != nil {
+		i.restOfWays(ctx, restartAlways)
 		return err
 	}
 	return i.shutWays(context.WithoutCancel(ctx)) // whoever asked may have closed the page
+}
+
+// restOfWays says whether what carries the devices starts with the machine: from the moment it is written that access is
+// closed it must not, also when the power goes before it is taken away. Nothing waits for it long, and with Podman, whose unit
+// starts everything there is, it does nothing.
+func (i *Installer) restOfWays(ctx context.Context, policy string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if podman, err := i.Engine.Podman(ctx); err != nil || podman {
+		return
+	}
+	for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
+		all, err := i.containers(ctx, projectLabel+"="+project)
+		if err != nil {
+			return
+		}
+		for _, c := range all {
+			if c.State.Running && slices.Contains(ways, c.service()) {
+				_ = i.policy(ctx, policy, c.ID)
+			}
+		}
+	}
 }
 
 // shutWays removes every container that carries devices, of both projects, and looks until none is left: something can be

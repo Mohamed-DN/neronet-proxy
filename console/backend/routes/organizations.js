@@ -87,6 +87,13 @@ router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
     }
 
     const { leave_out: leaveOut, ...wanted } = req.body || {};
+    // Refused and not left out in silence: a page from before this would say that it was saved.
+    if (wanted.default_policy !== undefined) {
+      return res.status(400).json({
+        error: 'default_policy is changed with PUT /api/acl/default-policy, which tries the policy tests first',
+        code: 'default_policy_elsewhere'
+      });
+    }
     if (wanted.require_hybrid === true) {
       const { without, others, seen } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
       if ((without.length > 0 || others) && leaveOut !== seen) {

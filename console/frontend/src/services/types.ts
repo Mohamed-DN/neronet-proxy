@@ -668,9 +668,9 @@ export interface OrganizationModule {
   enabled: boolean;
 }
 
+/** Without default_policy: that one goes through /acl/default-policy, which checks it. */
 export interface OrganizationSettingsUpdate {
   search_domain?: string | null;
-  default_policy?: 'open' | 'deny';
   max_netmap_staleness_seconds?: number;
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;

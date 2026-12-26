@@ -56,7 +56,8 @@
     "done": "Fatto",
     "newTitle": "Nuovo codice per {{name}}",
     "newBody": "Quello vecchio smette subito di funzionare. Il server di file va collegato di nuovo.",
-    "new": "Crea un nuovo codice"
+    "new": "Crea un nuovo codice",
+    "https": "Il server di file non accetta un indirizzo http. Apri la console con il suo indirizzo https e crea un nuovo codice."
   },
   "right": {
     "title": "Chi può chiedere a {{name}}",
@@ -72,7 +73,8 @@
     "free_other": "{{who}}: {{count}} spazi senza approvazione, fino a {{size}}",
     "take": "Togli il permesso a {{who}}",
     "add": "Aggiungi una persona",
-    "few": "Possono chiedere gli amministratori e le persone che scegli."
+    "few": "Possono chiedere gli amministratori e le persone che scegli.",
+    "half": "Metti 0 in tutti e due i campi, o in nessuno."
   },
   "size": {
     "title": "Grandezza dello spazio {{name}}",
@@ -100,7 +102,7 @@
     "none": "Non ne hai ancora.",
     "failed": "Impossibile caricare i tuoi spazi.",
     "askTitle": "Chiedi uno spazio",
-    "askBody": "Un posto per i tuoi file, che apri dal telefono e dal computer. Può servire prima il sì di un amministratore.",
+    "askBody": "Un posto per i tuoi file, che apri dal telefono e dal computer.",
     "atOnce": "Sei amministratore, quindi viene creato subito.",
     "send": "Chiedi",
     "sent": "Richiesta inviata. Deve rispondere un amministratore.",
@@ -124,7 +126,9 @@
       "closed": "I tuoi file sono ancora sul server.",
       "missing": "Il server di file non lo conosce più. Chiedi a un amministratore.",
       "stuck": "Deve finire un amministratore, sul server di file."
-    }
+    },
+    "free": "Senza approvazione fino a {{size}}",
+    "notFree": "Serve l'approvazione di un amministratore."
   },
   "open": {
     "title": "Apri {{name}}",

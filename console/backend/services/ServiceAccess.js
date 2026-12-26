@@ -760,12 +760,14 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
     everyone: () => true,
     user: (n, g) => people.get(n.id)?.person_id === g.user_id,
     device: (n, g) => n.id === g.node_id,
-    // A device the caller may not know of is not counted among those of a group either.
-    group: (n, g) => (seesHidden || !n.hidden) && members.get(g.group_id).nodes.has(n.id)
+    group: (n, g) => members.get(g.group_id).nodes.has(n.id)
   };
+  // A device the caller may not know of is neither counted nor named, whomever the access is for.
+  const shown = nodes.rows.filter((n) => seesHidden || !n.hidden);
+  const nameOf = (runner, device) => (runner && shown.includes(runner) ? runner : device).name;
   return (service, entry) => {
     const host = hosts.get(service.node_id);
-    const devices = nodes.rows.filter((n) => n.id !== service.node_id && stands[entry.subject](n, entry));
+    const devices = shown.filter((n) => n.id !== service.node_id && stands[entry.subject](n, entry));
     const kept = { rule: null, subnet: false };
     const outdated = new Set();
     let open = 0;
@@ -774,7 +776,7 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
       if (rule) kept.rule = kept.rule || { id: rule.id, description: rule.description };
       else if (!host || !connected(host.compartment, device.compartment)) kept.subnet = true;
       else if (device.is_quarantined || host.is_quarantined) continue;
-      else if (homes.includes(service.id) && !knowsHomes(runs(device))) outdated.add(runs(device)?.name || device.name);
+      else if (homes.includes(service.id) && !knowsHomes(runs(device))) outdated.add(nameOf(runs(device), device));
       else open++;
     }
     return {

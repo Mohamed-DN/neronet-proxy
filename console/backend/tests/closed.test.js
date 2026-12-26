@@ -212,6 +212,35 @@ describe('a new version before its checks', () => {
     assert.deepStrictEqual(await seen(), was, 'something began to work by itself');
   });
 
+  it('answers only the gateway beside it on trial, does nothing by itself, and opens without a start', async () => {
+    const seen = async () => (await pool.query('SELECT seen_at::text FROM server_alive')).rows;
+    fs.writeFileSync(file(), 'trial');
+    const was = await seen();
+    const { ask, child } = await start();
+    const gateway = { headers: { host: 'frontend' } };
+    for (const [target, more] of [
+      ['/api/auth/login', {}],
+      ['/api/auth/login', gateway],
+      ['/v4/control/register', {}],
+      ['/api/connect/devices', gateway]
+    ]) {
+      const { status, text } = await ask('POST', target, more);
+      assert.deepStrictEqual([status, JSON.parse(text).code], [503, 'updating'], target);
+    }
+    assert.notStrictEqual((await ask('POST', '/v4/control/register', gateway)).status, 503);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.deepStrictEqual(await seen(), was, 'something began to work by itself');
+    assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'trial');
+
+    fs.writeFileSync(file(), 'checked');
+    for (let i = 0; fs.existsSync(file()); i++) {
+      assert.ok(i < 50, 'it does not open');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.notStrictEqual((await ask('POST', '/api/auth/login')).status, 503);
+    await stop(child);
+  });
+
   it('opens at the start after its checks, and does not call the update a time off', async () => {
     await pool.query(`INSERT INTO server_alive (seen_at) VALUES (NOW() - INTERVAL '10 minutes')
       ON CONFLICT (only_row) DO UPDATE SET seen_at = EXCLUDED.seen_at`);

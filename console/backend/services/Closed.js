@@ -2,6 +2,9 @@
  * The file that keeps a new version closed (ADR 0078). The guide writes it into the copy of the data before this version
  * starts for the first time, and writes "checked" into it when the old server can no longer start. As long as the file is
  * there this version has not acted yet, and the guide may still go back to the old one.
+ *
+ * "trial" is for a takeover (ADR 0076), where the gateway has to be seen working first: only the gateway beside this server
+ * gets answers, until the word is "checked". Nobody can change something here that would be lost on the way back.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,22 +12,44 @@ const config = require('../config/env');
 
 const FILE = path.join(config.DATA_DIR, 'closed');
 
-/** Whether this start may answer people and devices. Whatever cannot be read or is not known means no. */
-function mayOpen() {
+/** The word in the file, '' without a file, and null for one that cannot be read. */
+function word() {
   try {
-    return fs.readFileSync(FILE, 'utf8').trim() === 'checked';
+    return fs.readFileSync(FILE, 'utf8').trim() || null;
   } catch (err) {
-    return err.code === 'ENOENT';
+    return err.code === 'ENOENT' ? '' : null;
   }
 }
 
+/** Whether this start may answer, if only on trial. Whatever cannot be read or is not known means no. */
+const mayOpen = () => ['', 'checked', 'trial'].includes(word());
+
 /** Whether this version still waits for its checks. */
-function isClosed() {
-  try {
-    return fs.readFileSync(FILE, 'utf8').trim() === 'closed';
-  } catch {
-    return false;
+const isClosed = () => word() === 'closed';
+
+let running = null;
+
+/** What resolves at the end of a trial, or null when this server is not on trial. */
+function trial() {
+  if (!running && word() === 'trial') {
+    running = new Promise((resolve) => {
+      const timer = setInterval(() => {
+        if (!['', 'checked'].includes(word())) return;
+        clearInterval(timer);
+        running = null;
+        resolve();
+      }, 500);
+    });
   }
+  return running;
+}
+
+/** Lets only the gateway beside this server through while it is on trial. The proxy in front passes on the name it asked. */
+function onlyOurGateway(answer) {
+  return function trialGate(req, res, next) {
+    if (!running || (req.path.startsWith('/v4/control/') && req.headers.host === 'frontend')) return next();
+    answer(req, res);
+  };
 }
 
 /** Takes the file away, for good, before this version does anything that somebody could notice. */
@@ -40,4 +65,4 @@ function opened() {
   }
 }
 
-module.exports = { FILE, isClosed, mayOpen, opened };
+module.exports = { FILE, isClosed, mayOpen, onlyOurGateway, opened, trial };

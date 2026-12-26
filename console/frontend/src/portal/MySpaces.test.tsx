@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { MySpace, SpaceOffer } from '../services/queries/spaces';
-import { nameFor, spaceAddress } from '../services/spaceWords';
+import { failureText, freeGib, nameFor, spaceAddress } from '../services/spaceWords';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import MySpaces from './MySpaces';
 
@@ -85,6 +85,36 @@ describe('MySpaces', () => {
       path: expect.stringMatching(/\/spaces$/) as string,
       body: { provider_id: 'spp-1', name: 'anna-rossi', size_gib: 30, reason: '' }
     });
+  });
+
+  it('says before the question how much needs no yes', async () => {
+    renderWith([{ ...HOME, free_spaces: 2, free_gib: 50 }], [ANNA]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for a space' }));
+    const size = within(screen.getByRole('dialog')).getByRole('textbox', { name: /^Size/ });
+    expect(size).toHaveValue('30');
+    expect(size).toHaveAccessibleDescription(/Without a yes up to 30 GB$/);
+  });
+
+  it('counts what is free as the server does', () => {
+    const offer = { ...HOME, free_spaces: 2, free_gib: 50 };
+    expect(freeGib(offer, [])).toBe(50);
+    expect(freeGib({ ...offer, max_gib: 40 }, [])).toBe(40);
+    expect(freeGib(offer, [{ ...ANNA, status: 'closed' }])).toBe(30);
+    expect(
+      freeGib(offer, [
+        { ...ANNA, status: 'waiting' },
+        { ...ANNA, status: 'failed' }
+      ])
+    ).toBe(50);
+    expect(freeGib(offer, [{ ...ANNA, provider_id: 'spp-2' }])).toBe(50);
+    expect(freeGib(offer, [ANNA, ANNA])).toBe(0);
+    expect(freeGib(offer, [{ ...ANNA, size_gib: 60 }])).toBe(0);
+    expect(freeGib(HOME, [])).toBe(0);
+  });
+
+  it('says of a name in use to choose another', () => {
+    const t = ((key: string) => key) as unknown as Parameters<typeof failureText>[0];
+    expect(failureText(t, 'space_exists')).toBe('failure.name');
   });
 
   it('shows how to open a space, and its password once', async () => {

@@ -57,6 +57,7 @@ const serverWatchRoutes = require('./routes/serverWatch');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
+const Closed = require('./services/Closed');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
 const { requireFeature } = require('./middleware/featureFlag');
@@ -76,6 +77,8 @@ function createApp() {
   app.set('trust proxy', Number(process.env.SOVEREIGN_TRUST_PROXY_HOPS || '1'));
 
   app.disable('x-powered-by');
+
+  app.use(Closed.onlyOurGateway(require('./closed').answer));
 
   // Core Middleware
   app.use(securityHeaders);
@@ -229,6 +232,30 @@ const loadWorkers = () => [
   ].map((service) => () => service.startSweeper())
 ];
 
+/** From here on this version acts, and an update or a takeover does not go back any more. */
+async function act(workers) {
+  Closed.opened();
+  for (const work of workers) work();
+
+  // Leader election among control plane instances (ADR 0001). Periodic jobs that
+  // must run once per fleet, not once per instance, run only on the leader: the
+  // dead man's switch and scheduled destruction checks, and metrics sampling. The
+  // service existed but was never started, so every instance ran them.
+  await getDistributedLeaderService().start({
+    heartbeatIntervalMs: Number(process.env.SOVEREIGN_LEADER_HEARTBEAT_MS || 5000)
+  });
+
+  // After migrations: the collector writes to system_metrics, which the
+  // migrations create.
+  startCollector();
+  logger.info('Database and services initialized and ready.');
+}
+
+const fatal = (err) => {
+  logger.error('Fatal startup error:', err);
+  process.exit(1);
+};
+
 async function initDatabase() {
   try {
     initValkey();
@@ -239,23 +266,10 @@ async function initDatabase() {
 
     await prepareData();
     const workers = loadWorkers();
-    // From here on this version acts, and an update does not go back any more.
-    require('./services/Closed').opened();
-
-    for (const work of workers) work();
-
-    // Leader election among control plane instances (ADR 0001). Periodic jobs that
-    // must run once per fleet, not once per instance, run only on the leader: the
-    // dead man's switch and scheduled destruction checks, and metrics sampling. The
-    // service existed but was never started, so every instance ran them.
-    await getDistributedLeaderService().start({
-      heartbeatIntervalMs: Number(process.env.SOVEREIGN_LEADER_HEARTBEAT_MS || 5000)
-    });
-
-    // After migrations: the collector writes to system_metrics, which the
-    // migrations create.
-    startCollector();
-    logger.info('Database and services initialized and ready.');
+    const trial = Closed.trial();
+    if (!trial) return await act(workers);
+    logger.info('On trial: only the gateway beside this server is answered.');
+    trial.then(() => act(workers)).catch(fatal);
   } catch (err) {
     logger.error('Database initialization error:', err);
     throw err;
@@ -270,7 +284,10 @@ function start() {
   initDatabase()
     .then(() => {
       server = http.createServer(app);
-      wss = initTopologyWebSocket(server);
+      const consoles = () => (wss = initTopologyWebSocket(server));
+      const trial = Closed.trial();
+      if (trial) trial.then(consoles);
+      else consoles();
 
       server.listen(config.PORT, config.HOST, () => {
         logger.info(`=======================================================`);
@@ -281,10 +298,7 @@ function start() {
         logger.info(`=======================================================`);
       });
     })
-    .catch((err) => {
-      logger.error('Fatal startup error:', err);
-      process.exit(1);
-    });
+    .catch(fatal);
 
   const shutdown = async () => {
     // Whatever does not answer: ended by itself, not killed later.

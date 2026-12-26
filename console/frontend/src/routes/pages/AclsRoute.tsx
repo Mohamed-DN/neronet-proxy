@@ -11,6 +11,7 @@ import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
 import { EndField } from './acl/EndField';
 import { ImpactPanel, lostCount, useImpact } from './acl/ImpactPanel';
 import { ProtectDialog } from './acl/ProtectDialog';
+import { RestPolicyDialog } from './acl/RestPolicyDialog';
 import { RuleLine } from './acl/RuleLine';
 import { RuleForm, draftOf, newRule, problemOf } from './acl/RuleForm';
 import {
@@ -40,7 +41,6 @@ import {
   useDeleteAclRule,
   useNodes,
   useSimulateAcl,
-  useUpdateAclDefaultPolicy,
   useUpdateAclRule
 } from '../../services/queries';
 import { useGroups } from '../../services/queries/groups';
@@ -126,7 +126,6 @@ export default function AclsRoute() {
   const canManageAcls = mayDecideAccess(auth?.user ?? null);
 
   // Failures are shown where the person acted: the card, the preview, or above the table.
-  const [policyError, setPolicyError] = useState<string | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -142,7 +141,6 @@ export default function AclsRoute() {
   const createRule = useCreateAclRule();
   const updateRule = useUpdateAclRule();
   const deleteRule = useDeleteAclRule();
-  const updateDefaultPolicy = useUpdateAclDefaultPolicy();
   const simulateAcl = useSimulateAcl();
   const createPolicyTest = useCreatePolicyTest();
 
@@ -210,9 +208,6 @@ export default function AclsRoute() {
     !editingRuleId && policyIsOpen && formData.enabled && formData.action === 'ACCEPT' && formLosing > 0;
   const deleteImpact = useImpact(useMemo(() => (deleteTarget ? { remove: deleteTarget.id } : null), [deleteTarget]));
   const nextPolicy = defaultPolicy === 'deny' ? 'open' : 'deny';
-  const policyImpact = useImpact(
-    useMemo(() => (policyConfirmOpen ? { default_policy: nextPolicy } : null), [policyConfirmOpen, nextPolicy])
-  );
 
   // Filtered rows
   const filteredRules = useMemo(() => {
@@ -306,17 +301,6 @@ export default function AclsRoute() {
       else setDeleteError(because(t('errors.deleteRule'), err));
     }
     setDeleteTarget(null);
-  };
-
-  const handleToggleDefaultPolicy = async () => {
-    setPolicyError(null);
-    try {
-      await updateDefaultPolicy.mutateAsync(nextPolicy);
-      setPolicyConfirmOpen(false);
-    } catch (err) {
-      setPolicyConfirmOpen(false);
-      setPolicyError(because(t('errors.policyChange'), err));
-    }
   };
 
   const handleRunSimulation = async () => {
@@ -466,20 +450,10 @@ export default function AclsRoute() {
   const restLine = <RuleLine open={policyIsOpen} word={policyIsOpen ? t('stats.valueOpen') : t('stats.valueDeny')} />;
   // While an allowing rule is on, the traffic without a rule is blocked anyway: the button would change nothing.
   const restSwitch = canManageAcls && (defaultPolicy === 'deny' || !hasAllowRule) && (
-    <Button
-      onClick={() => setPolicyConfirmOpen(true)}
-      loading={updateDefaultPolicy.isPending}
-      data-testid="toggle-default-policy-button"
-    >
+    <Button onClick={() => setPolicyConfirmOpen(true)} data-testid="toggle-default-policy-button">
       {defaultPolicy === 'deny' ? t('defaultPolicyCard.toggleToOpen') : t('defaultPolicyCard.toggleToDeny')}
     </Button>
   );
-  const restError = policyError && (
-    <p role="alert" className="mt-2 text-caption text-danger">
-      {policyError}
-    </p>
-  );
-
   const lead = (
     <>
       <PageHeader
@@ -582,7 +556,6 @@ export default function AclsRoute() {
                   <Hint about={t('rest')}>{restWords}</Hint>
                   {restSwitch && <div className="shrink-0">{restSwitch}</div>}
                 </div>
-                {restError}
               </td>
             </tr>
           }
@@ -674,7 +647,6 @@ export default function AclsRoute() {
           {restLine}
           <Hint about={t('rest')}>{restWords}</Hint>
           {restSwitch}
-          {restError}
         </Card>
       )}
 
@@ -813,22 +785,7 @@ export default function AclsRoute() {
         />
       </ConfirmDialog>
 
-      {/* Default Policy Toggle Confirmation Dialog */}
-      <ConfirmDialog
-        open={policyConfirmOpen}
-        onOpenChange={setPolicyConfirmOpen}
-        title={t('defaultPolicyCard.confirmTitle')}
-        description={t(
-          defaultPolicy === 'deny' ? 'defaultPolicyCard.confirmDescAllow' : 'defaultPolicyCard.confirmDescDeny'
-        )}
-        confirmLabel={t(defaultPolicy === 'deny' ? 'defaultPolicyCard.confirmAllow' : 'defaultPolicyCard.confirmDeny')}
-        tone={defaultPolicy === 'deny' ? 'primary' : 'danger'}
-        busy={updateDefaultPolicy.isPending}
-        disabled={policyImpact.checking}
-        onConfirm={handleToggleDefaultPolicy}
-      >
-        <ImpactPanel state={policyImpact} />
-      </ConfirmDialog>
+      {policyConfirmOpen && <RestPolicyDialog next={nextPolicy} onClose={() => setPolicyConfirmOpen(false)} />}
 
       {/* Preview & Simulator Modal */}
       <Dialog

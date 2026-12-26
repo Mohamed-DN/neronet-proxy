@@ -249,6 +249,13 @@ func TestClosedStaysClosed(t *testing.T) {
 			if (err == nil) == i.Status().Closing {
 				t.Fatalf("cut %d: %v, and the page says closing %v", cut, err, i.Status().Closing)
 			}
+			// As soon as something is taken away it has been written down, and then nothing of it may start by itself.
+			if taking := slices.ContainsFunc(h.said, func(line string) bool { return strings.HasPrefix(line, "rm --force") }); taking && !podman {
+				h.again(true, false)
+				if len(gatewaysOf(h)) > 0 {
+					t.Fatalf("cut %d: it is closed, and a gateway starts with the machine", cut)
+				}
+			}
 			reopened(t, h, dir, "v1.0.0")
 		}
 		// Closed once more while it is being opened.
