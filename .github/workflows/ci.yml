@@ -96,7 +96,8 @@ jobs:
   backend:
     name: backend
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The three runs below take 24 to 30 minutes, depending on the machine.
+    timeout-minutes: 45
     services:
       valkey:
         image: valkey/valkey:9.1-alpine
@@ -651,7 +652,7 @@ jobs:
   server-setup:
     name: server-setup
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     env:
       NERONET_TEST_VERSION: 0.0.0-ci
     steps:
@@ -678,11 +679,11 @@ jobs:
           NERONET_TEST_CUT: sudo systemctl kill --signal=SIGKILL docker.service; sleep 3; sudo systemctl start docker.service
         run: go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
 
-      # An update killed at every step that changes something, one whose check fails, and one that goes through.
+      # An update killed at every step that changes something, one whose check fails, one that opens and ends, and one that goes through.
       - name: Go back from an update
         env:
           NERONET_TEST_CUT: sudo systemctl kill --signal=SIGKILL docker.service; sleep 3; sudo systemctl start docker.service
-        run: go test -tags engine -count=1 -timeout 15m -v -run TestEngineUpdate ./pkg/serversetup
+        run: go test -tags engine -count=1 -timeout 25m -v -run TestEngineUpdate ./pkg/serversetup
 
       # The same with rootless Podman behind the docker command, where systemd starts the server with the machine.
       - name: Take over and update a server that runs in Podman
@@ -697,7 +698,7 @@ jobs:
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
           go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
           NERONET_TEST_CUT="sh scripts/dev/cut-podman.sh neronet-server-test-e neronet-server-test-e-2" \
-            go test -tags engine -count=1 -timeout 15m -v -run TestEngineUpdate ./pkg/serversetup
+            go test -tags engine -count=1 -timeout 25m -v -run TestEngineUpdate ./pkg/serversetup
 
       # A runner has had port 443 taken by something that no log of the test names.
       - name: Who has the web ports
