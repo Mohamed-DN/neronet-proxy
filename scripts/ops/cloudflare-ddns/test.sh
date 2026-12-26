@@ -53,8 +53,8 @@ if ! printf '%s\n' "$cfg" | grep -qxF "header = \"Authorization: Bearer $SERVER_
 fi
 printf '%s %s %s\n' "$req" "$url" "$data" >>"$FAKE_DIR/requests.log"
 case "$req $url" in
-  "GET https://api.cloudflare.com/client/v4/zones?name=darknero.com")
-    echo '{"success":true,"result":[{"id":"zone123","name":"darknero.com"}]}' ;;
+  "GET https://api.cloudflare.com/client/v4/zones?name=example.com")
+    echo '{"success":true,"result":[{"id":"zone123","name":"example.com"}]}' ;;
   "GET https://api.cloudflare.com/client/v4/zones/zone123/dns_records?type=A&name="*)
     name=${url##*name=}
     if [ -e "$FAKE_DIR/rec_$name.json" ]; then cat "$FAKE_DIR/rec_$name.json"
@@ -84,13 +84,13 @@ setup() { # [ip1 [ip2 [record_ip]]]
   printf '%s\n' "$TOKEN" >"$CONF/cloudflare-token"
   chmod 600 "$CONF/cloudflare-token"
   cat >"$CONF/ddns.env" <<ENV
-ZONE_NAME=darknero.com
-RECORD_NAMES="neronet.darknero.com gw.neronet.darknero.com"
+ZONE_NAME=example.com
+RECORD_NAMES="neronet.example.com gw.neronet.example.com"
 IP_SOURCES="https://ip-one.test/ip https://ip-two.test/ip"
 ENV
   chmod 644 "$CONF/ddns.env"
-  mkrec neronet.darknero.com "${3:-198.51.100.7}"
-  mkrec gw.neronet.darknero.com "${3:-198.51.100.7}"
+  mkrec neronet.example.com "${3:-198.51.100.7}"
+  mkrec gw.neronet.example.com "${3:-198.51.100.7}"
 }
 
 run_ddns() {
@@ -151,12 +151,12 @@ setup 203.0.114.9
 run_ddns
 check "changed IP exits 0" rc_is 0
 check "changed IP sends exactly two PATCH (one per record)" patch_count_is 2
-check "PATCH body for neronet.darknero.com is right" body_ok neronet.darknero.com
-check "PATCH body for gw.neronet.darknero.com is right" body_ok gw.neronet.darknero.com
+check "PATCH body for neronet.example.com is right" body_ok neronet.example.com
+check "PATCH body for gw.neronet.example.com is right" body_ok gw.neronet.example.com
 
 # 3. only the record that differs is patched
 setup 203.0.114.9
-mkrec gw.neronet.darknero.com 203.0.114.9
+mkrec gw.neronet.example.com 203.0.114.9
 run_ddns
 check "one stale record -> exactly one PATCH" patch_count_is 1
 
@@ -217,10 +217,10 @@ check "group-writable ddns.env is refused" rc_nonzero
 
 # 8. missing record is named, never created
 setup 203.0.114.9
-rm "$FAKE/rec_gw.neronet.darknero.com.json"
+rm "$FAKE/rec_gw.neronet.example.com.json"
 run_ddns
 check "missing record fails" rc_nonzero
-check "missing record is named in the message" err_has "gw.neronet.darknero.com"
+check "missing record is named in the message" err_has "gw.neronet.example.com"
 check "missing record: nothing is patched" no_patch
 check "missing record is never created (no POST)" no_post
 
@@ -254,7 +254,7 @@ check "Authorization goes through curl -K -, not argv" argv_has "-K -"
 
 # 13. unsafe record name is rejected
 setup 203.0.114.9
-sed -i 's/^RECORD_NAMES=.*/RECORD_NAMES="a.darknero.com;b"/' "$CONF/ddns.env"
+sed -i 's/^RECORD_NAMES=.*/RECORD_NAMES="a.example.com;b"/' "$CONF/ddns.env"
 run_ddns
 check "unsafe record name is refused" rc_nonzero
 
