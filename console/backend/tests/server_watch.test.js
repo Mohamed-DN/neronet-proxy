@@ -242,6 +242,21 @@ describe('the watch', () => {
     );
   });
 
+  it('keeps its heartbeat and what it holds when no message can be made', async () => {
+    await turnOn('boss');
+    await choose();
+    const { version } = await beat(outside);
+    const { rows } = await pool.query('SELECT private_key FROM push_identity');
+    await pool.query("UPDATE push_identity SET private_key = 'broken'");
+    try {
+      assert.deepStrictEqual(await beat(outside, { version: 'before', ready: true }), { version: 'before' });
+      assert.strictEqual(await beat(outside), undefined);
+    } finally {
+      await pool.query('UPDATE push_identity SET private_key = $1', [rows[0].private_key]);
+    }
+    assert.strictEqual((await beat(outside, { version: 'before', ready: true })).version, version);
+  });
+
   it('is no watch any more when it is blocked, held, removed or in other hands', async () => {
     for (const change of [
       'is_quarantined = TRUE',

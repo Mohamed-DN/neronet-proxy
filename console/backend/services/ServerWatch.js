@@ -102,9 +102,21 @@ async function wasTold(watch, organizationId) {
 /**
  * What goes to a device with the answer to its heartbeat: nothing for one that is not the watch, which forgets what it had.
  * `node` is the row of the device, whose own credential the heartbeat came with.
+ *
+ * The watch is often a gateway too. What fails here must not cost it its heartbeat, nor what it holds: with the version that it
+ * reported it keeps that.
  */
 async function answer(node, report) {
   if (!isPostgres() || !report) return null;
+  try {
+    return await orderFor(node, report);
+  } catch (err) {
+    logger.error(`[WATCH] ${node.id} gets nothing new: ${err.message}`);
+    return report.version ? { version: report.version } : null;
+  }
+}
+
+async function orderFor(node, report) {
   const pool = getPgPool();
   const { rows } = await pool.query(
     `SELECT w.*, GREATEST(0, CEIL(EXTRACT(EPOCH FROM w.quiet_until - NOW())))::int AS quiet,
