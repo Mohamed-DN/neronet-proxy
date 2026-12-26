@@ -30,6 +30,9 @@ outside. ADR 0075 has the reasons and the measurements.
 6 to 8 repair a defect of gVisor's: after a silence, or many packets lost at once, a transfer went on with one packet per round trip.
 `TestATransferComesBackAfterASilence` fails without them.
 
+`scripts/ci/check-copied-modules.py`, daily in the security scan, fails when a hole of the module is published and lists the
+copied files that changed upstream. Whoever makes a release reads that difference first and takes what repairs something.
+
 To update: copy the three directories from the new version of the module, apply 2 to 8 again, and run
 `go test ./third_party/gvisor-tcp/... ./pkg/dataplane`. If gVisor gets BBR or something like it, compare the two with the
 same tests and prefer gVisor's.

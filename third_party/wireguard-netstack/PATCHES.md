@@ -26,6 +26,9 @@ Another TCP:
 
 ## Updating
 
+`scripts/ci/check-copied-modules.py`, daily in the security scan, fails when a hole of the module is published and lists the
+copied files that changed upstream. Whoever makes a release reads that difference first and takes what repairs something.
+
 Copy `tun.go` of the version that go.mod names, apply the changes marked above again, run
 `go test -race -run Close -count=5 ./pkg/dataplane`, and change the version here and in
 THIRD_PARTY_NOTICES.md. When upstream has repaired both, 4 still needs this
