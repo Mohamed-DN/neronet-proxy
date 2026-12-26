@@ -135,6 +135,42 @@
       "install": "Prima metti la pagina sulla schermata Home"
     }
   },
+  "telegram": {
+    "title": "Avvisi su Telegram",
+    "hint": "Gli stessi avvisi, in una chat con un bot che hai solo tu. Arrivano anche dove il browser non li mostra.",
+    "privacy": "Telegram può leggere questi avvisi e vede quando arrivano. Non contengono nomi o indirizzi. Nel browser è diverso: lì li leggi solo tu.",
+    "add": "Collega un bot",
+    "token": "Nuovo token",
+    "makeOpen": "Apri BotFather in Telegram e scrivi /newbot.",
+    "makeName": "Scegli un nome, poi un nome utente che finisce con “bot”.",
+    "makeToken": "Copia il token che ricevi e incollalo qui.",
+    "makeCode": "Codice che apre BotFather",
+    "tokenField": "Token",
+    "tokenHint": "Chi ce l'ha può scrivere come il tuo bot. Resta sigillato e non si vede più.",
+    "save": "Collega",
+    "link": "Collega il tuo Telegram",
+    "linkOpen": "Apri Telegram",
+    "linkSteps": "Inquadra il codice con il telefono, o apri Telegram qui. Poi tocca Avvia.",
+    "linkCode": "Codice che apre il tuo bot",
+    "waiting": "Aspetto che tocchi Avvia…",
+    "over": "Il tempo è finito.",
+    "again": "Nuovo codice",
+    "came": "È arrivato questo account Telegram. È il tuo?",
+    "mine": "Sì, è il mio",
+    "notMine": "No",
+    "on": "Gli avvisi ti arrivano su Telegram.",
+    "remove": "Togli il bot",
+    "removeTitle": "Togliere il bot @{{name}}?",
+    "removeBody": "Nessun amministratore riceve più avvisi su Telegram. Per ricominciare va collegato di nuovo il bot, e ognuno deve ricollegare la sua chat.",
+    "trialSent": "Inviata. Guarda Telegram.",
+    "trialFailed": "La prova non è arrivata.",
+    "error": {
+      "telegram_token_refused": "Telegram non accetta il token. Chiedine uno a BotFather con /token e collegalo.",
+      "telegram_bot_in_use": "Un altro programma legge i messaggi di questo bot. Fermalo un momento, o crea un bot solo per NeroNet.",
+      "telegram_no_answer": "Il server non raggiunge Telegram. Controlla che esca su Internet e riprova."
+    },
+    "linkPhone": "Apri Telegram, tocca Avvia, poi torna qui."
+  },
   "watch": {
     "title": "Avviso di server spento",
     "hint": "Se manca la corrente o Internet, il server non può avvisarti. Lo fa un tuo dispositivo che sta altrove: dopo 5 minuti senza risposta ti arriva un avviso. Quando il server torna te lo dice, con quanto è mancato.",

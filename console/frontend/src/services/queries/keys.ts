@@ -32,6 +32,7 @@ export const queryKeys = {
   nameFilter: ['name-filter'] as const,
   deviceList: (orgId: string) => ['device-list', orgId] as const,
   alerts: ['alerts'] as const,
+  telegramLink: ['telegram-link'] as const,
   connectKeys: ['connect-keys'] as const,
   storage: ['storage'] as const,
   serverWatch: ['server-watch'] as const,

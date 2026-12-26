@@ -28,12 +28,23 @@ export interface AlertsData {
   /** This browser, when it is told. */
   here: AlertBrowser | null;
   others: AlertBrowser[];
+  /** The server's bot on Telegram (ADR 0086). Null without one, undefined where it is not for them or not known yet. */
+  bot?: TelegramBot | null;
+  /** The person's own chat, when it is told. */
+  chat: AlertBrowser | null;
+}
+
+export interface TelegramBot {
+  username: string;
+  /** Telegram no longer takes its token. */
+  refused: boolean;
 }
 
 interface Answer {
   may_turn_on?: boolean;
   public_key: string;
-  browsers: Array<AlertBrowser & { endpoint_hash: string }>;
+  browsers: Array<AlertBrowser & { endpoint_hash: string; way?: 'browser' | 'telegram' }>;
+  telegram?: TelegramBot | null;
 }
 
 /** Your own browsers that are told what waits for an administrator (ADR 0056). */
@@ -48,12 +59,16 @@ export function useAlerts(): UseQueryResult<AlertsData, Error> {
       ]);
       const here = answer.browsers.find((b) => b.endpoint_hash === hash) ?? null;
       const may_turn_on = answer.may_turn_on !== false;
+      const chat = answer.browsers.find((b) => b.way === 'telegram') ?? null;
       return {
         support,
         may_turn_on,
         public_key: answer.public_key,
         here,
-        others: answer.browsers.filter((b) => b !== here)
+        // Who may hear nothing more has one list of what is left.
+        others: answer.browsers.filter((b) => b !== here && (b !== chat || !may_turn_on)),
+        bot: answer.telegram,
+        chat
       };
     }
   });
@@ -104,5 +119,50 @@ export const useTryAlert = () =>
   useAlertMutation((id: string) =>
     apiRequest<{ outcome: 'sent' | 'failed' | 'gone' }>(`/alerts/browser/${encodeURIComponent(id)}/trial`, {
       method: 'POST'
+    })
+  );
+
+/** Sets the server's bot, or a new token of it. */
+export const useSetBot = () =>
+  useAlertMutation((body: { token: string; current_password: string; totp_code?: string }) =>
+    apiRequest('/alerts/telegram', { method: 'PUT', body })
+  );
+
+export const useRemoveBot = () => useAlertMutation(() => apiRequest('/alerts/telegram', { method: 'DELETE' }));
+
+export interface TelegramLink {
+  state: 'none' | 'waiting' | 'came';
+  name?: string;
+  trouble?: string;
+}
+
+/** Asks for a link that opens the bot; good once and for ten minutes. */
+export const useStartLink = () =>
+  useMutation({
+    mutationFn: (language: string) =>
+      apiRequest<{ url: string }>('/alerts/telegram/link', {
+        method: 'POST',
+        body: {
+          language: language.startsWith('it') ? 'it' : 'en',
+          time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone
+        }
+      })
+  });
+
+/** How far it is. The bot listens only while this asks, also while the person is in Telegram and this page is behind. */
+export const useTelegramLink = (url: string | undefined) =>
+  useQuery({
+    queryKey: [...queryKeys.telegramLink, url],
+    queryFn: ({ signal }) => apiRequest<TelegramLink>('/alerts/telegram/link', { signal }),
+    enabled: Boolean(url),
+    refetchInterval: ({ state: { data } }) => (!data || data.state === 'waiting' ? 2000 : false),
+    refetchIntervalInBackground: true
+  });
+
+/** Whether the one who came is the person at the page. */
+export const useAnswerLink = () =>
+  useAlertMutation((mine: boolean) =>
+    apiRequest<{ outcome?: 'sent' | 'failed' | 'gone' }>(`/alerts/telegram/link${mine ? '/confirm' : ''}`, {
+      method: mine ? 'POST' : 'DELETE'
     })
   );

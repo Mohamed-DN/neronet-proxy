@@ -135,6 +135,42 @@
       "install": "First put this page on the Home Screen"
     }
   },
+  "telegram": {
+    "title": "Alerts on Telegram",
+    "hint": "The same alerts, in a chat with a bot that only you have. They also arrive where the browser shows none.",
+    "privacy": "Telegram can read these alerts and see when they come. They carry no names or addresses. In the browser it is different: there only you can read them.",
+    "add": "Connect a bot",
+    "token": "New token",
+    "makeOpen": "Open BotFather in Telegram and write /newbot.",
+    "makeName": "Choose a name, then a user name that ends in “bot”.",
+    "makeToken": "Copy the token that you get and paste it here.",
+    "makeCode": "Code that opens BotFather",
+    "tokenField": "Token",
+    "tokenHint": "Whoever has it can write as your bot. It is kept sealed and not shown again.",
+    "save": "Connect",
+    "link": "Link your Telegram",
+    "linkOpen": "Open Telegram",
+    "linkSteps": "Scan the code with your phone, or open Telegram here. Then tap Start.",
+    "linkCode": "Code that opens your bot",
+    "waiting": "Waiting for you to tap Start…",
+    "over": "The time is over.",
+    "again": "New code",
+    "came": "This Telegram account came. Is it yours?",
+    "mine": "Yes, it is mine",
+    "notMine": "No",
+    "on": "The alerts reach you on Telegram.",
+    "remove": "Remove the bot",
+    "removeTitle": "Remove the bot @{{name}}?",
+    "removeBody": "No administrator gets alerts on Telegram any more. To start again, the bot has to be connected and everybody has to link their chat.",
+    "trialSent": "Sent. Look at Telegram.",
+    "trialFailed": "The trial did not arrive.",
+    "error": {
+      "telegram_token_refused": "Telegram does not accept the token. Get one from BotFather with /token and connect it.",
+      "telegram_bot_in_use": "Another program reads the messages of this bot. Stop it there for a moment, or make a bot of its own for NeroNet.",
+      "telegram_no_answer": "The server cannot reach Telegram. Check that it gets out to the Internet, and try again."
+    },
+    "linkPhone": "Open Telegram, tap Start, then come back here."
+  },
   "watch": {
     "title": "Server down alert",
     "hint": "Without power or Internet the server cannot tell you. A device of yours elsewhere does: after 5 minutes without an answer you get an alert. When the server is back it says so, and how long it was away.",
