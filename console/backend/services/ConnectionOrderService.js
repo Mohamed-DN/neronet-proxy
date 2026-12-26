@@ -133,7 +133,7 @@ function effectiveFor(ctx, row, { ignoreOwn = false } = {}) {
     organization: ctx.org,
     line: row.compartment_id ? ctx.lines.get(row.compartment_id) : undefined,
     device: ignoreOwn ? { id: row.id, order: null, locked: own.locked } : own,
-    person: row.user_id ? ctx.people.get(row.user_id) : undefined,
+    person: ctx.people.get(row.person_user_id ?? row.user_id),
     available: availableFor(ctx, row)
   });
 }
