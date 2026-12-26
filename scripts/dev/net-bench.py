@@ -13,6 +13,7 @@ sovereign-node with a kernel TUN.
   speed      TCP throughput, CPU cost, and file-server shaped calls, on several lines, next to the bare line
   paths      which pairs of routers let the devices talk directly, and after how long
   roaming    how long a call is cut when the device changes network, loses UDP, or sleeps
+  cuts       how long after a line, or the relays, come back two devices on a relay talk again
   relay      what one heavy sender does to everyone else on the relay
   mtu        whether transfers survive lines that carry smaller packets, with and without the ICMP message
   idle       what a connected device with nothing to do sends
@@ -310,6 +311,11 @@ deny 0-65535 0.0.0.0/0 0-65535
             credential = self.work / f'{name}.credential'
             credential.write_text(made['credential'])
             credential.chmod(0o600)
+        self.relays_up()
+
+    def relays_up(self):
+        for name, port in RELAYS.items():
+            credential = self.work / f'{name}.credential'
             self.start(name, inside(
                 'svc', self.options.relay, '-listen-addr', f'{SVC_ADDRESS}:{port}', '-tls-cert', self.work / 'tls.crt',
                 '-tls-key', self.work / 'tls.key', '-identity-file', self.work / f'{name}.identity',
@@ -553,6 +559,48 @@ def roaming(lab):
     return out
 
 
+def cuts(lab):
+    """a talks to b through a relay. A line goes dead without a word, or the relays alone are off, and it comes back."""
+    out = {}
+    for site in ('a', 'b', 'svc'):
+        lab.line(site, delay_ms=10)
+    lab.attach('a', 'carrier')
+    lab.attach('b', 'carrier')
+    lab.nodes_up()
+
+    def answers():
+        return quiet(*inside('a', 'ping', '-c1', '-W0.4', lab.overlay['b'])).returncode == 0
+
+    def relays_off():
+        for name in RELAYS:
+            os.killpg(lab.processes[name].pid, signal.SIGKILL)
+            lab.stop(name)
+
+    def dead(site):
+        return lambda: lab.line(site, loss=1.0), lambda: lab.line(site, delay_ms=10)
+
+    for name, (cut, back) in {'the line of the server': dead('svc'), 'the line of a device': dead('a'),
+                              'the relays': (relays_off, lab.relays_up)}.items():
+        for seconds in lab.options.cut_seconds:
+            if until(answers, 60) is None:
+                raise RuntimeError('a and b never reached each other')
+            time.sleep(5)
+            cut()
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                answers()
+                time.sleep(0.2)
+            back()
+            begun = time.monotonic()
+            again = until(answers, 200)
+            key = f'{name}, {seconds} s'
+            out[key] = again and time.monotonic() - begun
+            print(key, json.dumps(rounded(out[key])), flush=True)
+    for site in ('a', 'b', 'svc'):
+        lab.line(site)
+    return out
+
+
 def relay(lab):
     """a and b talk through the relay only. A second pair of connections on the same hosts is the heavy sender."""
     for site in ('a', 'b'):
@@ -624,7 +672,7 @@ def idle(lab):
     return out
 
 
-SCENARIOS = {f.__name__: f for f in (speed, paths, roaming, relay, mtu, idle)}
+SCENARIOS = {f.__name__: f for f in (speed, paths, roaming, cuts, relay, mtu, idle)}
 
 
 def main():
@@ -637,6 +685,8 @@ def main():
     parser.add_argument('--seed', type=int, default=1, help='seed of the packet losses')
     parser.add_argument('--direct-wait', type=int, default=45, help='seconds to wait for a direct path')
     parser.add_argument('--roam-wait', type=int, default=60, help='seconds to watch after a change of network')
+    parser.add_argument('--cut-seconds', type=lambda v: [int(s) for s in v.split(',')], default=[20, 45, 90],
+                        help='how long each cut lasts, as 20,45,90')
     parser.add_argument('--pairs', type=lambda v: [tuple(p.split('/')) for p in v.split(',')],
                         help='router pairs for paths, as home/carrier,home/home')
     parser.add_argument('--node-flag', action='append', default=[], help='extra flag for every node')
