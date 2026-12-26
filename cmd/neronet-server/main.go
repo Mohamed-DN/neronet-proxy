@@ -58,6 +58,10 @@ func run() error {
 		return fmt.Errorf("neronet-server takes no %q: open it without anything and follow the guide", flag.Arg(0))
 	}
 
+	if strings.HasSuffix(*project, "-2") {
+		return fmt.Errorf("a server cannot be called %q: the next version of one called %q takes that name while it is tried", *project, strings.TrimSuffix(*project, "-2"))
+	}
+
 	img, err := imagesOf(version, images)
 	if err != nil {
 		return err

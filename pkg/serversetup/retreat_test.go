@@ -101,6 +101,7 @@ func TestALaterVersionRepairsOneThatOpenedAndEnded(t *testing.T) {
 // The owner may give it up all the same. What was done in it is missing then, and nothing is deleted for a week. Also when
 // the power goes at any moment.
 func TestTheOwnerGivesUpAVersionThatOpened(t *testing.T) {
+	t.Parallel()
 	both(t, func(t *testing.T, podman bool) {
 		for cut := 0; ; cut++ {
 			h, dir, i := opened(t, podman)
@@ -122,6 +123,13 @@ func TestTheOwnerGivesUpAVersionThatOpened(t *testing.T) {
 			}
 			if s.Phase != "ready" || s.Record.Version != "v1.0.0" || h.serves() != Project || h.content() != "new first" || h.wrong != "" {
 				t.Fatalf("cut %d: %+v %+v, %q serves; %s\n%s", cut, s, s.Problem, h.serves(), h.wrong, tale(h.said))
+			}
+			// The old database learns that time has passed before its backend can run, and before the new version goes.
+			at := func(text string) int {
+				return slices.IndexFunc(h.said, func(line string) bool { return strings.Contains(line, text) })
+			}
+			if !slices.Contains(h.settled, Project) || slices.Contains(h.settled, second) || at("UPDATE mesh_epochs") > at("rm --force --volumes ") {
+				t.Fatalf("cut %d: time did not pass in the old database, or too late: %v\n%s", cut, h.settled, tale(h.said))
 			}
 			if l := s.Record.Leaving; l == nil || !l.Newer || s.Note == nil || s.Note.Code != "new_data_kept" || !strings.Contains(h.volumes[second+"_postgres_data"], "later") {
 				t.Fatalf("cut %d: %+v, %+v", cut, l, s.Note)
@@ -186,6 +194,47 @@ func TestAServerThatDoesNotComeUpIsUpdated(t *testing.T) {
 			}
 			if !fails && (s.Phase != "ready" || h.serves() != second || h.content() != "new first") || h.wrong != "" {
 				t.Errorf("%+v %+v, %q; %s", s, s.Problem, h.content(), h.wrong)
+			}
+		}
+	})
+}
+
+// Closing the program ends the command "stop", and not the stop: the old backend, which may take 25 seconds to end, is still
+// healthy while the update goes back, and ends after that.
+func TestAStopThatIsCarriedOutLate(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		for later := 1; later <= map[bool]int{false: 28, true: 14}[podman]; later++ {
+			h, dir := livedIn(t, podman)
+			at0 := 0
+			var old *box
+			h.hook = func(line string) {
+				switch {
+				case at0 == 0 && strings.HasPrefix(line, "stop --time 60 "):
+					at0 = len(h.said)
+					old = h.find(strings.Fields(line)[3])
+					h.refuse, h.reason = "stop --time 60", "context canceled"
+				case at0 > 0:
+					h.refuse = ""
+					if len(h.said) == at0+later {
+						h.halt(old)
+						old.stopped = true
+					}
+				}
+			}
+			i := at(t, dir, "v1.1.0", h)
+			s := update(t, i)
+			if at0 == 0 {
+				t.Fatal("never stopped")
+			}
+			n := len(h.said) - at0
+			if later > n {
+				break
+			}
+			back := slices.ContainsFunc(h.boxes, func(b *box) bool { return b.project == Project && b.service == "backend" && b.running })
+			if !back {
+				t.Errorf("later %d of %d: serves %q, went back %v, unsettled %v", later, n, h.serves(), s.Record.WentBack != nil, i.Unsettled())
+				h.again(true, false)
+				t.Logf("   after a restart of the machine: serves %q", h.serves())
 			}
 		}
 	})

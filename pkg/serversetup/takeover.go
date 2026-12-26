@@ -34,6 +34,8 @@ type Old struct {
 	Folder  string `json:"folder"`
 	// Switching is set just before the last step, when the new server is complete.
 	Switching bool `json:"switching,omitempty"`
+	// Stopping is set just before the first of its containers is stopped.
+	Stopping bool `json:"stopping,omitempty"`
 	// Units started it with the machine, where the engine is Podman.
 	Units []string `json:"units,omitempty"`
 	// Containers are as they were found, for putting them back.
@@ -797,6 +799,12 @@ func (i *Installer) stopOld(ctx context.Context, o Old) error {
 	if err := i.oldStarts(ctx, o); err != nil {
 		return err
 	}
+	rec := *i.Status().Record
+	o.Stopping = true
+	rec.Old = &o
+	if err := i.remember(rec); err != nil {
+		return err
+	}
 	ids := running(o.Containers)
 	slices.Reverse(ids)
 	for _, id := range ids {
@@ -977,8 +985,9 @@ func (i *Installer) giveBack(ctx context.Context, o Old) error {
 	if err := i.removeLabelled(ctx, helping+"="+i.Engine.Project()); err != nil {
 		return err
 	}
-	made := false
-	if i.Status().Record != nil {
+	made, stopped := false, false
+	if rec := i.Status().Record; rec != nil {
+		stopped = rec.Old != nil && rec.Old.Stopping
 		if _, err := os.Stat(filepath.Join(i.Dir, trial)); err == nil {
 			made = true
 			if err := i.takeAway(ctx, i.project()); err != nil {
@@ -986,17 +995,20 @@ func (i *Installer) giveBack(ctx context.Context, o Old) error {
 			}
 		}
 	}
-	for _, id := range running(o.Containers) {
-		if _, err := i.engine(ctx, "start", id); err != nil {
-			return err
-		}
+	if made { // they can have filled the disk, and then the old database does not start
+		short, cancel := context.WithTimeout(ctx, time.Minute)
+		_ = i.removeOwnVolumes(short, i.project())
+		cancel()
+	}
+	if err := i.startOld(ctx, o.Containers, untilRunning, stopped); err != nil {
+		return err
 	}
 	if err := i.oldAsItWas(ctx, o); err != nil {
 		return err
 	}
 	if made {
 		// The old server runs again, whatever becomes of the copies.
-		if err := i.removeOwnVolumes(ctx, i.project()); err != nil {
+		if err := errors.Join(i.takeAway(ctx, i.project()), i.removeOwnVolumes(ctx, i.project())); err != nil {
 			return errors.Join(&Problem{Code: "copies_left"}, err)
 		}
 	}

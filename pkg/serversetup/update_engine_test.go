@@ -70,6 +70,7 @@ func TestEngineUpdate(t *testing.T) {
 			comesBack(t, updated)
 		}
 		after := realAt(t, "v1.1.0", dir, updated, images)
+		after.wait = time.Second / 2
 		settle(t, "putting things in order after "+step, after, home, after.Settle(ctx))
 		whole(after)
 		rec := after.Status().Record

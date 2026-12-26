@@ -27,6 +27,8 @@ type machine struct {
 	units      map[string]bool   // the person's units, and whether they are on
 	free       string
 	refuse     string // the command that fails
+	late       int    // commands until the first stop is carried out, whose own command was ended
+	going      *box   // is stopped then
 	left       int    // commands until the power goes; negative is never
 	off        bool
 	said       []string
@@ -58,6 +60,11 @@ func (m *machine) does(line string, what func() (string, error)) (string, error)
 		return "", errPower
 	}
 	m.said = append(m.said, line)
+	if m.going != nil {
+		if m.late--; m.late == 0 {
+			m.going.running, m.going.stopped = false, true
+		}
+	}
 	if m.left == 0 {
 		m.off = true
 		return "", errPower
@@ -157,6 +164,10 @@ func (m *machine) run(line string, args []string) (string, error) {
 		}
 	case "stop":
 		c := m.find(args[3])
+		if m.late > 0 && m.going == nil {
+			m.going = c
+			return "", errors.New("context canceled")
+		}
 		c.running, c.stopped = false, true
 	case "start":
 		c := m.find(args[1])
@@ -364,7 +375,7 @@ func oldMachine(t *testing.T, podman bool) *machine {
 func openOn(t *testing.T, dir string, m *machine) *Installer {
 	t.Helper()
 	i := open(t, dir, m)
-	i.boot = machineBoot{m}
+	i.boot, i.wait = machineBoot{m}, 10*time.Microsecond
 	return i
 }
 
@@ -445,6 +456,7 @@ func TestAServerStartedByHandIsTakenOver(t *testing.T) {
 // The power goes before and after every single command. Each time one whole server has to be there when it comes back,
 // without anybody's help, and opening the program has to end with one that is complete.
 func TestAPowerCutAtEveryStepOfATakeover(t *testing.T) {
+	t.Parallel()
 	both(t, func(t *testing.T, podman bool) {
 		neither := 0
 		for cut := 0; ; cut++ {
@@ -532,6 +544,34 @@ func TestATakeoverThatFailsGivesTheOldServerBack(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Closing the program ends the command "stop", and not the stop, which can take as long as it may.
+func TestAnOldServerThatStopsLateRunsAgain(t *testing.T) {
+	t.Parallel()
+	both(t, func(t *testing.T, podman bool) {
+		for late := 1; ; late++ {
+			m := oldMachine(t, podman)
+			m.late = late
+			i := openOn(t, t.TempDir(), m)
+			if err := i.TakeOver(ctxOf(t), "home"); err != nil {
+				t.Fatal(err)
+			}
+			s := finish(t, i)
+			if m.going == nil {
+				t.Fatal("never stopped")
+			}
+			if m.late > 0 { // everything was over before
+				if late < 30 {
+					t.Errorf("nobody looked for longer than %d commands", late)
+				}
+				return
+			}
+			if s.Phase != "failed" || !m.serves("home") {
+				t.Fatalf("late by %d commands: %+v, old %v", late, s, m.serves("home"))
+			}
+		}
+	})
 }
 
 // The backups can be in a volume with a name of its own. Nothing holds it while no backup runs.

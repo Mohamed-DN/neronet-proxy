@@ -52,7 +52,17 @@ func (f *fakeEngine) Holds(context.Context) (bool, []string, error) {
 	return f.there != nil, f.there, nil
 }
 
-func (f *fakeEngine) Run(context.Context, Pipes, ...string) (string, error) { return "", nil }
+func (f *fakeEngine) Run(_ context.Context, pipes Pipes, args ...string) (string, error) {
+	switch line := strings.Join(args, " "); {
+	case strings.HasPrefix(line, "volume ls --quiet --filter label="+projectLabel) && pipes.Out != nil:
+		_, _ = io.WriteString(pipes.Out, Project+"_postgres_data\n")
+	case strings.HasPrefix(line, "volume rm"):
+		f.mu.Lock()
+		f.calls = append(f.calls, line)
+		f.mu.Unlock()
+	}
+	return "", nil
+}
 
 func (f *fakeEngine) Podman(context.Context) (bool, error) { return false, nil }
 
@@ -541,7 +551,7 @@ func TestTheGuideHasBothLanguagesInFull(t *testing.T) {
 		"behind_router", "port_taken", "not_this_machine", "no_certificate", "waits_certificate", "bad_username", "bad_password", "busy", "already_there",
 		"begun_here", "bad_sheet", "wrong_sheet", "bad_copy", "no_connection", "no_home_network", "small_queues",
 		"old_not_running", "old_has_more", "old_own_files", "old_no_https", "old_unreadable", "old_odd_setting", "old_other_ports", "old_is_newer",
-		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "old_unsettled", "install_begun", "no_room",
+		"old_came_back", "old_no_systemd", "old_podman_restart", "old_not_back", "no_room_back", "old_gone", "old_not_ready", "old_not_up", "name_in_use", "copies_left", "old_unsettled", "install_begun", "no_room",
 		"update_no_fit", "update_lost", "update_check", "update_pages", "update_ended", "update_open", "update_cut", "access_closed", "old_copy_kept",
 		"older_program", "old_used_too", "still_open", "update_first", "not_newer", "not_owner_key", "no_signed_list", "signed_with_another", "sign_again"} {
 		if !strings.Contains(en, code+":[") || !strings.Contains(it, code+":[") {
@@ -634,7 +644,7 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 			t.Errorf("%s is not the old server's", secret.name)
 		}
 	}
-	order := []int{e.at("down --volumes"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
+	order := []int{e.at("volume rm " + Project + "_postgres_data"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
 	if order[0] < 0 || !slices.IsSorted(order) {
 		t.Errorf("order %v of %q", order, e.calls)
 	}

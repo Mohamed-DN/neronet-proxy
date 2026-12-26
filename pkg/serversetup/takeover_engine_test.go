@@ -221,6 +221,7 @@ func TestEngineTakeOver(t *testing.T) {
 		killedAt(t, dir, step, "")
 		cut(t)
 		after := realAt(t, "v1.0.0", dir, newProject, images)
+		after.wait = time.Second / 2
 		if step == "switch" {
 			// Which of the two depends on the moment, and it can have been the one between two commands.
 			settle(t, "putting things in order", after, home0, settled(after))

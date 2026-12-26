@@ -49,7 +49,7 @@ en: {
   signedTitle: "Only devices that you signed", signedBody: "Even somebody who breaks into this server cannot add a device: this computer refuses it.", signedFirst: "First sign the list in the site: Settings, \"Signed list of devices\". Then give the public half of your key here (owner-public.json).", signedOn: "Switched on. After every new device sign again in the site, or it stays out.",
   updateTitle: "Version {d} is ready to install", updateBody: "A backup is made first. Then the new version starts on a copy of your data and is tried before anybody uses it. If something is wrong, or the power goes, the version of today starts again by itself, as it was.", updateAway: "The site is away for some minutes. Leave this computer on until it is done.",
   updateBack: "The version you had is on again, as it was.", wentBack: "The last try, with version {d}, did not go through",
-  updateDeletes: "This also deletes the data that was to be kept until {d}.", updateAnyway: "Delete it and update", gaveUp: "You went back from version {d}", giveUp: "Go back to the version of before", giveUpBody: "What was done since the new version opened is then missing. It stays on this computer for a week, and is deleted after that.",
+  updateDeletes: "This also deletes the data that was to be kept until {d}.", updateAnyway: "Delete it and update", gaveUp: "You went back from version {d}", giveUp: "Go back to the version of before", giveUpBody: "What was done since the new version opened is then missing. It stays on this computer for a week, but this program cannot bring it back.", giveUpWho: "People and devices that you removed since then get in again. If there are any, close all access first, remove them once more on the site, and then let the devices in. The deletion of an account that was cancelled since is on again: cancel it once more within a week.", giveUpSure: "Yes, go back", giveUpNot: "Stay",
   closeTitle: "Until the site is back, nobody can be removed", closeWhy: "An access that ends today goes on until then. Devices that are connected stay connected, but those that go through a relay lose the connection until then.", closeNow: "Close all access now", closeWarn: "Then nobody gets in through this server, not even you, until you let them in again from here.",
   closed: "All access is closed", closedBody: "No device gets in through this server. The site opens as always.", closedFirst: "Is a device lost or stolen? Remove it on the site first.", notClosed: "The access is not closed yet", openAgain: "Let the devices in again", update: "Update now",
   newer: "Look for a new version", newerBody: "Only when you ask: the download page then sees the address of this computer.", none: "You have the newest version.", looking: "Looking…", moved: "The new version has opened in a page of its own. You can close this one.",
@@ -123,6 +123,11 @@ en: {
     old_copy_kept:["The data from before the update is still on this computer","The new version could not make its first backup. Save a backup below, and the old data is deleted. Otherwise it is emptied on {d}."],
     old_no_systemd:["This computer has nothing that starts the server after a power cut","With Podman the guide needs systemd. Nothing was changed."],
     old_podman_restart:["Podman already starts containers by itself here","Switch off podman-restart.service, or the two servers could start together. Nothing was changed."],
+    no_room_back:["The disk is too full for the version of before","{d} have to be free. Make room on this computer, then try again."],
+    old_gone:["The version of before is not on this computer any more","Somebody has deleted its data. The new version stays."],
+    old_not_ready:["The version of before does not start","Nothing was changed: the new version stays."],
+    old_not_up:["A part of the server that you had does not come up: {d}","Your data is whole. A newer version can repair it."],
+    name_in_use:["Another server on this computer is called {d}","The new version needs that name while it is tried. Nothing was changed."],
     old_not_back:["The old server did not start again","Its data is whole. Try again here, or start it as you always did, from {d}."],
     old_unsettled:["A change was cut in the middle","Open this program again: it puts things in order first."],
     install_begun:["An installation was begun here and not finished","Finish it, or remove it as the manual says. The old server was not touched."],
@@ -167,7 +172,7 @@ it: {
   signedTitle: "Solo dispositivi firmati da te", signedBody: "Nemmeno chi entra di nascosto in questo server può aggiungere un dispositivo: questo computer lo rifiuta.", signedFirst: "Prima firma l'elenco nel sito: Impostazioni, «Elenco firmato dei dispositivi». Poi dai qui la metà pubblica della tua chiave (owner-public.json).", signedOn: "Attivo. Dopo ogni dispositivo nuovo firma di nuovo nel sito, altrimenti resta fuori.",
   updateTitle: "La versione {d} è pronta da installare", updateBody: "Prima viene fatto un backup. Poi la nuova versione parte su una copia dei tuoi dati e viene provata prima che qualcuno la usi. Se qualcosa non va, o se manca la corrente, riparte da sola la versione di oggi, com'era.", updateAway: "Il sito manca per qualche minuto. Lascia acceso questo computer finché non ha finito.",
   updateBack: "La versione che avevi è di nuovo accesa, com'era.", wentBack: "L'ultimo tentativo, con la versione {d}, non è riuscito",
-  updateDeletes: "Così si cancellano anche i dati da tenere fino al {d}.", updateAnyway: "Cancellali e aggiorna", gaveUp: "Sei tornato indietro dalla versione {d}", giveUp: "Torna alla versione di prima", giveUpBody: "Mancherà quello che è stato fatto da quando la nuova versione si è aperta. Resta su questo computer per una settimana, poi viene cancellato.",
+  updateDeletes: "Così si cancellano anche i dati da tenere fino al {d}.", updateAnyway: "Cancellali e aggiorna", gaveUp: "Sei tornato indietro dalla versione {d}", giveUp: "Torna alla versione di prima", giveUpBody: "Mancherà quello che è stato fatto da quando la nuova versione si è aperta. Resta su questo computer per una settimana, ma questo programma non può riportarlo indietro.", giveUpWho: "Le persone e i dispositivi che hai tolto nel frattempo rientrano. Se ce ne sono, prima chiudi tutti gli accessi, poi toglili di nuovo nel sito e solo allora fai rientrare i dispositivi. La cancellazione di un account annullata nel frattempo torna attiva: annullala di nuovo entro una settimana.", giveUpSure: "Sì, torna indietro", giveUpNot: "Resta",
   closeTitle: "Finché il sito non torna, non si può togliere l'accesso a nessuno", closeWhy: "Un accesso che scade oggi dura fino ad allora. I dispositivi collegati restano collegati, ma quelli che passano da un ripetitore restano senza fino ad allora.", closeNow: "Chiudi subito tutti gli accessi", closeWarn: "Poi da questo server non entra più nessuno, nemmeno tu, finché non li fai rientrare da qui.",
   closed: "Tutti gli accessi sono chiusi", closedBody: "Da questo server non entra nessun dispositivo. Il sito si apre come sempre.", closedFirst: "Un dispositivo è perso o rubato? Prima toglilo nel sito.", notClosed: "Gli accessi non sono ancora chiusi", openAgain: "Fai rientrare i dispositivi", update: "Aggiorna ora",
   newer: "Cerca una nuova versione", newerBody: "Solo quando lo chiedi tu: la pagina dei download vede così l'indirizzo di questo computer.", none: "Hai già la versione più recente.", looking: "Cerco…", moved: "La nuova versione si è aperta in una sua pagina. Questa puoi chiuderla.",
@@ -241,6 +246,11 @@ it: {
     old_copy_kept:["I dati di prima dell'aggiornamento sono ancora su questo computer","La nuova versione non è riuscita a fare il suo primo backup. Salva un backup qui sotto e i vecchi dati vengono cancellati. Altrimenti vengono svuotati il {d}."],
     old_no_systemd:["Su questo computer niente riavvia il server dopo un'interruzione di corrente","Con Podman la guida ha bisogno di systemd. Non ho cambiato niente."],
     old_podman_restart:["Qui Podman avvia già i contenitori da solo","Disattiva podman-restart.service, altrimenti i due server potrebbero partire insieme. Non ho cambiato niente."],
+    no_room_back:["Il disco è troppo pieno per la versione di prima","Servono {d} liberi. Fai spazio su questo computer, poi riprova."],
+    old_gone:["La versione di prima non è più su questo computer","Qualcuno ha cancellato i suoi dati. Resta la nuova versione."],
+    old_not_ready:["La versione di prima non parte","Non ho cambiato niente: resta la nuova versione."],
+    old_not_up:["Una parte del server che avevi non parte: {d}","I tuoi dati sono integri. Una versione più nuova può ripararla."],
+    name_in_use:["Un altro server su questo computer si chiama {d}","Alla nuova versione serve quel nome mentre viene provata. Non ho cambiato niente."],
     old_not_back:["Il vecchio server non è ripartito","I suoi dati sono integri. Riprova qui, oppure avvialo come hai sempre fatto, da {d}."],
     old_unsettled:["Un passaggio si è interrotto a metà","Apri di nuovo questo programma: prima rimette in ordine."],
     install_begun:["Qui è stata iniziata un'installazione, mai finita","Finiscila, o toglila come dice il manuale. Il vecchio server non è stato toccato."],
@@ -371,13 +381,22 @@ async function follow() {
   if (s.phase === "ready") { if (s.task === "copy" && saving) { saving = false; await saveCopy(); } return ready(s); }
   start(s);
 }
+function giveUp() {
+  const row = el("div", { className: "row" });
+  const ask = () => row.replaceChildren(el("button", { onclick: () => {
+    const not = el("button", { className: "main", onclick: ask }, T.giveUpNot);
+    row.replaceChildren(not, el("button", { onclick: () => run("/api/back", {}) }, T.giveUpSure));
+    not.focus();
+  } }, T.giveUp));
+  ask();
+  return el("div", { className: "plate" }, el("p", {}, T.giveUpBody), el("div", { className: "note warn" }, T.giveUpWho), row);
+}
 function failed(s) {
   const unsaid = s.task === "settle" || (s.server && s.server.next) || ["old_not_back", "copies_left"].includes(s.problem && s.problem.code);
   show(el("h1", {}, T.failed), !unsaid && el("p", { className: "muted" }, s.task === "takeover" ? T.oldBack : s.task === "update" ? T.updateBack : T.failedBody),
     el("div", { className: "plate" }, stops(s), s.problem && note(s.problem), s.note && note(s.note, false), s.log && el("details", {}, el("summary", {}, T.details), el("pre", {}, s.log)),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => again(s) }, T.retry), s.server && s.server.ready && !s.server.next && el("button", { onclick: () => ready(s) }, T.still))),
-    s.server && s.server.next && s.server.next.passed && !s.server.next.back && el("div", { className: "plate" }, el("p", {}, T.giveUpBody),
-      el("div", { className: "row" }, el("button", { onclick: () => run("/api/back", {}) }, T.giveUp))), away(s) && access(s));
+    s.server && s.server.next && s.server.next.passed && !s.server.next.back && giveUp(), away(s) && access(s));
 }
 function again(s) {
   if (s.task === "settle" || (s.server && s.server.next) || ["old_not_back", "copies_left"].includes(s.problem && s.problem.code)) return run("/api/settle", {});

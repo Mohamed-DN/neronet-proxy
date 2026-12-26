@@ -44,12 +44,15 @@ type house struct {
 	loses   bool              // the new version loses something
 	dies    bool              // the new backend ends after a while
 	stays   string            // "closed": version 1.1.0 of the backend does not start when it is open; "opened": it ends after it was
+	full    bool              // the disk
 	hook    func(line string) // before each command
 	moved   map[string]string // volumes that are a place somebody gave them
 	away    int               // how many backups were made while the second place does not answer; -1 is that it does
 	onStop  func()
-	waits   int  // how often the new version still says that its migrations are not through
-	broken  bool // the backend of version 1.0.0 does not come up
+	orphan  func() (string, error) // what was going on when the power, or the guide, went
+	settled []string               // whose database was told that time has passed
+	waits   int                    // how often the new version still says that its migrations are not through
+	broken  bool                   // the backend of version 1.0.0 does not come up
 }
 
 func newHouse(podman bool) *house {
@@ -186,7 +189,7 @@ func (h *house) does(line string, what func() (string, error)) (string, error) {
 		h.used("while the engine started again")
 	}
 	if h.left == 0 {
-		h.off = true
+		h.off, h.orphan = true, what
 		return "", errPower
 	}
 	if h.refuse != "" && strings.Contains(line, h.refuse) {
@@ -323,6 +326,9 @@ func (h *house) run(line string, args []string) (string, error) {
 			return "", errors.New("the container does not run")
 		}
 		switch {
+		case strings.Contains(line, "UPDATE mesh_epochs"):
+			h.settled = append(h.settled, b.project)
+			return "", nil
 		case strings.HasSuffix(line, "migrated"):
 			if h.waits > 0 {
 				h.waits--
@@ -353,6 +359,11 @@ func (h *house) run(line string, args []string) (string, error) {
 	switch {
 	case strings.Contains(line, "db/migrations"):
 		return "001_a.sql 002_b.sql", nil
+	case strings.Contains(line, "df -Pk /old "):
+		if h.full {
+			return "1000\n", nil
+		}
+		return "9000000\n", nil
 	case strings.Contains(line, "du -sk"):
 		return "2048\n9000000\n", nil
 	case strings.Contains(line, "diff -r"):
@@ -909,6 +920,7 @@ func TestAccessIsClosedInTheMiddleOfAnUpdate(t *testing.T) {
 
 // The same when the power goes at any moment after that.
 func TestAccessStaysClosedThroughACut(t *testing.T) {
+	t.Parallel()
 	both(t, func(t *testing.T, podman bool) {
 		for cut := 0; ; cut++ {
 			h, dir := livedIn(t, podman)

@@ -87,7 +87,10 @@ al massimo 45.
 - Se apri il programma una seconda volta, ti riporta alla pagina già aperta.
 - Se la nuova versione si ferma dopo essersi aperta, la vecchia non torna da sola: qualcuno può aver già usato la nuova.
   La guida mostra allora il pulsante **Torna alla versione di prima**. Dopo mancherà quello che è stato fatto nel
-  frattempo. Resta sul computer per sette giorni.
+  frattempo. Resta sul computer per sette giorni. Le persone e i dispositivi tolti nel frattempo, e le password cambiate,
+  tornano come prima: se ce ne sono, premi prima **Chiudi subito tutti gli accessi**, toglili di nuovo nel sito e solo
+  allora fai rientrare i dispositivi. La cancellazione di un account, o un interruttore di sicurezza a tempo, annullati nel
+  frattempo tornano attivi e aspettano una settimana: annullali di nuovo.
 - I dati della vecchia versione vengono cancellati quando la nuova ha fatto il suo primo backup. Senza backup vengono
   svuotati dopo sette giorni. Chi smonta il disco può ancora trovarci dati cancellati: se per te conta, cifra il disco.
 - I contenitori si chiamano a turno `neronet-server` e `neronet-server-2`. Alcuni volumi, come i backup e l'identità del

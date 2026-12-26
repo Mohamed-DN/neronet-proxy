@@ -58,11 +58,19 @@ the middle.
     one folder there, and the copy begins by emptying its target.
 12. **The old server first, the copies after.** Going back starts the old server before it deletes anything: a copy that is
     still being written, by a container that outlived the command, is no reason to stay without a server. That container is
-    ended first. A copy that cannot be deleted yet is remembered, and deleted when the guide is opened again. The same holds
-    for a takeover.
+    ended first. The one thing before it is one try, of a minute at most, to delete the copies: they can have filled the
+    disk, and PostgreSQL does not start on a full one. A copy that cannot be deleted yet is remembered, and deleted when the
+    guide is opened again. The guide looks for longer than a stop may take whether what it started stays on, because an
+    engine carries out a stop also when the command that asked for it was ended. A backend that does not come up any more is
+    said on the page and holds nothing up: the next version can repair it. The same holds for a takeover.
 13. **The owner can give up a version that opened.** What was done in it is then missing, and the page says so beside the
-    button. It is kept for seven days, like the old data. The check starts beforehand what the open start starts, as
-    far as nobody outside could notice, so that this is rare.
+    button. Whoever was removed since gets in again, so it says that too, with the way to prevent it: close all access,
+    remove them once more, open it. It is kept for seven days, like the old data. The button asks once more, and changes
+    nothing when the old data is gone, the disk is too full or the old database does not start. That database learns first
+    that time has passed, as after a restore: the counters of the rules go ahead of every number that the devices have from
+    the version given up, and the deletion of an account or a dead man's switch, which may have been called off there,
+    waits for another week. The check starts beforehand what the open start starts, as far as nobody outside could notice,
+    so that all this is rare.
 14. **A server that does not come up can be updated.** The next version can be what repairs it. The backup needs only the
     database, and going back does not wait for a backend that did not work before.
 15. **Never in a loop.** Only a person starts an update. The record keeps why the last one went back, as a code.

@@ -61,7 +61,7 @@ jobs:
           NERONET_REQUIRE_SWTPM: "1"
         run: |
           mapfile -t pkgs < <(go list ./... | grep -v /third_party/)
-          go test "${pkgs[@]}" -race -count=1
+          go test "${pkgs[@]}" -race -count=1 -timeout 20m
 
       # AmneziaWG on the profile gateway (ADR 0036) sits behind the awg build tag, which the
       # node image uses. These run the interop tests against a real amneziawg-go client.

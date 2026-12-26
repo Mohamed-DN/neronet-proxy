@@ -10,12 +10,12 @@ import (
 	"io"
 	"log"
 	"maps"
-	"math"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -199,6 +199,15 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 	next := &Next{Project: base + secondly, Version: i.Version, Settings: rec.Settings, ID: rand.Text(), Broken: broken}
 	if i.project() != base {
 		next.Project = base
+	}
+	there, err := i.containers(ctx, projectLabel+"="+next.Project)
+	if err != nil {
+		return err
+	}
+	for _, c := range there {
+		if at := c.Config.Labels["com.docker.compose.project.working_dir"]; at != "" && !sameFolder(at, i.Dir) {
+			return &Problem{Code: "name_in_use", Detail: next.Project}
+		}
 	}
 	next.Settings.Waker = i.HomeNetwork().Open != "" // a server from before it existed gets it now
 	old := map[string]container{}
@@ -728,6 +737,12 @@ func (i *Installer) handOver(ctx context.Context) error {
 	if state == copyLost || made == nil {
 		return i.retreat(ctx, next, &Problem{Code: "update_lost"})
 	}
+	// The containers of the new version may have been made after somebody closed all access, the gateway with them.
+	if i.closed() {
+		if err := i.shutWays(ctx); err != nil {
+			return i.openFailed(err)
+		}
+	}
 	starts := func(name string, ids ...string) error {
 		if i.podman {
 			return nil
@@ -987,7 +1002,11 @@ func (i *Installer) open(ctx context.Context, next *Next, used bool) error {
 	if _, err := i.compose(ctx, next.Settings, append([]string{"--profile", "backup", "create", "--no-build"}, i.allowed(next.Settings)...)...); err != nil {
 		return err
 	}
-	if err := i.switchWays(ctx, next); err != nil && !i.closed() {
+	if i.closed() {
+		if err := i.shutWays(ctx); err != nil {
+			return err
+		}
+	} else if err := i.switchWays(ctx, next); err != nil && !i.closed() {
 		return err
 	}
 	if err := i.start(ctx, next.Settings, i.allowed(next.Settings)...); err != nil {
@@ -1138,16 +1157,119 @@ func (i *Installer) GoBack(ctx context.Context) error {
 	}
 	return i.run(ctx, "back", func(ctx context.Context) error {
 		i.whole("settle")
-		if err := i.change(func(r *Record) { r.Next.Back = true }); err != nil {
-			return err
+		// The page can be older than what another one has done meanwhile.
+		if next := i.Status().Record.Next; next != nil && next.Passed && !next.Back {
+			if err := i.readyOld(ctx); err != nil {
+				return err
+			}
+			if err := i.change(func(r *Record) { r.Next.Back = true }); err != nil {
+				return err
+			}
 		}
 		return i.settleUpdate(ctx)
 	})
 }
 
+// readyOld makes sure that the old server can come back, before anything is taken from the new one, and that its database
+// knows that time has passed. The new version goes on meanwhile: only the old database is started.
+func (i *Installer) readyOld(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	defer cancel()
+	project := i.before(i.Status().Record)
+	there, err := i.engine(ctx, "volume", "ls", "--quiet")
+	if err != nil {
+		return err
+	}
+	for _, key := range copiedVolumes {
+		if !slices.Contains(strings.Fields(there), project+"_"+key) {
+			return &Problem{Code: "old_gone"}
+		}
+	}
+	if err := i.roomToStart(ctx, 512<<10); err != nil {
+		return err
+	}
+	id, err := i.oldDatabase(ctx)
+	if err != nil || id == "" { // somebody has cleaned the containers away: they are made anew on the way back
+		return err
+	}
+	if _, err = i.engine(ctx, "start", id); err == nil {
+		if err = i.healthy(ctx, id, 3); err == nil {
+			err = i.timeHasPassed(ctx, id)
+		}
+	}
+	if err != nil {
+		_, _ = i.engine(ctx, "stop", "--time", "60", id)
+		return errors.Join(&Problem{Code: "old_not_ready"}, err)
+	}
+	return nil
+}
+
+func (i *Installer) oldDatabase(ctx context.Context) (string, error) {
+	all, err := i.containers(ctx, projectLabel+"="+i.before(i.Status().Record))
+	for _, c := range all {
+		if c.service() == "postgres" {
+			return c.ID, err
+		}
+	}
+	return "", err
+}
+
+// roomToStart says whether the disk has kb left. On a full one PostgreSQL does not start.
+func (i *Installer) roomToStart(ctx context.Context, kb int64) error {
+	full := &Problem{Code: "no_room_back", Detail: "0.5 GB"}
+	out, err := i.helper(ctx, `df -Pk /old | tail -n 1 | awk '{print $4}'`, i.before(i.Status().Record)+"_postgres_data:/old:ro")
+	if err != nil {
+		var f *failure
+		if errors.As(err, &f) && strings.Contains(strings.ToLower(f.output), "no space left") {
+			return errors.Join(full, err)
+		}
+		return err
+	}
+	free, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil {
+		return errNoAnswer
+	}
+	if free < kb {
+		return full
+	}
+	return nil
+}
+
+// A version that was given up has counted on and has given its numbers to devices, as before a restore (settle-db.sql): one
+// that slept would take the same number with other rules behind it for what it has already. And what somebody took back in
+// that version, the deletion of an account or a dead man's switch, is on again here: it waits a week, for them to do it again.
+const timePasses = `UPDATE mesh_epochs SET epoch = GREATEST(epoch, extract(epoch FROM now())::bigint);
+UPDATE users SET scheduled_deletion_at = NOW() + INTERVAL '7 days' WHERE scheduled_deletion_at < NOW() + INTERVAL '7 days';
+UPDATE dead_man_switch SET next_deadline_at = NOW() + INTERVAL '7 days', updated_at = NOW()
+ WHERE status = 'active' AND next_deadline_at < NOW() + INTERVAL '7 days'`
+
+func (i *Installer) timeHasPassed(ctx context.Context, postgres string) error {
+	_, err := i.engine(ctx, "exec", postgres, "psql", "-U", "neronet", "-d", "neronet_db", "-v", "ON_ERROR_STOP=1", "-qc", timePasses)
+	return err
+}
+
+// notBack is for the page: why the old server does not run.
+func (i *Installer) notBack(ctx context.Context, err error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	var full *Problem
+	if e := i.roomToStart(ctx, 64<<10); errors.As(e, &full) {
+		return errors.Join(full, err)
+	}
+	return errors.Join(&Problem{Code: "old_not_back", Detail: i.Dir}, err)
+}
+
 func (i *Installer) givenUp(ctx context.Context, next *Next) error {
 	if err := i.back(ctx, next, true); err != nil {
-		return errors.Join(&Problem{Code: "old_not_back", Detail: i.Dir}, err)
+		return i.notBack(ctx, err)
+	}
+	// Once more: the containers can have been made anew, or the machine can have come in between.
+	id, err := i.oldDatabase(ctx)
+	if err == nil {
+		err = i.timeHasPassed(ctx, id)
+	}
+	if err != nil {
+		return err
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	l := &Leaving{Project: next.Project, Until: now.Add(keepFor), Used: true, Newer: true}
@@ -1173,7 +1295,7 @@ func (i *Installer) goBack(ctx context.Context, why error) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 	if err := i.back(ctx, next, false); err != nil {
-		return errors.Join(&Problem{Code: "old_not_back", Detail: i.Dir}, err, why)
+		return errors.Join(i.notBack(ctx, err), why)
 	}
 	code := "failed_" + step
 	var p *Problem
@@ -1220,33 +1342,24 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 			return err
 		}
 	}
+	if made && !keep {
+		// They can have filled the disk, and then the old database does not start. One that is still held is no reason to wait.
+		short, cancel := context.WithTimeout(ctx, time.Minute)
+		_ = i.removeVolumes(short, next.Project)
+		cancel()
+	}
 	files := i.putBackFiles() // the containers that are there do not need them
 	i.trying = false
 	i.turnTo("")
 	if err := i.makeAgain(ctx, next, old); err != nil {
 		return errors.Join(files, err)
 	}
-	// A command that was ended can still be carried out: something may be stopped after it was started here.
-	// After a cut in which only this program ended, the engine may still be at it for a while, so there is a second look.
-	looks := 1
-	if i.within == "settle" && next.Started != "" {
-		looks = 2
+	backend := untilHealthy
+	if next.Broken {
+		backend = asItWas
 	}
-	for tries := 1; looks > 0; {
-		off, err := i.startOld(ctx, next, old)
-		if err == nil && off == "" {
-			if looks--; looks > 0 {
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(15 * i.wait):
-				}
-			}
-			continue
-		}
-		if tries++; tries > 3 {
-			return errors.Join(&Problem{Code: "old_not_running", Detail: off}, err)
-		}
+	if err := i.startOld(ctx, old, backend, next.Started != ""); err != nil {
+		return err
 	}
 	for _, c := range old {
 		if policy := c.Policy; !i.podman && policy != "" {
@@ -1258,7 +1371,8 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 	if files != nil || !made || keep {
 		return files
 	}
-	if err := i.removeVolumes(ctx, next.Project); err != nil {
+	// Once more: what this program had asked for before a cut can have been made after they were taken away.
+	if err := errors.Join(i.takeAway(ctx, next.Project), i.removeVolumes(ctx, next.Project)); err != nil {
 		log.Printf("The copies of the update are not deleted yet: %v", err)
 		i.set(func(s *Status) { s.Note = &Problem{Code: "copies_left"} })
 		return i.change(func(r *Record) { r.Copies = next.Project })
@@ -1266,29 +1380,83 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 	return nil
 }
 
-// startOld starts what ran of the old server, waits for its backend, and names what does not run after that.
-func (i *Installer) startOld(ctx context.Context, next *Next, old []oldContainer) (off string, err error) {
-	var ids, backend []string
-	for _, c := range old {
-		way := slices.Contains(ways, c.Service)
-		if !c.Running || (way && i.closed()) {
-			continue
+// What is asked of the backend of an old server that is started again.
+type backendLook int
+
+const (
+	untilHealthy backendLook = iota
+	untilRunning
+	asItWas // it did not work before either
+)
+
+// startOld starts what ran of the old server. A stop that was asked for goes on when the command is ended, with this program
+// or without it: until the last moment the container runs, starting it does nothing, and then it is off. So with stopped
+// somebody looks for longer than a stop may take. What does not stay on by itself is said on the page and is no reason to
+// stay in between: a newer version can be what repairs it. Without a database there is no server, so that is a fault.
+func (i *Installer) startOld(ctx context.Context, old []oldContainer, backend backendLook, stopped bool) error {
+	looks := 1
+	if stopped {
+		looks = 8
+	}
+	var leave []string
+	if backend == asItWas {
+		leave = []string{"backend"}
+	}
+	for faults := 0; ; {
+		off, err := i.startOnce(ctx, old, backend, leave)
+		if off != "" || err != nil {
+			if ctx.Err() != nil {
+				return errors.Join(ctx.Err(), err)
+			}
+			if faults++; faults >= 5 || errors.Is(err, context.DeadlineExceeded) { // one that hangs was waited for long enough
+				if off == "" || off == "postgres" || off == "valkey" || err != nil && off != "backend" {
+					return errors.Join(&Problem{Code: "old_not_running", Detail: off}, err)
+				}
+				log.Printf("%s of the old server does not come up: %v", off, err)
+				i.set(func(s *Status) { s.Note = &Problem{Code: "old_not_up", Detail: off} })
+				leave = append(leave, off)
+				faults = 0
+			}
+		} else {
+			faults = 0
 		}
-		if _, err := i.engine(ctx, "start", c.ID); err != nil && (!way || !i.closed()) {
-			return c.Service, err
+		if looks--; looks <= 0 && off == "" && err == nil {
+			return nil
 		}
-		switch {
-		case way, c.Service == "backend" && next.Broken:
-		case c.Service == "backend":
-			backend = append(backend, c.ID)
-			fallthrough
-		default:
-			ids = append(ids, c.ID)
+		pause := 5 * i.wait
+		if off != "" {
+			pause = i.wait
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
 		}
 	}
-	for _, id := range backend {
-		if err := i.healthy(ctx, id, math.MaxInt); err != nil {
-			return "backend", err
+}
+
+// startOnce names what does not run in the end. Nobody looks at those to leave.
+func (i *Installer) startOnce(ctx context.Context, old []oldContainer, backend backendLook, leave []string) (off string, err error) {
+	shut := func(c oldContainer) bool { return slices.Contains(ways, c.Service) && i.closed() }
+	for _, c := range old {
+		if !c.Running || shut(c) {
+			continue
+		}
+		if _, err := i.engine(ctx, "start", c.ID); err != nil && !shut(c) && !slices.Contains(leave, c.Service) {
+			return c.Service, err
+		}
+	}
+	for _, c := range old {
+		if c.Running && c.Service == "backend" && backend == untilHealthy && !slices.Contains(leave, c.Service) {
+			if err := i.healthy(ctx, c.ID, 3); err != nil {
+				return c.Service, err
+			}
+		}
+	}
+	var ids []string
+	for _, c := range old {
+		if c.Running && !shut(c) && !slices.Contains(leave, c.Service) {
+			ids = append(ids, c.ID)
 		}
 	}
 	if len(ids) == 0 {
@@ -1312,7 +1480,7 @@ func (i *Installer) clear(ctx context.Context) error {
 	if rec.Copies == "" || rec.Copies == i.project() {
 		return nil
 	}
-	if err := errors.Join(i.removeLabelled(ctx, helping+"="+i.Engine.Project()), i.removeVolumes(ctx, rec.Copies)); err != nil {
+	if err := errors.Join(i.removeLabelled(ctx, helping+"="+i.Engine.Project()), i.takeAway(ctx, rec.Copies), i.removeVolumes(ctx, rec.Copies)); err != nil {
 		return errors.Join(&Problem{Code: "copies_left"}, err)
 	}
 	return i.change(func(r *Record) { r.Copies = "" })
@@ -1598,7 +1766,7 @@ func (i *Installer) settleUpdate(ctx context.Context) error {
 		return i.givenUp(ctx, next)
 	}
 	if err := i.back(ctx, next, false); err != nil {
-		return errors.Join(&Problem{Code: "old_not_back", Detail: i.Dir}, err)
+		return i.notBack(ctx, err)
 	}
 	if err := i.change(func(r *Record) {
 		r.Next, r.WentBack = nil, &WentBack{Version: next.Version, Step: "settle", Code: "update_cut", At: time.Now().UTC().Truncate(time.Second)}

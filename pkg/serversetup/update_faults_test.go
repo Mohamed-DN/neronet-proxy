@@ -200,6 +200,7 @@ func TestTheOldServerComesBackWithoutItsContainers(t *testing.T) {
 
 // An owner who is away comes in through the gateway, also to look after a cut.
 func TestTheWayInComesBackAfterACut(t *testing.T) {
+	t.Parallel()
 	both(t, func(t *testing.T, podman bool) {
 		var without []string
 		for cut := 0; ; cut++ {
@@ -322,6 +323,7 @@ func TestClosedStaysClosed(t *testing.T) {
 // The new version does not come up the first time (a slow or full machine), the update is to go back, and the power goes.
 // The machine starts, this time the new version comes up, and people use it until the owner opens the guide.
 func TestWhatWasSavedAfterAFailedFirstOpeningStays(t *testing.T) {
+	t.Parallel()
 	both(t, func(t *testing.T, podman bool) {
 		for cut := 0; ; cut++ {
 			h, dir := livedIn(t, podman)

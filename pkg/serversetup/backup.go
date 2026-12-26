@@ -175,8 +175,8 @@ var setRE = regexp.MustCompile(`\b\d{8}T\d{6}Z\b`)
 func (i *Installer) restore(ctx context.Context, s Settings, given map[string]string, begun bool) error {
 	if begun {
 		// Its database would refuse the secrets of the backup.
-		if rec := i.Status().Record; rec != nil {
-			if _, err := i.compose(ctx, rec.Settings, "--profile", "backup", "down", "--volumes", "--remove-orphans"); err != nil {
+		if i.Status().Record != nil {
+			if err := errors.Join(i.takeAway(ctx, i.project()), i.removeOwnVolumes(ctx, i.project())); err != nil {
 				return err
 			}
 		}
