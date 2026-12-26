@@ -426,6 +426,19 @@ describe('several profile gateways per organisation', () => {
       [nodes.g2.id]
     );
   });
+
+  it('says how many devices go on looking for the address of before', async () => {
+    const { gateways } = (await listGateways(admin)).body;
+    const main = gateways.find((g) => g.is_default);
+    const made = await registerDevice(admin, { name: 'left-behind' });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const same = await setGateway(admin, { node_id: main.node_id, endpoint: main.endpoint });
+    assert.equal(same.body.devices_with_old_address, undefined);
+    const moved = await setGateway(admin, { node_id: main.node_id, endpoint: 'elsewhere.example.com:51820' });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(moved.body.devices_with_old_address, main.devices + 1);
+    await setGateway(admin, { node_id: main.node_id, endpoint: main.endpoint });
+  });
 });
 
 describe('migration 051 on a production-shaped install', () => {

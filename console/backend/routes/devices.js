@@ -145,13 +145,16 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
     }
     const node = (
       await getPgPool().query(
-        `SELECT id, name, public_key FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2
+        `SELECT id, name, public_key, profile_gateway_endpoint FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2
             AND device_kind = 'mesh'`,
         [node_id, org]
       )
     ).rows[0];
     if (!node) return res.status(404).json({ error: `no node ${node_id}` });
 
+    // The address stands in what each device was given: it goes on looking for the old one (ADR 0029).
+    const moved = node.profile_gateway_endpoint && node.profile_gateway_endpoint !== endpoint;
+    const left = moved ? (await ProfileGatewayService.devicesServed(org)).get(node.id) || 0 : 0;
     const isDefault = await assign(org, node.id, endpoint, wantDefault === true);
 
     await logAuditEvent({
@@ -162,12 +165,15 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: node.id,
       targetType: 'node',
-      message: `Node ${node.id} serves profile devices at ${endpoint}${isDefault ? ' (default)' : ''}`,
+      message: `Node ${node.id} serves profile devices at ${endpoint}${isDefault ? ' (default)' : ''}${
+        left > 0 ? `; ${left} device(s) still have the address before` : ''
+      }`,
       ipAddress: req.ip,
       metadata: { after: { node_id: node.id, endpoint, is_default: isDefault } }
     });
     return res.status(200).json({
-      gateway: gatewayView({ ...node, profile_gateway_endpoint: endpoint, is_default_profile_gateway: isDefault })
+      gateway: gatewayView({ ...node, profile_gateway_endpoint: endpoint, is_default_profile_gateway: isDefault }),
+      ...(left > 0 && { devices_with_old_address: left })
     });
   } catch (err) {
     next(err);
