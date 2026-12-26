@@ -381,6 +381,17 @@ async function stillLetIn(client, serviceId, { user_id: userId, node_id: nodeId 
   return rows;
 }
 
+/** The groups that keep a person from something: whoever leaves the organisation leaves these too, and comes back free. */
+async function blockingGroupsOf(client, organizationId, userId) {
+  const { rows } = await client.query(
+    `SELECT DISTINCT g.id, g.name FROM access_group_members m JOIN access_groups g ON g.id = m.group_id
+       JOIN acl_rules r ON g.id IN (r.source_group_id, r.destination_group_id) AND r.action = 'DROP' AND r.enabled
+      WHERE m.user_id = $1 AND g.organization_id = $2 ORDER BY g.name`,
+    [userId, organizationId]
+  );
+  return rows;
+}
+
 /** Who gets a space is approved one by one, with a size: a group in the list of a file server would open the way to all. */
 async function refuseWithSpaces(client, serviceId) {
   const { rows } = await client.query(
@@ -410,5 +421,6 @@ module.exports = {
   removeMember,
   preview,
   stillLetIn,
+  blockingGroupsOf,
   refuseWithSpaces
 };

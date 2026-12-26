@@ -127,6 +127,7 @@
     "goneKept_one": "{{count}} device that serves others passed to an owner.",
     "goneKept_other": "{{count}} devices that serve others passed to an owner.",
     "goneSuspended": "Their account is stopped, because it belonged to no other organisation. You can put them back later too, from \"Removed people\" at the end of this page.",
+    "goneBlocking": "They are out of these groups, which a rule blocks: {{groups}}. If they come back, put them in again.",
     "putBack": "Put back",
     "isBack": "{{name}} is back in the network. Their devices still wait for approval.",
     "failed": "Nothing was changed.",

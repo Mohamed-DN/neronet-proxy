@@ -45,9 +45,13 @@ into the group itself counts in both.
 A person adds a phone, a member leaves, a device is deleted, a session ends. These change a group with no administrator there, so
 **the policy tests cannot refuse them**. "Run the tests" on the rules page tells, as it does for services. Each of these moves the
 version of the rules in the database, by triggers, so that no writer can forget it. A member who leaves the organisation, or a
-device that goes to another one, leaves the groups for good.
+device that goes to another one, leaves the groups for good: the answer to the removal names those that a rule
+blocks, because somebody invited again is in none of them.
 
 Rules and members are read as they were at one moment, once for each map.
+
+A transaction that moves a version holds the rows of both from then on, `acl` before `netmap` (`hold_mesh_versions`). The triggers move
+them at the commit, and two writers with opposite orders would end in a deadlock.
 
 ## How a reader cannot take a group for a range
 
@@ -64,6 +68,10 @@ Rules and members are read as they were at one moment, once for each map.
 Whoever may not see a hidden sub-network is told of its devices nowhere: not in the list, the counts, the limits, the preview, the
 answer about uses ("something that you cannot see") or the audit trail. The page says to everybody, always, that devices of hidden
 sub-networks are not shown.
+
+The packet test on the rules page judges them for the root tier alone; for anybody else such an address is one that no device has. A
+policy test is judged by what really happens, so whoever is below the root tier writes one only about addresses of things they see. A
+test that the root tier wrote is read, with its result, by whoever reads the rules.
 
 ## Limits
 

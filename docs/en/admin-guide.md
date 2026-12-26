@@ -386,7 +386,10 @@ is in there too, and whoever you take out is out at once.
 - A person stands for all their devices, also the ones they add tomorrow.
 - Before you add or take out somebody, the page shows which connections open or close. Taking a person out of a group
   that a rule blocks opens something.
-- A group with no device in it lets nobody in, and a rule about it does nothing.
+- A group with no device in it lets nobody in. A rule that allows it still closes an open network to the rest, as every
+  rule that allows something does.
+- Somebody removed from the organisation leaves the groups. If a rule blocks one of them, put them in it again when they
+  come back: the page names it when you remove them.
 - A group in use cannot be deleted: the page says which services and rules use it.
 - Somebody taken off a service may still get in through a group. The page says so and names the group.
 - A file server that gives spaces to people takes no groups: its spaces are given one by one.

@@ -19,6 +19,8 @@ const { withMembers } = require('./AccessGroups');
 
 // 0x0A1C0028: "ACL", ADR 0028. Any constant works as long as only this guard takes it.
 const LOCK_KEY = 0x0a1c0028;
+/** Every address NeroNet gives out: devices, services and home networks. */
+const MESH = '100.64.0.0/10';
 const PROTOCOLS = new Set(['TCP', 'UDP', 'ICMP', 'ALL']);
 const VERDICTS = new Set(['ACCEPT', 'DROP']);
 
@@ -253,9 +255,30 @@ function validateTest(body) {
   };
 }
 
+/**
+ * A test is judged by what really happens, so below the root tier it can only be about addresses its author may know:
+ * a device they see, a service or something in a home network. One answer for hidden and for unused addresses.
+ */
+async function refuseUnknownAddresses(organizationId, test) {
+  for (const address of new Set([test.source_ip, test.destination_ip])) {
+    if (!AclEngine.cidrContains(MESH, address)) continue;
+    const { rows } = await getPgPool().query(
+      `SELECT 1 FROM nodes n WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.overlay_ipv4 = $2
+          AND NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
+                             AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default')))`,
+      [organizationId, address]
+    );
+    if (rows.length > 0) continue;
+    if (await require('./ServiceNames').deviceBehind(address, organizationId, false)) continue;
+    if (await require('./WholeNetwork').standsForHome(organizationId, address, false)) continue;
+    throw Object.assign(badRequest(`no device you can see has the address ${address}`), { code: 'no_such_address' });
+  }
+}
+
 /** Store an assertion, refused when the current policy already breaks it. Takes the lock. */
-async function createTest(organizationId, body, actorId) {
+async function createTest(organizationId, body, actorId, { accessTier = 'standard' } = {}) {
   const test = validateTest(body);
+  if (accessTier !== 'root') await refuseUnknownAddresses(organizationId, test);
   return withPolicyLock(async () => {
     const failures = await failingTests({
       organizationId,

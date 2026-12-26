@@ -109,12 +109,29 @@ CREATE TRIGGER trg_node_groups AFTER UPDATE OF organization_id ON nodes FOR EACH
     WHEN (OLD.organization_id IS DISTINCT FROM NEW.organization_id)
     EXECUTE FUNCTION node_leaves_groups_of_organization();
 
+-- Whoever moves a version inside a transaction holds both from then on, always in the same order. Without it a writer that
+-- had moved the netmap alone would ask for the rules' version at the commit, while a change of a rule held that one and
+-- waited for the netmap: PostgreSQL ends one of the two.
+CREATE OR REPLACE FUNCTION hold_mesh_versions() RETURNS VOID AS $$
+BEGIN
+    PERFORM 1 FROM mesh_epochs WHERE name IN ('acl', 'netmap') ORDER BY name FOR UPDATE;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION bump_netmap_for_person() RETURNS TRIGGER AS $$
+BEGIN
+    PERFORM hold_mesh_versions();
+    UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'netmap';
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
 -- Every way into and out of a group moves the version of the rules, whoever writes it. Deferred to the commit like
--- bump_netmap_for_person (065), so that a writer takes the rows of mesh_epochs last. Named to come before that one: the
--- rules' version first, then the netmap's, as AclEngine.bumpEpoch does.
+-- bump_netmap_for_person (065), so that a writer takes the rows of mesh_epochs last.
 CREATE OR REPLACE FUNCTION bump_rules_for_groups() RETURNS TRIGGER AS $$
 BEGIN
     IF TG_TABLE_NAME = 'access_group_members' OR EXISTS (SELECT 1 FROM access_group_members) THEN
+        PERFORM hold_mesh_versions();
         UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'acl';
         UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'netmap';
     END IF;

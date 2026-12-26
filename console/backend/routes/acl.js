@@ -708,7 +708,9 @@ router.get('/tests', requirePolicyReader, async (req, res, next) => {
 
 router.post('/tests', requireAdministrator, async (req, res, next) => {
   try {
-    const test = await AclPolicyGuard.createTest(orgOf(req), req.body, req.user.id);
+    const test = await AclPolicyGuard.createTest(orgOf(req), req.body, req.user.id, {
+      accessTier: accessTierOf(req)
+    });
     await logAuditEvent({
       eventType: 'ACL_POLICY_TEST_CREATED',
       organizationId: orgOf(req),

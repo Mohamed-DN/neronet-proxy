@@ -407,6 +407,38 @@ describe('whole home networks', () => {
     }
   });
 
+  it('judges a device of a hidden subnet only for who may see it, and takes policy tests about what is seen', async () => {
+    await opened('home-2', 'Casa', { access: [forEver('device', 'phone')] });
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden)
+       VALUES ('cmp-h', $1, 'H', 'h', TRUE), ('cmp-${ORG}', $1, 'Main', 'main', FALSE) ON CONFLICT DO NOTHING`,
+      [ORG]
+    );
+    await pool.query(
+      `INSERT INTO compartment_peerings (id, organization_id, src_compartment_id, dst_compartment_id, policy)
+       VALUES ('peer-h', $1, 'cmp-${ORG}', 'cmp-h', 'allow')`,
+      [ORG]
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-h' WHERE id = 'phone'");
+    const say = async (source_ip, accessTier) => {
+      const packet = { source_ip, destination_ip: '100.112.1.50', protocol: 'TCP', port: 443 };
+      const { verdict, reason } = await AclEngine.simulatePacket({ ...packet, organizationId: ORG, accessTier });
+      return { verdict, reason };
+    };
+    assert.strictEqual((await say(PHONE, 'root')).verdict, 'ACCEPT');
+    assert.deepStrictEqual(await say(PHONE), await say('100.64.50.200'));
+
+    const guard = require('../services/AclPolicyGuard');
+    const wanted = { destination_ip: '100.112.1.50', protocol: 'TCP', port: 443 };
+    for (const source_ip of [PHONE, '100.64.50.200']) {
+      await assert.rejects(guard.createTest(ORG, { ...wanted, source_ip, expect: 'ACCEPT' }), {
+        code: 'no_such_address'
+      });
+    }
+    await guard.createTest(ORG, { ...wanted, source_ip: '100.64.50.101', expect: 'DROP' });
+    await pool.query('DELETE FROM acl_policy_tests WHERE organization_id = $1', [ORG]);
+  });
+
   it('gives a home no range that a device is in', async () => {
     await device('imported', '100.112.1.9');
     assert.strictEqual((await opened('home-2', 'Casa')).mapped_network, '100.113.1.0/24');

@@ -611,6 +611,26 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     });
   });
 
+  it('9b. Says why a test about an address that is not in use is not saved', async () => {
+    const base = setupFetchMock();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) =>
+        String(url).endsWith('/api/acl/tests') && init?.method === 'POST'
+          ? jsonResponse({ error: 'x', code: 'no_such_address' }, 400)
+          : base(url, init)
+      )
+    );
+    const user = userEvent.setup();
+    renderAcls();
+    await user.click(await screen.findByTestId('preview-simulator-button'));
+    await user.click(await screen.findByText(/Test a packet/i));
+    expect(await screen.findByText(/Devices of hidden sub-networks are judged only/)).toBeInTheDocument();
+    await user.click(screen.getByTestId('simulate-packet-submit'));
+    await user.click(await screen.findByTestId('save-as-policy-test'));
+    expect(await screen.findByText(/one of the addresses belongs to no device you can see/)).toBeInTheDocument();
+  });
+
   it('10. A failed default-policy change says so inline and never opens a native alert', async () => {
     const base = setupFetchMock();
     vi.stubGlobal(

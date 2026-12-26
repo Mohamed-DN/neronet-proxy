@@ -3,6 +3,7 @@ import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Edit2 } from 'luc
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
+import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
@@ -345,7 +346,11 @@ export default function AclsRoute() {
         expect: simResult.verdict
       });
     } catch (err) {
-      setTestError(because(t('errors.saveTest'), err));
+      setTestError(
+        err instanceof ApiError && err.code === 'no_such_address'
+          ? t('errors.testAddress')
+          : because(t('errors.saveTest'), err)
+      );
     }
   };
 
@@ -975,6 +980,7 @@ export default function AclsRoute() {
                 </FormField>
               </div>
 
+              <p className="text-caption text-ink-muted">{t('preview.hidden')}</p>
               <Button
                 variant="primary"
                 onClick={handleRunSimulation}

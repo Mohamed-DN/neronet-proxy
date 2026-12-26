@@ -703,7 +703,7 @@ class CryptoShreddingService {
       );
     }
     await client.query('UPDATE organizations SET destroyed_at = NOW() WHERE id = $1', [orgId]);
-    await client.query("UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'netmap'");
+    await AclEngine.bumpEpoch('netmap', client);
     afterCommit.push(() => AclEngine.bumpNetmap());
     afterCommit.push(() =>
       logAuditEvent({
@@ -768,7 +768,7 @@ class CryptoShreddingService {
     await client.query(
       "UPDATE preauth_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = 'pak_bootstrap_admin'"
     );
-    await client.query("UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = 'netmap'");
+    await AclEngine.bumpEpoch('netmap', client);
     afterCommit.push(() => AclEngine.bumpNetmap());
     afterCommit.push(() =>
       logAuditEvent({

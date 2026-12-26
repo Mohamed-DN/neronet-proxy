@@ -159,8 +159,13 @@ async function getEpoch(name, client = null) {
  * Call this whenever the compiled result could differ: a rule changed, or the set of
  * nodes changed. Missing the second case is the subtle failure -- rules stay
  * identical while the peers they expand to do not.
+ *
+ * Inside a transaction both versions are held from the first change of either, always in this order: triggers move
+ * them again at the commit (migrations 065 and 130), and two writers that took them the other way round would stop
+ * each other. A transaction changes mesh_epochs only through here.
  */
 async function bumpEpoch(name, client = null) {
+  if (client && isPostgres()) await client.query('SELECT hold_mesh_versions()');
   await query(
     'UPDATE mesh_epochs SET epoch = epoch + 1, updated_at = NOW() WHERE name = $1',
     [name],
@@ -414,6 +419,9 @@ async function nodeScope(nodeId) {
  * policy cannot be read. See opensByDefault for how rules change that.
  */
 async function compileFor(nodeId, { candidateRule = null } = {}) {
+  // First, so that a change meanwhile gives new rules under the old number, and they are asked for once more. The other
+  // way round old rules would count as the newest.
+  const epoch = await getEpoch('acl');
   const self = await nodeScope(nodeId);
   if (!self) return null;
 
@@ -455,7 +463,6 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
     if (candidate.enabled) rules.push(candidate);
     rules = withServices(rules);
   }
-  const epoch = await getEpoch('acl');
 
   if (rules.length === 0) {
     const open = self.default_policy === 'open';
@@ -647,6 +654,29 @@ async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 's
   return peered.length > 0;
 }
 
+/** Which of these addresses are devices of hidden compartments. */
+async function hiddenAmong(organizationId, addresses, client) {
+  const org = organizationId || DEFAULT_ORG;
+  const hidden = `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND hc.is_hidden = TRUE)`;
+  const read = (first, second, third) =>
+    `SELECT n.overlay_ipv4 FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = ${first}
+        AND n.overlay_ipv4 IN (${second}, ${third}) AND ${hidden}`;
+  const params = [org, ...addresses];
+  const rows = await query(read('$1', '$2', '$3'), params, read('?', '?', '?'), params, client);
+  return new Set(rows.map((r) => r.overlay_ipv4));
+}
+
+/**
+ * Whether a rule is about a packet, as far as whoever asks may know. An address in `unseen` is judged as one that no
+ * device has: it is in no group, and no service lets it in or runs on it. What an administrator wrote as a range still
+ * counts, because it says the same about an address that is not in use.
+ */
+function concerns(rule, source, destination, unseen) {
+  if (unseen.has(source) && (rule.source_group_id || (rule.service_id && rule.action === 'ACCEPT'))) return false;
+  if (unseen.has(destination) && (rule.destination_group_id || rule.service_id)) return false;
+  return covers(rule, 'source', source) && covers(rule, 'destination', destination);
+}
+
 const matchedRule = (rule) => ({
   id: rule.id,
   priority: rule.priority,
@@ -663,6 +693,9 @@ const matchedRule = (rule) => ({
 
 /**
  * Simulate packet evaluation against current ACL rules and mesh default policy.
+ *
+ * Below the root tier the device of a hidden compartment gets the answer of an address nobody has, whatever really
+ * becomes of its packets: any other answer would say that it is there.
  */
 async function simulatePacket({
   source_ip,
@@ -707,10 +740,13 @@ async function simulatePacket({
     return { ...said, packet };
   }
 
+  const unseen =
+    accessTier === 'root' ? new Set() : await hiddenAmong(organizationId, [source_ip, destination_ip], client);
+
   // An address that stands for something at home (ADR 0061).
   const home = await require('./WholeNetwork').simulate({
     organizationId,
-    source: source_ip,
+    source: unseen.has(source_ip) ? null : source_ip,
     destination: destination_ip,
     protocol: proto,
     port: portNum,
@@ -740,7 +776,7 @@ async function simulatePacket({
   for (const rule of rules) {
     if (!rule.enabled) continue;
 
-    if (!covers(rule, 'source', source_ip) || !covers(rule, 'destination', destination_ip)) continue;
+    if (!concerns(rule, source_ip, destination_ip, unseen)) continue;
 
     // Check protocol
     const ruleProto = (rule.protocol || 'ALL').toUpperCase();

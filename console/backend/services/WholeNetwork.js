@@ -433,6 +433,15 @@ async function simulate({ organizationId, source, destination, protocol, port, r
   return answer('ACCEPT', `This device may use ${home.name}`, first?.rule);
 }
 
+/** Whether an address stands for something in a home network that whoever asks may know of. */
+async function standsForHome(organizationId, address, seesHidden) {
+  if (!inPool(address)) return false;
+  const at = toInt(address);
+  return (await planOf(organizationId)).some(
+    (n) => split(n.mapped).first <= at && at <= split(n.mapped).last && (seesHidden || !n.hidden)
+  );
+}
+
 /** When each device was last heard, in milliseconds: the stored time, or the newer one that is not written yet. */
 async function lastHeard(nodes) {
   const live = await require('./HeartbeatBuffer').readLive(nodes.map((n) => n.id));
@@ -504,6 +513,7 @@ async function takeOver(now = Date.now()) {
 }
 
 module.exports = {
+  standsForHome,
   CAPABILITY,
   parseNames,
   mapped,

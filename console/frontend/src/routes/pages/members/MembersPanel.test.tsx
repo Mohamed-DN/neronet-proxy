@@ -96,7 +96,13 @@ describe('MembersPanel', () => {
   it('says what happens to each device before it removes somebody, and what happened after', async () => {
     const user = userEvent.setup();
     // Somebody made them an auditor after this page read the list: that role is the one to give back.
-    answer.body = { role: 'auditor', held: ['n1'], kept: ['n2'], account_suspended: true };
+    answer.body = {
+      role: 'auditor',
+      held: ['n1'],
+      kept: ['n2'],
+      account_suspended: true,
+      left_blocking: [{ id: 'g', name: 'Guests' }]
+    };
     const { container } = show();
     await user.click(await remove('marco'));
     const dialog = await screen.findByRole('dialog', { name: 'Remove marco from the network?' });
@@ -112,6 +118,7 @@ describe('MembersPanel', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
     expect(screen.getByText(/1 device now waits for approval/)).toBeInTheDocument();
     expect(screen.getByText(/Their account is stopped/)).toBeInTheDocument();
+    expect(screen.getByText(/a rule blocks: Guests\./)).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
     await user.click(screen.getByRole('button', { name: 'Put back' }));

@@ -605,6 +605,128 @@ describe('groups of people and devices', () => {
       assert.deepStrictEqual(said.source_group, { id: kept, name: 'Kept out' });
     });
 
+    it('answers the same for a hidden device and for an address nobody has', async () => {
+      await pool.query(
+        `INSERT INTO compartments (id, organization_id, name, slug, is_hidden)
+         VALUES ('cmp-grp-h', $1, 'Vault', 'vault', TRUE), ('cmp-${ORG}', $1, 'Main', 'main', FALSE)`,
+        [ORG]
+      );
+      // Joined to the others, so that the rules decide and not the border.
+      await pool.query(
+        `INSERT INTO compartment_peerings (id, organization_id, src_compartment_id, dst_compartment_id, policy)
+         VALUES ('peer-grp', $1, 'cmp-${ORG}', 'cmp-grp-h', 'allow')`,
+        [ORG]
+      );
+      const secret = { node_id: await device('secret', 9, { compartment: 'cmp-grp-h' }) };
+      const [HIDDEN, UNUSED] = [at(9), at(77)];
+      const say = async (source_ip, destination_ip, port, who) => {
+        const packet = { source_ip, destination_ip, protocol: 'TCP', port };
+        const { verdict, matched_rule, reason } = await ok(call('post', '/acl/simulate', packet, who), 200);
+        return { verdict, matched_rule, reason };
+      };
+      const same = async (port = 22) => {
+        for (const who of ['auditor', 'admin']) {
+          assert.deepStrictEqual(await say(HIDDEN, NAS, port, who), await say(UNUSED, NAS, port, who));
+          assert.deepStrictEqual(await say(PHONE, HIDDEN, port, who), await say(PHONE, UNUSED, port, who));
+        }
+      };
+      const id = await group('Family', anna);
+      await ok(call('post', `/groups/${id}/members`, { members: [secret] }, 'root'));
+      await same();
+      for (const action of ['DROP', 'ACCEPT']) {
+        for (const ends of [
+          { source_group_id: id, destination_cidr: `${NAS}/32` },
+          { source_cidr: `${PHONE}/32`, destination_group_id: id }
+        ]) {
+          const { id: made } = await rule({ ...ends, action });
+          await same();
+          await ok(call('delete', `/acl/rules/${made}`), 200);
+        }
+      }
+      // The root tier is told what really happens, or the comparisons above would hold for nothing.
+      await rule({ source_group_id: id, destination_cidr: `${NAS}/32`, action: 'DROP' });
+      assert.strictEqual((await say(HIDDEN, NAS, 22, 'root')).verdict, 'DROP');
+      assert.strictEqual((await say(UNUSED, NAS, 22, 'root')).verdict, 'ACCEPT');
+      await pool.query('DELETE FROM acl_rules WHERE organization_id = $1', [ORG]);
+
+      await service([let_in(id), { subject: 'everyone', minutes: null }]);
+      await ok(call('post', '/services', { node_id: secret.node_id, name: 'Safe', kind: 'web', port: 2342 }, 'root'));
+      await same(2342);
+      assert.strictEqual((await say(HIDDEN, NAS, 2342, 'root')).verdict, 'ACCEPT');
+      assert.strictEqual((await say(PHONE, HIDDEN, 2342, 'root')).verdict, 'DROP');
+
+      const test = (source_ip, destination_ip, who) =>
+        call('post', '/acl/tests', { source_ip, destination_ip, protocol: 'TCP', port: 2342, expect: 'DROP' }, who);
+      for (const [source, destination] of [
+        [HIDDEN, NAS],
+        [UNUSED, NAS],
+        [PHONE, HIDDEN],
+        [PHONE, UNUSED]
+      ]) {
+        const res = await test(source, destination, 'admin');
+        assert.deepStrictEqual([res.status, res.body.code], [400, 'no_such_address']);
+      }
+      await ok(test(PHONE, HIDDEN, 'root'));
+    });
+
+    it('lets a new device and a change of a rule happen in the same moment', async () => {
+      await group('Family', anna, tv);
+      for (const first of [
+        // As the routes that add a device do, and as a removal that touches a person before a group.
+        async (client) => {
+          await client.query(
+            `INSERT INTO nodes (id, organization_id, name, overlay_ipv4, overlay_ipv6, public_key, role, is_healthy, user_id)
+             VALUES ('node-x', $1, 'x', $2, 'fd00:60::9', 'GrpKey-x', 'CLIENT_ORIGIN', TRUE, 'usr-grp-admin')`,
+            [ORG, at(9)]
+          );
+          await AclEngine.bumpNetmap(client);
+        },
+        async (client) => {
+          await client.query("UPDATE nodes SET role = 'RELAY' WHERE id = 'node-x'");
+          await client.query('SET CONSTRAINTS trg_node_person_netmap IMMEDIATE');
+          await client.query("UPDATE nodes SET person_user_id = 'usr-grp-bruno' WHERE id = 'node-x'");
+        }
+      ]) {
+        const [one, two] = [await pool.connect(), await pool.connect()];
+        try {
+          await one.query('BEGIN');
+          await two.query('BEGIN');
+          await first(one);
+          const other = AclEngine.bumpEpoch('acl', two).then(() => two.query('COMMIT'));
+          other.catch(() => {});
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          await one.query('COMMIT');
+          await other;
+        } finally {
+          for (const client of [one, two]) {
+            await client.query('ROLLBACK');
+            client.release();
+          }
+        }
+      }
+    });
+
+    it('moves the versions through one function wherever a transaction does', () => {
+      const dir = path.join(__dirname, '../services');
+      const own = fs
+        .readdirSync(dir)
+        .filter((name) => name.endsWith('.js') && name !== 'AclEngine.js')
+        .filter((name) => /UPDATE\s+mesh_epochs/i.test(fs.readFileSync(path.join(dir, name), 'utf8')));
+      assert.deepStrictEqual(own, []);
+    });
+
+    it('names the blocking groups of who is removed', async () => {
+      const kept = await group('Kept out', anna);
+      await group('Family', anna);
+      await rule({ source_group_id: kept, destination_cidr: `${NAS}/32`, action: 'DROP' });
+      const res = await ok(call('delete', `/organizations/${ORG}/members/usr-grp-anna`), 200);
+      assert.deepStrictEqual(res.left_blocking, [{ id: kept, name: 'Kept out' }]);
+      await pool.query(
+        "UPDATE users SET organization_id = $1, removed_from_organization_id = NULL WHERE id = 'usr-grp-anna'",
+        [ORG]
+      );
+    });
+
     it('tells nothing of hidden devices to who may not see them', async () => {
       await pool.query(
         `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-grp-h', $1, 'Vault', 'vault', TRUE)`,

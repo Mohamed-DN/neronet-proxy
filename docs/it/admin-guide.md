@@ -398,7 +398,10 @@ dopo è già dentro, e chi togli è subito fuori.
 - Una persona vale per tutti i suoi dispositivi, anche quelli che aggiungerà domani.
 - Prima di aggiungere o togliere qualcuno, la pagina mostra quali collegamenti si aprono o si chiudono. Togliere una
   persona da un gruppo che una regola blocca apre qualcosa.
-- Un gruppo senza dispositivi non fa entrare nessuno, e una regola che lo usa non fa niente.
+- Un gruppo senza dispositivi non fa entrare nessuno. Una regola che lo permette chiude lo stesso il resto di una rete
+  aperta, come ogni regola che permette qualcosa.
+- Chi viene tolto dall'organizzazione esce dai gruppi. Se una regola ne blocca uno, rimetti la persona nel gruppo quando
+  torna: la pagina dice quale, quando la togli.
 - Un gruppo in uso non si può eliminare: la pagina dice quali servizi e quali regole lo usano.
 - Chi togli da un servizio può entrare ancora attraverso un gruppo. La pagina lo dice, con il nome del gruppo.
 - Un server dei file che dà spazi alle persone non accetta gruppi: gli spazi si danno uno per uno.
