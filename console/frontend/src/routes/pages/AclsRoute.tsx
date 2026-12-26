@@ -288,6 +288,7 @@ export default function AclsRoute() {
     } catch (err: any) {
       const failures = policyTestFailuresOf(err);
       if (failures) setPolicyFailures(failures);
+      else if (err?.code === 'provider_group_blocks') setFormError(t('errors.providerGroupBlocks'));
       else setFormError(because(t('errors.saveRule'), err));
     }
   };

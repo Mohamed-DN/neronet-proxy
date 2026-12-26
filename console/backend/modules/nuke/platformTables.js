@@ -100,6 +100,7 @@ const ERASED_LAST = [
   'watch_bot',
   'watch_chats',
   'own_devices',
+  'provider_group_people',
   'alert_browsers',
   'alerts_told',
   'push_identity',

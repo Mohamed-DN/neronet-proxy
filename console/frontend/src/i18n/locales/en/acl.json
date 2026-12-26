@@ -131,6 +131,7 @@
   "errors": {
     "portRange": "The last port must be at least 1 and not lower than the first port. For a single port, write the same number twice; for every port, 0 and 65535.",
     "saveRule": "The rule was not saved.",
+    "providerGroupBlocks": "A group filled from NeroID cannot be in a rule that blocks: whoever loses the key would get in.",
     "deleteRule": "The rule was not deleted.",
     "policyChange": "The rule for traffic with no rule was not changed.",
     "simulation": "The test failed.",

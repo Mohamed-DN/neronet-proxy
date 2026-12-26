@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { Laptop, Pencil, Plus, Trash2, User, UserPlus, X } from 'lucide-react';
+import { KeyRound, Laptop, Pencil, Plus, Trash2, User, UserPlus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
@@ -14,7 +14,8 @@ import {
   type GroupMember
 } from '../../services/queries/groups';
 import { usePeople } from '../../services/queries/members';
-import { mayDecideAccess } from '../../services/roles';
+import { useSharedConnection } from '../../services/queries/sharedSignIn';
+import { effectiveRole, mayDecideAccess } from '../../services/roles';
 import {
   Button,
   Card,
@@ -29,11 +30,12 @@ import {
 import { ImpactPanel } from './acl/ImpactPanel';
 import { GroupDialog } from './groups/GroupDialog';
 import { GroupRefusal } from './groups/GroupRefusal';
+import { ProviderDialog, ProviderState } from './groups/ProviderPart';
 import { UsedBy } from './groups/UsedBy';
 
 type Open =
   | { what: 'create' }
-  | { what: 'rename' | 'add' | 'delete'; group: AccessGroup }
+  | { what: 'rename' | 'add' | 'delete' | 'provider'; group: AccessGroup }
   | { what: 'takeOut'; group: AccessGroup; member: GroupMember };
 
 /** Groups (ADR 0082): people and devices under one name, for the lists of services and for rules. */
@@ -41,6 +43,14 @@ export default function GroupsRoute() {
   const { t } = useTranslation(['groups', 'ui']);
   const auth = useContext(AuthContext);
   const mayDecide = mayDecideAccess(auth?.user ?? null);
+  // What NeroID may open here is decided by whoever may change the connection with it.
+  const isPlatform = effectiveRole(auth?.user ?? null) === 'super-admin';
+  const connection = useSharedConnection(isPlatform).data;
+  const mayTie =
+    isPlatform &&
+    connection?.configured === true &&
+    connection.enabled &&
+    connection.organization_id === auth?.user?.organization_id;
   const groups = useGroups();
   const { data: nodes = [] } = useNodes();
   const people = usePeople(auth?.user);
@@ -107,8 +117,14 @@ export default function GroupsRoute() {
                   )
                 }
               />
+              {group.provider && <ProviderState provider={group.provider} />}
               {group.members.length === 0 ? (
-                <p className="py-2 text-body text-ink-muted">{t('card.nobody')}</p>
+                // Of a closed group the line above says all there is to say.
+                !/closed|off/.test(group.provider?.state ?? '') && (
+                  <p className="py-2 text-body text-ink-muted">
+                    {t(group.provider ? 'provider.nobody' : 'card.nobody')}
+                  </p>
+                )
               ) : (
                 <ul className="divide-y divide-border-subtle">
                   {group.members.map((member) => {
@@ -122,7 +138,7 @@ export default function GroupsRoute() {
                             {member.user_id ? t('card.devices', { count: member.devices ?? 0 }) : t('card.device')}
                           </span>
                         </p>
-                        {mayDecide && (
+                        {mayDecide && !group.provider && (
                           <IconButton
                             icon={X}
                             label={t('card.takeOut', { who: member.name, name: group.name })}
@@ -135,18 +151,25 @@ export default function GroupsRoute() {
                   })}
                 </ul>
               )}
-              {mayDecide && (
-                <Button
-                  className="mt-2"
-                  size="sm"
-                  aria-label={t('addTitle', { name: group.name })}
-                  icon={UserPlus}
-                  onClick={() => ask({ what: 'add', group })}
-                >
-                  {t('card.add')}
-                  <span className="sr-only">: {group.name}</span>
-                </Button>
-              )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {mayDecide && !group.provider && (
+                  <Button
+                    size="sm"
+                    aria-label={t('addTitle', { name: group.name })}
+                    icon={UserPlus}
+                    onClick={() => ask({ what: 'add', group })}
+                  >
+                    {t('card.add')}
+                    <span className="sr-only">: {group.name}</span>
+                  </Button>
+                )}
+                {(group.provider ? isPlatform : mayTie && group.members.length === 0) && (
+                  <Button size="sm" icon={KeyRound} onClick={() => ask({ what: 'provider', group })}>
+                    {t(group.provider ? 'provider.end' : 'provider.tie')}
+                    <span className="sr-only">: {group.name}</span>
+                  </Button>
+                )}
+              </div>
               <UsedBy uses={group.uses} />
             </Card>
           ))}
@@ -162,6 +185,7 @@ export default function GroupsRoute() {
           onClose={close}
         />
       )}
+      {open?.what === 'provider' && <ProviderDialog group={open.group} onClose={close} />}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(next) => !next && !remove.isPending && close()}

@@ -19,6 +19,7 @@ const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
+const ProviderGroups = require('./ProviderGroups');
 
 const CONFIRMED_FOR_MS = 15 * 60 * 1000;
 /** Longer than the requests of one renewal can take together. After it, whoever renewed is taken for dead. */
@@ -192,16 +193,18 @@ async function keep(row, me, config, refreshToken) {
 async function judge(row, config, idToken, askedAt) {
   try {
     let role = null;
+    let checked = null;
     if (idToken || config.strict) {
       const claims = await Protocol.verifyIdToken(idToken || '', config, config.strict ? { nonce: row.nonce } : {});
       if (claims.nonce !== undefined && claims.nonce !== row.nonce) {
         throw new Oidc.OidcError('ID token rejected: nonce mismatch');
       }
       if (claims.sub !== row.sub) throw new Oidc.OidcError('ID token rejected: another subject');
+      checked = claims;
       // An ordinary provider may leave the groups out of a renewal; then the role stays.
       if (config.strict || Array.isArray(claims.groups)) role = await Oidc.askRole(config, claims);
     }
-    const change = await Oidc.inTransaction(async (client) => {
+    const { change, heard } = await Oidc.inTransaction(async (client) => {
       const user = (await client.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [row.user_id])).rows[0];
       if (!user || user.oidc_sub !== row.sub || user.oidc_idp_id !== config.id) {
         throw new Oidc.OidcError('This account is not connected any more');
@@ -214,9 +217,13 @@ async function judge(row, config, idToken, askedAt) {
         row.id,
         askedAt
       ]);
-      return applied?.change;
+      return {
+        change: applied?.change,
+        heard: checked ? await ProviderGroups.hear(client, config, user, checked) : []
+      };
     });
     Oidc.noteRoleChange(change);
+    ProviderGroups.tell(config, heard);
     await Oidc.noteWorking(config);
     return YES;
   } catch (err) {

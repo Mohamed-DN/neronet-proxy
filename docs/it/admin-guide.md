@@ -403,7 +403,8 @@ funzionare; una modifica che la romperebbe viene rifiutata.
   passaggio, o finché non indichi tu di chi è nella pagina del dispositivo. Scegli "Si raggiungono, conferma un amministratore" se devi farlo solo
   tu. Chi non ha un secondo passaggio deve chiederlo a te.
 - La persona riceve un avviso quando un suo dispositivo è stato fatto entrare, e lo toglie con un tocco.
-- Un'uscita, un gateway o un dispositivo che apre una rete di casa si può raggiungere, ma non raggiunge gli altri per questa via.
+- Un'uscita, un gateway o un dispositivo che apre una rete di casa si può raggiungere, ma non raggiunge gli altri per questa via. Chi
+  raggiunge un dispositivo che porta una rete ha anche la strada per quella rete.
 - Finisce quando il dispositivo cambia persona, quando qualcun altro ci accede o quando riceve un'altra chiave.
 
 ### Gruppi
@@ -423,6 +424,21 @@ dopo è già dentro, e chi togli è subito fuori.
 - Chi togli da un servizio può entrare ancora attraverso un gruppo. La pagina lo dice, con il nome del gruppo.
 - Un server dei file che dà spazi alle persone non accetta gruppi: gli spazi si danno uno per uno.
 - Limiti: 100 gruppi, 200 fra persone e dispositivi in ognuno, 500 dispositivi in tutto dietro un gruppo.
+
+#### Un gruppo riempito da NeroID
+
+Un amministratore di piattaforma può lasciar decidere a NeroID chi fa parte di un gruppo
+([ADR 0089](../adr/0089-groups-from-neroid.md), in inglese). Prima lancia `neroid-product reach photos on` sul server di NeroID, per il
+programma che lì si chiama `photos`. Poi, su un gruppo vuoto, scegli **Riempi da NeroID** e scrivi il nome della
+chiave: `photos` per il gruppo `nero_neronet_open_photos`. Per questo si accede con la password che hai qui, non con NeroID.
+
+- Chi ha la chiave entra quando accede qui, o entro 15 minuti se ha già la console aperta. Gli servono anche il ruolo di membro di
+  NeroNet in NeroID e un dispositivo suo.
+- Chi perde la chiave è fuori entro circa cinque minuti, anche con la console chiusa.
+- Se NeroID non risponde per un'ora ricevi un avviso. Dopo un giorno il gruppo si chiude finché non risponde di nuovo. **Non far mai dipendere da
+  un gruppo così il tuo stesso accesso, né quello al server di NeroID.**
+- Nessuno si aggiunge o si toglie a mano, il gruppo non dà ruoli e non può stare in una regola che blocca.
+- Se spegni l'accesso con NeroID, o scolleghi una persona, chi c'era esce. Rientra al suo prossimo accesso.
 
 ### Chiavi per altri programmi
 

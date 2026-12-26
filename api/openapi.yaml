@@ -213,6 +213,21 @@ paths:
         "200":
           description: As GET /shared-sign-in/connection
 
+  /shared-sign-in/groups/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      summary: Let NeroID fill a group (name, or null for no longer; current_password). Platform administrators, signed in here
+      responses:
+        "200":
+          description: id and provider_group, the full name there
+        "409":
+          description: group_from_provider, group_not_empty, provider_group_blocks, provider_group_taken or not_enabled
+
   /shared-sign-in/people/{userId}/disconnect:
     parameters:
       - name: userId

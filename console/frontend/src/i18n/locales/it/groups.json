@@ -52,6 +52,23 @@
     "unused": "Il gruppo non è usato: non cambia l’accesso di nessuno.",
     "confirm": "Togli"
   },
+  "provider": {
+    "from": "Lo riempie NeroID: {{name}}",
+    "nobody": "Nessuno che ha la chiave è ancora entrato qui.",
+    "silent": "NeroID non dice chi ha la chiave dal {{when}}. Dopo un giorno il gruppo si chiude.",
+    "closed": "Chiuso: NeroID non dice chi ha la chiave dal {{when}}.",
+    "off": "Vuoto: l’accesso con NeroID è spento.",
+    "tie": "Riempi da NeroID",
+    "title": "Riempi {{name}} da NeroID",
+    "body": "Chi ne fa parte lo decide poi NeroID. Se NeroID tace per un giorno, il gruppo si chiude: non far mai dipendere da qui il tuo stesso accesso.",
+    "name": "Nome della chiave in NeroID",
+    "nameHint": "In NeroID il gruppo si chiama {{full}}. Le persone entrano quando accedono qui.",
+    "save": "Riempi da NeroID",
+    "end": "Non più da NeroID",
+    "endTitle": "Non riempire più {{name}} da NeroID?",
+    "endBody": "Tutti quelli che ci sono escono subito. Il gruppo resta, vuoto.",
+    "endConfirm": "Svuota il gruppo"
+  },
   "errors": {
     "failed": "Non è cambiato nulla.",
     "policyTests": "Non è cambiato nulla: queste verifiche non passerebbero più.",
@@ -64,6 +81,13 @@
     "no_such_group": "Quel gruppo non c’è più.",
     "no_such_member": "Non è più nel gruppo.",
     "no_such_person": "Quella persona non è più nella rete.",
-    "no_such_device": "Quel dispositivo non c’è più."
+    "no_such_device": "Quel dispositivo non c’è più.",
+    "group_from_provider": "Chi fa parte di questo gruppo lo decide NeroID.",
+    "group_not_empty": "Prima togli tutti dal gruppo.",
+    "provider_group_taken": "Quella chiave riempie già un altro gruppo.",
+    "provider_group_blocks": "Un gruppo riempito da NeroID non può stare in una regola che blocca: chi perde la chiave entrerebbe.",
+    "invalid_provider_group": "Usa lettere minuscole, numeri, - e _, al massimo 40.",
+    "not_enabled": "Prima collega NeroID a questa organizzazione, nelle impostazioni.",
+    "local_sign_in_needed": "Per questo accedi qui con la tua password, non con NeroID."
   }
 }

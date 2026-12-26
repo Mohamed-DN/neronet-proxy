@@ -45,7 +45,7 @@ async function atOneMoment(client, read) {
 async function devicesOf(organizationId, groupIds, client = getPgPool()) {
   const groups = new Map(groupIds.map((id) => [id, { allow: new Set(), block: new Set(), nodes: new Set() }]));
   const { rows: members } = await client.query(
-    `SELECT m.group_id, m.user_id, m.node_id FROM access_group_members m JOIN access_groups g ON g.id = m.group_id
+    `SELECT m.group_id, m.user_id, m.node_id FROM access_group_everybody m JOIN access_groups g ON g.id = m.group_id
       WHERE m.group_id = ANY($1) AND g.organization_id = $2`,
     [groupIds, organizationId]
   );
@@ -177,13 +177,13 @@ async function usesOf(client, organizationId, groupIds, seesHidden) {
 async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const { rows: groups } = await pool.query(
-    'SELECT id, name, description, created_at FROM access_groups WHERE organization_id = $1 ORDER BY LOWER(name), id',
+    'SELECT id, name, description, created_at, provider_group FROM access_groups WHERE organization_id = $1 ORDER BY LOWER(name), id',
     [organizationId]
   );
   const ids = groups.map((g) => g.id);
   const { rows: members } = await pool.query(
     `SELECT m.id, m.group_id, m.user_id, m.node_id, u.username, n.name AS device_name
-       FROM access_group_members m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN nodes n ON n.id = m.node_id
+       FROM access_group_everybody m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN nodes n ON n.id = m.node_id
       WHERE m.group_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
       ORDER BY m.user_id IS NULL, LOWER(COALESCE(u.username, n.name)), m.id`,
     [ids, seesHidden]
@@ -199,8 +199,10 @@ async function list(organizationId, { seesHidden }) {
     if (!unseen.has(node)) devices.set(person, (devices.get(person) || 0) + 1);
   }
   const uses = await usesOf(pool, organizationId, ids, seesHidden);
-  return groups.map((group) => ({
+  const provider = await require('./ProviderGroups').stateOf(organizationId);
+  return groups.map(({ provider_group: from, ...group }) => ({
     ...group,
+    provider: provider(from),
     members: members
       .filter((m) => m.group_id === group.id)
       .map((m) =>
@@ -315,8 +317,14 @@ async function remove(organizationId, groupId, { seesHidden }) {
   });
 }
 
+/** Who is in a group from NeroID is decided there (ADR 0089). */
+function refuseFilled(group) {
+  if (group.provider_group) throw refuse(409, 'group_from_provider', 'the group is filled from NeroID');
+}
+
 async function add(client, organizationId, groupId, members, actor) {
   const group = await requireGroup(client, organizationId, groupId);
+  refuseFilled(group);
   const added = [];
   for (const member of members) added.push(await putIn(client, group, member, actor));
   await refuseTooMany(client, group, actor.seesHidden);
@@ -325,6 +333,7 @@ async function add(client, organizationId, groupId, members, actor) {
 
 async function takeOut(client, organizationId, groupId, memberId, { seesHidden }) {
   const group = await requireGroup(client, organizationId, groupId);
+  refuseFilled(group);
   const { rows } = await client.query(
     `SELECT m.id, m.user_id, m.node_id, COALESCE(u.username, n.name) AS name, n.id IS NOT NULL AND ${hiddenNode('n')} AS hidden
        FROM access_group_members m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN nodes n ON n.id = m.node_id

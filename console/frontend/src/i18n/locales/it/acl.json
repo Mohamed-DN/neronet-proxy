@@ -131,6 +131,7 @@
   "errors": {
     "portRange": "L'ultima porta deve essere almeno 1 e non più bassa della prima. Per una porta sola, scrivi due volte lo stesso numero; per tutte le porte, 0 e 65535.",
     "saveRule": "La regola non è stata salvata.",
+    "providerGroupBlocks": "Un gruppo riempito da NeroID non può stare in una regola che blocca: chi perde la chiave entrerebbe.",
     "deleteRule": "La regola non è stata eliminata.",
     "policyChange": "La regola per il traffico senza regola non è cambiata.",
     "simulation": "La prova non è riuscita.",

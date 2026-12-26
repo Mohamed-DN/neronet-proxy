@@ -125,6 +125,20 @@ router.delete(
   })
 );
 // Somebody who cannot sign in there any more, and may not use their password while connected.
+/** A group that NeroID fills (ADR 0089): what it may open here is decided as the connection itself is. */
+router.put('/groups/:id', change, async (req, res, next) => {
+  try {
+    const name = req.body.name ?? null;
+    if (name !== null && typeof name !== 'string') {
+      return res.status(400).json({ error: 'name must be a string or null', code: 'invalid_provider_group' });
+    }
+    return res.json(await SharedSignIn.tieGroup(req.params.id, name, req.user, { ipAddress: req.ip }));
+  } catch (err) {
+    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    return next(err);
+  }
+});
 router.post(
   '/people/:userId/disconnect',
   change,

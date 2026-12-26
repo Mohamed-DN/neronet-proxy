@@ -294,6 +294,7 @@ async function createRule(
   const action = (rule.action || 'ACCEPT').toUpperCase();
   const [source, destination] = ['source', 'destination'].map((end) => storedEnd(rule, end, action));
   refuseGroupsEverywhere([source, destination], organizationId);
+  await require('./ProviderGroups').refuseBlocking(client, action, [source.group, destination.group]);
 
   const values = [
     id,
@@ -576,6 +577,11 @@ async function updateRule(id, updates = {}) {
   const enabled = updates.enabled !== undefined ? Boolean(updates.enabled) : Boolean(existing.enabled);
   const ends = ['source', 'destination'].map((end) => storedEnd({ ...existing, ...endOf(updates, end) }, end, action));
   refuseGroupsEverywhere(ends, existing.organization_id);
+  await require('./ProviderGroups').refuseBlocking(
+    null,
+    action,
+    ends.map((end) => end.group)
+  );
   const [source_cidr, destination_cidr] = ends.map((end) => end.cidr);
 
   for (const cidr of [source_cidr, destination_cidr]) {
