@@ -12,6 +12,7 @@ import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
 import { DeviceConnectionCard } from './nodes/DeviceConnectionCard';
 import { DeviceSign } from './nodes/DeviceSign';
 import { DeviceKeyCard } from './nodes/DeviceKeyCard';
+import { RouterPortCard } from './nodes/RouterPortCard';
 import { WaitingDevices } from './nodes/WaitingDevices';
 import { holdOf } from '../../services/admission';
 import { DeviceNameCard } from './nodes/DeviceNameCard';
@@ -580,6 +581,7 @@ export default function NodesRoute() {
           <DeviceConnectionCard device={selectedNode} nodes={nodes} now={now} mayDecide={mayDeclare} />
           <DeviceNameCard key={selectedNode.id} device={selectedNode} mayRename={mayDeclare} />
           {mayNamePerson && <DevicePersonCard key={`person-${selectedNode.id}`} id={selectedNode.id} />}
+          <RouterPortCard key={`router-${selectedNode.id}`} device={selectedNode} mayChange={mayDeclare} />
           <DeviceKeyCard key={`key-${selectedNode.id}`} device={selectedNode} mayChange={mayDeclare} />
 
           <Card>

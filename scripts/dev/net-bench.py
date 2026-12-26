@@ -20,7 +20,7 @@ sovereign-node with a kernel TUN.
 Numbers are for comparing two builds on the same machine: every process shares its cores.
 
 Run as root on a disposable machine with an empty database (see --help). Needs node, iproute2, nftables, conntrack,
-iperf3, openssl, util-linux, and console/backend with its dependencies installed.
+iperf3, openssl, util-linux, miniupnpd, and console/backend with its dependencies installed.
 """
 import argparse
 import contextlib
@@ -40,7 +40,10 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 SVC, SITES = 1, {'a': 2, 'b': 3, 'a2': 4}
-SVC_ADDRESS = '198.18.1.2'
+# The internet of the lab. A router program opens no port when its outside address is one of the ranges for laboratories, and
+# a node does not believe such an address, so this is an ordinary one. Nothing leaves the namespaces.
+NET = '11.18'
+SVC_ADDRESS = f'{NET}.1.2'
 CONTROL = f'https://{SVC_ADDRESS}'
 RELAYS = {'relay-1': 8443, 'relay-2': 8444}
 PORT = 7000
@@ -52,8 +55,13 @@ NAT = {
     'public': None,
     'home': 'masquerade',                                # keeps the port when it is free
     'port-changing': 'udp sport 51820 masquerade to :41641',  # one other port for the node's socket
+    'mapping': 'masquerade',                             # a home router that opens a port for a computer that asks
+    'natpmp': 'masquerade',                              # the same, with NAT-PMP alone
+    'upnp': 'masquerade',                                # the same, with UPnP alone
     'carrier': 'meta l4proto { tcp, udp } masquerade random,fully-random',         # a new random port for each destination
 }
+# What a router's miniupnpd answers to.
+OPENS = {'mapping': ('yes', 'yes'), 'natpmp': ('no', 'yes'), 'upnp': ('yes', 'no')}
 
 
 def sh(*args, **kwargs):
@@ -158,13 +166,13 @@ class Lab:
         ip('wan', 'route', 'add', 'default', 'dev', 'wan0', 'table', '100')
         for name, site in (('svc', SVC), ('ra', SITES['a']), ('ra2', SITES['a2']), ('rb', SITES['b'])):
             ip('wan', 'link', 'add', f'w{site}', 'type', 'veth', 'peer', 'name', 'uplink', 'netns', ns(name))
-            ip('wan', 'addr', 'add', f'198.18.{site}.1/30', 'dev', f'w{site}')
+            ip('wan', 'addr', 'add', f'{NET}.{site}.1/30', 'dev', f'w{site}')
             ip('wan', 'link', 'set', f'w{site}', 'up')
-            ip('wan', 'route', 'add', f'198.18.{site}.0/24', 'via', f'198.18.{site}.2')
+            ip('wan', 'route', 'add', f'{NET}.{site}.0/24', 'via', f'{NET}.{site}.2')
             ip('wan', 'rule', 'add', 'iif', f'w{site}', 'lookup', '100')
-            ip(name, 'addr', 'add', f'198.18.{site}.2/30', 'dev', 'uplink')
+            ip(name, 'addr', 'add', f'{NET}.{site}.2/30', 'dev', 'uplink')
             ip(name, 'link', 'set', 'uplink', 'up')
-            ip(name, 'route', 'add', 'default', 'via', f'198.18.{site}.1')
+            ip(name, 'route', 'add', 'default', 'via', f'{NET}.{site}.1')
         for host, line in (('a', 'a'), ('a', 'a2'), ('b', 'b')):
             ip(host, 'link', 'add', f'line-{line}', 'type', 'veth', 'peer', 'name', 'lan', 'netns', ns(f'r{line}'))
 
@@ -195,7 +203,7 @@ class Lab:
     def attach(self, line, kind):
         """Give a host's line the kind of router named, with fresh translations, and use it."""
         site, host, router = SITES[line], line[0], f'r{line}'
-        gateway, address, bits = (f'198.18.{site}.9', f'198.18.{site}.10', 29) if NAT[kind] is None else (
+        gateway, address, bits = (f'{NET}.{site}.9', f'{NET}.{site}.10', 29) if NAT[kind] is None else (
             f'192.168.{site}.1', f'192.168.{site}.2', 24)
         for name, device, value in ((router, 'lan', gateway), (host, f'line-{line}', address)):
             ip(name, 'addr', 'flush', 'dev', device)
@@ -223,8 +231,36 @@ table ip filter {{
   }}
 }}
 '''
+        self.stop(f'upnp-{line}')
+        if kind in OPENS:
+            # miniupnpd writes into these chains. The way in for what it opened comes before the drop above.
+            rules = rules.replace('iifname "uplink" ct state new drop', 'iifname "uplink" ct status dnat accept\n    iifname "uplink" ct state new drop', 1)
+            rules += '''
+table inet filter {
+  chain prerouting { type nat hook prerouting priority -100; jump prerouting_miniupnpd; }
+  chain miniupnpd { }
+  chain prerouting_miniupnpd { }
+  chain postrouting_miniupnpd { }
+}
+'''
         sh(*inside(router, 'nft', '-f', '-'), input=rules, text=True)
         quiet(*inside(router, 'conntrack', '-F'))
+        if kind in OPENS:
+            upnp, natpmp = OPENS[kind]
+            config = self.work / f'upnp-{line}.conf'
+            config.write_text(f'''ext_ifname=uplink
+listening_ip=lan
+enable_upnp={upnp}
+enable_pcp_pmp={natpmp}
+secure_mode=yes
+upnp_forward_chain=miniupnpd
+upnp_nat_chain=prerouting_miniupnpd
+upnp_nat_postrouting_chain=postrouting_miniupnpd
+uuid=00000000-0000-4000-8000-00000000000{site}
+allow 1024-65535 192.168.{site}.0/24 1024-65535
+deny 0-65535 0.0.0.0/0 0-65535
+''')
+            self.start(f'upnp-{line}', inside(router, 'miniupnpd', '-d', '-f', config, '-P', self.work / f'upnp-{line}.pid'))
 
     def detach(self, line):
         ip(line[0], 'link', 'set', f'line-{line}', 'down')
@@ -297,6 +333,12 @@ table ip filter {{
             if f'server-{host}' not in self.processes:
                 self.start(f'server-{host}', inside(host, self.options.netlab, 'serve', '-listen', f'0.0.0.0:{PORT}'))
                 self.start(f'iperf-{host}', inside(host, 'env', 'LD_PRELOAD=libgcc_s.so.1', 'iperf3', '-s'))
+
+    def ask_router(self, host):
+        """Switch on in the console that the host's node asks its router for a port, where the product can."""
+        for node in self.api('GET', '/nodes')['nodes']:
+            if node['overlay_ipv4'] == self.overlay[host] and node.get('router_port'):
+                self.api('PUT', f"/nodes/{node['id']}/router-port", {'on': True})
 
     def address(self, host):
         out = quiet('ip', '-n', ns(host), '-4', '-j', 'addr', 'show', 'dev', 'nero0').stdout
@@ -406,7 +448,7 @@ def speed(lab):
     if until(lambda: lab.ping(), 60) is None:
         raise RuntimeError('a and b never reached each other')
     until(lambda: lab.path() == 'direct', 30)
-    bare = f"198.18.{SITES['b']}.10"
+    bare = f"{NET}.{SITES['b']}.10"
     out = {}
     lab.line('svc', delay_ms=10)
     for name, line in LINES.items():
@@ -428,13 +470,16 @@ def paths(lab):
         lab.line(site, delay_ms=10)
     for left, right in lab.options.pairs or [
             ('public', 'public'), ('home', 'public'), ('carrier', 'public'), ('home', 'home'),
-            ('port-changing', 'home'), ('port-changing', 'port-changing'), ('carrier', 'home'), ('carrier', 'carrier')]:
+            ('port-changing', 'home'), ('port-changing', 'port-changing'), ('carrier', 'home'), ('carrier', 'mapping'), ('carrier', 'carrier')]:
         lab.stop('node-a')
         lab.stop('node-b')
         lab.attach('a', left)
         lab.attach('b', right)
         begun = time.monotonic()
         lab.nodes_up()
+        for host, kind in (('a', left), ('b', right)):
+            if kind in OPENS:
+                lab.ask_router(host)
         reached = until(lambda: lab.ping(), 60)
         reached = reached and time.monotonic() - begun
         direct = until(lambda: lab.path() == 'direct', lab.options.direct_wait, 1)

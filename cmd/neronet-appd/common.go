@@ -28,7 +28,7 @@ func platform() string {
 type common struct {
 	controlURL, controlCA, stateDir, deviceName, dataplane, socks *string
 	udpWait, retryInitial, retryMax                               *time.Duration
-	noEndpoints, useTPM                                           *bool
+	noEndpoints, portMapping, useTPM                              *bool
 
 	// Linux: where the programs of the app's owner ask who is calling, and that owner.
 	whoisSocket string
@@ -50,6 +50,8 @@ func bindCommon(fs *flag.FlagSet, stateDir, dataplane, socks string) *common {
 		retryInitial: config.BindDurationFlag(fs, "udp-retry-initial", "NERONET_APP_UDP_RETRY_INITIAL", 15*time.Second, "On the relay: first try of UDP again after this long; the tries double up to -udp-retry-max"),
 		retryMax:     config.BindDurationFlag(fs, "udp-retry-max", "NERONET_APP_UDP_RETRY_MAX", 5*time.Minute, "On the relay: the longest wait between two tries of UDP"),
 		noEndpoints:  config.BindBoolFlag(fs, "no-endpoints", "NERONET_APP_NO_ENDPOINTS", false, "Tell the console no UDP address for this device (peers reach it through a relay, or by a path learned from its own packets), as on a phone that cannot list its interfaces"),
+		// Not on Windows: its firewall lets nobody in who was not called first, so the open port would lead nowhere.
+		portMapping: config.BindBoolFlag(fs, "port-mapping", "NERONET_APP_PORT_MAPPING", runtime.GOOS != "windows", "Let an administrator switch on in the console that this device asks its home router (NAT-PMP or UPnP) to let packets for the WireGuard port in; false: it never asks"),
 	}
 }
 
@@ -92,7 +94,7 @@ func (c *common) build() (*clientcore.Core, *clientcore.MeshTunnel, error) {
 	}
 	tunnel, err := clientcore.NewMeshTunnel(clientcore.MeshConfig{
 		ControlURL: *c.controlURL, ControlCAPath: *c.controlCA, StateDir: *c.stateDir, DataplaneMode: *c.dataplane, SocksAddr: *c.socks,
-		UDPWait: *c.udpWait, RetryInitial: *c.retryInitial, RetryMax: *c.retryMax, NoEndpoints: *c.noEndpoints,
+		UDPWait: *c.udpWait, RetryInitial: *c.retryInitial, RetryMax: *c.retryMax, NoEndpoints: *c.noEndpoints, PortMapping: *c.portMapping,
 		WhoisSocket: c.whoisSocket, WhoisUID: c.whoisUID,
 	})
 	if err != nil {

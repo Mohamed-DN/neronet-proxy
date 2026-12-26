@@ -56,6 +56,7 @@ type dataplaneOptions struct {
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
+	PortMapping bool // Params.PortMapping
 
 	Keypair      *crypto.Keypair
 	IdentityPath string
@@ -347,6 +348,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.carrier = newLANCarrier(opts.LANNetworks, opts.LANWhole, opts.LANOwn)
 	}
 
+	if opts.PortMapping && manager.wantsRouterPort() {
+		manager.router = newRouterPort(manager.behindRouter)
+	}
+
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
 	manager.SetPSKManager(pskManager)
 
@@ -418,6 +423,8 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			return serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID)
 		})
 	}
+	routerClosed := make(chan struct{})
+	go func() { defer close(routerClosed); manager.router.run(loopCtx) }()
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
 	go manager.watchNetwork(loopCtx, opts.Control)
 	go dev.WatchAuthenticatedPaths(loopCtx, 200*time.Millisecond)
@@ -452,6 +459,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		if echo != nil {
 			_ = echo.Close()
 		}
+		<-routerClosed // it takes at most routerGoodbye
 		opts.Bridge.SetOverlayDialer(nil)
 		stats := dev.Stats()
 		log.Printf("[SOVEREIGN-NODE] Data plane stopping (dropped: outbound %d, inbound %d, malformed %d)",

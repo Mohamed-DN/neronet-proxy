@@ -160,6 +160,8 @@ type netmapManager struct {
 	publicEndpoint netip.AddrPort
 	// publishedPort is Params.WGPublishedPort.
 	publishedPort uint16
+	// router keeps a port of the home router open; nil when it is not to be asked.
+	router *routerPort
 
 	// fallback, when non-nil, is the DERP relay fallback manager. It is updated
 	// with fresh relay URLs every time a netmap is applied.
@@ -593,6 +595,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
 	m.filter.set(netmap.Self.NameFilter)
+	m.router.want(netmap.Self.RouterPort)
 	m.lan.keep(netmap.Self.LANShares)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
@@ -827,6 +830,7 @@ func forgetStoredNetmap(path string) {
 func (m *netmapManager) failClosedLocked() error {
 	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
 	m.lan.keep(nil)
+	m.router.want(false)
 	m.installLAN(nil, nil, nil)
 	m.installServices(nil, nil)
 	if err := m.setPeers(nil); err != nil {
@@ -984,7 +988,7 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	if m.mux == nil {
 		return append(m.statedEndpoint(), discoverEndpoints(m.port(), m.stunServer)...)
 	}
-	local := append(m.statedEndpoint(), discoverEndpoints(m.port(), "")...)
+	local := slices.Concat(m.statedEndpoint(), m.mappedEndpoint(), discoverEndpoints(m.port(), ""))
 	return append(local, m.outsideAddresses(local)...)
 }
 
@@ -1356,6 +1360,7 @@ func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 	if m := h.get(); m != nil {
 		request.LANShares = m.lan.states()
 		request.NameFilter = m.filter.report()
+		request.RouterPort = m.router.report()
 		if m.door != nil {
 			request.DoorPages = m.door.states()
 			request.DoorRequest = m.door.request()

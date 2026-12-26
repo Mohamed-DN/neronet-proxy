@@ -32,6 +32,7 @@ const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
 const DoorPages = require('../services/DoorPages');
 const NameFilter = require('../services/NameFilter');
+const RouterPort = require('../services/RouterPort');
 const NameLists = require('../services/NameLists');
 const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
@@ -692,6 +693,9 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       if (req.body.door_pages) await DoorPages.record(nodeId, req.body.door_pages);
       if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
       if (req.body.name_filter) await NameFilter.record(nodeId, req.body.name_filter);
+      if (req.body.router_port && (await RouterPort.record(nodeId, req.body.router_port))) {
+        NodeLive.notifyNodeUpdated(nodeId);
+      }
       if (req.body.storage) await StorageAlerts.record(nodeId, req.body.storage);
     }
 

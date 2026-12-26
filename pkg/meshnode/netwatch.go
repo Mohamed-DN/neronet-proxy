@@ -100,6 +100,7 @@ func (m *netmapManager) watchNetwork(ctx context.Context, client *control.Client
 	}
 	w := &netWatch{key: networkKey}
 	w.look(time.Now())
+	seen := m.sawAddresses(nil)
 	start := time.Now()
 	go m.askAddress(ctx)
 	asked, soon := start, 0
@@ -111,6 +112,7 @@ func (m *netmapManager) watchNetwork(ctx context.Context, client *control.Client
 			return
 		case <-ticker.C:
 		}
+		seen = m.sawAddresses(seen)
 		now := time.Now()
 		if why := w.look(now); why != "" {
 			log.Printf("[SOVEREIGN-NODE] %s: looking for the paths to every peer again", why)
@@ -118,6 +120,7 @@ func (m *netmapManager) watchNetwork(ctx context.Context, client *control.Client
 				client.NetworkChanged()
 			}
 			go m.dev.NetworkChanged()
+			m.router.networkChanged()
 			// After the Mux has forgotten the old addresses, which the call above does first.
 			start, asked, soon = now, time.Time{}, 0
 			sleepCtx(ctx, 50*time.Millisecond)
@@ -191,6 +194,9 @@ func (h *netmapHolder) addressesKey() string {
 	var b strings.Builder
 	for _, a := range m.mux.Addresses() {
 		b.WriteString(a.String() + " ")
+	}
+	if at, ok := m.mappedAddress(); ok {
+		b.WriteString(at.String() + " (opened by the router)")
 	}
 	return b.String()
 }

@@ -341,6 +341,42 @@
         "observed_at_unix"
       ]
     },
+    "RouterPortState": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "asking",
+            "open",
+            "none",
+            "refused",
+            "inside"
+          ]
+        },
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "with": {
+          "type": "string",
+          "enum": [
+            "NAT-PMP",
+            "UPnP"
+          ]
+        },
+        "code": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "state"
+      ]
+    },
     "StorageProblem": {
       "properties": {
         "code": {
@@ -490,6 +526,9 @@
     },
     "name_filter": {
       "$ref": "#/$defs/NameFilterState"
+    },
+    "router_port": {
+      "$ref": "#/$defs/RouterPortState"
     },
     "storage": {
       "items": {

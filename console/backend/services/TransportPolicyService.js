@@ -19,6 +19,7 @@ const ServiceNames = require('./ServiceNames');
 const DoorPages = require('./DoorPages');
 const NameFilter = require('./NameFilter');
 const StorageAlerts = require('./StorageAlerts');
+const RouterPort = require('./RouterPort');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
 const { normalisePublicKeyHex } = require('../utils/crypto');
@@ -60,7 +61,8 @@ const KNOWN_CAPABILITIES = [
   ServiceNames.HOME_CAPABILITY,
   DoorPages.CAPABILITY,
   NameFilter.CAPABILITY,
-  StorageAlerts.CAPABILITY
+  StorageAlerts.CAPABILITY,
+  RouterPort.CAPABILITY
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

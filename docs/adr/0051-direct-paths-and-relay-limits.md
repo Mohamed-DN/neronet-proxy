@@ -87,6 +87,9 @@ A relay that cannot be reached is tried again after half a second and then less 
 | A router that picks a port per destination, with any router | relay | relay |
 | Change of network, peer behind a router | over 60 s | 1.4 to 3.3 s |
 
+A device behind a router that picks a port per destination gets a direct path to one whose own router opens a port when it is
+asked ([ADR 0083](0083-a-port-at-the-home-router.md)).
+
 The local line is no gain of this work: the engine of ADR 0050 came in between, the machine was somewhat faster in the
 later run (the line alone: 4.7 and 6.6 Gbit/s), and with the same engine on both sides a second comparison found 2.6 before
 and 2.4 after with one stream, 1.5 and 2.1 with eight.

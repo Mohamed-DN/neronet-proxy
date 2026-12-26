@@ -87,7 +87,10 @@ type Params struct {
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
 	// it can ask for.
-	NoEndpoints  bool
+	NoEndpoints bool
+	// PortMapping lets an administrator make the node ask its home router, with NAT-PMP or UPnP, to let packets for the
+	// WireGuard port in (ADR 0083). Devices on mobile networks can then reach it directly.
+	PortMapping  bool
 	MetricsAddr  string
 	DropListen   string
 	DropDir      string
@@ -535,6 +538,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	if mode != dataplane.ModeOff {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability)
+		if p.PortMapping && !p.NoEndpoints && !p.PublicEndpoint.Addr().IsValid() {
+			declared.Capabilities = append(declared.Capabilities, RouterPortCapability)
+		}
 		if p.DoorSocket != "" {
 			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
 		}
@@ -1247,6 +1253,7 @@ func (p Params) operatorOptions() dataplaneOptions {
 		WhoisGroup:      p.WhoisGroup,
 		WhoisUID:        p.WhoisUID,
 		NoEndpoints:     p.NoEndpoints,
+		PortMapping:     p.PortMapping,
 		IdentityPath:    p.IdentityPath,
 		Keypair:         p.Keypair,
 		ExitEnabled:     p.EnableExit,

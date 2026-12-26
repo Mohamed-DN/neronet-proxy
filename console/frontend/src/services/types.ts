@@ -80,6 +80,14 @@ export interface MeshNode {
   /** It can wake a computer of those networks (ADR 0073). */
   /** Its tunnels can combine X25519 with ML-KEM (ADR 0050). */
   hybrid_handshake?: boolean;
+  /** The port its home router opens for it (ADR 0083); null for a device that cannot ask. */
+  router_port?: {
+    on: boolean;
+    state: 'asking' | 'open' | 'none' | 'refused' | 'inside' | null;
+    port?: number;
+    with?: string;
+    code?: number;
+  } | null;
   lan_wakes?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */

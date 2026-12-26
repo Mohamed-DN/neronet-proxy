@@ -164,6 +164,7 @@ it. Compare the fingerprint the device prints at start with the one the console 
 | Key valid while the device is used, and `n` days after | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
 | Key valid until a fixed date | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
 | Key never expires | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| Let a device ask its home router to open its WireGuard port ([ADR 0083](../adr/0083-a-port-at-the-home-router.md)) | `PUT /api/nodes/{id}/router-port` `{"on":true}` |
 | A pre-auth key whose devices need no approval | `POST /api/preauth-keys` `{"pre_approved":true}` |
 | Replace a device's key; id and address stay ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
 | Replace keys older than `n` days (off by default) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |

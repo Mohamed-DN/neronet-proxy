@@ -195,6 +195,16 @@ export function useSetKeyExpiry() {
   });
 }
 
+export function useSetRouterPort() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) =>
+      apiPut<{ node: MeshNode }>(`/nodes/${encodeURIComponent(id)}/router-port`, { on }),
+    // Waited for, so that the switch does not jump back before the new state is there.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
+  });
+}
+
 /** Asks a device for a new key. `signAgain` accepts that the owner has to sign the list of devices again. */
 export function useRotateKey() {
   const queryClient = useQueryClient();

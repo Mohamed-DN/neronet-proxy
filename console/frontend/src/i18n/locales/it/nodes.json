@@ -265,6 +265,18 @@
     "signedBody": "I dispositivi sono in un elenco firmato dal proprietario. Con una chiave nuova, questo viene rifiutato finché il proprietario non firma un elenco nuovo.",
     "signedConfirm": "Sostituisci la chiave"
   },
+  "router": {
+    "title": "Porta sul router",
+    "label": "Chiedi al router di aprire la porta",
+    "hint": "I dispositivi su rete mobile raggiungono questo in modo diretto e non attraverso un ponte. Chiede solo la porta di WireGuard, che non risponde a chi non ha una chiave.",
+    "off": "Spento: al router non viene chiesto nulla.",
+    "silent": "Il dispositivo non ha ancora detto che cosa ha risposto il router.",
+    "asking": "Sto chiedendo al router.",
+    "open": "Aperta: porta UDP {{port}} ({{with}}).",
+    "refused": "Il router ha detto di no ({{with}}, codice {{code}}). Cerca UPnP o NAT-PMP nelle sue impostazioni.",
+    "none": "Nessuna risposta dal router. Cerca UPnP o NAT-PMP nelle sue impostazioni.",
+    "inside": "La porta non porterebbe da nessuna parte: c'è un secondo router, oppure l'operatore usa un solo indirizzo per più case."
+  },
   "person": {
     "title": "Di chi è il dispositivo",
     "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di chi dargli i file.",

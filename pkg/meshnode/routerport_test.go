@@ -1,0 +1,154 @@
+package meshnode
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/portmap"
+)
+
+func TestRouterPortIsKeptOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		at := netip.MustParseAddrPort("8.8.4.4:40000")
+		var mu sync.Mutex
+		var fail error
+		released := 0
+		var asked []uint16
+		lease := portmap.Lease
+		r := newRouterPort(func() uint16 { return 51820 })
+		r.open = func(_ context.Context, port, wanted uint16) (*portmap.Mapping, error) {
+			if port != 51820 {
+				t.Errorf("asked for port %d", port)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, wanted)
+			if fail != nil {
+				return nil, fail
+			}
+			return &portmap.Mapping{External: at, Lease: lease, With: "test", Release: func(context.Context) error { released++; return nil }}, nil
+		}
+		const unknown = -1
+		set := func(err error, d time.Duration) {
+			mu.Lock()
+			defer mu.Unlock()
+			fail, lease = err, d
+		}
+		expect := func(after time.Duration, times int, open bool) {
+			t.Helper()
+			time.Sleep(after)
+			synctest.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			if times != unknown && len(asked) != times || r.address().IsValid() != open {
+				t.Fatalf("asked %d times, open: %v; want %d, %v", len(asked), r.address(), times, open)
+			}
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); r.run(ctx) }()
+		expect(24*time.Hour, 0, false) // nobody wants it
+		if r.report() != nil {
+			t.Fatal("a report without a wish")
+		}
+		r.want(true)
+		expect(time.Second, 1, true)
+		expect(routerRenew, 2, true)
+		if asked[0] != 0 || asked[1] != 40000 {
+			t.Fatalf("asked for %v: the port the router gave is to be kept", asked)
+		}
+
+		set(errors.New("no answer"), portmap.Lease)
+		expect(routerRenew, 3, true) // once is nothing
+		expect(routerRetry, 4, false)
+		expect(2*routerRetry, 5, false)
+		expect(24*time.Hour, unknown, false)
+		if n := len(asked); n < 24 || n > 40 {
+			t.Fatalf("asked %d times in a day without a router", n)
+		}
+
+		// The computer comes to a network with a router: at once.
+		n := len(asked)
+		set(nil, portmap.Lease)
+		r.networkChanged()
+		expect(0, n+1, true)
+
+		// A router with a short lease.
+		set(nil, 2*time.Minute)
+		r.askAgain()
+		expect(0, n+2, true)
+		expect(time.Minute+time.Second, n+3, true)
+
+		// Switched off: closed at once, and not asked for again.
+		r.want(false)
+		expect(24*time.Hour, n+3, false)
+		if released != 1 || r.report() != nil {
+			t.Fatalf("released %d times, report %v", released, r.report())
+		}
+		stop()
+		<-done
+	})
+}
+
+func TestRouterPortIsClosedAtTheEnd(t *testing.T) {
+	released := false
+	r := newRouterPort(func() uint16 { return 1 })
+	r.want(true)
+	ctx, stop := context.WithCancel(t.Context())
+	r.open = func(context.Context, uint16, uint16) (*portmap.Mapping, error) {
+		return &portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1"), Release: func(ctx context.Context) error {
+			released = ctx.Err() == nil
+			return nil
+		}}, nil
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); r.run(ctx) }()
+	for !r.address().IsValid() {
+		time.Sleep(time.Millisecond)
+	}
+	stop()
+	<-done
+	if !released || r.address().IsValid() {
+		t.Fatal("the port stays open")
+	}
+}
+
+func TestRouterPortSaysWhatTheRouterAnswered(t *testing.T) {
+	for want, err := range map[control.RouterPortState]error{
+		{State: "none"}:   portmap.ErrNoRouter,
+		{State: "inside"}: fmt.Errorf("%w: it has the address 10.0.0.2", portmap.ErrInside),
+		{State: "refused", With: "UPnP", Code: 725}: errors.Join(errors.New("no NAT-PMP"), &portmap.Refused{With: "UPnP", Code: 725}),
+	} {
+		r := newRouterPort(func() uint16 { return 1 })
+		r.want(true)
+		r.settle(nil, err, 1)
+		if got := r.report(); *got != want {
+			t.Errorf("%v: %+v, want %+v", err, *got, want)
+		}
+	}
+	var none *routerPort
+	none.want(true)
+	none.networkChanged()
+	none.run(t.Context())
+	if none.report() != nil || none.address().IsValid() {
+		t.Fatal("a node that may not ask says something")
+	}
+}
+
+// The answer of the router before is not kept in the next network.
+func TestRouterPortOfAnotherNetworkIsForgotten(t *testing.T) {
+	r := newRouterPort(func() uint16 { return 1 })
+	r.want(true)
+	r.networkChanged()
+	r.settle(&portmap.Mapping{External: netip.MustParseAddrPort("8.8.4.4:1")}, nil, 0)
+	if r.address().IsValid() {
+		t.Fatal("kept")
+	}
+}

@@ -168,6 +168,7 @@ restituita dalla console (`key_fingerprint`).
 | Chiave valida finché il dispositivo è usato, e per `n` giorni dopo | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
 | Chiave valida fino a una data fissa | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
 | Chiave senza scadenza | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| Permettere a un dispositivo di chiedere al router di casa di aprire la sua porta WireGuard ([ADR 0083](../adr/0083-a-port-at-the-home-router.md)) | `PUT /api/nodes/{id}/router-port` `{"on":true}` |
 | Pre-auth key i cui dispositivi non vanno approvati | `POST /api/preauth-keys` `{"pre_approved":true}` |
 | Cambiare la chiave di un dispositivo; identificativo e indirizzo restano ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
 | Cambiare le chiavi più vecchie di `n` giorni (spento in partenza) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |

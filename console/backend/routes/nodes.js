@@ -32,6 +32,7 @@ const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 const DeviceAdmission = require('../services/DeviceAdmission');
 const KeyRotation = require('../services/KeyRotation');
+const RouterPort = require('../services/RouterPort');
 const ModuleLoader = require('../services/ModuleLoader');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
@@ -210,6 +211,7 @@ async function formatNode(row, telemetry, viewer) {
     // Whether its tunnels can combine X25519 with ML-KEM (ADR 0050).
     hybrid_handshake: (row.node_capabilities || []).includes('hybrid-kex-v1'),
     lan_wakes: (row.node_capabilities || []).includes('lan-wake-v1'),
+    router_port: RouterPort.view(row),
     profile_gateway_endpoint: row.profile_gateway_endpoint || null,
     is_profile_gateway: Boolean(row.profile_gateway_endpoint),
     is_default_profile_gateway: Boolean(row.profile_gateway_endpoint && row.is_default_profile_gateway),
@@ -1033,6 +1035,21 @@ router.put('/:id/key-expiry', async (req, res, next) => {
     if (err instanceof DeviceAdmission.AdmissionError) {
       return res.status(err.status).json({ error: err.message, code: err.code });
     }
+    next(err);
+  }
+});
+
+// Whether the device asks its home router to open its WireGuard port (ADR 0083).
+router.put('/:id/router-port', async (req, res, next) => {
+  try {
+    const node = await nodeToAdminister(req, res);
+    if (!node) return;
+    const updated = await RouterPort.choose(node, req.body?.on, req.user, req.ip);
+    const view = await formatNode(updated, undefined, req.user);
+    await broadcastNodeEvent('NODE_UPDATE', view, req.user);
+    return res.json({ node: view });
+  } catch (err) {
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

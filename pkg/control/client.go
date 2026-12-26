@@ -100,6 +100,7 @@ type Client struct {
 	storageRefused atomic.Pointer[string]
 	pagesRefused   atomic.Pointer[string]
 	filterRefused  atomic.Pointer[string]
+	routerRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
 
 	telemetryMu      sync.Mutex
@@ -396,6 +397,7 @@ func (c *Client) SendHeartbeatWithPosture(
 		{"the request of the door", reqBody.DoorRequest != nil, &c.requestRefused, func() { reqBody.DoorRequest = nil }},
 		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
 		{"the state of the name filter", reqBody.NameFilter != nil, &c.filterRefused, func() { reqBody.NameFilter = nil }},
+		{"the open port of the router", reqBody.RouterPort != nil, &c.routerRefused, func() { reqBody.RouterPort = nil }},
 		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
 	} {
 		if resp.StatusCode != http.StatusBadRequest || !extra.is {

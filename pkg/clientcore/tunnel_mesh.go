@@ -37,6 +37,8 @@ type MeshConfig struct {
 	// NoEndpoints makes the node declare no UDP address to the console (meshnode.Options.NoEndpoints). The Android app
 	// has none to declare; the lab uses it to stand in for a phone.
 	NoEndpoints bool
+	// PortMapping is meshnode.Options.PortMapping.
+	PortMapping bool
 
 	// WhoisSocket, when set, is a unix socket on which this computer's own programs ask whose device is calling
 	// (docs/WHOIS.md): sharing the screen needs it. It is given to WhoisUID, the person the app belongs to.
@@ -524,6 +526,7 @@ func (t *MeshTunnel) Up(ctx context.Context, req UpRequest) error {
 		Transport:           startPin,
 		AnyWGPort:           true, // nobody dials a device by a port written down somewhere
 		NoEndpoints:         t.cfg.NoEndpoints,
+		PortMapping:         t.cfg.PortMapping,
 		WhoisSocket:         t.cfg.WhoisSocket,
 		WhoisUID:            t.cfg.WhoisUID,
 		ClientReport:        t.ClientReport,

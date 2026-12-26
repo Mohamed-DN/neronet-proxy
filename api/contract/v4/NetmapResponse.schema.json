@@ -708,6 +708,9 @@
         "name_filter": {
           "$ref": "#/$defs/NameFilter"
         },
+        "router_port": {
+          "type": "boolean"
+        },
         "dns_name": {
           "type": "string"
         },

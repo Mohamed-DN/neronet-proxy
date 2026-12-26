@@ -223,6 +223,9 @@ type HeartbeatRequest struct {
 	// NameFilter says how the filter for names is doing (ADR 0072), and nothing of what was asked. Absent without one.
 	NameFilter *NameFilterState `json:"name_filter,omitempty"`
 
+	// RouterPort says what became of NetmapSelf.RouterPort. Absent while that is off.
+	RouterPort *RouterPortState `json:"router_port,omitempty"`
+
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
 	Storage []StorageReport `json:"storage,omitempty" jsonschema:"maxItems=4"`
@@ -760,6 +763,10 @@ type NetmapSelf struct {
 	// only to a node that reported name-filter-v1; absent, it filters nothing.
 	NameFilter *NameFilter `json:"name_filter,omitempty"`
 
+	// RouterPort says that an administrator wants this node to ask its home router to let packets for the WireGuard port
+	// in (ADR 0083). Sent only to a node that reported router-port-v1.
+	RouterPort bool `json:"router_port,omitempty"`
+
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`
 
@@ -784,6 +791,17 @@ type NameFilterState struct {
 	State string `json:"state" jsonschema:"enum=on,enum=loading,enum=old,enum=failed,enum=silent,enum=refused"`
 	// Entries is how many names the lists hold.
 	Entries int `json:"entries,omitempty" jsonschema:"minimum=0,maximum=3000000"`
+}
+
+// RouterPortState is what a node's home router answered: "asking" before the first answer, "open", "none" when no router
+// answers, "refused", or "inside" when its address is not one at which others reach it, as behind a second router.
+type RouterPortState struct {
+	State string `json:"state" jsonschema:"enum=asking,enum=open,enum=none,enum=refused,enum=inside"`
+	// Port is the open UDP port of the router.
+	Port uint16 `json:"port,omitempty" jsonschema:"minimum=1,maximum=65535"`
+	// With is how the router was asked, and Code its reason for a refusal, as the protocol numbers it.
+	With string `json:"with,omitempty" jsonschema:"enum=NAT-PMP,enum=UPnP"`
+	Code uint16 `json:"code,omitempty" jsonschema:"minimum=0,maximum=65535"`
 }
 
 // SharedScreen says who may ask to see and use the screen of a node. The person in front of it still decides.
