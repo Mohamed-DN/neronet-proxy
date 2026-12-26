@@ -374,6 +374,17 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       assert.strictEqual((await user('ms-moves')).status, 'active');
     });
 
+    it('answers an administrator with nothing of another organisation', async () => {
+      await person('ms-left-over');
+      const [here, there] = [await device('ms-left-over'), await device('ms-left-over')];
+      await pool.query("UPDATE nodes SET organization_id = 'org-ms-2' WHERE id = $1", [there.id]);
+      const res = await member('ms-left-over', 'block', owner.token);
+      assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+      assert.deepStrictEqual(res.body.held, [here.id]);
+      assert.ok(!JSON.stringify(res.body).includes(there.id));
+      assert.strictEqual(await beat(there), 403, 'it is stopped all the same');
+    });
+
     it('is written down for each organisation without the devices of another', async () => {
       const two = await device('ms-two-places');
       const other = await device('ms-two-places');

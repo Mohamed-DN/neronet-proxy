@@ -114,7 +114,9 @@ function block(orgId, userId, actor, { ipAddress } = {}) {
     ]);
     const ended = await ConnectKeys.endedNow(client, orgId, userId);
     const audit = await recordBlock(client, actor, orgId, person, taken, ipAddress, ended);
-    const { held, kept } = seesHidden(actor) ? taken : openPart(taken);
+    // Devices of another organisation are nobody's business here, but for the platform.
+    const here = platform ? taken : taken.places.get(orgId);
+    const { held, kept } = here && seesHidden(actor) ? here : openPart(here);
     return { audit, held, kept, ended_keys: ended };
   });
 }
