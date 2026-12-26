@@ -3,6 +3,7 @@ package derpwire
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -227,4 +228,158 @@ func TestARelayThatIsDownIsTriedLessAndLessOften(t *testing.T) {
 	}
 	up.Store(true)
 	eventually(t, func() bool { return len(p.Homes()) == 1 })
+}
+
+// line stands between a pool and a relay. While it is dead it takes what is written and passes nothing on, as a router
+// that lost its own line: neither side is told.
+type line struct {
+	dead  atomic.Bool
+	conns atomic.Int32
+}
+
+func (l *line) to(t *testing.T, target string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			l.conns.Add(1)
+			far, err := net.Dial("tcp", target)
+			if err != nil {
+				_ = c.Close()
+				continue
+			}
+			// A connection that was cut stays cut, as after minutes without a line.
+			var cut atomic.Bool
+			pass := func(to, from net.Conn) {
+				defer to.Close()
+				buffer := make([]byte, 32<<10)
+				for {
+					n, err := from.Read(buffer)
+					if l.dead.Load() {
+						cut.Store(true)
+					}
+					if err != nil {
+						return
+					}
+					if !cut.Load() {
+						_, _ = to.Write(buffer[:n])
+					}
+				}
+			}
+			go pass(far, c)
+			go pass(c, far)
+		}
+	}()
+	return "https://" + ln.Addr().String() + "/derp"
+}
+
+func poolOver(t *testing.T, l *line) *Pool {
+	t.Helper()
+	r, err := NewRelay(key.NewNode().Raw32(), func([32]byte) bool { return true }, Limits{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	s := httptest.NewTLSServer(r)
+	t.Cleanup(s.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(s.Certificate())
+	p, err := NewPool(key.NewNode().Raw32(), &tls.Config{RootCAs: roots}, nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	if err := p.Configure([]Relay{{"relay", l.to(t, s.Listener.Addr().String())}}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return len(p.Homes()) == 1 })
+	return p
+}
+
+// talk writes to a peer ten times a second for d. The relay does not know the peer and has nothing to say to that.
+func talk(p *Pool, d time.Duration) {
+	peer := key.NewNode().Public().Raw32()
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		_ = p.Send("relay", peer, []byte{wireGuardData})
+	}
+}
+
+func TestAConnectionThatDiedWithoutAWordIsReplaced(t *testing.T) {
+	t.Parallel()
+	l := &line{}
+	p := poolOver(t, l)
+	l.dead.Store(true)
+	talk(p, time.Second)
+	l.dead.Store(false)
+	talk(p, quietAfter+answerIn+2*time.Second)
+	if n := l.conns.Load(); n != 2 || len(p.Homes()) != 1 {
+		t.Fatalf("%d connections, homes %v", n, p.Homes())
+	}
+}
+
+func TestAQuietRelayThatAnswersKeepsItsConnection(t *testing.T) {
+	t.Parallel()
+	l := &line{}
+	p := poolOver(t, l)
+	talk(p, 2*(quietAfter+answerIn))
+	if n := l.conns.Load(); n != 1 {
+		t.Fatalf("%d connections to a relay that answers", n)
+	}
+}
+
+func TestNothingIsAskedOfAConnectionThatCarriesNothing(t *testing.T) {
+	t.Parallel()
+	l := &line{}
+	p := poolOver(t, l)
+	l.dead.Store(true)
+	time.Sleep(quietAfter + answerIn + 2*time.Second)
+	if n := l.conns.Load(); n != 1 {
+		t.Fatalf("%d connections without a packet to send", n)
+	}
+	_ = p
+}
+
+func TestARelayIsTriedSoonerWhileThereIsSomethingToSend(t *testing.T) {
+	t.Parallel()
+	tries := func(send bool) int32 {
+		var n atomic.Int32
+		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			n.Add(1)
+			http.Error(w, "down", http.StatusServiceUnavailable)
+		}))
+		defer s.Close()
+		roots := x509.NewCertPool()
+		roots.AddCert(s.Certificate())
+		p, err := NewPool(key.NewNode().Raw32(), &tls.Config{RootCAs: roots}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		if err := p.Configure([]Relay{{"relay", s.URL + "/derp"}}); err != nil {
+			t.Fatal(err)
+		}
+		if send {
+			talk(p, 14*time.Second)
+		} else {
+			time.Sleep(14 * time.Second)
+		}
+		return n.Load()
+	}
+	var quiet, busy int32
+	var wg sync.WaitGroup
+	wg.Go(func() { quiet = tries(false) })
+	wg.Go(func() { busy = tries(true) })
+	wg.Wait()
+	// At 0, 0.5, 1.5, 3.5, 7.5 and 12.5 s, up to a quarter earlier; and every 1.5 to 2 s from the third on.
+	if quiet > 7 || busy < 8 || busy > 13 {
+		t.Fatalf("%d tries with nothing to send, %d with something", quiet, busy)
+	}
 }

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go4.org/mem"
@@ -42,6 +43,9 @@ type session struct {
 	cancel context.CancelFunc
 	ready  bool
 	out    chan outgoing
+	wanted chan struct{} // somebody had a packet for this relay while it could not be used
+	heard  atomic.Int64  // when the relay last said anything, on the clock of Pool.now
+	asked  atomic.Bool   // it owes an answer
 }
 
 // outgoing is one packet on its way to a relay.
@@ -74,6 +78,7 @@ type Pool struct {
 	sessions map[string]*session
 	wg       sync.WaitGroup
 	closed   bool
+	started  time.Time
 }
 
 func NewPool(private [32]byte, roots *tls.Config, handler Handler, logf func(string, ...any)) (*Pool, error) {
@@ -87,7 +92,7 @@ func NewPool(private [32]byte, roots *tls.Config, handler Handler, logf func(str
 		logf = func(string, ...any) {}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Pool{private: key.NodePrivateFromRaw32(mem.B(private[:])), tls: roots, logf: logf, handler: handler, monitor: netmon.NewStatic(), ctx: ctx, cancel: cancel, sessions: map[string]*session{}}, nil
+	return &Pool{private: key.NodePrivateFromRaw32(mem.B(private[:])), tls: roots, logf: logf, handler: handler, monitor: netmon.NewStatic(), ctx: ctx, cancel: cancel, sessions: map[string]*session{}, started: time.Now()}, nil
 }
 
 // Configure replaces the permitted relay set. The first two are receiver homes;
@@ -159,6 +164,8 @@ func (p *Pool) ensureLocked(id string) (*session, error) {
 	// The relay connection carries the service's packet mark when it has one (pkg/sockmark), as every other
 	// socket of the app does, so that the kill switch lets it through. Without a mark this is a plain dial.
 	c.SetURLDialer(func(ctx context.Context, network, addr string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, dialFor)
+		defer cancel()
 		c, err := sockmark.Dialer().DialContext(ctx, network, addr)
 		if err == nil {
 			limitUnsent(c, unsentToRelay)
@@ -167,13 +174,22 @@ func (p *Pool) ensureLocked(id string) (*session, error) {
 	})
 	ctx, cancel := context.WithCancel(p.ctx)
 	c.BaseContext = func() context.Context { return ctx }
-	s := &session{relay: relay, client: c, cancel: cancel, out: make(chan outgoing, outgoingQueue)}
+	s := &session{relay: relay, client: c, cancel: cancel, out: make(chan outgoing, outgoingQueue), wanted: make(chan struct{}, 1)}
 	p.sessions[id] = s
 	p.wg.Add(2)
 	go p.read(ctx, s)
 	go p.write(ctx, s)
 	return s, nil
 }
+
+// A line can go dead without a word: a router that lost its own line, a provider's fault. The connection to the relay then
+// looks open, and the kernel offers what was written again less and less often, so that after a minute without a line it may
+// take another minute to notice that the line is back. So a relay that says nothing while it is being written to is asked
+// for an answer, and one that owes it is dialled anew. Nothing is asked on a connection that carries nothing.
+const (
+	quietAfter = 3 * time.Second
+	answerIn   = 5 * time.Second
+)
 
 func (p *Pool) write(ctx context.Context, s *session) {
 	defer p.wg.Done()
@@ -187,17 +203,94 @@ func (p *Pool) write(ctx context.Context, s *session) {
 				continue
 			}
 			// A failed write closes the connection; the reader then notices, and Send reports the relay as unavailable.
-			_ = s.client.Send(o.dest, o.packet)
+			if err := s.client.Send(o.dest, o.packet); err == nil && !p.heardSince(s, p.now()-quietAfter) {
+				p.ask(s)
+			}
 		}
 	}
 }
 
+// ask asks a quiet relay for an answer, and replaces the connection when none comes. The question itself may hang on a dead
+// connection, so the answer is not waited for here.
+func (p *Pool) ask(s *session) {
+	if !s.asked.CompareAndSwap(false, true) {
+		return
+	}
+	at := p.now()
+	time.AfterFunc(answerIn, func() {
+		s.asked.Store(false)
+		if !p.heardSince(s, at) {
+			p.replace(s)
+		}
+	})
+	_ = s.client.SendPing([8]byte{})
+}
+
+// now is the time since the pool was made.
+func (p *Pool) now() time.Duration { return time.Since(p.started) }
+
+// heardSince says whether the relay said anything after at.
+func (p *Pool) heardSince(s *session, at time.Duration) bool {
+	return time.Duration(s.heard.Load()) > at
+}
+
+// replace puts a new connection in the place of s, unless s is already being connected again.
+func (p *Pool) replace(s *session) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || p.sessions[s.relay.ID] != s || !s.ready {
+		return
+	}
+	p.logf("[DERP] relay %s does not answer: connecting again", s.relay.ID)
+	p.dropLocked(s)
+	if _, err := p.ensureLocked(s.relay.ID); err != nil {
+		p.logf("[DERP] relay %s: %v", s.relay.ID, err)
+	}
+}
+
+func (p *Pool) dropLocked(s *session) {
+	s.cancel()
+	go s.client.Close() // it may wait for a write to the dead connection
+	delete(p.sessions, s.relay.ID)
+}
+
 // A relay that cannot be reached is tried again after retryFirst, then less and less often up to retryLast: each try costs
-// a phone its radio and a relay that comes back a handshake with everybody. A change of network starts afresh (Reconnect).
+// a phone its radio and a relay that comes back a handshake with everybody. While there is something to send it waits no
+// longer than retryWanted. A change of network starts afresh (Reconnect).
+//
+// A device that only waits for others has nothing to send and is the last one back, so retryLast counts for whoever calls it.
+//
+// The kernel asks a line for a connection at once and after 1, 3 and 7 seconds. On a dead line dialFor ends that early, and
+// the next try begins with the short steps again.
 const (
-	retryFirst = 500 * time.Millisecond
-	retryLast  = 10 * time.Second
+	retryFirst  = 500 * time.Millisecond
+	retryWanted = 2 * time.Second
+	retryLast   = 5 * time.Second
+	dialFor     = 4 * time.Second
 )
+
+// pause waits before the next try of a relay, and says whether there is to be one.
+func (p *Pool) pause(ctx context.Context, s *session, wait time.Duration) bool {
+	// Up to a quarter less, so that not every device comes back at once.
+	wait -= rand.N(wait / 4)
+	soon := min(wait, retryWanted-rand.N(retryWanted/4))
+	select {
+	case <-s.wanted: // by a packet from before this try
+	default:
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(soon):
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-s.wanted:
+	case <-time.After(wait - soon):
+	}
+	return true
+}
 
 func (p *Pool) read(ctx context.Context, s *session) {
 	defer p.wg.Done()
@@ -208,15 +301,13 @@ func (p *Pool) read(ctx context.Context, s *session) {
 			p.mu.Lock()
 			s.ready = false
 			p.mu.Unlock()
-			select {
-			case <-ctx.Done():
+			if !p.pause(ctx, s, wait) {
 				return
-			// Up to a quarter less, so that not every device comes back at once.
-			case <-time.After(wait - rand.N(wait/4)):
-				wait = min(2*wait, retryLast)
-				continue
 			}
+			wait = min(2*wait, retryLast)
+			continue
 		}
+		s.heard.Store(int64(p.now()))
 		switch m := message.(type) {
 		case derp.ServerInfoMessage:
 			// Connect alone is insufficient: the server may reject admission after
@@ -244,6 +335,12 @@ func (p *Pool) Send(id string, dest [32]byte, packet []byte) error {
 	ready := err == nil && s.ready
 	p.mu.Unlock()
 	if !ready {
+		if err == nil {
+			select {
+			case s.wanted <- struct{}{}:
+			default:
+			}
+		}
 		return ErrUnavailable
 	}
 	o := outgoing{key.NodePublicFromRaw32(mem.B(dest[:])), append([]byte(nil), packet...), time.Now()}
@@ -264,9 +361,7 @@ func (p *Pool) Reconnect() {
 	}
 	ids := make([]string, 0, len(p.sessions))
 	for id, s := range p.sessions {
-		s.cancel()
-		go s.client.Close() // it may wait for a write to the dead connection
-		delete(p.sessions, id)
+		p.dropLocked(s)
 		ids = append(ids, id)
 	}
 	for _, id := range ids {
