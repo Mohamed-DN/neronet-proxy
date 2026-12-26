@@ -51,6 +51,6 @@
     "own_authenticator_needed": "First turn on the code app for yourself, in Settings.",
     "is_an_owner": "For an owner, or somebody who was one until yesterday, this is done on the server, with the command reset-authenticator from the guide.",
     "no_authenticator": "This person has no code app.",
-    "belongs_elsewhere": "This person is also part of another organisation: only an administrator of the platform can do this."
+    "belongs_elsewhere": "This person is also part of another organization: only an administrator of the platform can do this."
   }
 }

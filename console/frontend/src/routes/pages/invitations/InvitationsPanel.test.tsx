@@ -120,7 +120,7 @@ function renderPanel(auth = authAs('user', 'owner')) {
 }
 
 describe('InvitationsPanel', () => {
-  it('lists the invitations of the organisation with what each became', async () => {
+  it('lists the invitations of the organization with what each became', async () => {
     renderPanel();
     expect(await screen.findByText('Zia Carla')).toBeInTheDocument();
     expect(screen.getByText(/waiting/i)).toBeInTheDocument();
@@ -177,7 +177,7 @@ describe('InvitationsPanel', () => {
     await user.click(await screen.findByRole('button', { name: /invite a person/i }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
-      within(dialog).getByLabelText(/^email/i, { selector: 'input, textarea, select' }),
+      within(dialog).getByLabelText(/^e-mail/i, { selector: 'input, textarea, select' }),
       'piero@example.com'
     );
     await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
@@ -214,14 +214,14 @@ describe('InvitationsPanel', () => {
     await waitFor(() => expect(calls('DELETE', '/api/organizations/org-a/invitations/inv-1')).toHaveLength(1));
   });
 
-  it('a platform administrator chooses the organisation', async () => {
+  it('a platform administrator chooses the organization', async () => {
     orgs = [
       { id: 'org-a', name: 'Casa Rossi' },
       { id: 'org-b', name: 'Casa Bianchi' }
     ];
     const user = userEvent.setup();
     renderPanel(authAs('super-admin', null));
-    await user.click(await screen.findByRole('combobox', { name: /organisation/i }));
+    await user.click(await screen.findByRole('combobox', { name: /organization/i }));
     await user.click(await screen.findByRole('option', { name: 'Casa Bianchi' }));
     await waitFor(() => expect(calls('GET', '/api/organizations/org-b/invitations')).toHaveLength(1));
   });

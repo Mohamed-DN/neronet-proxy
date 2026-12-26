@@ -534,7 +534,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       });
       renderNuke();
       await user.click(await screen.findByRole('tab', { name: /conto alla rovescia/i }));
-      await user.click(screen.getByRole('button', { name: /cancella tutti i dati ora/i }));
+      await user.click(screen.getByRole('button', { name: /cancella tutti i dati/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).queryByPlaceholderText('DESTROY EVERYTHING PERMANENTLY')).toBeNull();
       await user.type(within(dialog).getByPlaceholderText('CANCELLA TUTTO PER SEMPRE'), 'CANCELLA TUTTO PER SEMPRE');
@@ -563,7 +563,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await user.click(await screen.findByRole('tab', { name: /Countdown/i }));
-    await user.click(screen.getByRole('button', { name: /Erase all data now/i }));
+    await user.click(screen.getByRole('button', { name: /erase all data/i }));
 
     const dialog = await screen.findByRole('dialog');
     await user.type(

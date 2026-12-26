@@ -93,7 +93,7 @@
   "login": {
     "brandLabel": "NeroNet",
     "subtitle": "Entra",
-    "username": "Nome utente o email",
+    "username": "Nome utente o e-mail",
     "password": "Password",
     "submit": "Entra",
     "working": "Accesso in corso",

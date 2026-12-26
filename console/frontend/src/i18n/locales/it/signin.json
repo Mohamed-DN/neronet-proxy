@@ -6,7 +6,7 @@
   "failed": "L'accesso con NeroID non è riuscito.",
   "problem": {
     "no_access": "NeroID ti conosce, ma non hai ancora un ruolo in NeroNet. Chiedilo a chi gestisce NeroID, poi riprova.",
-    "address_taken": "Qui c'è già un account con il tuo indirizzo email. Entra come sempre, con la password, e collega NeroID dalla pagina I miei dispositivi.",
+    "address_taken": "Qui c'è già un account con il tuo indirizzo e-mail. Entra come sempre, con la password, e collega NeroID dalla pagina I miei dispositivi.",
     "deleted": "Il tuo account in NeroNet è stato eliminato. Se pensi che sia un errore, chiedi a un amministratore.",
     "suspended": "Il tuo account in NeroNet è bloccato. Chiedi a un amministratore di sbloccarlo.",
     "removed": "Il collegamento tra il tuo account e NeroID è stato tolto. Entra con la password, o chiedi a un amministratore.",

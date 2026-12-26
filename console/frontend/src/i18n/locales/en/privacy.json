@@ -13,10 +13,10 @@
     "count_one": "{{count}} entry, {{date}}",
     "count_other": "{{count}} entries since {{date}}",
     "addresses": "Network addresses",
-    "addressesBody": "The address somebody signs in or changes something from. It helps you recognise an intruder.",
+    "addressesBody": "The address somebody signs in or changes something from. It helps you recognize an intruder.",
     "onlyOwner": "Only the person who runs the server can change this.",
     "stopped": {
-      "legal_hold": "Nothing is being deleted: an organisation has asked to keep its data.",
+      "legal_hold": "Nothing is being deleted: an organization has asked to keep its data.",
       "other": "Nothing is being deleted: the old part of the log was altered. Check it on the Log page first."
     }
   },

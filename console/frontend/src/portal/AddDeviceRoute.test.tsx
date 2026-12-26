@@ -567,7 +567,7 @@ describe('AddDeviceRoute, sending all traffic through the network', () => {
 
     const toggle = await screen.findByRole('switch', { name: 'All traffic through the network' });
     expect(toggle).not.toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/also go through your organisation's network/);
+    expect(toggle).toHaveAccessibleDescription(/also go through your organization's network/);
     await createFor(null);
     await screen.findByText('Waiting for your device…');
     expect(JSON.parse(String((writes(fetchMock)[0]?.[1] as RequestInit).body)).exit_node_id).toBeUndefined();
@@ -811,7 +811,7 @@ describe('AddDeviceRoute, access methods', () => {
     expect(radios.map((r) => r.getAttribute('value'))).toEqual(['wireguard', 'wireguard-wss', 'amneziawg']);
     expect(screen.getByRole('radio', { name: /^Normal/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Network that blocks VPNs \(port 443\)/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Network that recognises VPNs.*AmneziaWG/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Network that recognizes VPNs.*AmneziaWG/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Fine almost everywhere/ })).toBeInTheDocument();
   });
 
@@ -822,7 +822,7 @@ describe('AddDeviceRoute, access methods', () => {
 
     await screen.findByText('Way to connect');
     expect(screen.queryByRole('radio', { name: /blocks VPNs/ })).toBeNull();
-    expect(screen.getByRole('radio', { name: /recognises VPNs/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /recognizes VPNs/ })).toBeInTheDocument();
   });
 
   it('sends the chosen method and builds the AmneziaWG profile and steps from the answer', async () => {
@@ -856,7 +856,7 @@ describe('AddDeviceRoute, access methods', () => {
 
     await screen.findByText('Way to connect');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /recognises VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /recognizes VPNs/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the connection' }));
 
@@ -917,7 +917,7 @@ describe('AddDeviceRoute, access methods', () => {
 
     await screen.findByText('Way to connect');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /recognises VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /recognizes VPNs/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
     await user.click(screen.getByRole('button', { name: 'Create the connection' }));
 

@@ -116,7 +116,7 @@ describe('agent keys and gateway', () => {
     expect(canAddAgentDevice('user')).toBe(false);
   });
 
-  it('the gateways are chosen by who administers the organisation', () => {
+  it('the gateways are chosen by who administers the organization', () => {
     expect(canChooseGateway({ role: 'super-admin' })).toBe(true);
     expect(canChooseGateway({ role: 'admin' })).toBe(true);
     expect(canChooseGateway({ role: 'user', org_role: 'owner' })).toBe(true);

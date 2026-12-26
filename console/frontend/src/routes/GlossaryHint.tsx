@@ -41,7 +41,6 @@ export const GLOSSARY_TERM_IDS = [
   'riskScore',
   'connectionTest',
   'withoutAdminRights',
-  'acl',
   'zeroTrust',
   'packetTest',
   'compiledPolicy',

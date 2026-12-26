@@ -800,13 +800,13 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(rulesState[0]!.source_cidr).toBe('100.64.10.0/24');
   });
 
-  it("18. A platform administrator does not take another organisation's rule for the network's own", async () => {
+  it("18. A platform administrator does not take another organization's rule for the network's own", async () => {
     rulesState = [{ ...mockRules[0]!, action: 'ACCEPT', organization_id: 'org-elsewhere' }];
     defaultPolicyState = 'open';
     vi.stubGlobal('fetch', setupFetchMock());
     renderAcls(['/acls'], 'super-admin');
     expect(await screen.findByText(/^Open network$/)).toBeInTheDocument();
-    expect(await screen.findByText('Another organisation')).toBeInTheDocument();
+    expect(await screen.findByText('Another organization')).toBeInTheDocument();
   });
 
   it('19. Holds the save back until the effect is known, and names what opens beside what is cut', async () => {
@@ -832,7 +832,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await waitFor(() => expect(screen.getByTestId('save-rule-button')).toBeEnabled());
     const panel = screen.getByTestId('acl-impact');
     expect(panel).toHaveTextContent('1 connection between devices would be cut or narrowed. 2 connections');
-    expect(panel).toHaveTextContent('applies to every organisation');
+    expect(panel).toHaveTextContent('applies to every organization');
   });
 
   it('20. Renews the words written for a rule that now does something else', async () => {

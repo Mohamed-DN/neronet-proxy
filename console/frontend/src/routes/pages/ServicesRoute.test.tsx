@@ -135,7 +135,7 @@ beforeEach(() => {
         return json({ authority: 'letsencrypt.org', terms: 'https://letsencrypt.org/terms.pdf' });
       }
       if (path.startsWith('/nodes')) return json({ nodes, total: nodes.length });
-      // As the server does: the accounts are a platform administrator's, the members their organisation's.
+      // As the server does: the accounts are a platform administrator's, the members their organization's.
       if (path.startsWith('/users')) return json({ error: 'Forbidden' }, 403);
       if (path === '/organizations/org-1/members') return json({ members: MEMBERS });
       return json({ error: 'not found' }, 404);

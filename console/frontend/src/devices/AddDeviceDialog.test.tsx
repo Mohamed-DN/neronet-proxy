@@ -111,7 +111,7 @@ describe('AddDeviceDialog', () => {
     );
   });
 
-  it('recognises a server whose taken name ended in a number, and not its neighbour', async () => {
+  it('recognizes a server whose taken name ended in a number, and not its neighbour', async () => {
     const user = userEvent.setup();
     renderUI(dialog('network_admin'));
     await user.click(screen.getByRole('radio', { name: t('agent.title') }));

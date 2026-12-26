@@ -53,7 +53,7 @@
     "title": "Integrity",
     "subtitle": "The check recalculates every fingerprint and compares it with the stored one, across the whole log.",
     "validHeadline": "Log intact: no changes found",
-    "validDesc": "Entries match their stored fingerprints. Attribution to organisations is shown below.",
+    "validDesc": "Entries match their stored fingerprints. Attribution to organizations is shown below.",
     "partialHeadline": "Log intact, but older entries are only partly verified",
     "partialDesc": "The links between entries are correct. Older entries do not protect every field, so a change to those fields would not be detected.",
     "unknownHeadline": "Links are correct, but it is unknown which fields are protected",
@@ -225,7 +225,7 @@
     "DECOY_PLACED": "Trap set",
     "DECOY_REMOVED": "Trap removed",
     "PRIVACY_CHANGED": "Privacy: how long things are kept changed",
-    "ORG_CREATE": "Organisation created",
+    "ORG_CREATE": "Organization created",
     "SHARED_SIGN_IN_CONNECTED": "Account connected to NeroID",
     "SHARED_SIGN_IN_DISCONNECTED": "Account disconnected from NeroID"
   }

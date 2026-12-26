@@ -1,6 +1,6 @@
 {
   "title": "Data erasure",
-  "description": "Erases an organisation’s data for good, which takes two administrators and cannot be undone.",
+  "description": "Erases an organization’s data for good, which takes two administrators and cannot be undone.",
   "refresh": "Refresh",
   "tabs": {
     "label": "Sections",
@@ -22,10 +22,10 @@
     "pendingAuth": "Waiting for the second administrator",
     "deadManSwitch": "Countdown",
     "armed": "Active and monitored",
-    "disarmed": "Inactive"
+    "disarmed": "Off"
   },
   "scope": {
-    "organization": "One organisation's data",
+    "organization": "One organization's data",
     "global": "All network data"
   },
   "filter": {
@@ -39,7 +39,7 @@
     "bannerTitle": "Two administrators",
     "bannerText": "Every erasure requires two different administrators. The person who requests it cannot approve it. An active legal hold blocks any erasure.",
     "requestBtn": "Request erasure",
-    "searchPlaceholder": "Search by organisation, who requested it, status...",
+    "searchPlaceholder": "Search by organization, who requested it, status...",
     "caption": "Erasure requests",
     "columns": {
       "target": "What to erase",
@@ -66,7 +66,7 @@
       "title": "Request permanent erasure",
       "description": "It becomes permanent when a second administrator approves it.",
       "targetType": "What to erase",
-      "targetId": "Organisation ID",
+      "targetId": "Organization ID",
       "targetIdPlaceholder": "For example org-123",
       "comment": "Reason (kept in the log)",
       "commentPlaceholder": "Reason or ticket number...",
@@ -75,17 +75,17 @@
       "confirmationHint": "Type exactly as shown: {{phrase}}",
       "cancel": "Cancel",
       "submit": "Send the erasure request",
-      "targetIdHint": "Your organisation is {{id}}."
+      "targetIdHint": "Your organization is {{id}}."
     },
     "approveModal": {
       "title": "Approve and erase the data for good",
-      "warning": "Warning: this organisation’s devices, rules, keys and groups are deleted and its people can no longer sign in. The log stays. Backups already made keep this data until they expire or you change the main key. There is no way back.",
-      "holdBlocked": "Blocked: an active legal hold applies to this organisation. Remove it first.",
+      "warning": "Warning: this organization’s devices, rules, keys and groups are deleted and its people can no longer sign in. The log stays. Backups already made keep this data until they expire or you change the main key. There is no way back.",
+      "holdBlocked": "Blocked: an active legal hold applies to this organization. Remove it first.",
       "initiatorLabel": "Requested by",
       "targetLabel": "What to erase",
       "commentLabel": "Reason for your approval",
       "commentPlaceholder": "Reason for approval...",
-      "confirmationPrompt": "I confirm I am a different administrator from the requester and authorise permanent erasure.",
+      "confirmationPrompt": "I confirm I am a different administrator from the requester and authorize permanent erasure.",
       "cancel": "Close without approving",
       "execute": "Erase the data for good"
     },
@@ -109,13 +109,13 @@
   },
   "legalHolds": {
     "bannerTitle": "Legal holds",
-    "bannerText": "A legal hold keeps the people of an organisation from erasing its data. Only those authorised remove it. It does not stop the erasure of the whole server.",
+    "bannerText": "A legal hold keeps the people of an organization from erasing its data. Only those authorized remove it. It does not stop the erasure of the whole server.",
     "imposeBtn": "Apply a legal hold",
-    "searchPlaceholder": "Search by organisation, reason, hold number...",
+    "searchPlaceholder": "Search by organization, reason, hold number...",
     "caption": "Legal holds",
     "columns": {
       "id": "Hold number",
-      "organization": "Organisation",
+      "organization": "Organization",
       "reason": "Legal reason (order or case)",
       "imposedBy": "Applied by",
       "createdAt": "Applied on",
@@ -131,8 +131,8 @@
     },
     "imposeModal": {
       "title": "Apply a legal hold",
-      "description": "Until you remove the hold, nobody can erase the data of this organisation by itself. Whoever runs the server can still erase everything.",
-      "organizationId": "Organisation ID",
+      "description": "Until you remove the hold, nobody can erase the data of this organization by itself. Whoever runs the server can still erase everything.",
+      "organizationId": "Organization ID",
       "organizationIdPlaceholder": "For example org-123",
       "reason": "Legal reason or order number",
       "reasonHint": "For example a case number or court order",
@@ -142,20 +142,20 @@
     },
     "releaseModal": {
       "title": "Remove the legal hold?",
-      "description": "Once the hold is removed, erasures for this organisation become possible again. Continue?",
+      "description": "Once the hold is removed, erasures for this organization become possible again. Continue?",
       "cancel": "Cancel",
       "confirm": "Remove the legal hold",
       "holdId": "Hold number",
-      "organization": "Organisation",
+      "organization": "Organization",
       "reason": "Reason"
     }
   },
   "dms": {
     "emergencyTitle": "Immediate erasure",
-    "emergencyBtn": "Erase all data now",
+    "emergencyBtn": "Erase all data",
     "emergencyModal": {
       "title": "Erase all network data?",
-      "warning": "The data of every organisation will be deleted, also under a legal hold. Backups already made remain. This cannot be undone.",
+      "warning": "The data of every organization will be deleted, also under a legal hold. Backups already made remain. This cannot be undone.",
       "phrasePrompt": "Type exactly {{phrase}} to confirm:",
       "phrase": "DESTROY EVERYTHING PERMANENTLY",
       "passwordPrompt": "Platform administrator’s password:",
@@ -178,7 +178,7 @@
     "reject": "The request was not rejected.",
     "purge": "The server refused the erasure. Check the password and try again.",
     "phraseMismatch": "The phrase does not match. Type exactly {{phrase}}.",
-    "targetRequired": "Enter the organisation ID.",
+    "targetRequired": "Enter the organization ID.",
     "certifyRequired": "Tick the box to confirm you are a different administrator.",
     "reasonRequired": "Enter the legal reason or order number."
   },
@@ -206,7 +206,7 @@
     "webhook": "Web address to tell when it erases",
     "webhookHint": "Optional. It gets a message as soon as the erasure begins.",
     "webhookGone": "The address of before does not stay: write it again.",
-    "loses": "If nobody confirms in time, the people, devices, rules and log of every organisation are erased for good, also under a legal hold. Backups already made remain.",
+    "loses": "If nobody confirms in time, the people, devices, rules and log of every organization are erased for good, also under a legal hold. Backups already made remain.",
     "keep": "Keep the phrase safe: every confirmation needs it.",
     "saved": "On. The first confirmation is due by {{deadline}}.",
     "offTitle": "Turn the automatic erasure off?",

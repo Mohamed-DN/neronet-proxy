@@ -122,13 +122,13 @@
       "qrAlt": "Codice QR per {{name}}",
       "getFile": "Scarica il file.",
       "getFileHere": "Scarica il file su questo dispositivo.",
-      "getFileMove": "Scarica il file e passalo all’altro dispositivo in privato, per esempio con un cavo o una chiavetta. Non per email.",
+      "getFileMove": "Scarica il file e passalo all’altro dispositivo in privato, per esempio con un cavo o una chiavetta. Non per e-mail.",
       "download": "Scarica il file",
       "copy": "Copia il testo",
       "copied": "Copiato.",
       "back": "Fatto",
       "later": "Lo faccio dopo",
-      "getFileApple": "Scarica il file e passalo al Mac o iPhone con AirDrop, un cavo o una chiavetta. Non per email."
+      "getFileApple": "Scarica il file e passalo al Mac o iPhone con AirDrop, un cavo o una chiavetta. Non per e-mail."
     },
     "how": {
       "note": "I nomi tra virgolette sono quelli dell'app WireGuard: possono comparire in inglese.",

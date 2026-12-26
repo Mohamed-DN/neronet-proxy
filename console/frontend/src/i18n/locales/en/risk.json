@@ -1,6 +1,6 @@
 {
   "title": "Risk",
-  "description": "A score from 0 to 100 for each device based on unusual behaviour; above 75 the device is blocked automatically.",
+  "description": "A score from 0 to 100 for each device based on unusual behavior; above 75 the device is blocked automatically.",
   "refresh": "Refresh",
   "band": {
     "low": "Low, below 40",
@@ -62,7 +62,7 @@
     }
   },
   "empty": {
-    "leaderboard": "No unusual behaviour",
+    "leaderboard": "No unusual behavior",
     "feed": "No reports"
   },
   "error": {

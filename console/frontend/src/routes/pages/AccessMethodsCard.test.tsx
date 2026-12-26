@@ -68,7 +68,7 @@ describe('AccessMethodsCard: switching a method off', () => {
   it('saves at once when no device is affected, after a preview', async () => {
     const u = userEvent.setup();
     const { calls, container } = render(NONE);
-    const awg = await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' });
+    const awg = await screen.findByRole('switch', { name: 'Networks that recognize VPNs (AmneziaWG)' });
     await expectNoAxeViolations(container);
     await u.click(awg);
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
@@ -79,7 +79,7 @@ describe('AccessMethodsCard: switching a method off', () => {
   it('does not save and names the devices when some would have no way to connect', async () => {
     const u = userEvent.setup();
     const { calls } = render({ ...NONE, strands: [{ id: 'd1', name: 'Ada phone' }], strands_total: 1 });
-    await u.click(await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' }));
+    await u.click(await screen.findByRole('switch', { name: 'Networks that recognize VPNs (AmneziaWG)' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('1 device would have no way to connect');
     expect(alert).toHaveTextContent('Ada phone');
@@ -93,7 +93,7 @@ describe('AccessMethodsCard: switching a method off', () => {
       reimport: [{ id: 'd2', name: 'Bruno laptop', access_method: 'amneziawg' }],
       reimport_total: 1
     });
-    await u.click(await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' }));
+    await u.click(await screen.findByRole('switch', { name: 'Networks that recognize VPNs (AmneziaWG)' }));
     const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(puts(calls)).toHaveLength(0);
@@ -114,7 +114,7 @@ describe('AccessMethodsCard: switching a method off', () => {
       reimport: [{ id: 'd2', name: 'Bruno laptop', access_method: 'amneziawg' }],
       reimport_total: 1
     });
-    await u.click(await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' }));
+    await u.click(await screen.findByRole('switch', { name: 'Networks that recognize VPNs (AmneziaWG)' }));
     const dialog = await screen.findByRole('dialog');
     await u.click(within(dialog).getByRole('button', { name: 'Keep it on' }));
     expect(puts(calls)).toHaveLength(0);
@@ -123,7 +123,7 @@ describe('AccessMethodsCard: switching a method off', () => {
   it('shows the devices when the server refuses the save itself', async () => {
     const u = userEvent.setup();
     render(NONE, 409);
-    await u.click(await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' }));
+    await u.click(await screen.findByRole('switch', { name: 'Networks that recognize VPNs (AmneziaWG)' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ada phone');
   });
 
@@ -139,12 +139,12 @@ describe('AccessMethodsCard: switching a method off', () => {
 describe('AccessMethodsCard: a newer AmneziaWG (ADR 0063)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('says so only when the organisation still uses the older parameters', async () => {
+  it('says so only when the organization still uses the older parameters', async () => {
     const first = render(NONE, 200, { ...SETTINGS, amneziawg_upgrade: true });
     expect(await screen.findByText(/A newer AmneziaWG is ready/)).toBeInTheDocument();
     first.unmount();
     render(NONE);
-    await screen.findByRole('switch', { name: 'Networks that recognise VPNs (AmneziaWG)' });
+    await screen.findByRole('switch', { name: 'Networks that recognize VPNs (AmneziaWG)' });
     expect(screen.queryByText(/A newer AmneziaWG is ready/)).toBeNull();
   });
 });

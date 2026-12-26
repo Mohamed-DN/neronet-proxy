@@ -12,7 +12,7 @@ import SettingsRoute from './SettingsRoute';
 import { setLanguage } from '../../i18n';
 
 // The page used to keep every setting in local state and pretend to apply it. It now
-// reads the organisation from the control plane and saves with PUT.
+// reads the organization from the control plane and saves with PUT.
 
 function authFor(role: string, withOrg = true) {
   const user = { id: 'u1', username: 'owner', role, ...(withOrg ? { organization_id: 'org-a' } : {}) };
@@ -207,9 +207,9 @@ describe('SettingsRoute', () => {
     await waitFor(() => expect(puts).toEqual([{ default_policy: 'deny', max_netmap_staleness_seconds: 600 }]));
   });
 
-  it('refuses to save, and calls nothing, when the session has no organisation', async () => {
+  it('refuses to save, and calls nothing, when the session has no organization', async () => {
     const { calls } = render({ withOrg: false });
-    expect(await screen.findByText(/not linked to an organisation/i)).toBeInTheDocument();
+    expect(await screen.findByText(/not linked to an organization/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save: Traffic with no rule' })).toBeNull();
     const urls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => u);
     expect(urls.some((u) => u.includes('org-default'))).toBe(false);
@@ -228,7 +228,7 @@ describe('SettingsRoute', () => {
     await screen.findByDisplayValue('300');
     await u.click(screen.getByRole('button', { name: 'Save: Traffic with no rule' }));
     expect(
-      await screen.findByText("Only the organisation's owner or an administrator can change these settings.")
+      await screen.findByText("Only the organization's owner or an administrator can change these settings.")
     ).toBeInTheDocument();
   });
 
@@ -315,7 +315,7 @@ describe('SettingsRoute', () => {
     ).toBeInTheDocument();
   });
 
-  it('says what to do when the organisation has no gateway yet', async () => {
+  it('says what to do when the organization has no gateway yet', async () => {
     render({ role: 'admin', gateways: [] });
     expect(await screen.findByText('No gateway yet: add one to connect phones and computers.')).toBeInTheDocument();
   });
@@ -356,7 +356,7 @@ describe('SettingsRoute', () => {
     const { accessPuts } = render({ role: 'admin' });
     expect(await screen.findByRole('heading', { level: 2, name: 'Ways to connect' })).toBeInTheDocument();
     const wss = await screen.findByRole('switch', { name: /Networks that block VPNs \(port 443\)/ });
-    const awg = screen.getByRole('switch', { name: /Networks that recognise VPNs \(AmneziaWG\)/ });
+    const awg = screen.getByRole('switch', { name: /Networks that recognize VPNs \(AmneziaWG\)/ });
     expect(wss).toBeChecked();
     expect(awg).not.toBeChecked();
     expect(screen.queryByRole('button', { name: 'Regenerate the parameters' })).toBeNull();
@@ -390,9 +390,9 @@ describe('SettingsRoute', () => {
     render({ role: 'member' });
     const wss = await screen.findByRole('switch', { name: /Networks that block VPNs/ });
     expect(wss).toBeDisabled();
-    expect(screen.getByRole('switch', { name: /Networks that recognise VPNs/ })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /Networks that recognize VPNs/ })).toBeDisabled();
     expect(
-      screen.getByText(/Only the organisation owner or an administrator can change the ways to connect/)
+      screen.getByText(/Only the organization owner or an administrator can change the ways to connect/)
     ).toBeInTheDocument();
   });
 

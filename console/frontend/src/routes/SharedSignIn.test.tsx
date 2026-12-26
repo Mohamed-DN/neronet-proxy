@@ -141,7 +141,7 @@ describe('the button on the sign-in page', () => {
     answers['/auth/login'] = { status: 403, body: { error: 'x', code: 'use_shared_sign_in' } };
     open(LOGIN_PATH);
     const button = await neroId();
-    await userEvent.type(screen.getByLabelText('Username or email'), 'anna');
+    await userEvent.type(screen.getByLabelText('Username or e-mail'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'right{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('your account signs in with NeroID only');
     expect(button).toHaveFocus();

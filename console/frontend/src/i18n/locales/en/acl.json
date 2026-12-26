@@ -49,8 +49,8 @@
     "confirmTitle": "Change the rule for traffic with no rule?",
     "confirmAllow": "Allow traffic with no rule",
     "confirmDeny": "Block traffic with no rule",
-    "confirmDescAllow": "Traffic no rule covers will be allowed on every device in the organisation. If you have an allow rule, the network stays closed to what the rules do not allow.",
-    "confirmDescDeny": "Traffic no rule covers will be blocked on every device in the organisation.",
+    "confirmDescAllow": "Traffic no rule covers will be allowed on every device in the organization. If you have an allow rule, the network stays closed to what the rules do not allow.",
+    "confirmDescDeny": "Traffic no rule covers will be blocked on every device in the organization.",
     "noEffect": "An allow rule exists, so what no rule allows is blocked whatever you choose here."
   },
   "form": {
@@ -162,7 +162,7 @@
     "refusedTitle": "Not saved: it would break these checks. Change the rule or delete the check.",
     "failuresTitle": "Checks that would fail",
     "failureLine": "{{packet}}: should be {{expect}}, would become {{got}}",
-    "organization": "Organisation {{org}}"
+    "organization": "Organization {{org}}"
   },
   "services": {
     "all": "Everything",
@@ -213,7 +213,7 @@
     "truncated": "There are more changes than this list shows.",
     "useProtect": "Protect one device instead",
     "useProtectWhy": "This is the first allow rule, so it closes everything else on the network.",
-    "everyOrganization": "This rule applies to every organisation on this server. The list shows only yours.",
+    "everyOrganization": "This rule applies to every organization on this server. The list shows only yours.",
     "internet": "This rule also decides what reaches the internet through an exit. The list shows only connections between devices."
   },
   "protect": {
@@ -235,7 +235,7 @@
     },
     "tooMany": "This takes {{count}} rules, and at most {{max}} can be saved together. Choose fewer devices or services."
   },
-  "otherOrganization": "Another organisation",
+  "otherOrganization": "Another organization",
   "rest": "Everything else",
   "appliedBy_one": "Applied by {{count}} device",
   "appliedBy_other": "Applied by {{count}} devices",

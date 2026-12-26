@@ -1,7 +1,7 @@
 {
   "panel": {
     "title": "Inviti",
-    "description": "Manda un link a chi deve entrare. Sceglie da sé nome utente e password, da qualsiasi rete.",
+    "description": "Invia un link a chi deve entrare. Sceglie da sé nome utente e password, da qualsiasi rete.",
     "invite": "Invita una persona",
     "organisation": "Organizzazione",
     "tableCaption": "Inviti di questa organizzazione",
@@ -22,8 +22,7 @@
     "withdraw": "Ritira",
     "withdrawLabel": "Ritira l'invito per {{name}}",
     "empty": {
-      "title": "Nessun invito",
-      "body": "Invita una persona per darle accesso senza scegliere tu la sua password."
+      "title": "Nessun invito"
     },
     "loadFailed": "Non è stato possibile caricare gli inviti.",
     "noOrganisation": "Non gestisci nessuna organizzazione, quindi non puoi invitare nessuno."
@@ -40,10 +39,10 @@
     "description": "Ricevi un link e un codice da mandare. La persona sceglie da sé nome utente e password.",
     "name": "Per chi è",
     "nameHint": "Facoltativo. Lo vedi solo tu, per riconoscere l'invito nell'elenco.",
-    "email": "Email",
+    "email": "E-mail",
     "emailHint": "Facoltativo. L'account avrà questo indirizzo e la persona potrà accedere anche con quello. Non può cambiarlo da sé.",
     "emailTaken": "Questo indirizzo appartiene già a qualcuno che può entrare: invitalo con un altro, o lascia vuoto.",
-    "emailInvalid": "Questo non è un indirizzo email valido.",
+    "emailInvalid": "Questo non è un indirizzo e-mail valido.",
     "role": "Ruolo",
     "lifetime": "Valido per",
     "days_one": "{{count}} giorno",

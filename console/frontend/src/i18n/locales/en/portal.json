@@ -122,13 +122,13 @@
       "qrAlt": "QR code for {{name}}",
       "getFile": "Download the file.",
       "getFileHere": "Download the file on this device.",
-      "getFileMove": "Download the file and pass it to the other device privately, for example with a cable or a USB stick. Not by email.",
+      "getFileMove": "Download the file and pass it to the other device privately, for example with a cable or a USB stick. Not by e-mail.",
       "download": "Download the file",
       "copy": "Copy the text",
       "copied": "Copied.",
       "back": "Done",
       "later": "I'll do it later",
-      "getFileApple": "Download the file and pass it to the Mac or iPhone with AirDrop, a cable or a USB stick. Not by email."
+      "getFileApple": "Download the file and pass it to the Mac or iPhone with AirDrop, a cable or a USB stick. Not by e-mail."
     },
     "how": {
       "note": "The names in quotes are the ones in the WireGuard app.",
@@ -181,7 +181,7 @@
     },
     "exit": {
       "toggle": "All traffic through the network",
-      "hint": "The sites and apps you use also go through your organisation's network. Useful on public Wi-Fi.",
+      "hint": "The sites and apps you use also go through your organization's network. Useful on public Wi-Fi.",
       "picker": "Where the traffic goes through",
       "offline": " (not answering now)",
       "privacy": "Whoever runs the network can see which sites you connect to, but not what you send to protected (HTTPS) sites.",
@@ -203,7 +203,7 @@
       "copied": "Command copied.",
       "import": "Import this second file into the WireGuard app and turn it on instead of the first one. It uses the same keys but goes through the command above.",
       "download": "Download the file for blocked networks",
-      "secret": "The command contains an address reserved for your organisation: do not publish it or share it outside your team.",
+      "secret": "The command contains an address reserved for your organization: do not publish it or share it outside your team.",
       "phones": "On iPhone and Android the WireGuard app cannot use this method."
     },
     "method": {
@@ -217,7 +217,7 @@
         "body": "For hotels, offices and guest Wi-Fi that only let the web through. It is slower and needs one more program on the computer."
       },
       "amneziawg": {
-        "title": "Network that recognises VPNs",
+        "title": "Network that recognizes VPNs",
         "body": "For networks that spot and stop connections like this one. It uses the AmneziaWG app instead of WireGuard."
       },
       "vless-reality": {

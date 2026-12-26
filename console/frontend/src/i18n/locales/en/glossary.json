@@ -11,7 +11,7 @@
     },
     "registration": {
       "term": "Registration",
-      "body": "The step that authorises a device to join the network."
+      "body": "The step that authorizes a device to join the network."
     },
     "overlayAddress": {
       "term": "Network address",
@@ -26,7 +26,7 @@
       "body": "Checks on the device's state, such as encrypted disk, firewall and system version."
     },
     "notReported": {
-      "term": "Not reported yet",
+      "term": "Not received",
       "body": "The device has not sent this information yet: it does not mean it failed the check."
     },
     "quarantine": {
@@ -43,7 +43,7 @@
     },
     "accessRules": {
       "term": "Access rules",
-      "body": "The list that decides which devices may communicate, by address and port. If no rule allows it, communication is blocked."
+      "body": "The list that decides which devices may talk to each other, and for what. With at least one rule that allows, everything else is blocked. Without one, \"Traffic with no rule\" in Settings decides."
     },
     "path": {
       "term": "Path",
@@ -119,7 +119,7 @@
     },
     "riskScore": {
       "term": "Risk score",
-      "body": "A number estimating how risky a device's behaviour looks. Above 75 it is flagged as high risk."
+      "body": "A number from 0 to 100 for how unusual a device's behavior is. Above 75 the device is blocked automatically."
     },
     "connectionTest": {
       "term": "Connection test",
@@ -128,10 +128,6 @@
     "withoutAdminRights": {
       "term": "Without administrator rights",
       "body": "The device runs the software without the system's highest permissions, which limits damage if it is breached."
-    },
-    "acl": {
-      "term": "ACL (zero-trust)",
-      "body": "A list of rules that decides which devices may talk to each other and on which ports. Nothing is allowed unless a rule allows it."
     },
     "zeroTrust": {
       "term": "Zero-trust",
@@ -150,7 +146,7 @@
       "body": "A number that goes up with each rule change and shows which one each device has."
     },
     "auditChain": {
-      "term": "Audit chain",
+      "term": "Log chain",
       "body": "Each log entry contains the fingerprint of the one before, so a change shows up."
     },
     "checkpoint": {
@@ -174,24 +170,24 @@
       "body": "The keys that protect the data are erased for good: without keys, the data cannot be read."
     },
     "dualAuthorization": {
-      "term": "Dual authorisation (four eyes)",
+      "term": "Dual authorization (four eyes)",
       "body": "A sensitive action needs the approval of two different people."
     },
     "legalHold": {
       "term": "Legal hold",
-      "body": "A legal duty: while it lasts, the organisation’s data is not erased."
+      "body": "A legal duty: while it lasts, the organization’s data is not erased."
     },
     "deadMansSwitch": {
-      "term": "Dead man's switch",
-      "body": "If the owner does not confirm they are there within a set time, the data is erased."
+      "term": "Countdown",
+      "body": "If no platform administrator confirms in time that they are there, the server erases itself."
     },
     "warrantCanary": {
       "term": "Warrant canary",
       "body": "A signed statement that is renewed: if it stops, something may have happened. NeroNet publishes none by itself."
     },
     "splitTunneling": {
-      "term": "Split tunneling",
-      "body": "Some apps are excluded from the protected tunnel and connect directly to the internet."
+      "term": "Apps outside the VPN",
+      "body": "Apps that connect to the Internet directly, without going through the protected network."
     },
     "netmap": {
       "term": "Netmap / validity limit",
@@ -211,7 +207,7 @@
     },
     "preAuthKey": {
       "term": "Pre-auth key",
-      "body": "A one-time key that authorises a device to join the network."
+      "body": "A one-time key that authorizes a device to join the network."
     },
     "wireguardConfig": {
       "term": "WireGuard configuration",
@@ -233,15 +229,15 @@
   "roles": {
     "super-admin": {
       "term": "Platform administrator",
-      "body": "Manages every organisation on this server."
+      "body": "Manages every organization on this server."
     },
     "owner": {
       "term": "Owner",
-      "body": "Has full control of the organisation, including erasing its data."
+      "body": "Has full control of the organization, including erasing its data."
     },
     "admin": {
       "term": "Administrator",
-      "body": "Manages people, devices and rules in the organisation."
+      "body": "Manages people, devices and rules in the organization."
     },
     "network_admin": {
       "term": "Network administrator",

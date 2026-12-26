@@ -144,7 +144,7 @@ describe('DeviceGatewayCard', () => {
     expect(screen.queryByText(/now goes through/)).not.toBeInTheDocument();
   });
 
-  it('offers no move when the organisation has one gateway, and says where to add another', async () => {
+  it('offers no move when the organization has one gateway, and says where to add another', async () => {
     render({ gateways: [HQ] });
     expect(await screen.findByText('There is no other gateway. Add one in Settings.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move device' })).not.toBeInTheDocument();

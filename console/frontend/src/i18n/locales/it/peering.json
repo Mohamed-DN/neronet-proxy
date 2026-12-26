@@ -66,13 +66,14 @@
     "title": "Incolla un codice",
     "body": "Incolla il codice ricevuto dall'amministratore dell'altra rete. Il codice viene controllato prima di essere accettato.",
     "placeholder": "Incolla qui il codice…",
-    "submit": "Controlla e accetta il codice",
+    "submit": "Accetta il codice",
     "invalid": "Il codice non è valido o è danneggiato. Chiedi all'altra rete di inviarne uno nuovo.",
     "failed": "Il collegamento non è stato accettato.",
     "accepted": "Codice accettato: il collegamento è stato creato.",
     "fingerprintTitle": "Impronta dell'altra rete",
     "fingerprintBody": "Chiedi all'altro amministratore di leggerti questa impronta al telefono o di persona. Accetta solo se coincide.",
-    "fingerprintConfirm": "L'impronta coincide, accetta il codice"
+    "fingerprintConfirm": "L'impronta coincide, accetta il codice",
+    "label": "Codice"
   },
   "empty": {
     "title": "Nessuna rete collegata",

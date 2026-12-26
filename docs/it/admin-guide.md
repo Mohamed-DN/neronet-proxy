@@ -332,7 +332,7 @@ tentativi in 15 minuti per confermare la presenza, e cinque con la password dell
 chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
 impostare le password nascoste.
 
-Che cosa cancella, come anche **Cancella tutti i dati ora**: tutte le organizzazioni con persone, dispositivi, regole e
+Che cosa cancella, come anche **Cancella tutti i dati**: tutte le organizzazioni con persone, dispositivi, regole e
 registro, anche sotto blocco legale. Restano le copie di sicurezza, il file delle impostazioni, i log del server e quello che
 sta sui dispositivi e sui server dei file. Il server è poi come nuovo, e al riavvio **torna valida la prima password scritta
 nel suo file delle impostazioni**: mettetene prima una nuova.

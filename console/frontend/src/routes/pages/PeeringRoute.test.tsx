@@ -150,8 +150,8 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     renderPage();
 
     await user.click(await screen.findByRole('tab', { name: 'Paste a code' }));
-    await user.type(screen.getByRole('textbox', { name: 'Paste a code' }), code);
-    await user.click(screen.getByRole('button', { name: 'Check and accept the code' }));
+    await user.type(screen.getByRole('textbox', { name: 'Code' }), code);
+    await user.click(screen.getByRole('button', { name: 'Accept the code' }));
 
     expect(await screen.findByText(FINGERPRINT)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'The fingerprint matches, accept the code' }));

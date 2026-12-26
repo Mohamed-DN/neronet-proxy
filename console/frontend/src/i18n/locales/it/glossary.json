@@ -26,7 +26,7 @@
       "body": "Le verifiche sullo stato del dispositivo, come disco cifrato, firewall e versione del sistema."
     },
     "notReported": {
-      "term": "Non ancora segnalato",
+      "term": "Non ricevuto",
       "body": "Il dispositivo non ha ancora inviato questa informazione: non significa che abbia fallito il controllo."
     },
     "quarantine": {
@@ -43,7 +43,7 @@
     },
     "accessRules": {
       "term": "Regole di accesso",
-      "body": "L'elenco che decide quali dispositivi possono comunicare, per indirizzo e porta. Se nessuna regola lo permette, la comunicazione è vietata."
+      "body": "L'elenco che decide quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che permette, tutto il resto è bloccato. Senza, decide \"Traffico senza regola\" nelle Impostazioni."
     },
     "path": {
       "term": "Percorso",
@@ -119,7 +119,7 @@
     },
     "riskScore": {
       "term": "Punteggio di rischio",
-      "body": "Un numero che stima quanto il comportamento di un dispositivo sembra rischioso. Sopra 75 viene segnalato come rischio alto."
+      "body": "Un numero da 0 a 100 che stima quanto il comportamento di un dispositivo è insolito. Sopra 75 il dispositivo viene bloccato in automatico."
     },
     "connectionTest": {
       "term": "Verifica del collegamento",
@@ -128,10 +128,6 @@
     "withoutAdminRights": {
       "term": "Senza privilegi di amministratore",
       "body": "Il dispositivo esegue il software senza i permessi più alti del sistema, il che riduce i danni in caso di intrusione."
-    },
-    "acl": {
-      "term": "Regole di accesso (ACL)",
-      "body": "Un elenco di regole che decide quali dispositivi possono parlarsi e su quali porte. Nulla è permesso se una regola non lo consente."
     },
     "zeroTrust": {
       "term": "Nessuna fiducia automatica",
@@ -182,16 +178,16 @@
       "body": "Un obbligo di legge: finché c’è, i dati dell’organizzazione non si cancellano."
     },
     "deadMansSwitch": {
-      "term": "Controllo di presenza",
-      "body": "Se il proprietario non conferma di esserci entro un tempo stabilito, i dati vengono cancellati."
+      "term": "Conto alla rovescia",
+      "body": "Se nessun amministratore della piattaforma conferma in tempo di esserci, il server si svuota da solo."
     },
     "warrantCanary": {
       "term": "Segnale di trasparenza",
       "body": "Una dichiarazione firmata e rinnovata: se non viene più rinnovata, qualcosa può essere successo. NeroNet non ne pubblica da solo."
     },
     "splitTunneling": {
-      "term": "App fuori dal tunnel",
-      "body": "Alcune app escluse dal tunnel protetto e collegate direttamente a Internet."
+      "term": "App fuori dalla VPN",
+      "body": "App che si collegano a Internet direttamente, senza passare dalla rete protetta."
     },
     "netmap": {
       "term": "Elenco dei dispositivi e limite di validità",
