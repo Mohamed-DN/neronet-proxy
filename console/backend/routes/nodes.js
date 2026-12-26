@@ -266,6 +266,9 @@ function verifyNodeAccess(node, user, isMutating = false) {
 
   // Regular member can only access their own node
   if (node.user_id === user.id) {
+    if (isMutating && DevicePersonService.givenToAnother(node, user)) {
+      return { error: 403, message: 'This device belongs to another person now: an administrator can change it' };
+    }
     return { ok: true };
   }
 

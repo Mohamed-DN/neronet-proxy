@@ -122,6 +122,24 @@ describe('The person behind a device', () => {
     for (const identity of (await identities()).values()) assert.ok(!('person_id' in identity), identity.node_id);
   });
 
+  it('may be seen by who enrolled it, and changed only by its person and an administrator', async () => {
+    const as = (who) => ({ Authorization: `Bearer ${fx.tokens[who]}` });
+    const answers = async (who) => [
+      (await request(app).get('/api/nodes/node-phone').set(as(who))).status,
+      (await request(app).put('/api/nodes/node-phone').set(as(who)).send({ name: 'node-phone' })).status,
+      (await request(app).put('/api/devices/node-phone/exit').set(as(who)).send({ exit_node_id: null })).status
+    ];
+    await pool.query("UPDATE nodes SET user_id = $1 WHERE id = 'node-phone'", [fx.ids.memberA]);
+    await pool.query("UPDATE organizations SET exit_self_service = TRUE WHERE id = $1", [org]);
+    assert.deepStrictEqual(await answers('memberA'), [200, 200, 200]);
+    await pool.query("UPDATE nodes SET person_user_id = $1 WHERE id = 'node-phone'", [fx.ids.memberA]);
+    assert.deepStrictEqual(await answers('memberA'), [200, 200, 200]);
+    await pool.query("UPDATE nodes SET person_user_id = $1 WHERE id = 'node-phone'", [fx.ids.ownerA]);
+    assert.deepStrictEqual(await answers('memberA'), [200, 403, 403]);
+    assert.deepStrictEqual(await answers('ownerA'), [200, 200, 200]);
+    await pool.query("UPDATE nodes SET user_id = $1 WHERE id = 'node-phone'", [fx.ids.ownerA]);
+  });
+
   it('takes the person who signed in on the device, until the session ends', async () => {
     assert.ok(await moves(() => signIn('s1', 'node-laptop', fx.ids.memberA)));
     assert.deepStrictEqual(await personOf('node-laptop'), [fx.ids.memberA, 'signed-in']);

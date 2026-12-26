@@ -365,13 +365,14 @@ router.put('/:id/exit', async (req, res, next) => {
     const pool = getPgPool();
     const device = (
       await pool.query(
-        `SELECT id, user_id, exit_allow_lan FROM nodes
+        `SELECT id, user_id, person_user_id, exit_allow_lan FROM nodes
           WHERE id = $1 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $2`,
         [req.params.id, org]
       )
     ).rows[0];
     if (!device) return res.status(404).json({ error: `no device ${req.params.id}` });
-    if (!(await ExitService.mayChooseExit(req.user, org, { ownerId: device.user_id }))) {
+    const theirs = administers(req.user) || !DevicePersonService.givenToAnother(device, req.user);
+    if (!theirs || !(await ExitService.mayChooseExit(req.user, org, { ownerId: device.user_id }))) {
       return res.status(403).json({ error: 'exit_not_permitted', code: 'exit_not_permitted' });
     }
     // Reaching the exit's private networks is an administrator's decision only.
@@ -565,6 +566,7 @@ router.post('/profile', async (req, res, next) => {
       (
         await getPgPool().query(
           `SELECT gateway_node_id, exit_node_id FROM nodes WHERE id = $1 AND user_id = $2 AND device_kind = 'profile'
+              AND COALESCE(person_user_id, user_id) = user_id
               AND COALESCE(organization_id, 'org-default') = $3`,
           [replaces, req.user.id, orgOf(req)]
         )
