@@ -85,6 +85,21 @@ function roleFrom(config, claims) {
   return mapGroupsToOrgRole(groups, config.group_mappings);
 }
 
+/** roleFrom, and a no is remembered: the password that a connected person has here is no way around it. */
+async function askRole(config, claims) {
+  try {
+    return roleFrom(config, claims);
+  } catch (err) {
+    if (err.code === 'no_access') {
+      await getPgPool().query(
+        'UPDATE users SET provider_refused_at = NOW() WHERE oidc_idp_id = $1 AND oidc_sub = $2 AND provider_refused_at IS NULL',
+        [config.id, claims.sub]
+      );
+    }
+    throw err;
+  }
+}
+
 async function saveOidcConfig(
   organizationId,
   {
@@ -239,7 +254,7 @@ async function comeBack({ code, state, sealedPending, purpose, accept = () => {}
   try {
     const redeemed = await Protocol.redeemCode(config, code, pending);
     ({ refreshToken } = redeemed);
-    const role = roleFrom(config, redeemed.claims);
+    const role = await askRole(config, redeemed.claims);
     const result = await use({ config, pending, role, ...redeemed });
     await noteWorking(config);
     return result;
@@ -350,6 +365,9 @@ async function inTransaction(work) {
  * organisation or runs the platform keeps what they are.
  */
 async function applyRole(client, user, organizationId, mappedRole) {
+  await client.query('UPDATE users SET provider_refused_at = NULL WHERE id = $1 AND provider_refused_at IS NOT NULL', [
+    user.id
+  ]);
   const membership = (
     await client.query('SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE', [
       user.id,
@@ -492,6 +510,7 @@ module.exports = {
   mapGroupsToRole,
   mapGroupsToOrgRole,
   roleFrom,
+  askRole,
   saveOidcConfig,
   getOidcConfig,
   getConfigById,
