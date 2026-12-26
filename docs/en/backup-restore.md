@@ -47,7 +47,8 @@ A live restore also moves the version counters in `mesh_epochs` ahead, so that n
 rules for a version it already holds.
 
 It also gives every armed dead man's switch its whole time again, a day at least, and prints them: nobody could check in
-meanwhile, and an overdue one would erase the restored server a minute after it starts. It prints the accounts with a
+meanwhile, and an overdue one would erase the restored server a minute after it starts. The web address that the switch of
+the platform tells is taken off, since this may be a copy beside the real server: set the switch again if it should stay. It prints the accounts with a
 date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
 
 The same goes for a server that was **switched off for longer than its dead man's switch allows**. If you do not want it

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 
 import { useAnybodyHears } from '../../../services/queries/alerts';
 import { formatDateTime } from '../../../i18n/format';
-import { useServerDisk, useServerStop } from '../../../services/queries/storage';
+import { useErasesAt, useServerDisk, useServerStop } from '../../../services/queries/storage';
 import { cn } from '../../../ui/cn';
 import { Hint } from '../../../ui/Hint';
 import { ROUTES } from '../../paths';
@@ -17,8 +17,20 @@ export function TakeCare() {
   const heard = useAnybodyHears();
   const { data: disk } = useServerDisk();
   const { data: stop } = useServerStop();
+  const { data: erasesAt } = useErasesAt();
   return (
     <>
+      {erasesAt && (
+        <div role="alert" className="border-l-2 border-danger pl-3 text-body text-ink">
+          <p className="font-medium">{t('care.erases', { date: formatDateTime(i18n.language, erasesAt) })}</p>
+          <Link
+            to={`${ROUTES.nuke}?tab=countdown`}
+            className="underline underline-offset-4 focus-visible:outline-focus"
+          >
+            {t('care.erasesAction')}
+          </Link>
+        </div>
+      )}
       {disk && (
         <div
           role="alert"

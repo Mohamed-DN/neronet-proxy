@@ -310,14 +310,20 @@ out. The command says until when: sign in and check in to it straight away, or s
 
 ### The dead man's switch of the whole platform
 
-It erases everything on the server when nobody checks in to it in time. There is one, the one that was set last. Setting
-it asks for the administrator's own password and takes from 1 to 366 days (`POST /api/nuke/owner-dms/setup`); the audit
-trail records who did it and whose it replaced, and every platform administrator sees it under **Permanent data erasure > Presence check and signals**.
+It erases everything on the server when nobody checks in to it in time. It is off until a platform administrator turns it on,
+under **Data erasure > Countdown**. That asks for their own password and for a phrase, which every check-in needs, and takes from 7 to
+366 days. **Change** and **Turn off** are in the same place. Every platform administrator sees who set it and until when, gets
+an [alert](#alerts-on-your-phone-or-computer) when somebody sets it or turns it off, and one each day when it is about to run
+out, from a week before at most. The overview says so in red as well.
 It goes with the account of whoever set it. Once it has run out it cannot be stopped: a server that is switched off
 half way goes on when it starts again. Before that, the time in which the server was off for more than five
 minutes is given back, because nobody could check in: whoever can keep the server switched off can also keep the switch waiting. A session has five attempts in 15 minutes to check
 in, and five with the administrator's password. That password is also asked before another platform administrator is
 created or deleted, before somebody's password is changed and before the hidden passwords are set.
+
+What it erases, as does **Erase all data now**: every organisation with its people, devices, rules and log, also under a legal hold.
+Backups, the settings file, the logs of the server and what is stored on devices and file servers stay. The server is then
+as new, and at its next start **the first password in its settings file is valid again**: put a new one there first.
 
 ### Erasing an organisation takes two people
 

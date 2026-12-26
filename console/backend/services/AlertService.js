@@ -28,6 +28,11 @@ const FORGOTTEN_DAYS = 7;
 const QUIET_MINUTES = 60;
 /** The least time between two alerts from one cause: whoever controls it can always make more. */
 const CAUSE_MINUTES = 10;
+/** How long before the switch of the platform erases everything it is told, each day again. */
+const ERASE_SOON = "LEAST(d.heartbeat_interval_seconds / 4 * INTERVAL '1 second', INTERVAL '7 days')";
+/** The switch that erases soon. While nothing has looked at it for minutes its date may still move: the time off is given back. */
+const ERASING_SOON = `d.switch_tier = 'owner_global' AND d.status = 'active' AND d.next_deadline_at < NOW() + ${ERASE_SOON}
+     AND d.updated_at BETWEEN NOW() - INTERVAL '5 minutes' AND NOW() + INTERVAL '5 minutes'`;
 /** What the private half of the identity is sealed for. No organisation has this id. */
 const SEALED_FOR = 'server:push';
 /** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
@@ -184,6 +189,18 @@ const OPEN = `
          'the-server', NULL, TRUE
     FROM server_disk d WHERE d.level <> 'fine' AND d.measured_at > NOW() - INTERVAL '10 minutes'
   UNION ALL
+  -- The switch of the platform erases everything soon (ADR 0081): told with a quarter of its time left, or a week, and then
+  -- once a day.
+  SELECT 'erase-soon:' || FLOOR(EXTRACT(EPOCH FROM d.next_deadline_at - NOW()) / 86400)::int || ':'
+           || EXTRACT(EPOCH FROM d.last_heartbeat_at)::bigint, 'erase-soon', '${DEFAULT_ORG}', NULL, NULL, TRUE
+    FROM dead_man_switch d WHERE ${ERASING_SOON}
+  UNION ALL
+  -- Somebody set it, changed it or turned it off. Also whoever did it is told: it may be another person with their password.
+  SELECT 'erase-changed:' || a.id, CASE a.event_type WHEN 'NUKE_SWITCH_OFF' THEN 'erase-off' ELSE 'erase-set' END,
+         '${DEFAULT_ORG}', NULL, NULL, TRUE
+    FROM audit_events a
+   WHERE a.event_type IN ('NUKE_SWITCH_SET', 'NUKE_SWITCH_OFF') AND a.created_at > NOW() - INTERVAL '1 day'
+  UNION ALL
   -- This server was off (ServerStops.js). Told once the devices had time to come back, so that it can say whether they did.
   SELECT 'server-off:' || EXTRACT(EPOCH FROM o.stopped_at)::bigint, 'server-off', '${DEFAULT_ORG}', NULL, NULL, TRUE
     FROM server_stops o WHERE $1 AND o.back_at > NOW() - INTERVAL '1 day'
@@ -263,6 +280,21 @@ async function anybodyHears(organizationId) {
     `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
       WHERE b.organization_id = $1 AND b.failed_at IS NULL AND (${RUNS_IT}) LIMIT 1`,
     [organizationId]
+  );
+  return rowCount === 1;
+}
+
+/** When the switch of the platform erases everything, once that is near enough to be told; null before. */
+async function erasesSoonAt() {
+  const { rows } = await getPgPool().query(`SELECT d.next_deadline_at FROM dead_man_switch d WHERE ${ERASING_SOON}`);
+  return rows[0]?.next_deadline_at ?? null;
+}
+
+/** Whether what concerns the whole server reaches somebody who runs it. */
+async function platformHears() {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
+      WHERE b.failed_at IS NULL AND u.role = 'super-admin' AND (${RUNS_IT}) LIMIT 1`
   );
   return rowCount === 1;
 }
@@ -427,7 +459,7 @@ async function tellAll(fresh, server, only = null) {
   const concerns = (browser, f) => {
     if (f.kind === 'password') return f.about === browser.user_id;
     if (f.about === browser.user_id) return false;
-    if (f.kind === 'server-disk' || f.kind === 'server-off') return browser.on_platform;
+    if (f.kind.startsWith('erase-') || f.kind.startsWith('server-')) return browser.on_platform;
     // Who runs the platform hears of every organisation's: in one of a single person nobody else could.
     if (f.kind === 'administrator' && browser.on_platform) return true;
     if (f.platform) return false;
@@ -509,6 +541,8 @@ module.exports = {
   mayHear,
   addBrowser,
   anybodyHears,
+  platformHears,
+  erasesSoonAt,
   catchUp,
   removeBrowser,
   trial,

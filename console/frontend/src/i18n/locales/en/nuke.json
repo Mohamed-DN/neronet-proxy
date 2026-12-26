@@ -23,7 +23,6 @@
     "pendingAuth": "Waiting for the second administrator",
     "allClear": "Nothing needs action",
     "deadManSwitch": "Countdown",
-    "dmsHint": "Network owner check",
     "armed": "Active and monitored",
     "disarmed": "Inactive"
   },
@@ -112,7 +111,7 @@
   },
   "legalHolds": {
     "bannerTitle": "Legal holds: data cannot be erased",
-    "bannerText": "A legal hold stops any erasure of the data, automatic ones too. Only those authorised remove it.",
+    "bannerText": "A legal hold keeps the people of an organisation from erasing its data. Only those authorised remove it. It does not stop the erasure of the whole server.",
     "imposeBtn": "Apply a legal hold",
     "searchPlaceholder": "Search by organisation, reason, hold number...",
     "caption": "Legal holds",
@@ -134,7 +133,7 @@
     },
     "imposeModal": {
       "title": "Apply a legal hold",
-      "description": "Until you remove the hold, the organisation’s data cannot be erased in any way.",
+      "description": "Until you remove the hold, nobody can erase the data of this organisation by itself. Whoever runs the server can still erase everything.",
       "organizationId": "Organisation ID",
       "organizationIdPlaceholder": "For example org-123",
       "reason": "Legal reason or order number",
@@ -154,27 +153,18 @@
     }
   },
   "dms": {
-    "heartbeatReset": "I'm here: stop the countdown",
-    "heartbeatDesc": "Enter the owner's main password to restart the countdown.",
-    "setBy": "Set by {{name}}, {{date}}. Without a confirmation, all is erased on {{deadline}}.",
-    "ranOut": "The countdown ran out but erased nothing. It is now off.",
-    "passphraseLabel": "Owner's main password",
-    "passphrasePlaceholder": "Owner's main password",
-    "heartbeatDone": "Done: the countdown has started again.",
-    "resetBtn": "Restart the countdown",
     "emergencyTitle": "Immediate erasure of the whole network",
-    "emergencyDesc": "Deletes the data of every organisation at once. Backups already made remain. This cannot be undone.",
     "emergencyBtn": "Erase all data now",
     "emergencyModal": {
       "title": "Erase all network data?",
-      "warning": "The data of every organisation will be deleted. Backups already made remain. This cannot be undone.",
+      "warning": "The data of every organisation will be deleted, also under a legal hold. Backups already made remain. This cannot be undone.",
       "phrasePrompt": "Type exactly {{phrase}} to confirm:",
       "phrase": "DESTROY EVERYTHING PERMANENTLY",
-      "phraseHint": "Type exactly as shown: {{phrase}}",
       "passwordPrompt": "Platform administrator’s password:",
       "passwordPlaceholder": "Password…",
       "cancel": "Close without erasing",
-      "confirm": "Erase everything now"
+      "confirm": "Erase everything now",
+      "after": "When it starts again the server is empty, with the first password from its settings file. Put a new one there before you use it again."
     }
   },
   "purge": {
@@ -188,11 +178,45 @@
     "impose": "The legal hold was not applied.",
     "release": "The legal hold was not removed.",
     "reject": "The request was not rejected.",
-    "passphrase": "Owner password is incorrect. Try again.",
     "purge": "The server refused the erasure. Check the password and try again.",
     "phraseMismatch": "The phrase does not match. Type exactly {{phrase}}.",
     "targetRequired": "Enter the organisation ID.",
     "certifyRequired": "Tick the box to confirm you are a different administrator.",
     "reasonRequired": "Enter the legal reason or order number."
+  },
+  "switch": {
+    "title": "Erase everything if nobody confirms",
+    "hint": "If no platform administrator confirms in time that they are there, the server empties itself. Time in which the server is off does not count.",
+    "off": "Off",
+    "on": "On",
+    "erasing": "Erasing everything",
+    "setBy": "Set by {{name}}, {{date}}.",
+    "deadline": "Without a confirmation, everything is erased on {{deadline}}.",
+    "ranOut": "The time ran out but nothing was erased. It is off now.",
+    "passphrase": "Phrase to confirm with",
+    "again": "Repeat the phrase",
+    "mismatch": "The two phrases are not the same.",
+    "wrong": "The phrase is not right.",
+    "confirm": "I am here",
+    "confirmed": "Done: the time starts again.",
+    "turnOn": "Turn on",
+    "change": "Change",
+    "turnOff": "Turn off",
+    "every": "Confirm at least every",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "webhook": "Web address to tell when it erases",
+    "webhookHint": "Optional. It gets a message as soon as the erasure begins.",
+    "webhookGone": "The address of before does not stay: write it again.",
+    "loses": "If nobody confirms in time, the people, devices, rules and log of every organisation are erased for good, also under a legal hold. Backups already made remain.",
+    "keep": "Keep the phrase safe: every confirmation needs it.",
+    "saved": "On. The first confirmation is due by {{deadline}}.",
+    "offTitle": "Turn the automatic erasure off?",
+    "offBody": "Nothing happens any more if nobody confirms. To have it back you have to set it again.",
+    "offDone": "Off: nothing is erased by itself any more.",
+    "unheard": "No administrator gets alerts, so nobody is warned before the deadline.",
+    "unheardAction": "Turn on alerts",
+    "failed": "It did not work.",
+    "unheardTick": "I understand that nobody is warned before the deadline"
   }
 }

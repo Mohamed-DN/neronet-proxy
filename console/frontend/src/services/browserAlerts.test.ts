@@ -36,12 +36,14 @@ describe('an alert as it is shown', () => {
     await fire('push', message({ kind: 'silent-storage', count: 1, language: 'it' }));
     await fire('push', message({ kind: 'administrator', count: 1, language: 'it' }));
     await fire('push', message({ kind: 'silent-files', count: 1, language: 'en' }));
+    await fire('push', message({ kind: 'erase-soon', count: 1, language: 'it' }));
     expect(shown.map(([title, options]) => [title, options.data])).toEqual([
       ['Qualcuno ha toccato una trappola (2)', '/decoys'],
       ['An important device is silent', '/nodes'],
       ["L'archivio non risponde", '/'],
       ['Un amministratore è nuovo o ha una password nuova', '/users'],
-      ['Nothing is heard from the file server', '/']
+      ['Nothing is heard from the file server', '/'],
+      ['Tra poco si cancella tutto sul server', '/nuke?tab=countdown']
     ]);
   });
 

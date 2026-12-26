@@ -49,6 +49,12 @@ describe('what somebody has to see to, on the overview', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('says when everything on the server is erased, and where to stop that', async () => {
+    show({ anybody_hears: true }, { servers: [], erases_at: '2026-12-27T10:00:00Z' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Everything on this server is erased on .*2026/);
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/nuke?tab=countdown');
+  });
+
   it('says what stops when the disk of the server is full, and what to do', async () => {
     const { container } = show(
       { anybody_hears: true },

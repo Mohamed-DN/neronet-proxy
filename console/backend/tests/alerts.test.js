@@ -10,6 +10,7 @@ const { settleAuditWrites } = require('../utils/audit');
 const config = require('../config/env');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
+const NukeEngine = require('../modules/nuke/NukeEngine');
 const ServerDisk = require('../services/ServerDisk');
 const ServerStops = require('../services/ServerStops');
 const WebPush = require('../services/WebPush');
@@ -824,6 +825,73 @@ describe('alerts', () => {
       'fine',
       'a small disk is not full from the first day'
     );
+  });
+
+  it('tells who runs the platform, each day, before the switch erases everything, and when somebody changes it', async () => {
+    await turnOn('admin');
+    await turnOn('owner');
+    const { rows } = await pool.query("SELECT id FROM users WHERE role = 'super-admin' LIMIT 1");
+    const erasesAt = async (who) =>
+      (await request(app).get('/api/storage').set('Authorization', `Bearer ${as[who]}`)).body.erases_at;
+    const left = (hours, more = '') =>
+      pool.query(
+        `UPDATE dead_man_switch SET next_deadline_at = NOW() + $1 * INTERVAL '1 hour' ${more} WHERE id = 'dms-soon'`,
+        [hours]
+      );
+    try {
+      await pool.query(
+        `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at)
+         VALUES ('dms-soon', $1, 'owner_global', 'x', 30 * 86400, NOW() + INTERVAL '30 days')`,
+        [rows[0].id]
+      );
+      assert.deepStrictEqual(await told(), []);
+      assert.strictEqual(await erasesAt('owner'), null);
+      // The server was off for long: the time is given back before anything is said.
+      await left(-5, ", updated_at = NOW() - INTERVAL '6 minutes'");
+      assert.deepStrictEqual(await told(), []);
+      await left(7 * 24 - 1, ', updated_at = NOW()');
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
+      assert.ok(await erasesAt('owner'));
+      assert.strictEqual(await erasesAt('admin'), undefined);
+      await left(6 * 24 + 1);
+      assert.deepStrictEqual(await told(), []);
+      await left(6 * 24 - 1);
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1'], 'a day less is news again');
+      await left(23);
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
+      await left(22);
+      assert.deepStrictEqual(await told(), []);
+      // The clock stepped, and the time has not been given back yet.
+      await left(-5, ", updated_at = NOW() - INTERVAL '6 minutes'");
+      assert.strictEqual(await erasesAt('owner'), null);
+      // One of a day, from before a week was the least: once, with a quarter of it left.
+      await left(
+        7,
+        ", heartbeat_interval_seconds = 86400, last_heartbeat_at = NOW() + INTERVAL '1 second', updated_at = NOW()"
+      );
+      assert.deepStrictEqual(await told(), []);
+      await left(5);
+      assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
+      await left(2);
+      assert.deepStrictEqual(await told(), []);
+      // A switch of a person says nothing: it is silent on purpose.
+      await pool.query("UPDATE dead_man_switch SET switch_tier = 'personal_user' WHERE id = 'dms-soon'");
+      await pool.query('DELETE FROM alerts_told');
+      assert.deepStrictEqual(await told(), []);
+      // Who set it or turned it off hears it too: it may have been somebody else with their password.
+      await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-soon'");
+      const own = { ipAddress: '127.0.0.1' };
+      await NukeEngine.setupOwnerDMS(
+        rows[0].id,
+        { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86400 },
+        own
+      );
+      assert.deepStrictEqual(await told(), ['owner: erase-set 1']);
+      await NukeEngine.turnOffOwnerDMS(rows[0].id, own);
+      assert.deepStrictEqual(await told(), ['owner: erase-off 1']);
+    } finally {
+      await pool.query("DELETE FROM dead_man_switch WHERE switch_tier = 'owner_global'");
+    }
   });
 
   it('forgets a browser that is gone, and remembers one that could not be reached', async () => {

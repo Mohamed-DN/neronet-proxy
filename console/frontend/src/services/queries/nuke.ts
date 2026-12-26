@@ -168,11 +168,25 @@ export function useRejectDualAuthDestruction() {
 /**
  * Retrieve Network Owner Dead Man's Switch status.
  */
-export function useOwnerDmsStatus(): UseQueryResult<any, Error> {
+export interface OwnerSwitch {
+  configured?: boolean;
+  /** `triggered` while it erases everything. */
+  status?: 'active' | 'triggered' | 'inactive';
+  ran_out_without_effect?: boolean;
+  set_by?: string;
+  set_at?: string;
+  next_deadline_at?: string;
+  heartbeat_interval_seconds?: number;
+  webhook_url_configured?: boolean;
+  /** Whether the reminder before the deadline reaches an administrator. An older server does not say. */
+  reminder_heard?: boolean;
+}
+
+export function useOwnerDmsStatus(): UseQueryResult<OwnerSwitch, Error> {
   return useQuery({
     queryKey: queryKeys.nukeOwnerDms,
     queryFn: async ({ signal }) => {
-      return apiRequest<any>('/nuke/owner-dms/status', { signal });
+      return apiRequest<OwnerSwitch>('/nuke/owner-dms/status', { signal });
     },
     staleTime: 30_000
   });
@@ -204,6 +218,22 @@ export function useSetupOwnerDms() {
   });
 }
 
+/** Turns it off: nothing is erased when nobody checks in. */
+export function useTurnOffOwnerDms() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (password: string) => {
+      return apiRequest('/nuke/owner-dms/off', { method: 'POST', body: { password } });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.nukeOwnerDms });
+      queryClient.invalidateQueries({ queryKey: queryKeys.nukeStatus });
+      queryClient.invalidateQueries({ queryKey: queryKeys.storage });
+    }
+  });
+}
+
 /**
  * Confirm owner heartbeat and reset timer.
  */
@@ -219,6 +249,7 @@ export function useHeartbeatOwnerDms() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.nukeOwnerDms });
+      queryClient.invalidateQueries({ queryKey: queryKeys.storage });
     }
   });
 }

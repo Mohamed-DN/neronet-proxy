@@ -45,6 +45,8 @@ interface Answer {
   servers?: StorageServer[];
   server_disk?: ServerDisk | null;
   server_stop?: ServerStop | null;
+  /** When the switch of the platform erases everything, once that is near. */
+  erases_at?: string | null;
 }
 
 function useStorage<T>(select: (answer: Answer) => T) {
@@ -60,6 +62,8 @@ function useStorage<T>(select: (answer: Answer) => T) {
 const servers = (answer: Answer) => answer.servers ?? [];
 const serverDisk = (answer: Answer) => answer.server_disk ?? null;
 const serverStop = (answer: Answer) => answer.server_stop ?? null;
+const erasesAt = (answer: Answer) => answer.erases_at ?? null;
 export const useStorageServers = () => useStorage(servers);
 export const useServerDisk = () => useStorage(serverDisk);
 export const useServerStop = () => useStorage(serverStop);
+export const useErasesAt = () => useStorage(erasesAt);

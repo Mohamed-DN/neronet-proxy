@@ -129,10 +129,10 @@ The NeroNuke system provides irreversible data sanitization for high-risk operat
 - **Silent Trigger:** If the user fails to submit their heartbeat before the deadline, only their personal nodes, keys, and account records are silently wiped without alerting administrators.
 
 #### Tier 2: Network Owner Dead Man's Switch (Global Disaster Wipe)
-- Super-Admin sets a passphrase hash and heartbeat interval (from 1 to 366 days), and confirms with their own password.
+- Super-Admin sets a passphrase hash and heartbeat interval (from 7 to 366 days), and confirms with their own password. Turning it off takes the same password.
 - The deadline is tracked server-side in PostgreSQL.
-- **Zero Warnings:** The system never sends reminders or countdown alerts.
-- **Trigger Action:** When expired, the system initiates a cascading wipe of all PostgreSQL tables, clears the Valkey cache (its own keys only: the server may be shared), sends an optional canary alert webhook. The switch goes last: a wipe that is interrupted, or could not empty a table, starts again within a minute.
+- **Warnings:** Platform administrators get an alert each day when a quarter of the time is left, a week at most, and see it on the overview ([ADR 0081](adr/0081-the-switch-of-the-platform.md)). The switch of a person (Tier 1b) stays silent.
+- **Trigger Action:** When expired, the system empties all its PostgreSQL tables but four that hold nothing of anybody, clears the Valkey cache (its own keys only: the server may be shared), sends an optional canary alert webhook. The switch goes last: a wipe that is interrupted, or could not empty a table, starts again within a minute.
 
 #### Tier 3: Warrant Canary
 - At each successful owner heartbeat, the system publishes a cryptographically signed declaration at `/.well-known/canary.txt` signed with the owner's Ed25519 private key.
@@ -183,6 +183,7 @@ The NeroNuke system provides irreversible data sanitization for high-risk operat
 | `POST` | `/api/nuke/user/self-destruct` | Authenticated | Tier 1 Instant User Account Deletion |
 | `POST` | `/api/nuke/personal-dms/setup` | Authenticated | Tier 1b Silent Personal DMS Setup |
 | `POST` | `/api/nuke/owner-dms/heartbeat` | Super-Admin | Tier 2 Owner DMS Passphrase Heartbeat Confirmation |
+| `POST` | `/api/nuke/owner-dms/off` | Super-Admin | Turns the Tier 2 Owner DMS off (own password) |
 | `GET` | `/.well-known/canary.txt` | Public | Tier 3 Ed25519-signed Warrant Canary Declaration |
 
 ### 4.2 WebSocket Protocol (`/ws/topology`)

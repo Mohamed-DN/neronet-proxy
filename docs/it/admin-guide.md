@@ -319,15 +319,21 @@ cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate 
 
 ### L'interruttore dell'uomo morto di tutta la piattaforma
 
-Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. Ce n'è uno solo, l'ultimo
-impostato. Per impostarlo serve la password dell'amministratore stesso, e il tempo va da 1 a 366 giorni
-(`POST /api/nuke/owner-dms/setup`); il registro di audit conserva chi l'ha fatto e di chi era quello sostituito, e ogni
-amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
+Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. È spento finché un
+amministratore di piattaforma non lo attiva, in **Cancellazione dei dati > Conto alla rovescia**. Servono la sua password e una frase, che
+serve poi a ogni conferma; il tempo va da 7 a 366 giorni. **Cambia** e **Spegni** sono nello stesso posto. Ogni
+amministratore di piattaforma vede chi l'ha impostato e fino a quando, riceve un avviso quando qualcuno lo imposta o lo
+spegne, e uno al giorno quando sta per scadere, al massimo da una settimana prima. Lo dice in rosso anche la panoramica. Se ne va con l'account di chi l'ha impostato. Una volta
 scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Prima della scadenza, il tempo in cui il server è rimasto spento per più di cinque minuti
 viene restituito, perché nessuno poteva confermare: chi può tenere spento il server può quindi anche tenere fermo l'interruttore. Ogni sessione ha cinque
 tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
 chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
 impostare le password nascoste.
+
+Che cosa cancella, come anche **Cancella tutti i dati ora**: tutte le organizzazioni con persone, dispositivi, regole e
+registro, anche sotto blocco legale. Restano le copie di sicurezza, il file delle impostazioni, i log del server e quello che
+sta sui dispositivi e sui server dei file. Il server è poi come nuovo, e al riavvio **torna valida la prima password scritta
+nel suo file delle impostazioni**: mettetene prima una nuova.
 
 ### Per cancellare un'organizzazione servono due persone
 
