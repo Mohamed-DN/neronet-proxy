@@ -108,7 +108,7 @@ func (f NameFilter) blocks(query []byte) bool {
 	if f.Lists.Len() == 0 {
 		return false
 	}
-	name := questionName(query)
+	name, _ := readName(query, 12) // whatever class is asked for
 	return name != "" && (name == browserDNS || f.Lists.Blocks(name))
 }
 

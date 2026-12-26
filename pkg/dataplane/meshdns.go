@@ -351,6 +351,9 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	if m == nil {
 		return nil
 	}
+	if len(query) >= 12 && binary.BigEndian.Uint16(query[4:]) != 1 {
+		return malformed(query) // the filter looks at one question, a resolver outside could answer another
+	}
 	reply, forward := m.answerer(viaExit)(query, e.visibleTo(src))
 	if reply == nil || !forward {
 		return reply
@@ -436,6 +439,11 @@ func (e *egressStack) relay(network string, up netip.AddrPort, query []byte, wit
 		return nil, err
 	}
 	return buf[:n], nil
+}
+
+// malformed says that a query cannot be understood (FORMERR), as RFC 9619 asks for one without exactly one question.
+func malformed(query []byte) []byte {
+	return append([]byte{query[0], query[1], 0x80 | query[2]&0x79, 1}, make([]byte, 8)...)
 }
 
 // servfail turns a query into a SERVFAIL answer, or nil if it has no header.

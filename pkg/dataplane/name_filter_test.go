@@ -75,6 +75,43 @@ func TestNameFilterAnswersABlockedNameItselfAndAsksNobody(t *testing.T) {
 	}
 }
 
+// A resolver outside may answer what the filter did not look at.
+func TestNameFilterIsNotPassedByAnotherFormOfQuestion(t *testing.T) {
+	g, _ := meshDNSPair(t)
+	up := newStubResolver(t, [4]byte{192, 0, 2, 77})
+	if err := g.dev.SetMeshDNS(filtered(t, up.addr, NameFilter{Lists: listOf(t, nil, "ads.example")})); err != nil {
+		t.Fatal(err)
+	}
+	of := func(name string, class dnsmessage.Class) dnsmessage.Question {
+		return dnsmessage.Question{Name: dnsmessage.MustNewName(name), Type: dnsmessage.TypeA, Class: class}
+	}
+	good, bad := of("www.example.org.", dnsmessage.ClassINET), of("ads.example.", dnsmessage.ClassINET)
+	for name, c := range map[string]struct {
+		asked []dnsmessage.Question
+		want  dnsmessage.RCode
+	}{
+		"two":           {[]dnsmessage.Question{good, bad}, dnsmessage.RCodeFormatError},
+		"blocked first": {[]dnsmessage.Question{bad, good}, dnsmessage.RCodeFormatError},
+		"none":          {nil, dnsmessage.RCodeFormatError},
+		"any class":     {[]dnsmessage.Question{of("ads.example.", dnsmessage.ClassANY)}, dnsmessage.RCodeServerFailure},
+	} {
+		query, err := (&dnsmessage.Message{Header: dnsmessage.Header{ID: 7, RecursionDesired: true}, Questions: c.asked}).Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got dnsmessage.Message
+		if err := got.Unpack(g.dev.filter.egressStack.Load().meshReply(query, netip.MustParseAddr("100.64.0.2"), false, EgressLocal, false)); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got.ID != 7 || !got.Response || got.RCode != c.want || len(got.Answers) != 0 {
+			t.Errorf("%s: answered %+v, want %v", name, got, c.want)
+		}
+	}
+	if n := up.queries.Load(); n != 0 {
+		t.Errorf("the resolver outside heard of %d of them, want none", n)
+	}
+}
+
 func TestNameFilterCannotTouchTheNamesOfTheMesh(t *testing.T) {
 	g, d := meshDNSPair(t)
 	allowAllNames(g)
