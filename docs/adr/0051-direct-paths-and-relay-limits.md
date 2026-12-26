@@ -114,6 +114,11 @@ The node reaches 3.1 Gbit/s where its engine alone reaches 5.9. A third of its t
 fifth system calls. The rest is mostly the copying between the engine and the interface and socket
 packages, and the packet filter; that is where more speed is to be found, not in another language.
 
+Looked at again on 26 December 2026, both ends on one machine with a wire between them: 4.5 to 5.0 Gbit/s and 4.5 to 4.9
+CPU seconds per GB. The copying is 8 to 10 % of the processor time and the packet filter 14 to 17 %. A trial build without any
+filter, which is no option, reached 5.0 to 6.0 Gbit/s. A shortcut for packets of one connection would save a part of that,
+only on lines above 4 Gbit/s, and in the code that decides who may pass. It is not worth it; nothing was changed.
+
 ## Room in the UDP queues
 
 A gateway behind rootless Podman lost packets that the line had delivered. A published port is carried there by
