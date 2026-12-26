@@ -295,6 +295,28 @@ describe('MembersPanel', () => {
     ]);
   });
 
+  it('leaves the role to NeroID, except for making somebody an owner or no longer one', async () => {
+    const user = userEvent.setup();
+    const shared = { shared_sign_in: true, role_from_provider: true };
+    people = [
+      person('sara', 'owner'),
+      person('marco', 'auditor', shared),
+      person('ada', 'owner', shared),
+      person('luca', 'member')
+    ];
+    show();
+    const roles = async (name: string) => {
+      await user.click(await screen.findByRole('combobox', { name: `Role of ${name}` }));
+      const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
+      await user.keyboard('{Escape}');
+      return names;
+    };
+    expect(await roles('marco')).toEqual(['Owner', 'Viewer']);
+    expect(await roles('ada')).toEqual(['Owner', 'Member']);
+    expect(await roles('luca')).toHaveLength(5);
+    expect(screen.getAllByText('NeroID decides it')).toHaveLength(1);
+  });
+
   it('shows who comes in with NeroID, but no way to disconnect them, to who is not a platform administrator', async () => {
     people = [person('marco', 'member', { shared_sign_in: true, has_password: true })];
     show();

@@ -334,7 +334,7 @@ class OrgService {
       `SELECT m.id AS membership_id, m.role, m.created_at AS joined_at,
               u.id AS user_id, u.username, u.email, u.status, u.role AS platform_role,
               -- Who comes in through the shared sign-in, and who has a password here beside it (ADR 0069).
-              c.id IS NOT NULL AS shared_sign_in, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
+              c.id IS NOT NULL AS shared_sign_in, c.organization_id = m.organization_id AS role_from_provider, u.password_hash <> 'SSO_MANAGED_ACCOUNT' AS has_password,
               u.blocked_in_organization_id = $1 AS blocked_here, u.blocked_by_role = 'owner' AS blocked_by_owner
               ${factors ? ', u.totp_enabled AS has_authenticator' : ''}
        FROM memberships m
