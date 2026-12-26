@@ -177,7 +177,8 @@ describe('the watch', () => {
     await pool.query("UPDATE server_watch SET heard_at = NOW() - INTERVAL '3 minutes'");
     assert.strictEqual((await call('boss', 'get')).body.watch.state, 'silent');
 
-    assert.strictEqual((await call('second', 'delete')).body.watch, null);
+    assert.strictEqual((await call('second', 'delete')).body.code, 'own_password_needed');
+    assert.strictEqual((await call('second', 'delete', '', { current_password: OWN_PASSWORD })).body.watch, null);
     assert.strictEqual(await beat(outside), undefined);
     await settleAuditWrites();
     const { rows } = await pool.query(

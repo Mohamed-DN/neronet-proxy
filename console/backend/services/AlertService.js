@@ -339,7 +339,9 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
   const { rows } = await pool.query(
     `INSERT INTO alert_browsers (id, organization_id, user_id, endpoint_hash, subscription, label, language, way)
      SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::text, $8::text
-      WHERE (SELECT COUNT(*) FROM alert_browsers WHERE user_id = $3 AND endpoint_hash <> $4) < ${MAX_BROWSERS}
+      -- A chat takes the place of the one before (keepOneChat).
+      WHERE (SELECT COUNT(*) FROM alert_browsers WHERE user_id = $3 AND endpoint_hash <> $4
+                AND NOT (way = 'telegram' AND $8 = 'telegram')) < ${MAX_BROWSERS}
      ON CONFLICT (endpoint_hash) DO UPDATE SET organization_id = $2, user_id = $3, subscription = $5, label = $6,
        language = $7, failed_at = NULL
      RETURNING id, sent_at IS NULL AS untold`,

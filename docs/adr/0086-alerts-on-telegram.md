@@ -14,10 +14,11 @@ still so. But many people have one place where they look, and it is Telegram; an
 A second way beside the browser, off until somebody wants it, and the page says what Telegram learns.
 
 1. **One bot for the server, their own.** Whoever runs the platform makes it with @BotFather and gives the server its token, with their
-   password and a code. The token is sealed with the server's own secret, as the identity for Web Push is, and never shown again.
+   password and a code; taking the bot away asks for the password too. The token is sealed with the server's own secret, as the identity for Web Push is, and never shown again.
    It stands in the address of every request to Telegram, so no error of such a request is passed on or logged as it is.
 2. **Everybody links their own chat.** The page shows a link that opens the bot with a code: 128 random bits, kept as a hash, good once
-   and for ten minutes. The page then shows the name of the account that came, and only when the person says that it is theirs is
+   and for ten minutes. The page then shows the user name of the account that came, or that it has none, and apart
+   from it the name, which anybody can choose, and only when the person says that it is theirs is
    the chat kept. Its number is sealed, the name forgotten. Private chats only. A person has one.
 3. **The bot listens only then.** What was written to it is read while a page waits for a code, by one server at a time, and nothing
    but the code is looked at. There is no webhook, so nothing is opened to the Internet, and there are no commands.

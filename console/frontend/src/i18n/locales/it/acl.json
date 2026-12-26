@@ -28,7 +28,7 @@
   },
   "statusBanner": {
     "openTitle": "Rete aperta",
-    "openDesc": "La prima regola che permette qualcosa chiude tutto quello che non permette. Per chiudere un solo dispositivo e lasciare il resto com'è, usa \"Proteggi un dispositivo\".",
+    "openDesc": "I dispositivi di cui non parla nessuna regola si raggiungono tutti tra loro. La prima regola che permette qualcosa chiude tutto quello che non permette. Per chiudere un solo dispositivo e lasciare il resto com'è, usa \"Proteggi un dispositivo\".",
     "enforcedTitle": "Regole attive"
   },
   "columns": {

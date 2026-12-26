@@ -170,7 +170,11 @@
       "telegram_bot_in_use": "Un altro programma legge i messaggi di questo bot. Fermalo un momento, o crea un bot solo per NeroNet.",
       "telegram_no_answer": "Il server non raggiunge Telegram. Controlla che esca su Internet e riprova."
     },
-    "linkPhone": "Apri Telegram, tocca Avvia, poi torna qui."
+    "linkPhone": "Apri Telegram, tocca Avvia, poi torna qui.",
+    "username": "Nome utente: {{name}}",
+    "noUsername": "Nome utente: nessuno",
+    "name": "Nome mostrato: {{name}}",
+    "reads": "Telegram può leggere gli avvisi."
   },
   "watch": {
     "title": "Avviso di server spento",
@@ -191,7 +195,9 @@
       "preparing": "Si prepara",
       "silent": "Non dà notizie: adesso non può avvisare",
       "ended": "Non controlla più: è stato bloccato, rimosso o dato a un'altra persona"
-    }
+    },
+    "endTitle": "Disattivare l'avviso di server spento?",
+    "endBody": "Quando il server è spento, nessuno ti avvisa più."
   },
   "admission": {
     "title": "Nuovi dispositivi",

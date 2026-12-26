@@ -117,7 +117,17 @@ const route = (handler) => async (req, res, next) => {
   }
 };
 
-// Telegram (ADR 0086): the bot is the platform's, a chat is somebody's own.
+// Telegram (ADR 0086): the bot is the platform's, a chat is somebody's own. Without the bot nobody is told there, so a stolen
+// session can take it away as little as set it.
+const ownPasswordFor = (what) =>
+  requireOwnPassword({
+    field: 'current_password',
+    eventType: 'TELEGRAM_BOT_REJECTED',
+    what,
+    severity: 'warn',
+    freshSignIn: true
+  });
+
 router.put(
   '/telegram',
   requireSuperAdmin,
@@ -125,13 +135,7 @@ router.put(
     typeof req.body?.token === 'string' && Telegram.TOKEN.test(req.body.token)
       ? next()
       : res.status(400).json({ error: 'this is not a token of a bot', code: 'telegram_token_refused' }),
-  requireOwnPassword({
-    field: 'current_password',
-    eventType: 'TELEGRAM_BOT_REJECTED',
-    what: 'Telegram bot not set',
-    severity: 'warn',
-    freshSignIn: true
-  }),
+  ownPasswordFor('Telegram bot not set'),
   route(async (req, res) => {
     await TelegramBot.set(req.body.token, orgOf(req), req.user, {
       proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
@@ -144,6 +148,7 @@ router.put(
 router.delete(
   '/telegram',
   requireSuperAdmin,
+  ownPasswordFor('Telegram bot not removed'),
   route(async (req, res) => {
     await TelegramBot.remove(orgOf(req), req.user, req.ip);
     res.json({ telegram: null });

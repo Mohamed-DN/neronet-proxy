@@ -128,11 +128,17 @@ export const useSetBot = () =>
     apiRequest('/alerts/telegram', { method: 'PUT', body })
   );
 
-export const useRemoveBot = () => useAlertMutation(() => apiRequest('/alerts/telegram', { method: 'DELETE' }));
+export const useRemoveBot = () =>
+  useAlertMutation((password: string) =>
+    apiRequest('/alerts/telegram', { method: 'DELETE', body: { current_password: password } })
+  );
 
 export interface TelegramLink {
   state: 'none' | 'waiting' | 'came';
+  /** Chosen freely by whoever came. */
   name?: string;
+  /** Belongs to one account of Telegram; null for one without. */
+  username?: string | null;
   trouble?: string;
 }
 

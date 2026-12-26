@@ -46,7 +46,7 @@
     "desktopOther": "Su questa porta serve il programma di quel desktop remoto. La porta 7610 è quella che si apre nel browser.",
     "protocol": "Protocollo",
     "protocolHint": "TCP, a meno che la guida del programma dica UDP.",
-    "requestable": "Su richiesta",
+    "requestable": "Su richiesta: tutti vedono che esiste",
     "closes": "Appena salvi, solo chi scegli può usare questa porta del dispositivo. Tutti gli altri restano fuori, anche chi la usa adesso.",
     "add": "Aggiungi",
     "save": "Salva",

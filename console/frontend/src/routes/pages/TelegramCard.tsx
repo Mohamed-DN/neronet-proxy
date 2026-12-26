@@ -23,6 +23,7 @@ import {
   FormField,
   Input,
   OwnPasswordField,
+  isAboutPassword,
   useLayoutSize
 } from '../../ui';
 
@@ -62,8 +63,7 @@ function BotDialog({ codes, renew, onClose }: { codes: boolean; renew: boolean; 
   const reason = codeOf(save.error);
   const trouble = TROUBLES.find((known) => known === reason);
   const aboutCode = /^second_factor_(required|invalid)$/.test(reason);
-  const aboutPassword =
-    /^(own_password_|sign_in_again)/.test(reason) || (save.error instanceof ApiError && save.error.status === 429);
+  const aboutPassword = isAboutPassword(save.error);
 
   return (
     <Dialog
@@ -160,7 +160,12 @@ function LinkDialog({ onClose }: { onClose: (outcome?: string) => void }) {
         {data?.state === 'came' ? (
           <>
             <p>{t('telegram.came')}</p>
-            <p className="break-words font-medium text-ink">{data.name}</p>
+            <div className="break-words">
+              <p className="font-medium text-ink">
+                {data.username ? t('telegram.username', { name: `@${data.username}` }) : t('telegram.noUsername')}
+              </p>
+              <p>{t('telegram.name', { name: data.name })}</p>
+            </div>
             <div className="flex flex-wrap gap-3">
               <Button
                 variant="primary"
@@ -185,6 +190,7 @@ function LinkDialog({ onClose }: { onClose: (outcome?: string) => void }) {
           link && (
             <>
               <p>{t(size === 'phone' ? 'telegram.linkPhone' : 'telegram.linkSteps')}</p>
+              <p>{t('telegram.reads')}</p>
               {size !== 'phone' && <QrCode value={link.url} label={t('telegram.linkCode')} size={208} />}
               <p>
                 <ToTelegram href={link.url}>{t('telegram.linkOpen')}</ToTelegram>
@@ -300,7 +306,14 @@ export function TelegramCard({ mayManage, codes }: { mayManage: boolean; codes: 
             </Button>
           )}
           {mayManage && bot && (
-            <Button variant="ghost" size="sm" onClick={() => setOpen('remove')}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                remove.reset();
+                setOpen('remove');
+              }}
+            >
               {t('telegram.remove')}
             </Button>
           )}
@@ -323,9 +336,11 @@ export function TelegramCard({ mayManage, codes }: { mayManage: boolean; codes: 
         confirmLabel={t('telegram.remove')}
         tone="danger"
         busy={remove.isPending}
-        onConfirm={() => remove.mutate(undefined, { onSuccess: close })}
+        askPassword
+        passwordError={remove.error}
+        onConfirm={(password) => remove.mutate(password, { onSuccess: close })}
       >
-        {remove.isError && <Refusal>{because(t('failed'), remove.error)}</Refusal>}
+        {remove.isError && !isAboutPassword(remove.error) && <Refusal>{because(t('failed'), remove.error)}</Refusal>}
       </ConfirmDialog>
     </Card>
   );

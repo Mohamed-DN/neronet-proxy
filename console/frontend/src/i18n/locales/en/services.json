@@ -46,7 +46,7 @@
     "desktopOther": "On this port they need the program of that remote desktop. Port 7610 is the one that opens in the browser.",
     "protocol": "Protocol",
     "protocolHint": "TCP unless the program's guide says UDP.",
-    "requestable": "On request",
+    "requestable": "On request: everybody sees that it exists",
     "closes": "As soon as you save, only the people you choose can use this port of the device. Everyone else is kept out, also those who use it now.",
     "add": "Add",
     "save": "Save",
