@@ -55,7 +55,7 @@ func (i *Installer) signedWith(ctx context.Context, s Settings, path, ownerKey s
 	if err != nil {
 		return errors.Join(&Problem{Code: "not_owner_key"}, err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute) // the script asks its database for 90 seconds
 	defer cancel()
 	answer, err := i.firstSetup(ctx, s, map[string]any{"signed": true})
 	if err != nil {

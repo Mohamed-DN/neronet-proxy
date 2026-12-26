@@ -66,7 +66,7 @@ func (i *Installer) Used(ctx context.Context) (Ways, error) {
 	if rec == nil || !rec.Ready {
 		return nil, &Problem{Code: "no_server"}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute) // the script asks its database for 90 seconds
 	defer cancel()
 	answer, err := i.firstSetup(ctx, rec.Settings, map[string]any{"ways": true})
 	if err != nil {

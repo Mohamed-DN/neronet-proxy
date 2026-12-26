@@ -69,7 +69,9 @@ async function databaseAnswers(patience = 90_000) {
     try {
       return await getPgPool().query('SELECT 1');
     } catch (err) {
-      const away = ['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED'].includes(err.code) || /timeout/i.test(err.message);
+      // 57P03: the database is starting up.
+      const away =
+        ['EAI_AGAIN', 'ENOTFOUND', 'ECONNREFUSED', '57P03'].includes(err.code) || /timeout/i.test(err.message);
       if (!away || Date.now() > until) throw err;
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
