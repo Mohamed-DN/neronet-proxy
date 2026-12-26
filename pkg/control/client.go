@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -103,6 +104,7 @@ type Client struct {
 	routerRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
 	watchRefused   atomic.Pointer[string]
+	wakesRefused   atomic.Pointer[string]
 	// answers counts what the control plane itself answered (Answers).
 	answers atomic.Uint64
 
@@ -417,6 +419,12 @@ func (c *Client) SendHeartbeatWithPosture(
 		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
 		{"the state of the name filter", reqBody.NameFilter != nil, &c.filterRefused, func() { reqBody.NameFilter = nil }},
 		{"the open port of the router", reqBody.RouterPort != nil, &c.routerRefused, func() { reqBody.RouterPort = nil }},
+		{"which computers it can wake", slices.ContainsFunc(reqBody.LANShares, func(s LANShareState) bool { return s.Wakes }), &c.wakesRefused, func() {
+			reqBody.LANShares = slices.Clone(reqBody.LANShares)
+			for i := range reqBody.LANShares {
+				reqBody.LANShares[i].Wakes = false
+			}
+		}},
 		{"the state of the watch", reqBody.ServerWatch != nil, &c.watchRefused, func() { reqBody.ServerWatch = nil }},
 		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
 	} {
