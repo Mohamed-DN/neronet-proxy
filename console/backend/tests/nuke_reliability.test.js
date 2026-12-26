@@ -6,6 +6,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { NAMESPACE, initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const { settleAuditWrites } = require('../utils/audit');
 const NukeEngine = require('../modules/nuke/NukeEngine');
+const AccountRemoval = require('../services/AccountRemoval');
 const nukeModule = require('../modules/nuke');
 const AclEngine = require('../services/AclEngine');
 const EnrollmentService = require('../services/EnrollmentService');
@@ -391,6 +392,17 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     await NukeEngine.checkExpiredDeadManSwitches();
     assert.ok((await NukeEngine.getOwnerDMSStatus()).seconds_remaining > 6 * 86_400);
     await pool.query("DELETE FROM users WHERE id LIKE 'usr-%-clock'");
+  });
+
+  it('says that the switch of the platform is off when the account that set it goes', async () => {
+    await addUserWithSwitch('usr-root-gone', { expired: false });
+    await NukeEngine.setupOwnerDMS('usr-root-gone', { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86_400 });
+    await AccountRemoval.deleteAccount('usr-root-gone', { id: 'usr-root-gone', username: 'usr-root-gone' });
+    assert.strictEqual((await NukeEngine.getOwnerDMSStatus()).configured, false);
+    const { rows } = await pool.query(
+      "SELECT message FROM audit_events WHERE event_type = 'NUKE_SWITCH_OFF' ORDER BY sequence_num DESC LIMIT 1"
+    );
+    assert.match(rows[0]?.message, /the account of usr-root-gone, who had set it, was deleted/);
   });
 
   it('deletes no account by its date while the clock may be wrong', async () => {

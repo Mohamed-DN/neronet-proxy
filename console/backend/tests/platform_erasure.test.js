@@ -1,10 +1,11 @@
 // "Everything" is everything: ADR 0081.
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, after, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
 const { createApp } = require('../server');
+const { initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const config = require('../config/env');
 const NukeEngine = require('../modules/nuke/NukeEngine');
 const { KEPT, ERASED, ERASED_LAST } = require('../modules/nuke/platformTables');
@@ -22,6 +23,7 @@ describe('The erasure of the platform', () => {
     await settleAuditWrites();
     await db.cleanup();
   });
+  after(() => closeValkey());
 
   const tables = async () =>
     (
@@ -72,8 +74,65 @@ describe('The erasure of the platform', () => {
   });
 
   it('leaves what a new server has', async () => {
+    const seeds = async () => {
+      const rows = {};
+      for (const table of ['organizations', 'organization_modules', 'compartments', 'privacy_settings']) {
+        const { rows: all } = await pool.query(`SELECT * FROM ${table} ORDER BY 1, 2`);
+        rows[table] = all.map(({ created_at, updated_at, ...rest }) => rest);
+      }
+      return rows;
+    };
+    const fresh = await seeds();
     await live();
     assert.strictEqual((await NukeEngine.executeOwnerGlobalCascadingWipe()).success, true);
+    await asNew();
+    assert.deepStrictEqual(await seeds(), fresh);
+  });
+
+  it('clears the caches after its commit too: devices went on reporting', async () => {
+    await initValkey().client.ping();
+    const realQuery = pool.query.bind(pool);
+    pool.query = async (text, ...rest) => {
+      const result = await realQuery(text, ...rest);
+      if (/UPDATE warrant_canaries/.test(text)) await blacklistToken('of-a-device');
+      return result;
+    };
+    try {
+      assert.strictEqual((await NukeEngine.executeOwnerGlobalCascadingWipe()).caches_cleared, true);
+    } finally {
+      pool.query = realQuery;
+    }
+    assert.strictEqual(await isTokenBlacklisted('of-a-device'), false);
+  });
+
+  it('leaves no name behind while others write', async () => {
+    await live();
+    let on = true;
+    let written = 0;
+    const writers = [1, 2, 3, 4].map(async (n) => {
+      while (on) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const [first, second] = n % 2 ? ['system_metrics', 'server_stops'] : ['server_stops', 'system_metrics'];
+          await client.query(`LOCK TABLE ${first} IN ROW EXCLUSIVE MODE`);
+          await client.query(`LOCK TABLE ${second} IN ROW EXCLUSIVE MODE`);
+          await client.query('COMMIT');
+          written++;
+        } catch {
+          await client.query('ROLLBACK');
+        } finally {
+          client.release();
+        }
+      }
+    });
+    try {
+      assert.strictEqual((await NukeEngine.executeOwnerGlobalCascadingWipe()).success, true);
+    } finally {
+      on = false;
+      await Promise.all(writers);
+    }
+    assert.ok(written > 0);
     await asNew();
   });
 
@@ -89,15 +148,17 @@ describe('The erasure of the platform', () => {
     await asNew();
   });
 
-  it('does not wait for ever for somebody who reads', async () => {
+  it('tries again when somebody was in the way', async () => {
     await live();
     const reader = await pool.connect();
     try {
       await reader.query('BEGIN');
       await reader.query('SELECT 1 FROM warrant_canaries');
-      assert.strictEqual((await NukeEngine.executeOwnerGlobalCascadingWipe()).success, true);
-    } finally {
+      const erasure = NukeEngine.executeOwnerGlobalCascadingWipe();
+      await new Promise((resolve) => setTimeout(resolve, 5500));
       await reader.query('ROLLBACK');
+      assert.strictEqual((await erasure).success, true);
+    } finally {
       reader.release();
     }
     await asNew();

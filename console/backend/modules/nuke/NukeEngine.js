@@ -17,6 +17,8 @@ const inMemoryDms = new Map(); // key: `${userId}:${switchTier}` -> dmsRecord
 // Held while the switch of the platform is set, and while it erases everything.
 const PLATFORM_SWITCH_LOCK_ID = 1_060_001;
 const DAY = 86_400;
+/** How long the erasure waits for whoever is using a table, each of four times. */
+const TRUNCATE_WAITS = '5s';
 // This version has begun to erase everything and is not done. An earlier one leaves no such mark, or one from before the
 // deadline: that stands still and may be set again.
 const ERASING = "(d.status = 'triggered' AND COALESCE(d.erase_started_at > d.next_deadline_at, FALSE))";
@@ -707,11 +709,30 @@ async function getOwnerDMSStatus() {
   };
 }
 
+/** Whether the caches are empty now. What is there runs out by itself, a day at most, so this is no reason to start again. */
+async function clearCaches() {
+  inMemoryDms.clear();
+  try {
+    await clearValkey();
+    return true;
+  } catch (e) {
+    logger.error(`Owner wipe: could not clear Valkey, its keys run out within a day: ${e.message}`);
+    return false;
+  }
+}
+
+/** Runs the erasure, and clears the caches again after its commit: devices went on reporting meanwhile. */
+async function eraseUnderLock(work) {
+  const result = await withPlatformSwitch(work);
+  if (result) result.caches_cleared = await clearCaches();
+  return result;
+}
+
 /** The empty organisation that a new server starts with. Without it the first account cannot be made. */
 async function makeDefaultOrganization(client) {
   await client.query(
-    `INSERT INTO organizations (id, name, slug, default_policy)
-     VALUES ('org-default', 'Default Organization', 'default-org', 'open')`
+    `INSERT INTO organizations (id, name, slug, default_policy, search_domain)
+     VALUES ('org-default', 'Default Organization', 'default-org', 'open', 'default-org.neronet')`
   );
   await client.query(
     `INSERT INTO organization_modules (organization_id, module_id, enabled)
@@ -757,26 +778,23 @@ async function eraseEverything(client) {
     logger.error(`Owner wipe: could not read the webhook address: ${e.message}`);
   }
 
-  inMemoryDms.clear();
-  // Not a reason to start again: what is there runs out by itself, a day at most. But whoever asked is told.
-  let cachesCleared = true;
-  try {
-    await clearValkey();
-  } catch (e) {
-    cachesCleared = false;
-    logger.error(`Owner wipe: could not clear Valkey, its keys run out within a day: ${e.message}`);
-  }
+  // Before the database, so that a server that stops in between does it again.
+  await clearCaches();
   await invalidateCanary();
 
   // From here to the commit nothing may use another connection: it would wait for these tables, and this for it.
   // No CASCADE: a table that is not in the lists stops this and is not emptied with ours. It also runs no triggers, which
   // write down what goes, and gives the files back at once.
   const failed = [];
-  const refused = await allOrNothing(client, async () => {
-    await client.query("SET LOCAL lock_timeout = '10s'");
-    await client.query(`TRUNCATE ${[...ERASED, ...ERASED_LAST].join(', ')}`);
-    await makeDefaultOrganization(client);
-  });
+  const atOnce = () =>
+    allOrNothing(client, async () => {
+      await client.query(`SET LOCAL lock_timeout = '${TRUNCATE_WAITS}'`);
+      await client.query(`TRUNCATE ${[...ERASED, ...ERASED_LAST].join(', ')}`);
+      await makeDefaultOrganization(client);
+    });
+  let refused = await atOnce();
+  // Others were writing, and one of the two had to give way.
+  for (let again = 0; again < 3 && ['40P01', '55P03'].includes(refused?.code); again++) refused = await atOnce();
 
   if (refused) {
     logger.warn(`Owner wipe: not at once, so table by table: ${refused.message}`);
@@ -803,6 +821,8 @@ async function eraseEverything(client) {
     }
     if (failed.length > 0) {
       // As much as can go without the switch.
+      const holdUp = ['users', 'dead_man_switch', 'memberships', 'organizations'];
+      for (const table of ERASED_LAST) if (!holdUp.includes(table)) await attempt(table);
       await attempt('dead_man_switch', "DELETE FROM dead_man_switch WHERE switch_tier <> 'owner_global'");
       await attempt(
         'users',
@@ -813,15 +833,11 @@ async function eraseEverything(client) {
 
   if (failed.length > 0) {
     logger.error(`NeroNuke: global wipe finished with ${failed.length} table(s) not emptied: ${failed.join(', ')}`);
-    return { success: false, message: 'Global wipe incomplete', failed_tables: failed, caches_cleared: cachesCleared };
+    return { success: false, message: 'Global wipe incomplete', failed_tables: failed };
   }
 
   logger.warn('NeroNuke: Global cascading disaster wipe completed.');
-  return {
-    success: true,
-    message: 'Global cascading wipe completed',
-    caches_cleared: cachesCleared
-  };
+  return { success: true, message: 'Global cascading wipe completed' };
 }
 
 /**
@@ -832,7 +848,7 @@ async function eraseEverything(client) {
  */
 async function executeOwnerGlobalCascadingWipe(requestedBy) {
   await ensureTables();
-  return withPlatformSwitch(async (client) => {
+  return eraseUnderLock(async (client) => {
     if (requestedBy && (await client.query('SELECT 1 FROM users WHERE id = $1', [requestedBy])).rowCount === 0) {
       throw refusal(409, 'The erasure has already run');
     }
@@ -849,15 +865,15 @@ async function eraseIfDue() {
   const due = `d.switch_tier = 'owner_global' AND (${ERASING} OR (d.status = 'active' AND d.next_deadline_at < NOW() AND ${FRESH}))`;
   if ((await pool.query(`SELECT 1 FROM dead_man_switch d WHERE ${due}`)).rowCount === 0) return false;
 
-  return withPlatformSwitch(async (client) => {
+  const erased = await eraseUnderLock(async (client) => {
     const claimed = await pool.query(
       `UPDATE dead_man_switch d SET status = 'triggered', erase_started_at = NOW() WHERE ${due}`
     );
-    if (claimed.rowCount === 0) return false;
+    if (claimed.rowCount === 0) return null;
     logger.warn('Owner Dead Man Switch expired! Triggering global cascading wipe...');
-    await eraseEverything(client);
-    return true;
+    return eraseEverything(client);
   });
+  return erased !== null;
 }
 
 /**

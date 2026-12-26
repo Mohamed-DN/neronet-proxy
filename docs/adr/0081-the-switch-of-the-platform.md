@@ -18,7 +18,7 @@ person, whose account others may watch. Here it only meant that whoever forgot i
    it by one with another deadline took the same password.
 3. **Checking in** takes the phrase, as before.
 4. **Every change is told** to all platform administrators as an alert, also to whoever made it, since it may be somebody else
-   with their password. It is in the audit trail too.
+   with their password. It is in the audit trail too. The switch goes with the account of whoever set it, and that is told as well.
 5. **It is announced in three places**, to platform administrators only:
    - an alert each day on their phones and computers, from when a quarter of the time is left, a week at most;
    - a red line on the overview, from the first alert on, with a link to the check-in;
@@ -46,7 +46,8 @@ Every table of NeroNet but four, and its keys in Valkey. `modules/nuke/platformT
 when a migration adds a table that is in neither list. A table that is not ours is left alone.
 
 It is one `TRUNCATE` without `CASCADE`: all or nothing, and the space on the disk is given back. When something stands in its way
-for ten seconds, or a table of another program points to ours, it goes table by table.
+for five seconds, four times, or a table of another program points to ours, it goes table by table. Valkey is cleared before and
+after.
 
 What stays:
 

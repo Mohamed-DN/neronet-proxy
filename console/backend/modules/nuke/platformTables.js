@@ -76,14 +76,11 @@ const ERASED = [
   'internal_ca',
   'warrant_canaries',
   'system_metrics',
-  'server_stops',
-  // What vouches for the entries goes with them, or the next ledger would be measured against the old one.
-  'audit_checkpoints',
-  'audit_chain_starts',
-  'audit_events'
+  'server_stops'
 ];
 
-/** Together and only when all of the above are gone: the people, with them the switch, and what is written on the way. */
+/** Together and only when all of the above are gone: the people, with them the switch, and what is
+ * written on the way. */
 const ERASED_LAST = [
   'users',
   'dead_man_switch',
@@ -96,7 +93,11 @@ const ERASED_LAST = [
   'resting_service_names',
   'alert_browsers',
   'alerts_told',
-  'push_identity'
+  'push_identity',
+  // What vouches for the entries goes with them, or the next ledger would be measured against the old one.
+  'audit_checkpoints',
+  'audit_chain_starts',
+  'audit_events'
 ];
 
 module.exports = { KEPT, ERASED, ERASED_LAST };
