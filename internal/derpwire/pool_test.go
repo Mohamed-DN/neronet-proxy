@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -434,4 +435,22 @@ func TestARelayIsReachedByASlowNameAndPastADeadAddress(t *testing.T) {
 			t.Fatal("connected to an address where nobody listens")
 		}
 	})
+}
+
+// The app gives the program another resolver after the start (pkg/clientcore, pkg/mobile). The name of a relay is asked there.
+func TestTheNameOfARelayIsAskedOfTheResolverInUse(t *testing.T) {
+	before := net.DefaultResolver
+	defer func() { net.DefaultResolver = before }()
+	var asked atomic.Int32
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		asked.Add(1)
+		return nil, errors.New("no name server in this test")
+	}}
+	if c, err := dialRelay(t.Context(), "tcp", "relay.test:443"); err == nil {
+		_ = c.Close()
+		t.Fatal("connected to a name that does not exist")
+	}
+	if asked.Load() == 0 {
+		t.Fatal("the resolver in use was not asked")
+	}
 }

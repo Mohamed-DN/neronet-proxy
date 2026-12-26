@@ -189,8 +189,10 @@ const (
 	answerIn   = 5 * time.Second
 )
 
-// lookupHost is a variable for the tests.
-var lookupHost = net.DefaultResolver.LookupHost
+// lookupHost is a variable for the tests. It takes the resolver at each call, because the app puts in its own after the start.
+var lookupHost = func(ctx context.Context, host string) ([]string, error) {
+	return net.DefaultResolver.LookupHost(ctx, host)
+}
 
 // dialRelay connects to whichever address of the relay answers first. Each has dialFor, and the next one is tried addressGap
 // after the one before, or at once when that one failed.
