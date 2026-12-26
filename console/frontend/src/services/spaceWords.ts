@@ -5,7 +5,7 @@ import { shareAddress } from '../portal/serviceAddress';
 import { formatBytes } from '../i18n/format';
 import { ApiError } from './apiClient';
 import { because } from './because';
-import type { MySpace } from './queries/spaces';
+import type { MySpace, SpaceOffer } from './queries/spaces';
 
 const GIB = 1024 ** 3;
 
@@ -30,6 +30,17 @@ export const wholeGib = (text: string, max: number): number | null => {
   const value = Number(text);
   return /^\d+$/.test(text.trim()) && value >= 1 && value <= max ? value : null;
 };
+
+/** The largest space this person gets here without a yes, in GB: what they were given, less what they have. */
+export function freeGib(
+  { id, free_spaces = 0, free_gib = 0, max_gib }: SpaceOffer,
+  spaces: readonly MySpace[]
+): number {
+  // As the server counts (FileSpaces.isFree): a closed space keeps its room, one that waits for an answer has none.
+  const held = spaces.filter((s) => s.provider_id === id && /^(making|open|closing|closed)$/.test(s.status));
+  if (held.length >= free_spaces) return 0;
+  return Math.max(0, Math.min(max_gib, free_gib - held.reduce((sum, s) => sum + s.size_gib, 0)));
+}
 
 /** The name to begin with. The one of an administrator often means something else to a file server. */
 export const nameFor = (label: string): string =>
@@ -60,6 +71,7 @@ export function spaceRefusal(t: TFunction<'spaces'>, error: unknown): string {
 const FAILURES = {
   name_taken: 'name',
   name_closed: 'name',
+  space_exists: 'name',
   bad_name: 'name',
   total_reached: 'full',
   too_many_spaces: 'full'

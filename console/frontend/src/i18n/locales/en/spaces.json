@@ -56,7 +56,8 @@
     "done": "Done",
     "newTitle": "New token for {{name}}",
     "newBody": "The old one stops working at once. The file server has to be connected again.",
-    "new": "Make a new token"
+    "new": "Make a new token",
+    "https": "Open the console by its https address and make a new token. The file server takes no http address."
   },
   "right": {
     "title": "Who may ask {{name}}",
@@ -72,7 +73,8 @@
     "free_other": "{{who}}: {{count}} spaces without a yes, up to {{size}}",
     "take": "Take the right away from {{who}}",
     "add": "Add a person",
-    "few": "Administrators may ask, and the people you choose."
+    "few": "Administrators may ask, and the people you choose.",
+    "half": "0 in both, or in neither."
   },
   "size": {
     "title": "Size of the space {{name}}",
@@ -100,7 +102,7 @@
     "none": "You have none yet.",
     "failed": "Your spaces could not be loaded.",
     "askTitle": "Ask for a space",
-    "askBody": "A place for your files that you open from your phone and your computer. An administrator may have to say yes first.",
+    "askBody": "A place for your files that you open from your phone and your computer.",
     "atOnce": "You are an administrator, so it is made at once.",
     "send": "Ask",
     "sent": "Request sent. An administrator has to answer.",
@@ -124,7 +126,9 @@
       "closed": "Your files are still on the server.",
       "missing": "The file server does not know it any more. Ask an administrator.",
       "stuck": "An administrator has to finish this on the file server."
-    }
+    },
+    "free": "Without a yes up to {{size}}.",
+    "notFree": "Needs the yes of an administrator."
   },
   "open": {
     "title": "Open {{name}}",
