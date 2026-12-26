@@ -83,6 +83,7 @@ en: {
     bad_username:["The user name cannot be used","Take 3 or more letters or numbers, without spaces."],
     bad_password:["The password is too short or too long","Take 12 to 72 characters, fewer if there are accents or emoji."],
     busy:["Already at work","Wait for it to finish."],
+    restored:["This server is as it was on {d}","Whatever was blocked, removed or taken back after that can come in again. Go through people, devices and keys in the console, and do it again there."],
     account_kept:["The account is the one you made before","Somebody had already signed in to this server. Use the user name and the password chosen then: the ones typed today were not used."],
     second_copy_failed:["The backup was made, its second copy was not","The backup on this computer is good. The other place, a disk or a NAS, did not answer: check that it is switched on and connected."],
     already_there:["There is a server here already",""],
@@ -206,6 +207,7 @@ it: {
     bad_username:["Il nome utente non va bene","Usa almeno 3 lettere o numeri, senza spazi."],
     bad_password:["La password è troppo corta o troppo lunga","Usa da 12 a 72 caratteri, meno se ci sono accenti o emoji."],
     busy:["Sto già lavorando","Aspetta che finisca."],
+    restored:["Questo server è com'era il {d}","Chi o cosa è stato bloccato, rimosso o revocato dopo può entrare di nuovo. Controlla persone, dispositivi e chiavi nella console, e rifallo lì."],
     account_kept:["L'account è quello che avevi già creato","Qualcuno era già entrato in questo server. Usa il nome e la password scelti allora: quelli scritti oggi non sono stati usati."],
     second_copy_failed:["Il backup è fatto, la sua seconda copia no","Il backup su questo computer è buono. L'altro posto, un disco o un NAS, non ha risposto: controlla che sia acceso e collegato."],
     already_there:["Qui c'è già un server",""],
@@ -280,7 +282,7 @@ function note(problem, bad = true) {
   const known = T.p[problem.code] || ((problem.code || "").startsWith("failed_") ? [T.p.other[0], T.unknown] : T.p.other);
   const [title, body, href, label] = known;
   const detail = problem.detail || problem.message || "";
-  const fill = (s) => s.replace("{d}", /^\d{4}-\d\d-\d\d$/.test(detail) ? new Date(detail).toLocaleDateString(LANG) : detail);
+  const fill = (s) => s.replace("{d}", /^\d{4}-\d\d-\d\d$/.test(detail) ? new Date(detail).toLocaleDateString(LANG) : /^\d{4}-\d\d-\d\dT[\d:]+Z$/.test(detail) ? new Date(detail).toLocaleString(LANG) : detail);
   return el("div", { className: "note " + (bad ? "bad" : "warn"), role: bad ? "alert" : "status" }, el("b", {}, fill(title)), fill(body),
     href && el("p", {}, el("a", { href, target: "_blank", rel: "noreferrer" }, label)));
 }
@@ -471,7 +473,7 @@ function ready(s) {
     closed && s.closing && access(s),
     closed && !s.closing && el("div", { className: "plate" }, el("div", { className: "note warn", role: "status" }, el("b", {}, T.closed), T.closedBody), el("p", {}, T.closedFirst),
       el("div", { className: "row" }, el("button", { className: "main", onclick: () => run("/api/open-access") }, T.openAgain))),
-    s.note && el("div", { className: "plate" }, note(s.note, false)),
+    s.note && el("div", { className: "plate" }, note(s.note, false), s.log && el("details", {}, el("summary", {}, T.details), el("pre", {}, s.log))),
     el("div", { className: "plate" }, el("p", {}, el("b", {}, s.url)), s.server.reach === "home" && el("p", { className: "muted" }, T.homeCert),
       el("div", { className: "row" }, el("a", { className: "button main", href: s.url, target: "_blank", rel: "noreferrer" }, T.open))),
     s.update && !closed && el("div", { className: "plate" }, info(T.updateTitle.replace("{d}", s.version), T.updateBody),

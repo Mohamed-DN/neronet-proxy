@@ -108,6 +108,8 @@ func (f *fakeEngine) Compose(_ context.Context, dir string, files []string, pipe
 	switch {
 	case strings.Contains(line, "resolve-set"):
 		return "20260101T000000Z INFO x\n20261223T025032Z\n", nil
+	case strings.Contains(line, "settle-db"):
+		return "the file server NAS\n", nil
 	case strings.Contains(line, "tar -C /repo -cf"):
 		_, err := io.WriteString(pipes.Out, "encrypted")
 		return "", err
@@ -634,8 +636,12 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 	if err := i.Restore(context.Background(), public, string(sheet), true); err != nil {
 		t.Fatal(err)
 	}
-	if s := finish(t, i); s.Phase != "ready" {
+	s := finish(t, i)
+	if s.Phase != "ready" {
 		t.Fatalf("status %+v, problem %+v", s, s.Problem)
+	}
+	if s.Note == nil || *s.Note != (Problem{Code: "restored", Detail: "2026-12-23T02:50:32Z"}) || s.Log != "the file server NAS" {
+		t.Errorf("nobody says what is open again: %+v, %q", s.Note, s.Log)
 	}
 	for _, secret := range secrets {
 		a, _ := readEnv(old)
