@@ -410,3 +410,22 @@ func TestAccessThatIsClosedWhileTheOldServerWakesStaysClosed(t *testing.T) {
 		}
 	})
 }
+
+// Something else holds the port of the gateway of a server that is off: the update goes on, and the server works.
+func TestAWayInThatCannotStartDoesNotRefuseAnUpdate(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		for _, b := range h.boxes {
+			h.halt(b)
+		}
+		h.refuse, h.reason = " gateway", "port is already allocated"
+		h.hook = func(line string) {
+			if strings.Contains(line, "pull") { // whatever held it is gone by then
+				h.refuse = ""
+			}
+		}
+		if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" || s.Record.Version != "v1.1.0" || gateways(h) != 1 {
+			t.Fatalf("%+v %+v, %d gateways", s, s.Problem, gateways(h))
+		}
+	})
+}

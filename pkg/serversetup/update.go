@@ -151,15 +151,28 @@ func (i *Installer) wakeOld(ctx context.Context, rec Record) (broken bool, err e
 	if err != nil {
 		return false, err
 	}
-	var off []string
-	for _, name := range i.allowedOld(rec.Settings) {
-		if !slices.ContainsFunc(was, func(c container) bool { return c.service() == name && c.State.Running }) {
-			off = append(off, name)
-		}
+	off := func(names ...string) []string {
+		return slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			return slices.ContainsFunc(was, func(c container) bool { return c.service() == name && c.State.Running })
+		})
 	}
-	if len(off) > 0 {
-		if _, err := i.compose(ctx, rec.Settings, append([]string{"--profile", "backup", "up", "--detach", "--no-build", "--no-deps"}, off...)...); err != nil {
+	up := func(names []string) error {
+		if len(names) == 0 {
+			return nil
+		}
+		_, err := i.compose(ctx, rec.Settings, append([]string{"--profile", "backup", "up", "--detach", "--no-build", "--no-deps"}, names...)...)
+		return err
+	}
+	server, in := off(append(slices.Clone(core), "backup")...), off(waysOf(rec.Settings)...)
+	if len(server)+len(in) > 0 {
+		if err := up(server); err != nil {
 			return false, err
+		}
+		// A way in that cannot start, because its port is taken, is no reason to stay on this version.
+		if !i.closed() {
+			if err := up(in); err != nil {
+				log.Printf("A way in of the old server does not start: %v", err)
+			}
 		}
 		// Somebody may have closed all access while they started, and the backup and the copy take long.
 		if i.closed() {
@@ -1826,13 +1839,4 @@ func overlayVolumes(s Settings) string {
 		fmt.Fprintf(&b, "  %s:\n    external: true\n    name: %q\n", key, s.Volumes[key])
 	}
 	return b.String()
-}
-
-// allowedOld are the services of a server that ought to run: no way in while all access is closed.
-func (i *Installer) allowedOld(s Settings) []string {
-	names := append(slices.Clone(core), "backup")
-	if !i.closed() {
-		names = append(names, waysOf(s)...)
-	}
-	return names
 }
