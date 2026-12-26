@@ -681,6 +681,17 @@ first browser that turns them on, and an alert that reached nobody is tried agai
 - If you are no longer an administrator nothing arrives, and you find your browsers under
   **Privacy**, to turn them off.
 
+The same alerts can come to **Telegram**, with a bot that belongs to you alone ([ADR 0086](../adr/0086-alerts-on-telegram.md)). It is off until
+whoever runs the platform makes a bot with @BotFather and pastes its token under **Settings > Alerts on Telegram**. Then every
+administrator links their own chat there: open the bot with the code, tap Start, and confirm in NeroNet that the account is
+yours.
+
+- Telegram can read these alerts and see when they come; in the browser it cannot be read on the way. They carry no names and no addresses.
+- Whoever has the token can write as your bot. If it got out, write `/token` to @BotFather and connect the new one: the
+  chats stay linked.
+- The bot takes no orders, and it never asks for a password.
+- Another program may use the same bot to send. It must not read what is written to it at the moment you link a chat.
+
 A server without power cannot tell you. **Settings > Server down alert** lets one of your devices do it that
 is on in another place, for example a gateway on a small rented server ([ADR 0085](../adr/0085-told-from-outside.md)). It is off
 until whoever runs the platform chooses the device, with their password. After 5 minutes without an answer the alert comes, and

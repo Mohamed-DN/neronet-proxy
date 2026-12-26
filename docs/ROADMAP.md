@@ -44,6 +44,7 @@ weeks, L is more.
 | Wake-on-LAN ([ADR 0073](adr/0073-waking-a-computer-at-home.md)) | A home computer that sleeps wakes when somebody who may use it opens it. It is there, not yet tried with a real computer | S | What opens a service by itself wakes it too | A device that is on at home |
 | Told from outside when the server does not answer ([ADR 0085](adr/0085-told-from-outside.md)) | After a power cut at home a device elsewhere rings on the phone within minutes, and the server says when it is back. It is there, not yet tried with a real power cut | S | False alarms | A device elsewhere |
 | Keys for other programs ([ADR 0084](adr/0084-keys-for-other-programs.md)) | Home automation or a dashboard reads which devices are connected, which services answer and the open alerts, and wakes one computer. It is there, not yet used by a real program | M | A leaked key: it opens no door and ends by itself | - |
+| Alerts on Telegram ([ADR 0086](adr/0086-alerts-on-telegram.md)) | The same alerts in a chat with one's own bot. Off until somebody makes the bot. Not yet tried with the real Telegram | S | Telegram reads the text, which holds no names | - |
 
 ### Later
 

@@ -134,6 +134,9 @@ describe('alerts on Telegram', () => {
     answers['GET /alerts'] = alerts(bot);
     await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Telegram' }));
     expect(await screen.findByRole('button', { name: 'Link your Telegram' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'New token' }));
+    expect(await screen.findByRole('link')).toHaveTextContent(/\/token/);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(screen.getByRole('button', { name: 'Remove the bot' }));
     answers['GET /alerts'] = alerts(null);
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove the bot' }));
