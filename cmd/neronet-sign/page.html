@@ -42,7 +42,7 @@ en: {
   p: {
     short:["Too short","Use at least 12 characters."], passphrase:["That is not the passphrase","Nothing was signed."], not_a_list:["This is not the list of devices","Download it again from Settings in NeroNet."],
     bad_list:["The list cannot be signed","{d}"], shown_again:["This list is out of date","Another one was opened meanwhile. Start again from NeroNet."], no_key:["There is no key yet",""],
-    no_public:["The public half of the key is missing","It can be made again from the key itself."], lost:["The program was closed","Open neronet-sign again, then reload this page."], other:["It did not work","{d}"],
+    no_public:["The public half of the key is missing or belongs to another key","It can be made again from the key itself."], lost:["The program was closed","Open neronet-sign again, then reload this page."], other:["It did not work","{d}"],
     clock:["Is the clock right?","Your last list is dated {d}, later than this computer's clock."],
     first:["This is your first list","Every device is new."],
     no_copy:["This computer has no copy of your last list","NeroNet says it is the one signed {d}. If you signed a later one, stop. All devices are shown."],
@@ -71,7 +71,7 @@ it: {
   p: {
     short:["Troppo corta","Usa almeno 12 caratteri."], passphrase:["La frase non è quella giusta","Non è stato firmato niente."], not_a_list:["Questo non è l'elenco dei dispositivi","Scaricalo di nuovo da Impostazioni in NeroNet."],
     bad_list:["L'elenco non si può firmare","{d}"], shown_again:["Questo elenco è superato","Nel frattempo ne è stato aperto un altro. Ricomincia da NeroNet."], no_key:["Non c'è ancora una chiave",""],
-    no_public:["Manca la metà pubblica della chiave","Si può rifare dalla chiave stessa."], lost:["Il programma è stato chiuso","Riapri neronet-sign, poi ricarica questa pagina."], other:["Non ha funzionato","{d}"],
+    no_public:["La metà pubblica della chiave manca o è di un'altra chiave","Si può rifare dalla chiave stessa."], lost:["Il programma è stato chiuso","Riapri neronet-sign, poi ricarica questa pagina."], other:["Non ha funzionato","{d}"],
     clock:["L'orologio è giusto?","Il tuo ultimo elenco è del {d}, più avanti dell'orologio di questo computer."],
     first:["Questo è il tuo primo elenco","Ogni dispositivo è nuovo."],
     no_copy:["Su questo computer non c'è una copia del tuo ultimo elenco","NeroNet dice che è quello firmato il {d}. Se ne hai firmato uno più recente, fermati. Qui vedi tutti i dispositivi."],
@@ -104,7 +104,8 @@ function save(name, text) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 const secret = (label, help, props) => { const input = el("input", { type: "password", autocomplete: "off", ...props }); return [el("label", { className: "field" }, label, input, help && el("small", {}, help)), input]; };
-const fail = (box) => (err) => box.replaceChildren(note(err && err.code ? err : { code: "other", detail: String(err) }));
+// A public half that is missing can also show only when the key is opened.
+const fail = (box) => (err) => err && err.code === "no_public" ? publicAgain(err) : box.replaceChildren(note(err && err.code ? err : { code: "other", detail: String(err) }));
 
 // What the console sent: the list, and the page to take the signed one back to.
 let given = null, key = null;
