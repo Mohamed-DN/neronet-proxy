@@ -312,3 +312,56 @@ func TestClosedStaysClosed(t *testing.T) {
 		}
 	})
 }
+
+// The new version does not come up the first time (a slow or full machine), the update is to go back, and the power goes.
+// The machine starts, this time the new version comes up, and people use it until the owner opens the guide.
+func TestWhatWasSavedAfterAFailedFirstOpeningStays(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		for cut := 0; ; cut++ {
+			h, dir := livedIn(t, podman)
+			h.stays, h.left = "closed", cut
+			update(t, at(t, dir, "v1.1.0", h))
+			if !h.off {
+				t.Logf("%d places to cut", cut)
+				return
+			}
+			last := h.said[max(0, len(h.said)-2):]
+			h.stays = ""
+			h.again(true, false)
+			if h.serves() != second {
+				continue
+			}
+			h.volumes[second+"_postgres_data"] += " saved later"
+			i := at(t, dir, "v1.1.0", h)
+			_ = i.Settle(ctxOf(t))
+			s := finish(t, i)
+			if !strings.Contains(h.content(), "saved later") {
+				t.Errorf("cut %d after %q: %q serves with %q, lost what was saved; went back %+v", cut, last, h.serves(), h.content(), s.Record.WentBack)
+			}
+		}
+	})
+}
+
+// Somebody deletes a volume of the new version by hand. If people had used that version, the rest is not deleted.
+func TestWhatIsLeftOfAUsedVersionStays(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.hook = func(line string) {
+			if strings.Contains(line, second+" --profile backup up") {
+				h.left = 0
+			}
+		}
+		update(t, at(t, dir, "v1.1.0", h))
+		h.hook = nil
+		h.again(true, false)
+		if !h.used("saved later") {
+			t.Fatal("nobody could use the new version")
+		}
+		delete(h.volumes, second+"_valkey_data")
+		i := at(t, dir, "v1.1.0", h)
+		_ = i.Settle(ctxOf(t))
+		if s := finish(t, i); s.Phase != "failed" || s.Problem.Code != "update_open" || !strings.Contains(h.volumes[second+"_postgres_data"], "saved later") {
+			t.Fatalf("%+v %+v; %v", s, s.Problem, h.volumes)
+		}
+	})
+}

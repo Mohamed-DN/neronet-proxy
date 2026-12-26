@@ -595,10 +595,9 @@ func (i *Installer) copyState(ctx context.Context, next *Next) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, key := range copiedVolumes {
-		if !slices.Contains(strings.Fields(there), next.Project+"_"+key) {
-			return copyLost, nil // and naming it to the engine would make a new one
-		}
+	missing := func(key string) bool { return !slices.Contains(strings.Fields(there), next.Project+"_"+key) }
+	if missing("backend_data") {
+		return copyLost, nil // and naming it to the engine would make a new one
 	}
 	said, err := i.helper(ctx, `if [ "$(cat /data/update)" != "`+next.ID+`" ]; then echo lost; elif [ -e /data/closed ]; then echo closed; else echo opened; fi`,
 		next.Project+"_backend_data:/data:ro")
@@ -607,6 +606,12 @@ func (i *Installer) copyState(ctx context.Context, next *Next) (string, error) {
 	}
 	switch said = strings.TrimSpace(said); said {
 	case copyClosed, copyOpened, copyLost:
+		if i := slices.IndexFunc(copiedVolumes, missing); i >= 0 {
+			if said == copyOpened { // people have used it: what is left of it is theirs
+				return "", fmt.Errorf("the volume %s of a version that people used is missing", copiedVolumes[i])
+			}
+			return copyLost, nil
+		}
 		return said, nil
 	}
 	return "", errNoAnswer
@@ -825,6 +830,11 @@ func (i *Installer) hasOpened(ctx context.Context, next *Next, made []container)
 	case err != nil:
 		return false, err
 	case state == copyClosed:
+		// Shut again before the word is given: after a cut the machine may start it once more, and this time it could come up.
+		if _, err := i.helper(ctx, "echo closed > /data/.closed; sync; mv /data/.closed /data/closed; sync # shut again",
+			next.Project+"_backend_data:/data"); err != nil {
+			return false, err
+		}
 		return false, i.change(func(r *Record) { r.Next.Passed = false })
 	}
 	_, err := i.engine(ctx, "start", backend)
@@ -1234,7 +1244,7 @@ func (i *Installer) stopForgetting(ctx context.Context) error {
 	if err != nil || strings.TrimSpace(ids) == "" {
 		return err
 	}
-	_, err = i.engine(ctx, append([]string{"rm", "--force"}, strings.Fields(ids)...)...)
+	_, err = i.engine(ctx, append([]string{"rm", "--force", "--volumes"}, strings.Fields(ids)...)...)
 	return err
 }
 

@@ -363,6 +363,8 @@ func (h *house) run(line string, args []string) (string, error) {
 			return "closed\n", nil
 		}
 		return "opened\n", nil
+	case strings.Contains(line, "shut again"):
+		h.marks[vols["/data"]] = "closed"
 	case strings.Contains(line, "echo closed"):
 		h.ids[vols["/data"]] = regexp.MustCompile(`echo (\w+) > /data/update`).FindStringSubmatch(line)[1]
 		h.marks[vols["/data"]] = "closed"
