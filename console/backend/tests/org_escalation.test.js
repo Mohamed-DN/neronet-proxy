@@ -108,6 +108,21 @@ describe('Organisation admins cannot raise their own privileges', () => {
     assert.strictEqual(await membershipRole('usr-esc-newcomer'), 'owner');
   });
 
+  it('nobody opens the traffic without a rule past the policy tests', async () => {
+    const put = (body) =>
+      request(app).put(`/api/organizations/${orgId}`).set('Authorization', `Bearer ${superAdmin}`).send(body);
+    const before = await pool.query('SELECT * FROM organizations WHERE id = $1', [orgId]);
+    // With another field beside it nothing at all is written, or the page would half believe its own "saved".
+    for (const body of [{ default_policy: 'open' }, { default_policy: 'deny', max_netmap_staleness_seconds: 900 }]) {
+      const res = await put(body);
+      assert.deepStrictEqual([res.status, res.body.code], [400, 'default_policy_elsewhere']);
+    }
+    assert.deepStrictEqual((await pool.query('SELECT * FROM organizations WHERE id = $1', [orgId])).rows, before.rows);
+
+    const res = await put({ max_netmap_staleness_seconds: 900 });
+    assert.deepStrictEqual([res.status, res.body.organization.max_netmap_staleness_seconds], [200, 900]);
+  });
+
   it('neither an admin nor an owner can leave the regulated profile', async () => {
     for (const caller of [admin, owner]) {
       const res = await request(app)
