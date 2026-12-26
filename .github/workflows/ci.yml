@@ -311,7 +311,8 @@ jobs:
         run: sh scripts/dev/stack.sh down -v
 
   # NeroFS shares files over this mesh. Its server, unmodified and at a pinned commit, is mounted
-  # through three real nodes; raise the pin when NeroFS changes how it listens or decides access.
+  # through three real nodes; raise the pin when NeroFS changes how it listens, decides access
+  # or speaks of alerts and spaces, and with it the line "Works with" in both admin guides.
   nerofs-joint:
     name: nerofs-joint
     runs-on: ubuntu-latest
@@ -342,7 +343,7 @@ jobs:
     env:
       VALKEY_URL: redis://127.0.0.1:6379
       DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_joint
-      NEROFS_COMMIT: 792eefe99c6524c3af813f45ec9772d3c27647c1
+      NEROFS_COMMIT: abf7c5b7ccfcaed1682880685f63817b650d0284
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -414,6 +415,14 @@ jobs:
         run: |
           psql postgresql://neronet:neronet_dev_password@127.0.0.1:5432/postgres -qc 'CREATE DATABASE neronet_storage'
           python3 scripts/dev/test-nerofs-alerts.py --node sovereign-node --nerofs-bin nerofs-bin
+
+      - name: A file space, from the request to its end
+        env:
+          DATABASE_URL: postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_spaces
+          VALKEY_URL: redis://127.0.0.1:6379/3
+        run: |
+          psql postgresql://neronet:neronet_dev_password@127.0.0.1:5432/postgres -qc 'CREATE DATABASE neronet_spaces'
+          python3 scripts/dev/test-nerofs-spaces.py --nerofs-bin nerofs-bin --source nerofs
 
   # A real screen through a real mesh, seen and used from a real browser (ADR 0057).
   desk-joint:

@@ -699,6 +699,9 @@ comando, `sudo neronet-nerofs on`. Altrimenti si accende da tutte e due le parti
 ([What is wrong with the storage](../STORAGE_ALERTS.md), in inglese). NeroFS lo sa fare dal 23
 dicembre 2026.
 
+Funziona con: ogni modifica di NeroNet viene provata insieme al NeroFS del 26 dicembre 2026 (`abf7c5b`): cartelle
+condivise, spazi per i file e questi avvisi.
+
 ### Quando un dispositivo non è collegato
 
 La sua pagina dice il motivo a parole e che cosa provare: non ha mai parlato con la console,
