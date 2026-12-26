@@ -1038,6 +1038,18 @@ func (i *Installer) open(ctx context.Context, next *Next, used bool) error {
 			}
 		}
 	}
+	// An engine that began again in between, before it was told what starts by itself, leaves some of them off.
+	made, err := i.madeFor(ctx, next, false)
+	if err != nil {
+		return err
+	}
+	for _, c := range made {
+		if !c.State.Running && slices.Contains(core, c.service()) {
+			if _, err := i.engine(ctx, "start", c.ID); err != nil {
+				return err
+			}
+		}
+	}
 	if err := i.change(func(r *Record) {
 		was := i.before(r)
 		*r = Record{Settings: next.Settings, Version: next.Version, Ready: true, Old: r.Old, Project: next.Project, Closed: r.Closed}
@@ -1365,7 +1377,8 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 		backend = asItWas
 	}
 	if err := i.startOld(ctx, old, backend, next.Started != ""); err != nil {
-		return err
+		// Something that was made late can hold what the old server needs, such as its port. The next try finds it gone.
+		return errors.Join(err, i.takeAway(ctx, next.Project))
 	}
 	for _, c := range old {
 		policy := c.Policy
@@ -1385,6 +1398,7 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 	if err := errors.Join(i.takeAway(ctx, next.Project), i.removeVolumes(ctx, next.Project)); err != nil {
 		log.Printf("The copies of the update are not deleted yet: %v", err)
 		i.set(func(s *Status) { s.Note = &Problem{Code: "copies_left"} })
+		i.emptyLater(ctx, next.Project)
 		return i.change(func(r *Record) { r.Copies = next.Project })
 	}
 	return nil
@@ -1484,13 +1498,26 @@ func (i *Installer) startOnce(ctx context.Context, old []oldContainer, backend b
 	return "", nil
 }
 
+// emptyLater is for copies that cannot be deleted now, if nobody opens the guide again: after a week they are emptied.
+func (i *Installer) emptyLater(ctx context.Context, project string) {
+	l := Leaving{Project: project, Until: time.Now().Add(keepFor)}
+	for _, key := range copiedVolumes {
+		l.Volumes = append(l.Volumes, project+"_"+key)
+	}
+	if err := i.forgetLater(ctx, l); err != nil {
+		log.Printf("Nothing empties the copies if the guide is not opened again: %v", err)
+	}
+}
+
 // clear deletes copies that could not be deleted when an update went back.
 func (i *Installer) clear(ctx context.Context) error {
 	rec := i.Status().Record
 	if rec.Copies == "" || rec.Copies == i.project() {
 		return nil
 	}
-	if err := errors.Join(i.removeLabelled(ctx, helping+"="+i.Engine.Project()), i.takeAway(ctx, rec.Copies), i.removeVolumes(ctx, rec.Copies)); err != nil {
+	if err := errors.Join(i.removeLabelled(ctx, helping+"="+i.Engine.Project()), i.removeLabelled(ctx, forgetting+"="+i.Engine.Project()),
+		i.takeAway(ctx, rec.Copies), i.removeVolumes(ctx, rec.Copies)); err != nil {
+		i.emptyLater(ctx, rec.Copies)
 		return errors.Join(&Problem{Code: "copies_left"}, err)
 	}
 	return i.change(func(r *Record) { r.Copies = "" })

@@ -88,6 +88,7 @@ over. If something is wrong, or the power goes, the old version starts again as 
   the computer for seven days. People and devices that you removed since, and passwords that were changed, are as before:
   if there are any, press **Close all access now** first, remove them once more on the site, and then let the devices in.
   The deletion of an account or a dead man's switch that was called off since is on again and waits a week: call it off again.
+  Some apps may ask to sign in again.
 - The data of the old version is deleted when the new one has made its first backup. Without a backup it is emptied after
   seven days. Deleted data can still be found on the disk by somebody who takes the disk out, so encrypt it if that
   matters to you.

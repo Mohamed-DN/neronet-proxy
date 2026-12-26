@@ -227,3 +227,82 @@ func TestTheButtonOnAPageThatIsOld(t *testing.T) {
 		t.Errorf("%+v %+v, %q", s, s.Problem, h.content())
 	}
 }
+
+// Compose can make the new version once more after it was taken away, and that holds the port of the old one.
+func TestWhatIsMadeLateDoesNotKeepTheOldServerOff(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.loses = true
+		gone, late := false, false
+		page := func(project string) *box {
+			at := slices.IndexFunc(h.boxes, func(b *box) bool { return b.project == project && b.service == "frontend" })
+			if at < 0 {
+				return nil
+			}
+			return h.boxes[at]
+		}
+		h.hook = func(line string) {
+			h.refuse, h.reason = "", "port is already allocated"
+			gone = gone || strings.HasPrefix(line, "volume rm")
+			if gone && !late {
+				late = true
+				h.boxes = append(h.boxes, &box{id: id(888888), service: "frontend", project: second, running: true, volumes: map[string]string{}})
+			}
+			if old := page(Project); late && page(second) != nil && line == "start "+old.id {
+				h.refuse = line
+			}
+		}
+		i := at(t, dir, "v1.1.0", h)
+		if s := update(t, i); !late || s.Phase != "failed" || s.Problem.Code != "old_not_back" || page(second) != nil {
+			t.Fatalf("%+v %+v", s, s.Problem)
+		}
+		if s := settleNow(t, i); s.Phase != "ready" || h.serves() != Project || !page(Project).running {
+			t.Errorf("%+v %+v, %q serves", s, s.Problem, h.serves())
+		}
+	})
+}
+
+// If nobody opens the guide again, the copies that could not be deleted are emptied all the same.
+func TestCopiesThatStayAreEmptiedLater(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		h, dir := livedIn(t, podman)
+		h.loses, h.refuse = true, "volume rm"
+		update(t, at(t, dir, "v1.1.0", h))
+		empties := func() bool {
+			return slices.ContainsFunc(h.boxes, func(b *box) bool { return b.service == "forget" && b.running })
+		}
+		if !empties() {
+			t.Fatalf("nothing empties them\n%s", tale(h.said))
+		}
+		h.refuse = ""
+		if s := settleNow(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" || s.Record.Copies != "" || empties() || h.volumes[second+"_postgres_data"] != "" {
+			t.Errorf("%+v, still emptied %v", s, empties())
+		}
+	})
+}
+
+// The engine starts again alone just before it is told what starts by itself.
+func TestAnEngineThatStartsAgainLeavesNothingOff(t *testing.T) {
+	h, dir := livedIn(t, false)
+	began, last := false, false
+	h.hook = func(line string) {
+		// The policies are set once more at the end, after the backup service has started.
+		last = last || strings.Contains(line, " up ") && strings.HasSuffix(line, " backup")
+		if strings.HasPrefix(line, "update --restart=always") && last && !began {
+			began = true
+			for _, b := range h.boxes {
+				if b.project == second && b.service == "frontend" {
+					h.halt(b)
+				}
+			}
+		}
+	}
+	if s := update(t, at(t, dir, "v1.1.0", h)); s.Phase != "ready" || !began {
+		t.Fatalf("%+v %+v", s, s.Problem)
+	}
+	for _, b := range h.boxes {
+		if b.project == second && slices.Contains(core, b.service) && !b.running {
+			t.Errorf("%s is off", b.service)
+		}
+	}
+}
