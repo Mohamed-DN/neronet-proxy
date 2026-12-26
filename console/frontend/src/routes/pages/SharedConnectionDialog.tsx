@@ -229,6 +229,9 @@ function StepForm({
       {step === 'off' && Boolean(known?.people_without_password) && (
         <p className="text-body text-warning">{t('step.strandedOff', { count: known?.people_without_password })}</p>
       )}
+      {step === 'remove' && Boolean(known?.people_refused) && (
+        <p className="text-body text-warning">{t('step.refused', { count: known?.people_refused })}</p>
+      )}
       {stranded > 0 && (
         <Checkbox
           label={t('step.stranded', { count: stranded })}

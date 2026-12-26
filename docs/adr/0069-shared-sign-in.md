@@ -39,7 +39,9 @@ two devices of the same person spend each other's.
 7. **A connected person comes in through the shared sign-in only**, unless the administrator allows their password here as
    well: a block there would otherwise not close this way. An owner and an administrator of the platform always keep their
    password, so that NeroNet opens when the sign-in is away. This holds for sessions too: one that began with the password
-   gets no new token while the password is closed.
+   gets no new token while the password is closed. A no of the shared sign-in to one account holds on when the connection is
+   turned off: an administrator who wants that person in disconnects them. Removing the connection forgets every no, and the
+   page says how many people that lets back in with their password.
 8. **Disconnecting gives back the role from before**, if that was the lower one, and ends the sessions that came through it.
    Removing the whole connection does the same for everybody at once. An account that the shared sign-in made has no role
    from before: given a password and disconnected, it keeps the role it has at that moment. The administrator who does that

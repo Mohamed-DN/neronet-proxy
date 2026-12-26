@@ -36,8 +36,9 @@ user with a role, whose token does all that the role may do.
    before, or in the last quarter of a shorter life.
 7. **It ends with who made it**, who may have kept a copy. When that person is blocked, removed or loses the role, triggers
    in the database end their keys in the same transaction, so that no writer can forget it. Beside that, the query that finds
-   a key asks each time whether its maker is active and still runs the organisation. The keys stay ended if the person comes
-   back, nobody can take them over, and the answer to who removes the person names the keys that ended.
+   a key asks each time whether its maker is active and still runs the organisation. A no of the
+   shared sign-in (ADR 0069) to somebody who is no owner ends them too; a role that is only taken away there counts here at
+   their next sign-in. The keys stay ended if the person comes back, nobody can take them over, and the answer to who removes the person names the keys that ended.
 8. **Hidden sub-networks** are told to no key, judged at each request, whoever made it. What is hidden is left out whole, and
    no number tells that something is missing. The page says so.
 9. **One answer**, 401 and the same words, for a key that is unknown, ended or too old and for one whose maker is gone.

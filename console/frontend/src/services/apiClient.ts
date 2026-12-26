@@ -144,7 +144,8 @@ const ENDINGS = [
   'new_key',
   'client_refused',
   'removed',
-  'use_shared_sign_in'
+  'use_shared_sign_in',
+  'blocked_there'
 ];
 
 function noteEnding(code: string | null | undefined): void {

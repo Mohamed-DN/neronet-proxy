@@ -48,6 +48,7 @@ const ALERTS = {
       'If you did not ask for it, find out who did. Then choose a new one.'
     ],
     'own-device': ['A device can reach your other devices now', 'Was it not you? Open NeroNet and take it back.'],
+    connected: ['Your account now opens with NeroID', 'Was it not you? Open NeroNet and disconnect it.'],
     'keys-silent': [
       'NeroID does not say who still has a key',
       'Services stay open for a day after its last answer, then they close until it answers.'
@@ -105,6 +106,7 @@ const ALERTS = {
       'Se non lo hai chiesto, scopri chi è stato. Poi scegline una nuova.'
     ],
     'own-device': ['Un dispositivo ora raggiunge gli altri tuoi', 'Non lo hai fatto tu? Apri NeroNet e toglilo.'],
+    connected: ['Il tuo account ora si apre con NeroID', 'Non lo hai fatto tu? Apri NeroNet e scollegalo.'],
     'keys-silent': [
       'NeroID non dice chi ha ancora una chiave',
       "I servizi restano aperti per un giorno dall'ultima risposta, poi si chiudono finché non risponde."

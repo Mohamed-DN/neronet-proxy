@@ -583,6 +583,36 @@ describe('keys for other programs', () => {
     assert.deepStrictEqual(await told(), []);
   });
 
+  it('ends when the shared sign-in says no to who made it, unless that is an owner', async () => {
+    await pool.query(
+      `INSERT INTO organization_oidc_configs (id, organization_id, issuer_url, client_id, client_secret, enabled, strict,
+         signing_keys, redirect_uri)
+       VALUES ('oidc-keys', $1, 'https://id.example', 'n', 'x', TRUE, TRUE, '[]', 'https://nn.example/oidc/callback')`,
+      [ORG]
+    );
+    const maker = people.admin.id;
+    const role = (to) =>
+      pool.query('UPDATE memberships SET role = $3 WHERE user_id = $1 AND organization_id = $2', [maker, ORG, to]);
+    const refused = async (to, value) => {
+      await role(to);
+      await pool.query('DELETE FROM connect_keys');
+      const { key } = (await make()).body.key;
+      await pool.query(
+        `UPDATE users SET oidc_idp_id = 'oidc-keys', oidc_sub = 'maker', provider_refused_at = ${value} WHERE id = $1`,
+        [maker]
+      );
+      const { status } = await ask(key, 'devices');
+      await pool.query(
+        'UPDATE users SET oidc_idp_id = NULL, oidc_sub = NULL, provider_refused_at = NULL WHERE id = $1',
+        [maker]
+      );
+      return [status, (await ask(key, 'devices')).status];
+    };
+    assert.deepStrictEqual(await refused('admin', 'NOW()'), [401, 401], 'and it stays ended');
+    assert.deepStrictEqual(await refused('admin', 'NULL'), [200, 200]);
+    assert.deepStrictEqual(await refused('owner', 'NOW()'), [200, 200]);
+  });
+
   it('does not come back with a backup', async (t) => {
     const { key } = (await make()).body.key;
     const share = path.join(__dirname, '../../../docker/backup');

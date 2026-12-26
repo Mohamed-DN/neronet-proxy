@@ -225,9 +225,8 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
     }
 
     // After the duress passwords, which have to work, and only for somebody who knew the password.
-    if (await ProviderSessions.passwordIsClosed(getPgPool(), user.id)) {
-      return res.status(403).json({ error: 'Sign in with the shared sign-in', code: 'use_shared_sign_in' });
-    }
+    const closed = await ProviderSessions.passwordIsClosed(getPgPool(), user.id);
+    if (closed) return res.status(403).json({ error: 'Sign in with the shared sign-in', code: closed });
 
     const session = await MfaSessionService.signIn({
       verifiedUser: user,
