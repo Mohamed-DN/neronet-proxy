@@ -71,9 +71,9 @@
     "lastFailure": "Last failure"
   },
   "routeError": {
-    "title": "This page could not be drawn",
+    "title": "Page not opened",
     "body": "The console kept running. The rest of it is still usable, and the navigation at the top still works.",
-    "appTitle": "The console could not be drawn",
+    "appTitle": "Console not opened",
     "appBody": "The error affects the whole console, so there is nothing else to show.",
     "retry": "Try this page again",
     "reload": "Reload the console",

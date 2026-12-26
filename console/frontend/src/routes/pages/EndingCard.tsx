@@ -54,7 +54,12 @@ export function EndingCard({ organization }: { organization: Organization }) {
           />
         </FormField>
         {written !== stored && <p className="text-body text-warning">{t('ending.change')}</p>}
-        <Button type="submit" loading={update.isPending} disabled={written === stored}>
+        <Button
+          type="submit"
+          aria-label={`${t('btnSave')}: ${t('ending.title')}`}
+          loading={update.isPending}
+          disabled={written === stored}
+        >
           {t('btnSave')}
         </Button>
         {update.isSuccess && (

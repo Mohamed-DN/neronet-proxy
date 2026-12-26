@@ -1,5 +1,5 @@
 {
-  "title": "Spaces for files",
+  "title": "Spaces",
   "body": "People ask for a place of their own on a file server. You say yes, and the server makes it by itself.",
   "cancel": "Cancel",
   "save": "Save",
@@ -42,11 +42,11 @@
     "line": "{{host}}, up to {{size}} for one space",
     "never": "Not connected yet.",
     "away": "Last heard from {{when}}. New spaces wait until it is back.",
-    "here": "Connected.",
+    "here": "Connected",
     "removeTitle": "Remove {{name}}?",
     "removeBody": "NeroNet forgets this file server and its requests, and takes back the access it gave. The spaces and files stay there.",
     "remove": "Remove",
-    "alerts": "Be told about its disks and backups"
+    "alerts": "Alerts about disks and backups"
   },
   "token": {
     "title": "Connect the file server",
@@ -65,13 +65,13 @@
     "choose": "Choose a person",
     "count": "Spaces without a yes",
     "size": "GB without a yes, all together",
-    "everyone": "Everybody in the network may ask",
+    "everyone": "On request, for everybody",
     "list": "People with a right of their own",
     "asks": "{{who}} may ask",
     "free_one": "{{who}}: {{count}} space without a yes, up to {{size}}",
     "free_other": "{{who}}: {{count}} spaces without a yes, up to {{size}}",
     "take": "Take the right away from {{who}}",
-    "add": "Let one person ask",
+    "add": "Add a person",
     "few": "Administrators may ask, and the people you choose."
   },
   "size": {
@@ -81,8 +81,8 @@
     "changeNamed": "Change size of the space {{name}}"
   },
   "requests": {
-    "title_one": "{{count}} person asks for a space",
-    "title_other": "{{count}} people ask for a space",
+    "title_one": "Requests for a space",
+    "title_other": "Requests for a space ({{count}})",
     "line": "{{who}} would like the space {{name}} with {{size}} on {{server}}",
     "deny": "Deny",
     "approve": "Approve",
@@ -90,12 +90,12 @@
     "approveNamed": "Approve the space {{name}} for {{who}}"
   },
   "lost": {
-    "title": "A new password is needed",
+    "title": "Passwords to renew",
     "body": "Make it on the file server, give it only to the person who waits for it, then press “I have done it”.",
     "line": "{{who}} waits for a new password for the space {{name}} on {{server}}"
   },
   "mine": {
-    "title": "Your spaces for files",
+    "title": "Spaces",
     "ask": "Ask for a space",
     "none": "You have none yet.",
     "failed": "Your spaces could not be loaded.",
@@ -109,7 +109,7 @@
     "name": "Name",
     "nameHint": "2 to 20 small letters, digits and hyphens, beginning with a letter. It is also the name you sign in with.",
     "sizeHint": "Up to {{size}}.",
-    "reason": "What is it for? (optional)",
+    "reason": "Reason (optional)",
     "takeBack": "Take it back",
     "open": "Open",
     "status": {
@@ -129,7 +129,7 @@
   "open": {
     "title": "Open {{name}}",
     "saved": "I have saved it",
-    "device": "Which device?",
+    "device": "Device",
     "address": "Address",
     "user": "Name",
     "password": "Password",

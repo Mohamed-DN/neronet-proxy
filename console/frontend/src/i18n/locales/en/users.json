@@ -1,13 +1,12 @@
 {
   "moreActions": "More actions",
   "pickPerson": "Choose a person to see their details here.",
-  "description": "Who can sign in to the console and what each person's role lets them do.",
   "tabsLabel": "Parts of this page",
   "title": "People",
-  "tabDirectory": "All accounts",
+  "tabDirectory": "Accounts",
   "tabOrganizations": "Organizations",
-  "tabSso": "Sign-in with another service",
-  "btnProvision": "Add a person",
+  "tabSso": "External sign-in",
+  "btnProvision": "Create an account",
   "tableTitle": "Accounts",
   "searchPlaceholder": "Search by name, email or role",
   "colUsername": "Name",
@@ -34,7 +33,7 @@
     "usernamePlaceholder": "E.g. operator_alpha",
     "emailPlaceholder": "E.g. name@example.org",
     "passwordPlaceholder": "Choose a starting password",
-    "roleHint": "The role in the network, such as owner or viewer, is chosen afterwards under \"People in the network\"."
+    "roleHint": "The role in the network, such as owner or viewer, is chosen afterwards under \"In the network\"."
   },
   "splitDialog": {
     "title": "Apps excluded from the VPN",
@@ -89,10 +88,10 @@
   "bypassCount": "{{count}} apps outside the VPN",
   "bypassNone": "All traffic goes through the VPN",
   "sso": {
-    "title": "Sign-in with another service (SSO)",
+    "title": "External sign-in",
     "body": "Company login systems (Keycloak, Okta, Microsoft Entra ID) check the password and pass the user's groups to the console.",
     "status": "Connection status",
-    "groupsTitle": "How company groups become roles",
+    "groupsTitle": "Groups and roles",
     "groupsBody": "Each organisation maps its groups to roles in its own settings. A company group cannot grant the platform administrator role."
   },
   "error": {
@@ -105,8 +104,7 @@
     "revoked": "Voided"
   },
   "members": {
-    "title": "People in the network",
-    "description": "Who belongs to the network and what their role lets them do.",
+    "title": "In the network",
     "roleOf": "Role of {{name}}",
     "roleSaved": "{{name}} is now: {{role}}.",
     "remove": "Remove",

@@ -624,7 +624,6 @@ export default function UsersRoute() {
           {/* Header */}
           <PageHeader
             title={t('title')}
-            hint={t('description')}
             actions={
               <div className="flex flex-wrap items-center gap-3 max-md:flex-row-reverse max-md:justify-end">
                 <IconButton

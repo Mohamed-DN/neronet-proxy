@@ -22,7 +22,7 @@
     "withdraw": "Withdraw",
     "withdrawLabel": "Withdraw the invitation for {{name}}",
     "empty": {
-      "title": "No invitations yet",
+      "title": "No invitations",
       "body": "Invite a person to give them access without choosing their password for them."
     },
     "loadFailed": "The invitations could not be loaded.",
@@ -53,7 +53,7 @@
     "cancel": "Cancel",
     "failed": "The invitation was not created.",
     "forbidden": "You cannot invite someone into this role.",
-    "removedHere": "This person was here before and was removed. You find them in \"People in the network\", under \"Removed people\": press Put back."
+    "removedHere": "This person was here before and was removed. You find them in \"In the network\", under \"Removed people\": press Put back."
   },
   "result": {
     "title": "Invitation ready",

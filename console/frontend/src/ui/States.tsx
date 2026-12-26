@@ -105,7 +105,7 @@ export function EmptyState({ title, body, hint, action, className }: EmptyStateP
     <StateSurface
       tone="muted"
       title={title ?? t('empty.title')}
-      body={body ?? (hint ? undefined : t('empty.body'))}
+      body={body}
       hint={hint}
       action={action}
       className={className}

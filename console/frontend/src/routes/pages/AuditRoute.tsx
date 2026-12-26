@@ -38,6 +38,9 @@ import {
 // The page's own buttons have long names in Italian: on a narrow phone they take two lines instead of being cut.
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
 
+/** Their English message only repeats the column "Who". */
+const SAID_BY_WHO = new Set(['AUTH_LOGIN', 'AUTH_SSO_LOGIN_SUCCESS', 'AUTH_LOGOUT']);
+
 export default function AuditRoute() {
   const { t, i18n } = useTranslation(['audit', 'ui']);
 
@@ -262,9 +265,11 @@ export default function AuditRoute() {
             {(i18n.exists(`audit:events.${e.event_type}`) || !e.message) && (
               <span className="text-content">{what(e.event_type)}</span>
             )}
-            <span lang="en" className="break-words text-caption text-muted">
-              {e.message}
-            </span>
+            {e.message && !SAID_BY_WHO.has(e.event_type ?? '') && (
+              <span lang="en" className="break-words text-caption text-muted">
+                {e.message}
+              </span>
+            )}
           </span>
         )
       },
@@ -394,7 +399,7 @@ export default function AuditRoute() {
             !isPlatformAdmin || !verifyResult
               ? '—'
               : !verifyResult.valid
-                ? 'BROKEN'
+                ? t('stats.brokenStatus')
                 : t(`stats.${verificationCoverage}Status`)
           }
           hint={
@@ -404,7 +409,12 @@ export default function AuditRoute() {
                 ? t('stats.checkingHint')
                 : verifyResult.valid
                   ? t(`stats.${verificationCoverage}Badge`)
-                  : t('stats.brokenAtHint', { sequence: verifyResult.broken_at_sequence ?? '?' })
+                  : undefined
+          }
+          note={
+            isPlatformAdmin && verifyResult?.valid === false
+              ? t('stats.brokenAtHint', { sequence: verifyResult.broken_at_sequence ?? '?' })
+              : undefined
           }
         />
         <Stat label={t('stats.checkpoints')} value={checkpoints.length} hint={t('stats.checkpointsHint')} />

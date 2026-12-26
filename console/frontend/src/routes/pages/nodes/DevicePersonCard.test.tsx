@@ -37,7 +37,7 @@ describe('whose device it is', () => {
   it.each([
     [nobody, /^Nobody: services/],
     [{ ...nobody, nobody: true, signed_in: [ANNA] }, /^Nobody: an administrator chose so/],
-    [{ ...nobody, assigned: ANNA, person_id: 'usr-1' }, /belongs to anna, chosen/],
+    [{ ...nobody, assigned: ANNA, person_id: 'usr-1' }, /^Chosen by an administrator/],
     [{ ...nobody, assigned: ANNA, declared: true, person_id: 'usr-1' }, /anna added it and said that only they use it/],
     [{ ...nobody, signed_in: [LUCA], person_id: 'usr-2' }, /belongs to luca, who signed in/],
     [{ ...nobody, signed_in: [ANNA, LUCA] }, /anna, luca have signed in/],
@@ -51,7 +51,7 @@ describe('whose device it is', () => {
   it('names a person', async () => {
     const sent: unknown[] = [];
     const { container } = show(nobody, sent);
-    const save = await screen.findByRole('button', { name: 'Save the person' });
+    const save = await screen.findByRole('button', { name: 'Save: Person' });
     expect(save).toBeDisabled();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('combobox'));
@@ -68,7 +68,7 @@ describe('whose device it is', () => {
     expect(choice).toHaveTextContent('Whoever signs in with the app');
     await userEvent.click(choice);
     await userEvent.click(await screen.findByRole('option', { name: 'Nobody' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save the person' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: Person' }));
     await waitFor(() => expect(sent).toEqual([{ user_id: null }]));
   });
 
@@ -79,7 +79,7 @@ describe('whose device it is', () => {
     expect(choice).toHaveTextContent('Nobody');
     await userEvent.click(choice);
     await userEvent.click(await screen.findByRole('option', { name: 'Whoever signs in with the app' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save the person' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: Person' }));
     await waitFor(() => expect(sent).toEqual([{ user_id: null, signed_in: true }]));
   });
 

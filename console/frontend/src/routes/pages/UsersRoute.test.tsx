@@ -122,7 +122,7 @@ function renderUsers(initialEntries = ['/users'], orgRole = 'super-admin') {
     </AuthContext.Provider>
   );
   // The page opens on the people of the network; the accounts of the whole platform are the next step.
-  if (orgRole === 'super-admin') fireEvent.mouseDown(screen.getByRole('tab', { name: /All accounts/ }), { button: 0 });
+  if (orgRole === 'super-admin') fireEvent.mouseDown(screen.getByRole('tab', { name: /^Accounts/ }), { button: 0 });
   return view;
 }
 
@@ -267,7 +267,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
 
     // Click "Provision User" button
-    const provisionBtn = screen.getByRole('button', { name: /add a person/i });
+    const provisionBtn = screen.getByRole('button', { name: /create an account/i });
     await user.click(provisionBtn);
 
     // Dialog title should appear
@@ -311,7 +311,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
         })
       );
     });
-    await user.click(screen.getByRole('button', { name: /add a person/i }));
+    await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.type(await screen.findByPlaceholderText(/operator_alpha/i), 'second_admin');
     await user.type(
       screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
@@ -501,7 +501,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /add a person/i }));
+    await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.click(await screen.findByRole('combobox', { name: 'Role' }));
 
     const options = await screen.findAllByRole('option');
@@ -512,10 +512,10 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers(['/users'], 'admin');
 
     // The accounts of every organisation are refused to them, so the page opens on the people of their own.
-    expect(await screen.findByRole('tab', { name: 'People in the network' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'In the network' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: /all accounts/i })).not.toBeInTheDocument();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
-    expect(screen.queryByRole('button', { name: /add a person/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /create an account/i })).not.toBeInTheDocument();
     expect(screen.getByText('Only an administrator of the platform can create accounts.')).toBeInTheDocument();
   });
 
@@ -539,7 +539,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /add a person/i }));
+    await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.type(screen.getByPlaceholderText(/operator_alpha/i), 'new_field_operator');
 
     expect(screen.getByRole('button', { name: /create the account/i })).toBeDisabled();
@@ -555,9 +555,9 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('tab', { name: /another service/i }));
+    await user.click(screen.getByRole('tab', { name: /external sign-in/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Sign-in with another service (SSO)' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'External sign-in' })).toBeInTheDocument();
     expect(screen.queryByText(/neronet-ops/i)).not.toBeInTheDocument();
     expect(screen.queryByText('operator')).not.toBeInTheDocument();
     expect(screen.getAllByText(/not measured/i).length).toBeGreaterThan(0);

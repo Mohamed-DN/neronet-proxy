@@ -272,7 +272,7 @@ export default function AddDeviceRoute() {
 
   return (
     <>
-      <PageHeader title={t('add.title')} hint={t('add.description')} className="mb-7" />
+      <PageHeader title={t('add.title')} className="mb-7" />
       {old.replaces && <p className="mb-6 text-body text-content">{t('add.replace.first', { name: old.name })}</p>}
 
       {alert && (

@@ -5,7 +5,7 @@
   "saved": "{{name}} salvato.",
   "loadFailed": "Impossibile caricare i servizi",
   "empty": {
-    "title": "Ancora nessun servizio",
+    "title": "Nessun servizio",
     "body": "Aggiungi il primo, per esempio le foto sul server di casa. Potranno aprirlo solo le persone che scegli."
   },
   "kind": {
@@ -31,8 +31,8 @@
     "addTitle": "Aggiungi un servizio",
     "addBody": "Qualcosa che gira già su uno dei tuoi dispositivi.",
     "editTitle": "Modifica {{name}}",
-    "kind": "Che cos'è?",
-    "host": "Su quale dispositivo?",
+    "kind": "Tipo",
+    "host": "Dispositivo",
     "choose": "Scegli…",
     "name": "Nome",
     "namePlaceholder": "Foto di famiglia",
@@ -46,13 +46,13 @@
     "desktopOther": "Su questa porta serve il programma di quel desktop remoto. La porta 7610 è quella che si apre nel browser.",
     "protocol": "Protocollo",
     "protocolHint": "TCP, a meno che la guida del programma dica UDP.",
-    "requestable": "Tutti vedono che esiste e possono chiedere di usarlo",
+    "requestable": "Su richiesta",
     "closes": "Appena salvi, solo chi scegli può usare questa porta del dispositivo. Tutti gli altri restano fuori, anche chi la usa adesso.",
     "add": "Aggiungi",
     "save": "Salva",
     "saving": "Salvataggio…",
     "cancel": "Annulla",
-    "where": "Dove si trova?",
+    "where": "Posizione",
     "onDevice": "Sul dispositivo stesso",
     "behind": "Altrove nella sua rete di casa, per esempio una stampante",
     "address": "Il suo indirizzo nella rete di casa",
@@ -75,10 +75,10 @@
     "missing": "Il pulsante si attiva quando i campi obbligatori sono compilati."
   },
   "access": {
-    "give": "Fai entrare qualcuno",
-    "giveTitle": "Fai entrare qualcuno in {{name}}",
+    "give": "Aggiungi",
+    "giveTitle": "Aggiungi a {{name}}",
     "giveBody": "L'accesso finisce da solo quando decidi tu.",
-    "who": "Chi può usarlo?",
+    "who": "Persone",
     "whoHint": "Una persona, un dispositivo, un gruppo o tutti quelli della rete.",
     "choose": "Scegli…",
     "nobody": "Nessuno per ora",
@@ -86,17 +86,17 @@
     "group": "Gruppo {{name}}",
     "person": "{{name}} (persona)",
     "device": "{{name}} (dispositivo)",
-    "howLong": "Per quanto tempo?",
+    "howLong": "Durata",
     "howLongHint": "Puoi toglierlo anche prima."
   },
   "card": {
     "edit": "Modifica {{name}}",
     "remove": "Togli {{name}}",
     "on": "su {{device}}",
-    "requestable": "Tutti possono chiederlo",
+    "requestable": "Su richiesta",
     "deviceBlocked": "Questo dispositivo è bloccato, quindi ora nessuno può usare il servizio.",
-    "who": "Chi può usarlo",
-    "nobody": "Nessuno, per ora.",
+    "who": "Persone",
+    "nobody": "Nessuno",
     "until": "fino al {{when}}",
     "noEnd": "senza scadenza",
     "withdraw": "Togli {{who}} da {{name}}",
@@ -106,7 +106,7 @@
       "port_in_use": "{{device}} usa già questa porta per altro. Premi Modifica e poi Salva, e ne riceve un'altra.",
       "not_offered": "{{device}} non apre questo indirizzo. La sua rete di casa è disattivata, oppure l'indirizzo è il suo o è fuori da quella rete."
     },
-    "nameWaits": "I telefoni e i PC con l'app WireGuard non conoscono ancora questo nome: aggiorna NeroNet su {{devices}}. Fino ad allora funziona l'indirizzo.",
+    "nameWaits": "I telefoni e i PC con l'app WireGuard non conoscono ancora i nomi dei servizi. Aggiorna NeroNet su {{devices}}; intanto usa gli indirizzi.",
     "sameAddressWaits": "Fuori casa non funziona ancora: prima aggiorna NeroNet su {{devices}}.",
     "asleep": "Ora non risponde",
     "sleeps": "Si sveglia quando qualcuno lo apre.",
@@ -139,8 +139,8 @@
     "noDeviceBody": "Per ora non si apre nulla. Fai entrare direttamente il suo dispositivo."
   },
   "requests": {
-    "title_one": "{{count}} persona chiede di entrare",
-    "title_other": "{{count}} persone chiedono di entrare",
+    "title_one": "Richieste di accesso",
+    "title_other": "Richieste di accesso ({{count}})",
     "line": "{{who}} chiede di usare {{name}} per {{length}}",
     "approve": "Fai entrare",
     "deny": "Rifiuta",
@@ -161,7 +161,7 @@
     "confirm": "Togli"
   },
   "mine": {
-    "title": "I tuoi servizi",
+    "title": "Servizi",
     "failed": "Impossibile caricare i tuoi servizi.",
     "retry": "Riprova",
     "on": "Su {{device}}",
@@ -171,7 +171,7 @@
     "copyNamed": "Copia l'indirizzo di {{name}}",
     "copied": "Indirizzo copiato.",
     "until": "Fino al {{when}}",
-    "unavailable": "Ora non si raggiunge",
+    "unavailable": "Non raggiungibile",
     "needsDevice": "Indica qual è il tuo dispositivo",
     "filesPassword": "Il nome e la password sono quelli del server di file. Se non li hai, chiedili a chi lo gestisce.",
     "wakes": "Se dorme, aprirlo lo sveglia. Aspetta un minuto, poi riprova.",
@@ -181,7 +181,7 @@
     "refused": "La richiesta è stata rifiutata.",
     "takeBack": "Ritira la richiesta",
     "askTitle": "Chiedi di usare {{name}}",
-    "askLength": "Per quanto tempo?",
+    "askLength": "Durata",
     "askReason": "Perché? (facoltativo)",
     "send": "Invia la richiesta",
     "sent": "Richiesta inviata.",
@@ -234,7 +234,7 @@
     "not_a_door": "Su questo dispositivo non c'è ancora il programma che apre le pagine con https."
   },
   "home": {
-    "title": "Case e uffici, tutto intero",
+    "title": "Reti intere",
     "body": "Scegli per ogni dispositivo: solo lui, oppure anche tutto quello che c'è nella sua rete.",
     "none": "Un dispositivo può aprire tutta la sua rete (NAS, stampante, router) quando chi lo gestisce dice di sì. Per il server NeroNet si fa nella sua guida, per gli altri quando li aggiungi in Dispositivi.",
     "isOpen": "{{network}}, aperta come «{{name}}»",
@@ -243,7 +243,7 @@
     "openNamed": "Apri tutta la rete {{network}} di {{device}}",
     "addTitle": "Apri tutta la rete di {{device}}",
     "addBody": "{{network}}: tutto quello che c'è, non solo il dispositivo.",
-    "place": "Dove si trova questo dispositivo?",
+    "place": "Posizione",
     "placeHint": "Una rete con questi indirizzi è già aperta. È normale, quasi tutti i router usano gli stessi. Possono restare aperte tutte e due.",
     "placeNear": "I due dispositivi escono su Internet dallo stesso indirizzo, quindi probabilmente sono nello stesso posto.",
     "another": "In un altro posto",
@@ -251,7 +251,7 @@
     "join": "Fallo aiutare",
     "joinBody": "{{device}} fa da riserva per {{name}}: se {{carrier}} è spento, entro circa un minuto subentra lui. Scegli solo un dispositivo che resta sempre lì.",
     "open": "Apri",
-    "name": "Come chiami questo posto?",
+    "name": "Nome del posto",
     "nameHint": "È anche la parte finale dei nomi delle cose che ci sono.",
     "namePlaceholder": "Casa",
     "things": "Nomi per le cose che ci sono (facoltativi)",
@@ -271,17 +271,17 @@
       "notOffered": "{{device}} non permette più di aprire la sua rete. Riattivalo lì."
     },
     "leave": "{{device}} non apre più {{name}}",
-    "noneYet": "Ancora nessuna rete"
+    "noneYet": "Nessuna"
   },
   "door": {
-    "title": "Lucchetto per le pagine web",
+    "title": "Pagine in https",
     "body": "Le pagine web dei tuoi servizi si aprono con il loro nome e con il lucchetto, senza avvisi del browser.",
     "open": "Le apre {{device}}.",
     "away": "Le apriva {{device}}, ma lì il programma non c'è più. Per ora restano chiuse.",
     "private": "{{ending}} esiste solo nella tua rete.",
-    "settings": "Cambia la parte finale dei nomi",
+    "settings": "Cambia il finale",
     "none": "Nessun dispositivo ha ancora il programma che le apre.",
-    "device": "Quale dispositivo le apre?",
+    "device": "Dispositivo",
     "warning": "Chi amministra quel computer può leggere quello che passa e agire al posto di chi è entrato. Scegline uno che sta a casa tua, non un server in affitto.",
     "choose": "Attiva il lucchetto",
     "close": "Togli il lucchetto",
@@ -310,7 +310,7 @@
     "accept": "Accetta questa chiave"
   },
   "certificate": {
-    "title": "Il certificato per il lucchetto",
+    "title": "Certificato",
     "off": "NeroNet può prenderlo da {{authority}} e rinnovarlo da solo. Se hai dato al programma su {{device}} un certificato tuo, qui non serve niente.",
     "begin": "Prendilo da solo",
     "account": "NeroNet deve dimostrare che i nomi sono tuoi. Lo fa su deSEC, un servizio gratuito, così non gli serve la password del tuo dominio. Usa un account solo per questo.",
@@ -376,7 +376,7 @@
     "late": "{{device}} è in ritardo di giorni. Guarda se è acceso e se il programma che apre le pagine è in funzione.",
     "later": "NeroNet riprova da solo dopo il {{date}}.",
     "lists": {
-      "title": "Certificati presi da altri",
+      "title": "Certificati di altri",
       "off": "NeroNet può controllare ogni giorno negli elenchi pubblici se altri hanno preso un certificato per i tuoi nomi. Usa Cert Spotter, un servizio esterno che così vede i tuoi nomi finali e questo server.",
       "start": "Controlla ogni giorno",
       "stop": "Non controllare più",

@@ -60,7 +60,7 @@ export function DevicePersonCard({ id }: { id: string }) {
   ];
   return (
     <Card>
-      <CardHeader as="h2" title={t('person.title')} />
+      <CardHeader as="h2" title={t('person.title')} hint={t('person.hint')} />
       <div className="mt-3 space-y-3">
         <p className="text-body text-ink">
           <Current person={person} />
@@ -80,7 +80,7 @@ export function DevicePersonCard({ id }: { id: string }) {
           <FormField
             className="flex-1"
             label={t('person.label')}
-            hint={t('person.hint')}
+            hideLabel
             error={save.isError ? because(t('person.failed'), save.error) : null}
           >
             <Select
@@ -92,7 +92,12 @@ export function DevicePersonCard({ id }: { id: string }) {
               }}
             />
           </FormField>
-          <Button type="submit" disabled={chosen === saved} loading={save.isPending}>
+          <Button
+            type="submit"
+            aria-label={`${t('person.save')}: ${t('person.title')}`}
+            disabled={chosen === saved}
+            loading={save.isPending}
+          >
             {t('person.save')}
           </Button>
         </form>

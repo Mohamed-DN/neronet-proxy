@@ -193,7 +193,7 @@ describe('Overview page: the network as a map', () => {
     const user = userEvent.setup();
     renderOverview();
 
-    await user.click(await screen.findByText('Show the devices as a list'));
+    await user.click(await screen.findByText('List'));
     const list = screen.getByRole('region', { name: 'Lab' });
     expect(within(list).getByRole('button', { name: /Charlie/ })).toHaveTextContent('Not connected');
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
@@ -280,7 +280,7 @@ describe('Overview page: the network as a map', () => {
     stubApi({ nodes: THREE, overview: STATS });
     renderOverview();
 
-    const link = await screen.findByRole('link', { name: 'Open the full map' });
+    const link = await screen.findByRole('link', { name: 'Open the map' });
     expect(link).toHaveAttribute('href', '/topology');
     expect(screen.queryByRole('button', { name: /open the (full|network) map/i })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Map' })).toBeNull();
@@ -309,7 +309,7 @@ describe('Overview page: the network as a map', () => {
 
     await waitFor(() => expect(container.querySelector('table.sr-only')).not.toBeNull());
     const table = container.querySelector('table.sr-only') as HTMLElement;
-    expect(within(table).getByText('Network traffic over time')).toBeInTheDocument();
+    expect(within(table).getByText('Traffic')).toBeInTheDocument();
     expect(within(table).getByText('40.1')).toBeInTheDocument();
     expect(within(table).getByText('28.3')).toBeInTheDocument();
   });

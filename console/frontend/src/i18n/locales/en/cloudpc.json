@@ -76,7 +76,7 @@
     "linked": "{{domain}} is linked."
   },
   "addDomain": {
-    "title": "Link a company domain",
+    "title": "Link a domain",
     "domainLabel": "Domain",
     "placeholder": "desktop.company.com",
     "computerLabel": "Virtual computer",

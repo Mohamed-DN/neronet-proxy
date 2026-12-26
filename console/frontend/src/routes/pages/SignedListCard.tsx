@@ -94,7 +94,11 @@ export function SignedListCard({ orgId, user }: { orgId: string; user: RoleUser 
               {t('signed.handIn')}
             </Button>
             {data.uploaded_at && ['super-admin', 'owner', 'admin'].includes(effectiveRole(user) ?? '') && (
-              <Button variant="secondary" onClick={() => setAsking(true)}>
+              <Button
+                variant="secondary"
+                aria-label={`${t('signed.remove')}: ${t('signed.title')}`}
+                onClick={() => setAsking(true)}
+              >
                 {t('signed.remove')}
               </Button>
             )}

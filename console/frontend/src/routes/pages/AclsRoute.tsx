@@ -463,7 +463,8 @@ export default function AclsRoute() {
         ? t('defaultPolicyCard.noEffect')
         : t('defaultPolicyCard.openExpl');
   const restLine = <RuleLine open={policyIsOpen} word={policyIsOpen ? t('stats.valueOpen') : t('stats.valueDeny')} />;
-  const restSwitch = canManageAcls && (
+  // While an allowing rule is on, the traffic without a rule is blocked anyway: the button would change nothing.
+  const restSwitch = canManageAcls && (defaultPolicy === 'deny' || !hasAllowRule) && (
     <Button
       onClick={() => setPolicyConfirmOpen(true)}
       loading={updateDefaultPolicy.isPending}

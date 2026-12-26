@@ -312,7 +312,7 @@ describe('Devices page', () => {
     renderNodes(['/nodes/svrn-node-rome']);
 
     const page = await screen.findByTestId('device-page');
-    const revoke = await within(page).findByRole('button', { name: 'Remove from the network' });
+    const revoke = await within(page).findByRole('button', { name: 'Remove' });
     expect(revoke).toBeDisabled();
     expect(
       within(page).getByText(
@@ -372,7 +372,7 @@ describe('Devices page', () => {
     });
 
     await user.type(screen.getByRole('textbox'), 'no such device');
-    expect(screen.getByText('No devices match these filters')).toBeInTheDocument();
+    expect(screen.getByText('No results')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
@@ -398,11 +398,11 @@ describe('Devices page', () => {
     renderNodes(['/nodes/svrn-node-rome']);
 
     const page = await screen.findByTestId('device-page');
-    await user.click(await within(page).findByRole('button', { name: 'Block device' }));
+    await user.click(await within(page).findByRole('button', { name: 'Block' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Block this device?' });
     await user.type(within(confirm).getByLabelText('Reason (optional)'), 'Testing security response');
-    await user.click(within(confirm).getByRole('button', { name: 'Block device' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Block' }));
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -425,11 +425,11 @@ describe('Devices page', () => {
     renderNodes(['/nodes/svrn-node-rome']);
 
     const page = await screen.findByTestId('device-page');
-    await user.click(await within(page).findByRole('button', { name: 'Remove from the network' }));
+    await user.click(await within(page).findByRole('button', { name: 'Remove' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Remove Rome Gateway Alpha from the network?' });
     await user.type(within(confirm).getByRole('textbox'), 'Rome Gateway Alpha');
-    await user.click(within(confirm).getByRole('button', { name: 'Remove from the network' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -495,7 +495,7 @@ describe('Devices page', () => {
     await waitFor(() => {
       expect(screen.getByText('No devices found')).toBeInTheDocument();
     });
-    expect(screen.getAllByRole('button', { name: 'Add device' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Add a device' }).length).toBeGreaterThan(0);
     await expectNoAxeViolations(container, 'light');
   });
 
@@ -541,13 +541,13 @@ describe('Devices page', () => {
     expect(card).toHaveTextContent('sudo docker start neronet-node');
     expect(screen.getByText('berlin.example.com')).toBeInTheDocument();
 
-    const name = screen.getByLabelText('Device name');
+    const name = screen.getByLabelText('Name');
     await user.clear(name);
     await user.type(name, 'Office NAS');
-    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Name' }));
     expect(await screen.findByText(/Another device already has this name/)).toBeInTheDocument();
     refuse = false;
-    await user.click(screen.getByRole('button', { name: 'Save name' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Name' }));
     expect(await screen.findByText('Name saved.')).toBeInTheDocument();
     expect(sent.at(-1)).toEqual(['/api/nodes/svrn-node-berlin', { name: 'Office NAS' }]);
   });

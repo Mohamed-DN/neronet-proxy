@@ -4,7 +4,7 @@
   "place": "Place a decoy",
   "loadFailed": "The decoys could not be loaded",
   "empty": {
-    "title": "No decoys yet",
+    "title": "No decoys",
     "body": "Place one on a device that is always on, such as your home server. If a program that got into one of your devices starts looking around, you hear of it here.",
     "noDevice": "A decoy needs a computer or a server with an up-to-date NeroNet. None of your devices can hold one yet.",
     "toDevices": "Go to Devices"
@@ -27,11 +27,11 @@
   },
   "state": {
     "waiting": "Waiting for the device to confirm it.",
-    "active": "In place.",
+    "active": "Active",
     "in_use": "Not in place: a real program uses this port, so the device left it alone."
   },
   "list": {
-    "title": "Where they are",
+    "title": "Devices",
     "body": "There is nothing behind them: no files, no program, nothing to break into.",
     "line": "{{kind}} on {{device}}",
     "port": "port {{port}}"
@@ -39,9 +39,9 @@
   "form": {
     "title": "Place a decoy",
     "body": "Only devices that can already reach this one will meet it. Nothing is opened to the Internet.",
-    "device": "On which device?",
+    "device": "Device",
     "deviceHint": "Phones and devices with an older NeroNet cannot hold a decoy.",
-    "kind": "What should it look like?",
+    "kind": "Type",
     "kindHint": "Choose something this device does not really have.",
     "port": "Port",
     "choose": "Choose…",

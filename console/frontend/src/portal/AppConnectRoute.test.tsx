@@ -130,7 +130,7 @@ describe('AppConnectRoute', () => {
   it('moves focus to the heading of the review when it appears', async () => {
     const user = userEvent.setup();
     await reachReview(user);
-    expect(screen.getByRole('heading', { name: /asking to sign in as you/i })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: /^Sign-in request$/ })).toHaveFocus();
   });
 
   it('takes the code from the address fragment, removes it, and still asks for it to be typed', async () => {
@@ -335,6 +335,6 @@ describe('SignedInApps', () => {
         )
       ).toBe(true)
     );
-    expect(await screen.findByText(/no neronet app is signed in/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^None$/)).toBeInTheDocument();
   });
 });

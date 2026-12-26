@@ -45,8 +45,8 @@ Riapri il programma per:
 
 Ci sono altri due pulsanti, spenti finché non li premi ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md), in inglese):
 
-- **Uscire su Internet da questo computer.** Poi, quando aggiungi un dispositivo, spunta «Fai passare tutto il traffico
-  dalla rete». Chi lo fa compare su Internet con l'indirizzo della tua linea. Se lo spegni, quei dispositivi restano
+- **Uscire su Internet da questo computer.** Poi, quando aggiungi un dispositivo, spunta «Tutto il traffico dalla rete».
+  Chi lo fa compare su Internet con l'indirizzo della tua linea. Se lo spegni, quei dispositivi restano
   senza Internet finché non li aggiungi di nuovo.
 - **Reti che bloccano le VPN** apre altri due ingressi, per uffici, alberghi e Paesi che fermano le VPN. Uno passa dalla
   porta TCP 443 del sito e non chiede niente al router. L'altro vuole la porta UDP 51821 inoltrata al computer. La guida
@@ -129,7 +129,7 @@ indirizzo overlay da `100.64.0.0/10` e una propria credenziale per tutto il rest
 
 ### Aggiungere un server Linux dalla console
 
-Dispositivi, **Aggiungi dispositivo**, **Server o computer Linux sempre acceso**. Scrivi il
+Dispositivi, **Aggiungi un dispositivo**, **Server o computer Linux sempre acceso**. Scrivi il
 nome e incolla i due comandi sul server: il primo prepara l'immagine del nodo, il secondo la
 avvia con una chiave fatta per quel server. La chiave vale una volta, entro 24 ore, e la
 finestra avvisa quando il server è entrato. Il server deve avere Docker e poter aprire
@@ -202,7 +202,7 @@ ora vale solo per `sovereign-node`.
 1. Sul tuo computer apri `neronet-sign`. Nel browser si apre una pagina che crea la chiave
    ([dove trovare il programma](rilasci.md)). Salva una seconda copia su una chiavetta. La chiave e la sua frase segreta
    non vanno mai sul server.
-2. Nella console apri **Impostazioni > Elenco firmato dei dispositivi** e premi **Firma su questo computer**. Il programma
+2. Nella console apri **Impostazioni > Elenco firmato** e premi **Firma su questo computer**. Il programma
    mostra ogni cambiamento dall'ultimo elenco che hai firmato. Confronta il codice di un dispositivo nuovo con quello che
    mostra lui, lascia fuori quello che non conosci, e firma. L'elenco firmato torna da solo nella console.
 3. Fallo rispettare al gateway. Su un server gestito da `neronet-server` apri la sua guida e dai `owner-public.json` a «Solo
@@ -238,7 +238,7 @@ avviato, con traffico vero.
 
 ### Dopo aver tolto una persona o un dispositivo
 
-Se usi gruppi nascosti, scegli **Mostra gruppi nascosti** nella mappa prima di togliere una persona: altrimenti anche i
+Se usi gruppi nascosti, scegli **Gruppi nascosti** nella mappa prima di togliere una persona: altrimenti anche i
 suoi dispositivi nascosti si fermano o cambiano proprietario, ma né la console né il registro lo dicono.
 
 La rimozione chiude per sempre l'account, le sue sessioni e app e le chiavi dei suoi dispositivi. Non può chiudere un
@@ -300,7 +300,7 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
 - **La tua porta resta.** Owner e amministratori di piattaforma possono sempre usare la password che hanno qui, anche
   quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta.
 - **Una sola persona.** A chi non riesce più a entrare da lì ridai l'accesso con la password in **Accesso > Persone >
-  Persone della rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
+  Nella rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
 - **Una chiave nuova.** Quando l'accesso comune cambia la chiave con cui firma, non entra nessuno di nuovo finché non l'hai
   confrontata e accettata.
 - **Se lo spegni** finiscono le sessioni entrate da lì. A chi non ha una password qui devi darne una.
@@ -445,7 +445,7 @@ fino a quando.
 - Una regola che blocca vince sempre. Se qualcuno dell'elenco non riesce a entrare, la
   pagina dice perché: una regola, un'altra sotto-rete, un dispositivo bloccato, o nessun
   dispositivo che risulti suo.
-- Spunta «Tutti vedono che esiste e possono chiedere di usarlo» per ricevere richieste.
+- Spunta «Su richiesta» per ricevere richieste.
   Compaiono in cima alla pagina.
 
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
@@ -600,7 +600,7 @@ case con gli stessi indirizzi possono essere aperte insieme.
    rete di casa» nella sua guida. Per un altro server Linux spunta la casella quando lo aggiungi
    in **Dispositivi**. Se c'è già, riavvialo con `SOVEREIGN_LAN_NETWORKS=auto` e
    `SOVEREIGN_LAN_WHOLE=true`. Prima aggiorna il server.
-2. In **Accesso > Servizi**, sotto «Case e uffici, tutto intero», premi **Apri tutta la rete**,
+2. In **Accesso > Servizi**, sotto «Reti intere», premi **Apri tutta la rete**,
    dai un nome al posto e scegli chi può usarlo e fino a quando.
 3. La scheda mostra gli indirizzi: `192.168.1.50` in casa da fuori è, per esempio,
    `100.112.1.50`. Un telefono con l'app WireGuard non ha bisogno di un codice nuovo. Una cosa
@@ -652,7 +652,7 @@ I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una tr
 
 ### Pubblicità, tracciatori e siti pericolosi
 
-**Impostazioni > Pubblicità, tracciatori e siti pericolosi** permette a un gateway di non aprire gli indirizzi che servono a
+**Impostazioni > Filtro dei siti** permette a un gateway di non aprire gli indirizzi che servono a
 mostrare pubblicità, a seguire le persone o a truffarle. Funziona per tutte le app di un telefono o di un computer che usa
 l'app WireGuard, mentre è collegato, e per chi esce su Internet da un dispositivo della rete. Sui dispositivi non cambia
 niente. È spento finché non scegli, per ogni gateway o uscita:
@@ -681,7 +681,7 @@ scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 
-**Impostazioni > Avvisi su questo telefono o computer** ti avvisa, anche con la console
+**Impostazioni > Avvisi** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
 da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.
@@ -708,7 +708,7 @@ detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno 
 - Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
   disattivarli.
 
-Un server senza corrente non può avvisarti. In **Impostazioni > Avviso se questo server non risponde** lo può fare un tuo
+Un server senza corrente non può avvisarti. In **Impostazioni > Avviso di server spento** lo può fare un tuo
 dispositivo acceso in un altro posto, per esempio un gateway su un piccolo server in affitto
 ([ADR 0085](../adr/0085-told-from-outside.md)). È spento finché chi gestisce la piattaforma non sceglie il dispositivo, con la
 sua password. Dopo 5 minuti senza risposta arriva l'avviso, e quando il server torna dice da quando a quando è mancato. Dopo averlo
@@ -768,7 +768,7 @@ circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoc
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
 ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
 due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano.
-**Impostazioni > Protezione dai computer quantistici** dice quali dispositivi non possono ancora, e lì un interruttore li
+**Impostazioni > Protezione quantistica** dice quali dispositivi non possono ancora, e lì un interruttore li
 lascia fuori finché non sono aggiornati. Con un gateway lasciato fuori perdono gli altri dispositivi anche i telefoni che
 passano da lui. Perché un nodo lo pretenda qualunque cosa dica la console, imposta su di lui
 `SOVEREIGN_POST_QUANTUM=required`: rifiuta allora i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il

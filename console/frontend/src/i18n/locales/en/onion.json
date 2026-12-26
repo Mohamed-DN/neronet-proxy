@@ -1,13 +1,13 @@
 {
   "title": "Three-stop routes",
   "banner": {
-    "title": "No traffic uses the three-stop routes yet",
+    "title": "Not in use yet",
     "body": "Turning a device on here only saves the choice: for now its traffic goes as usual."
   },
   "stats": {
-    "set": "Devices set to three stops",
+    "set": "Devices with three stops",
     "ofTotal": "of {{n}} devices",
-    "exits": "Internet exits available",
+    "exits": "Exits available",
     "exitsHint": "A safe route needs exits run by different people."
   },
   "table": {

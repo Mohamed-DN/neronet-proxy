@@ -292,7 +292,7 @@ describe('MeRoute', () => {
 
     await renderMe();
 
-    expect(await screen.findByText('Your devices could not be loaded')).toBeInTheDocument();
+    expect(await screen.findByText('Devices not loaded')).toBeInTheDocument();
     expect(screen.getByText(/^The server has a fault/)).toBeInTheDocument();
     expect(screen.queryByText('No devices yet')).toBeNull();
   });

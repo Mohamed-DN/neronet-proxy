@@ -126,7 +126,7 @@ describe('MembersPanel', () => {
       expect(sent[1]).toEqual(['POST /api/organizations/org-1/members', { user_id: 'usr-marco', role: 'auditor' }])
     );
     await waitFor(() => expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'People in the network' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'In the network' })).toHaveFocus());
     expect(screen.getByText(/Their devices still wait/)).toBeInTheDocument();
   });
 
@@ -201,8 +201,7 @@ describe('MembersPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Remove from the network' }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     // Nobody found: their row goes away, so the heading has the focus. Otherwise the button has it again.
-    const target =
-      status === 404 ? screen.getByRole('heading', { name: 'People in the network' }) : await remove('marco');
+    const target = status === 404 ? screen.getByRole('heading', { name: 'In the network' }) : await remove('marco');
     await waitFor(() => expect(target).toHaveFocus());
   });
 
@@ -279,7 +278,7 @@ describe('MembersPanel', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Disconnect NeroID' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sent).toEqual([['POST /api/shared-sign-in/people/usr-sara/disconnect', { current_password: 'mine' }]]);
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'People in the network' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'In the network' })).toHaveFocus());
 
     sent = [];
     await user.click(await screen.findByRole('button', { name: 'Disconnect marco from NeroID' }));

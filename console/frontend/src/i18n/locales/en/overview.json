@@ -3,7 +3,7 @@
   "description": "The network as a map: every sub-network is a line, every device a stop.",
   "unreachable": "Cannot reach the network server. Try again shortly.",
   "staleWarning": "The traffic data may be out of date.",
-  "openMap": "Open the full map",
+  "openMap": "Open the map",
   "addDevice": "Add a device",
   "map": {
     "title": "Network map",
@@ -15,8 +15,8 @@
     "stationExit": "{{name}}, exit to the internet, {{status}}",
     "flowLegend": "Moving lines carried traffic in the last 60 seconds.",
     "collapsedNote": "There are many devices, so each sub-network is a single stop. The list below shows every one.",
-    "listToggle": "Show the devices as a list",
-    "legend": "How to read the map",
+    "listToggle": "List",
+    "legend": "Key",
     "gateway": "Gateway",
     "exit": "Exit",
     "emptyHint": "When you add the first device, it appears here as the first stop on the line.",
@@ -42,7 +42,7 @@
     "unmeasured_other": "{{count}} not measured",
     "noDevices": "No devices registered yet."
   },
-  "timeseriesTitle": "Network traffic over time",
+  "timeseriesTitle": "Traffic",
   "timeseriesDesc": "How much data enters and leaves the network, measured every minute.",
   "traffic_measured": "Complete data",
   "traffic_partial": "Partial data",
@@ -58,33 +58,33 @@
   "trafficUnit": "MiB/s",
   "lifetimeTransfer": "Total transferred",
   "firstSteps": {
-    "title": "Set up your network",
+    "title": "First steps",
     "progress": "{{done}} of {{total}} steps done",
     "hide": "Hide",
     "done": "done",
     "toDo": "to do",
     "server": {
-      "title": "Add the first server or always-on computer",
+      "title": "Add a server",
       "body": "For example a NAS. You get two commands to paste.",
       "action": "Add"
     },
     "gateway": {
-      "title": "Choose the gateway for phones",
+      "title": "Choose a gateway",
       "body": "Phones and computers with the WireGuard app enter the network through one of your servers.",
       "action": "Choose in Settings"
     },
     "phone": {
-      "title": "Connect your phone or computer",
+      "title": "Connect a phone",
       "body": "With the WireGuard app: scan a code and you are in.",
       "action": "Connect"
     },
     "names": {
-      "title": "Name your devices",
+      "title": "Give names",
       "body": "Some still have the name NeroNet gave them. A clear name helps everywhere, above all in the rules.",
       "action": "Open the devices"
     },
     "rules": {
-      "title": "Decide who may reach what",
+      "title": "Add a rule",
       "body": "Right now every device reaches every other. Start with \"Protect a device\".",
       "action": "Open the rules"
     }

@@ -4,7 +4,7 @@
   "place": "Metti una trappola",
   "loadFailed": "Impossibile caricare le trappole",
   "empty": {
-    "title": "Ancora nessuna trappola",
+    "title": "Nessuna trappola",
     "body": "Mettine una su un dispositivo sempre acceso, per esempio il server di casa. Se un programma entrato in uno dei tuoi dispositivi comincia a curiosare, lo vedi qui.",
     "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può tenere una trappola.",
     "toDevices": "Vai a Dispositivi"
@@ -27,11 +27,11 @@
   },
   "state": {
     "waiting": "In attesa della conferma del dispositivo.",
-    "active": "Attiva.",
+    "active": "Attiva",
     "in_use": "Non attiva: un programma vero usa questa porta, quindi il dispositivo l'ha lasciata stare."
   },
   "list": {
-    "title": "Dove sono",
+    "title": "Dispositivi",
     "body": "Dietro non c'è niente: nessun file, nessun programma, niente in cui entrare.",
     "line": "{{kind}} su {{device}}",
     "port": "porta {{port}}"
@@ -39,9 +39,9 @@
   "form": {
     "title": "Metti una trappola",
     "body": "La incontrano solo i dispositivi che già raggiungono questo. Su Internet non si apre nulla.",
-    "device": "Su quale dispositivo?",
+    "device": "Dispositivo",
     "deviceHint": "I telefoni e i dispositivi con un NeroNet vecchio non possono tenere una trappola.",
-    "kind": "Che cosa deve sembrare?",
+    "kind": "Tipo",
     "kindHint": "Scegli qualcosa che questo dispositivo non ha davvero.",
     "port": "Porta",
     "choose": "Scegli…",

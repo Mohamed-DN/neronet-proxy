@@ -1,5 +1,5 @@
 import { Suspense, lazy, useContext, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
@@ -76,6 +76,9 @@ export default function ServicesRoute() {
   const home = open?.what === 'edit' && isHome(open.service) ? open.service : null;
   const leaving = open?.what === 'withdraw' ? { who: accessName(t, open.access), name: open.service.name } : null;
 
+  // One line above the list, not one in every card: the same devices are behind for every service.
+  const outdated = [...new Set(list.filter((s) => s.host).flatMap((s) => s.outdated ?? []))];
+
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} hint={t('description')} primaryAction={list.length > 0 ? add : undefined} />
@@ -96,6 +99,12 @@ export default function ServicesRoute() {
         </div>
       ) : (
         <div className="space-y-4">
+          {outdated.length > 0 && (
+            <p className="flex max-w-prose items-start gap-2 text-body text-warning">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              {t('card.nameWaits', { devices: outdated.join(', ') })}
+            </p>
+          )}
           <WaitingRequests services={list} mayDecide={mayDecide} />
           <Troubles services={list} mayDecide={mayDecide} />
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">

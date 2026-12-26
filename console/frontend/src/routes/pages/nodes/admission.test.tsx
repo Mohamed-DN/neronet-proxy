@@ -77,7 +77,7 @@ describe('deciding about a device', () => {
 
   it('shows the fingerprint to compare and approves', async () => {
     const { container } = show(<WaitingDevices nodes={[held()]} mayDecide />);
-    expect(screen.getByRole('heading', { name: '1 device is waiting for your approval' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To approve' })).toBeInTheDocument();
     expect(screen.getByText(FINGERPRINT)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
@@ -126,10 +126,10 @@ describe('deciding about a device', () => {
     });
     show(<DeviceKeyCard device={device} mayChange />);
     expect(screen.getByText(/Good until June 20, 2027. The date moves forward/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save: Key' })).toBeDisabled();
     await user.click(screen.getByRole('combobox', { name: 'Expires after a silence of' }));
     await user.click(await screen.findByRole('option', { name: 'Never' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Key' }));
     await waitFor(() => expect(sent).toEqual([['PUT /api/nodes/new/key-expiry', { expires_at: null }]]));
   });
 
@@ -193,6 +193,6 @@ describe('deciding about a device', () => {
 
   it('shows no key card for a control plane that sends none of it', () => {
     show(<DeviceKeyCard device={{ id: 'old' } as MeshNode} mayChange />);
-    expect(screen.queryByText('Device key')).not.toBeInTheDocument();
+    expect(screen.queryByText('Key')).not.toBeInTheDocument();
   });
 });

@@ -229,7 +229,7 @@ describe('InvitationsPanel', () => {
   it('says what to do when there are none', async () => {
     invitations = [];
     renderPanel();
-    expect(await screen.findByText(/no invitations yet/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^No invitations$/)).toBeInTheDocument();
   });
 
   it('has no accessibility violations in the list and in the result', async () => {

@@ -21,11 +21,10 @@
     "notMeasured": "Non misurato"
   },
   "empty": {
-    "title": "Niente da mostrare",
-    "body": "Per questa vista non ci sono ancora dati."
+    "title": "Nessun dato"
   },
   "error": {
-    "title": "Impossibile caricare questa vista",
+    "title": "Dati non caricati",
     "retry": "Riprova",
     "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
   },
@@ -75,7 +74,7 @@
     "label": "Tema",
     "light": "Chiaro",
     "dark": "Scuro",
-    "system": "Sistema"
+    "system": "Come il dispositivo"
   },
   "language": {
     "label": "Lingua",

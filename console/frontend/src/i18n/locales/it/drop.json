@@ -6,11 +6,11 @@
     "title": "Impossibile caricare NeroDrop"
   },
   "unavailable": {
-    "title": "NeroDrop non è ancora attivo",
+    "title": "Non ancora attivo",
     "body": "Un amministratore deve avviare la casella dei file sul gateway."
   },
   "disabled": {
-    "title": "NeroDrop è spento per la tua organizzazione",
+    "title": "Spento per la tua organizzazione",
     "body": "È stato spento per tutta l’organizzazione. Lo riaccende chi la amministra, con l’interruttore in fondo a questa pagina."
   },
   "readOnly": "Con il tuo ruolo puoi ricevere file ma non inviarli.",
@@ -55,7 +55,7 @@
     "heading": "Ricevuti",
     "loading": "Caricamento dei file ricevuti…",
     "empty": {
-      "title": "Nessun file ricevuto",
+      "title": "Nessun file",
       "body": "I file mandati a te compaiono qui fino alla scadenza. Per aprirne uno serve il link di chi l'ha inviato."
     },
     "error": {

@@ -1,10 +1,10 @@
 {
   "title": "Devices",
   "description": "Every device registered on the network, with its security checks, whether it answers, and whether it is blocked.",
-  "addDevice": "Add device",
+  "addDevice": "Add a device",
   "searchPlaceholder": "Search by name, address or type…",
   "filter": {
-    "all": "All devices",
+    "all": "All",
     "reachable": "Connected",
     "blocked": "Blocked",
     "unverified": "Checks not received",
@@ -25,7 +25,6 @@
     "openDetails": "Open details"
   },
   "posture": {
-    "allUnverified": "No security checks received",
     "passed": "Checks passed, as reported by the device",
     "failed": "Checks failed",
     "unverified": "Not received"
@@ -47,51 +46,50 @@
     "body": "Add your first device to get started."
   },
   "filtered": {
-    "title": "No devices match these filters",
+    "title": "No results",
     "body": "Change or clear the filters to see more.",
     "reset": "Clear filters"
   },
   "loadFailed": {
-    "title": "Devices could not be loaded"
+    "title": "Devices not loaded"
   },
   "actionFailed": "This was not completed.",
   "detail": {
     "pick": "Choose a device to see its details here.",
     "list": "Devices",
     "gatewayLocked": "Phones and computers go through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.",
-    "description": "Security checks, addresses, connection test, blocking and removal of one device.",
     "alert": "This device is blocked and cannot communicate with any other device on the network.",
     "reason": "Reason for the block",
-    "securityChecks": "Device security checks",
+    "securityChecks": "Security",
     "diskEncrypted": "Disk encrypted",
     "firewall": "Firewall on",
     "os": "Operating system",
-    "rootless": "NeroNet runs without administrator rights",
+    "rootless": "NeroNet without administrator rights",
     "yes": "Yes",
     "no": "No",
     "on": "On",
     "off": "Off",
     "runsAsAdmin": "No",
-    "notReported": "Not reported yet",
-    "kind": "Kind of device",
-    "publicKey": "Device public key",
+    "notReported": "Not received",
+    "kind": "Type",
+    "publicKey": "Public key",
     "address": "Network address",
     "subnet": "Sub-network",
     "defaultSubnet": "Main sub-network",
-    "testButton": "Test connection",
+    "testButton": "Test",
     "testing": "Testing…",
     "testFailed": "Test failed: the device did not respond. Try again.",
-    "actions": "Device actions",
-    "block": "Block device",
+    "actions": "Actions",
+    "block": "Block",
     "unblock": "Unblock device",
-    "revoke": "Remove from the network",
+    "revoke": "Remove",
     "blockTitle": "Block this device?",
     "blockBody": "The device does not talk to the network until you unblock it. It is not deleted. Write the reason (optional):",
     "blockReason": "Reason (optional)",
     "blockDefaultReason": "Manual block",
     "revokeTitle": "Remove {{name}} from the network?",
     "revokeBody": "The device leaves the network at once and its key stops working. This cannot be undone.",
-    "revokeConfirm": "Remove from the network",
+    "revokeConfirm": "Remove",
     "revokeDefaultReason": "Removed by an administrator",
     "close": "Close",
     "loadFailed": "The device could not be loaded",
@@ -100,18 +98,18 @@
       "title": "Location",
       "label": "Country",
       "choose": "Choose a country",
-      "save": "Save country",
-      "clear": "Mark as unknown",
+      "save": "Save",
+      "clear": "Remove the country",
       "saved": "Location saved.",
       "failed": "The location was not saved.",
       "notice": "Nothing measures where a device is. The country appears only when an administrator or the device operator stated it."
     },
     "response": {
       "title": "Response time",
-      "deviceAnswer": "Answer to the gateway ping",
+      "deviceAnswer": "From the gateway",
       "deviceAnswerHelp": "The gateway that serves this device pings it through the tunnel about every 30 seconds. No reply is not the same as disconnected: Windows blocks ping by default.",
       "meshNotMeasured": "Not measured. Only devices that use the WireGuard app are pinged from their gateway.",
-      "consoleLink": "Link with the console",
+      "consoleLink": "From the console",
       "consoleLinkValue": "{{ms}} ms, {{when}}",
       "consoleLinkHelp": "How long the last heartbeat from this device took to reach the console. It is not how fast the device answers.",
       "notMeasured": "Not measured"
@@ -159,8 +157,8 @@
   },
   "name": {
     "title": "Name",
-    "label": "Device name",
-    "save": "Save name",
+    "label": "Name",
+    "save": "Save",
     "saved": "Name saved.",
     "dns": "Name to use from the other devices",
     "inUse": "Another device already has this name. Choose a different one.",
@@ -223,8 +221,8 @@
     }
   },
   "admission": {
-    "waitingTitle_one": "{{count}} device is waiting for your approval",
-    "waitingTitle_other": "{{count}} devices are waiting for your approval",
+    "waitingTitle_one": "To approve",
+    "waitingTitle_other": "To approve ({{count}})",
     "waitingBody": "Until you approve it, a device reaches nothing on the network. Let in only the ones you recognise.",
     "hold": {
       "pending_approval": "Waiting for approval",
@@ -244,7 +242,7 @@
     "checkApp": "Check the name and the person."
   },
   "key": {
-    "title": "Device key",
+    "title": "Key",
     "never": "The key does not expire.",
     "renews": "Good until {{date}}. The date moves forward every time the device is heard from.",
     "fixed": "Good until {{date}}. After that the device needs a new approval.",
@@ -278,9 +276,9 @@
     "inside": "The port would lead nowhere: there is a second router, or the provider shares one address among several homes."
   },
   "person": {
-    "title": "Whose device it is",
+    "title": "Person",
     "none": "Nobody: services that ask, such as NeroFS, do not know whose files to give it.",
-    "assigned": "It belongs to {{name}}, chosen by an administrator.",
+    "assigned": "Chosen by an administrator.",
     "declared": "{{name}} added it and said that only they use it. What you save here counts instead.",
     "signedIn": "It belongs to {{name}}, who signed in on it.",
     "shared": "{{names}} have signed in on it, so it counts as shared and belongs to nobody.",
@@ -291,7 +289,7 @@
     "kept": "Nobody: an administrator chose so, or the person they chose is gone. Whoever signs in with the app opens nothing of their own from here.",
     "whoSignsIn": "Whoever signs in with the app",
     "nobody": "Nobody",
-    "save": "Save the person",
+    "save": "Save",
     "saved": "Saved. The other devices learn it within seconds.",
     "failed": "The person was not saved."
   }

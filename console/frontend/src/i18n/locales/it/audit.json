@@ -1,20 +1,20 @@
 {
   "title": "Registro",
-  "description": "Il registro di ciò che è successo nella rete e nella console, con ogni voce legata alla precedente così che le modifiche si possano scoprire.",
+  "description": "Chi ha fatto cosa, e quando; ogni voce è legata a quella di prima, così una modifica si scopre.",
   "captionEntries": "Voci del registro attività",
   "actions": {
-    "verifyChain": "Controlla il registro",
-    "createCheckpoint": "Salva un’istantanea firmata del registro",
-    "siemTargets": "Invia gli eventi a un sistema esterno",
-    "exportLog": "Scarica il registro",
-    "inspect": "Mostra dettagli",
+    "verifyChain": "Verifica",
+    "createCheckpoint": "Firma",
+    "siemTargets": "Destinazioni",
+    "exportLog": "Scarica",
+    "inspect": "Dettagli",
     "close": "Chiudi"
   },
   "stats": {
-    "totalEvents": "Eventi registrati",
-    "chainStatus": "Il registro è integro?",
-    "checkpoints": "Istantanee firmate",
-    "siemForwarders": "Destinazioni di invio",
+    "totalEvents": "Eventi",
+    "chainStatus": "Integrità",
+    "checkpoints": "Firme",
+    "siemForwarders": "Destinazioni",
     "validBadge": "Ogni voce corrisponde alla precedente",
     "validStatus": "Integro",
     "partialStatus": "Verificato in parte",
@@ -29,11 +29,12 @@
     "siemHint": "Sistemi che ricevono gli eventi",
     "adminOnlyHint": "Verifica disponibile solo all'amministratore della piattaforma",
     "checkingHint": "Controllo in corso...",
-    "brokenAtHint": "Alterato alla voce n. {{sequence}}"
+    "brokenAtHint": "Dalla voce n. {{sequence}}",
+    "brokenStatus": "Alterato"
   },
   "filters": {
     "searchPlaceholder": "Cerca per testo, codice, persona, indirizzo IP…",
-    "severityAll": "Tutte le gravità",
+    "severityAll": "Ogni gravità",
     "severityInfo": "Informativo",
     "severityWarn": "Avviso",
     "severityCritical": "Critico",
@@ -43,14 +44,14 @@
   "columns": {
     "seq": "N.",
     "timestamp": "Data e ora",
-    "eventType": "Che cosa è successo",
+    "eventType": "Evento",
     "severity": "Gravità",
     "actor": "Chi",
-    "chainHash": "Impronta della voce",
+    "chainHash": "Impronta",
     "actions": "Azioni"
   },
   "verifyModal": {
-    "title": "Esito del controllo di integrità",
+    "title": "Integrità",
     "subtitle": "Il controllo ricalcola ogni impronta e la confronta con quella salvata, su tutto il registro.",
     "validHeadline": "Registro integro: nessuna modifica trovata",
     "validDesc": "Le voci corrispondono alle impronte salvate. L'attribuzione alle organizzazioni è riportata sotto.",
@@ -76,7 +77,7 @@
     "defaultReason": "Sequenza interrotta o impronta non corrispondente"
   },
   "checkpointModal": {
-    "title": "Salva un’istantanea firmata del registro",
+    "title": "Firma",
     "description": "Firma l'ultima voce con la chiave del sistema. Serve a dimostrare, più avanti, com'era il registro in questo momento.",
     "confirmAction": "Firma e salva l’istantanea",
     "cancelAction": "Annulla",
@@ -85,7 +86,7 @@
     "empty": "Nessuna istantanea salvata finora."
   },
   "siemModal": {
-    "title": "Invio eventi a sistemi di sicurezza esterni",
+    "title": "Destinazioni",
     "subtitle": "Copia gli eventi del registro verso strumenti di monitoraggio della sicurezza (per esempio Splunk, Elastic, IBM QRadar, Microsoft Sentinel).",
     "addTitle": "Aggiungi una destinazione",
     "nameLabel": "Nome",
@@ -105,7 +106,7 @@
     "removeBody": "Gli eventi smettono di arrivare a quel sistema."
   },
   "exportModal": {
-    "title": "Scarica il registro delle attività",
+    "title": "Scarica il registro",
     "description": "Scarica gli eventi per analizzarli. Il pacchetto JSON contiene anche l'ultimo esito del controllo di integrità, se disponibile.",
     "csvAction": "Scarica come tabella (CSV)",
     "jsonAction": "Scarica con il controllo di integrità (JSON)",
@@ -122,10 +123,10 @@
     "technical": "Testo del server"
   },
   "empty": {
-    "title": "Nessun evento registrato",
+    "title": "Nessun evento",
     "desc": "Qui compariranno le azioni degli amministratori, le modifiche ai dispositivi e gli eventi di sicurezza.",
     "noMatches": "Cambia la ricerca o la gravità per vedere altri eventi.",
-    "noMatchesTitle": "Nessun evento corrisponde"
+    "noMatchesTitle": "Nessun risultato"
   },
   "errors": {
     "checkpoint": "Istantanea non creata.",

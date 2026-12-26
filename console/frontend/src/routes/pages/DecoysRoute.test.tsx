@@ -100,10 +100,10 @@ describe('DecoysRoute', () => {
     data.decoys = [];
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Place a decoy' }));
-    await userEvent.click(screen.getByRole('combobox', { name: /On which device/ }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Device' }));
     expect(screen.queryByRole('option', { name: 'phone' })).toBeNull();
     await userEvent.click(await screen.findByRole('option', { name: 'nas' }));
-    await choose(/look like/, 'Shared folder');
+    await choose(/^Type/, 'Shared folder');
     await expectNoAxeViolations(document.body);
     await userEvent.click(screen.getByRole('button', { name: 'Place' }));
     await waitFor(() =>
@@ -116,8 +116,8 @@ describe('DecoysRoute', () => {
     renderPage();
     refuse = { status: 409, body: { error: 'x', code: 'port_has_service' } };
     await userEvent.click(await screen.findByRole('button', { name: 'Place a decoy' }));
-    await choose(/On which device/, 'nas');
-    await choose(/look like/, 'Something else');
+    await choose(/^Device/, 'nas');
+    await choose(/^Type/, 'Something else');
     expect(screen.getByRole('button', { name: 'Place' })).toBeDisabled();
     await userEvent.type(screen.getByRole('spinbutton', { name: /Port/ }), '9100');
     await userEvent.click(screen.getByRole('button', { name: 'Place' }));

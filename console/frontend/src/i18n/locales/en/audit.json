@@ -1,20 +1,20 @@
 {
   "title": "Log",
-  "description": "A record of what happened on the network and in the console, with each entry linked to the one before so changes can be detected.",
+  "description": "Who did what, and when; each entry is tied to the one before, so a change shows.",
   "captionEntries": "Activity log entries",
   "actions": {
-    "verifyChain": "Check the log",
-    "createCheckpoint": "Save a signed snapshot of the log",
-    "siemTargets": "Send events to an external system",
-    "exportLog": "Download the log",
-    "inspect": "Show details",
+    "verifyChain": "Verify",
+    "createCheckpoint": "Sign",
+    "siemTargets": "Destinations",
+    "exportLog": "Download",
+    "inspect": "Details",
     "close": "Close"
   },
   "stats": {
-    "totalEvents": "Events recorded",
-    "chainStatus": "Is the log intact?",
-    "checkpoints": "Signed snapshots",
-    "siemForwarders": "Send destinations",
+    "totalEvents": "Events",
+    "chainStatus": "Integrity",
+    "checkpoints": "Signatures",
+    "siemForwarders": "Destinations",
     "validBadge": "Every entry matches the one before",
     "validStatus": "Intact",
     "partialStatus": "Partly verified",
@@ -29,11 +29,12 @@
     "siemHint": "Systems receiving events",
     "adminOnlyHint": "Verification available to the platform administrator only",
     "checkingHint": "Checking...",
-    "brokenAtHint": "Altered at entry no. {{sequence}}"
+    "brokenAtHint": "From entry no. {{sequence}}",
+    "brokenStatus": "Altered"
   },
   "filters": {
     "searchPlaceholder": "Search by text, code, person, IP address…",
-    "severityAll": "All severities",
+    "severityAll": "Any severity",
     "severityInfo": "Info",
     "severityWarn": "Warning",
     "severityCritical": "Critical",
@@ -43,14 +44,14 @@
   "columns": {
     "seq": "No.",
     "timestamp": "Date and time",
-    "eventType": "What happened",
+    "eventType": "Event",
     "severity": "Severity",
     "actor": "Who",
-    "chainHash": "Entry fingerprint",
+    "chainHash": "Fingerprint",
     "actions": "Actions"
   },
   "verifyModal": {
-    "title": "Integrity check result",
+    "title": "Integrity",
     "subtitle": "The check recalculates every fingerprint and compares it with the stored one, across the whole log.",
     "validHeadline": "Log intact: no changes found",
     "validDesc": "Entries match their stored fingerprints. Attribution to organisations is shown below.",
@@ -76,7 +77,7 @@
     "defaultReason": "Sequence gap or HMAC mismatch"
   },
   "checkpointModal": {
-    "title": "Save a signed snapshot of the log",
+    "title": "Sign",
     "description": "Signs the latest entry with the system key. It shows later what the log looked like at this moment.",
     "confirmAction": "Sign and save the snapshot",
     "cancelAction": "Cancel",
@@ -85,7 +86,7 @@
     "empty": "No snapshots saved yet."
   },
   "siemModal": {
-    "title": "Send events to external security systems",
+    "title": "Destinations",
     "subtitle": "Copies log events to security monitoring tools (for example Splunk, Elastic, IBM QRadar, Microsoft Sentinel).",
     "addTitle": "Add a destination",
     "nameLabel": "Name",
@@ -105,7 +106,7 @@
     "removeBody": "Events stop reaching that system."
   },
   "exportModal": {
-    "title": "Download the activity log",
+    "title": "Download the log",
     "description": "Download events to review them. The JSON package also includes the latest integrity check result, when available.",
     "csvAction": "Download as a spreadsheet (CSV)",
     "jsonAction": "Download with integrity check (JSON)",
@@ -122,10 +123,10 @@
     "technical": "Server text"
   },
   "empty": {
-    "title": "No events recorded",
+    "title": "No events",
     "desc": "Administrator actions, device changes and security events will appear here.",
     "noMatches": "Change the search or the severity to see more events.",
-    "noMatchesTitle": "No events match"
+    "noMatchesTitle": "No results"
   },
   "errors": {
     "checkpoint": "The snapshot was not created.",

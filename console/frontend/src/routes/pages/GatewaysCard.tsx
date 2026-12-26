@@ -249,7 +249,13 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
               {formError}
             </p>
           )}
-          <Button type="submit" variant="secondary" loading={setGateway.isPending} disabled={!nodeId}>
+          <Button
+            type="submit"
+            variant="secondary"
+            aria-label={t('gateway.addTitle')}
+            loading={setGateway.isPending}
+            disabled={!nodeId}
+          >
             {t('gateway.add')}
           </Button>
         </form>

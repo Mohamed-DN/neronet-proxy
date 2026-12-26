@@ -1,18 +1,18 @@
 {
   "title": "Rischio",
   "description": "Un punteggio da 0 a 100 per ogni dispositivo in base a comportamenti insoliti; sopra 75 il dispositivo viene bloccato in automatico.",
-  "refresh": "Aggiorna i dati",
+  "refresh": "Aggiorna",
   "band": {
-    "low": "Rischio basso (sotto 40)",
-    "medium": "Rischio medio (da 40 a 75)",
-    "critical": "Rischio alto (sopra 75)",
+    "low": "Basso, sotto 40",
+    "medium": "Medio, da 40 a 75",
+    "critical": "Alto, sopra 75",
     "mediumHint": "Da controllare: non ancora bloccato",
     "criticalHint": "Bloccato in automatico"
   },
-  "average": "Punteggio medio della rete",
+  "average": "Media",
   "averageHint": "Media di tutti i dispositivi registrati",
   "leaderboard": "Dispositivi per punteggio",
-  "feed": "Segnalazioni recenti",
+  "feed": "Segnalazioni",
   "columns": {
     "device": "Dispositivo",
     "score": "Punteggio",

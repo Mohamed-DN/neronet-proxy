@@ -26,6 +26,8 @@ export function useField(): FieldContextValue | null {
 
 export interface FormFieldProps {
   label: string;
+  /** For a field that stands alone under a title with the same word: only a screen reader still says the label. */
+  hideLabel?: boolean;
   /** Explains the field, behind the small "i". */
   hint?: string;
   /** What somebody has to know to fill it in at all: the only format that works, where the code comes from. */
@@ -43,7 +45,16 @@ export interface FormFieldProps {
  * The error is a live region: it is announced when it appears after a failed
  * submission, without moving focus away from what the operator was doing.
  */
-export function FormField({ label, hint, note, error, required = false, className, children }: FormFieldProps) {
+export function FormField({
+  label,
+  hideLabel = false,
+  hint,
+  note,
+  error,
+  required = false,
+  className,
+  children
+}: FormFieldProps) {
   const base = useId();
   const controlId = `${base}-control`;
   const hintId = hint ? `${base}-hint` : undefined;
@@ -54,7 +65,7 @@ export function FormField({ label, hint, note, error, required = false, classNam
   return (
     <FieldContext.Provider value={{ controlId, describedBy, invalid: Boolean(error), required }}>
       <div className={cn('flex flex-col gap-1.5', className)}>
-        <div className="flex items-center gap-1">
+        <div className={hideLabel ? 'sr-only' : 'flex items-center gap-1'}>
           <label htmlFor={controlId} className="text-label font-semibold text-content">
             {label}
             {required && (

@@ -114,10 +114,8 @@ describe('source guards', () => {
       ['risk', 'description'],
       ['acl', 'description'],
       ['audit', 'description'],
-      ['users', 'description'],
       ['settings', 'description'],
       ['nuke', 'description'],
-      ['portal', 'me.description'],
       ['glossary', 'page.description']
     ];
     for (const locale of ['en', 'it'] as const) {

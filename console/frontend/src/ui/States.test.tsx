@@ -20,8 +20,8 @@ describe('state surfaces', () => {
       </div>
     );
 
-    expect(screen.getByText('Nothing to show')).toBeInTheDocument();
-    expect(screen.getByText('Could not load this view')).toBeInTheDocument();
+    expect(screen.getByText('No data')).toBeInTheDocument();
+    expect(screen.getByText('Data not loaded')).toBeInTheDocument();
     expect(screen.getByText('Not implemented')).toBeInTheDocument();
     expect(screen.getByText('Not measured')).toBeInTheDocument();
   });

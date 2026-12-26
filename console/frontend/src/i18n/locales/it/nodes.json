@@ -1,10 +1,10 @@
 {
   "title": "Dispositivi",
   "description": "Tutti i dispositivi registrati nella rete, con i controlli di sicurezza, se rispondono e se sono bloccati.",
-  "addDevice": "Aggiungi dispositivo",
+  "addDevice": "Aggiungi un dispositivo",
   "searchPlaceholder": "Cerca per nome, indirizzo o tipo…",
   "filter": {
-    "all": "Tutti i dispositivi",
+    "all": "Tutti",
     "reachable": "Collegati",
     "blocked": "Bloccati",
     "unverified": "Controlli non ricevuti",
@@ -25,7 +25,6 @@
     "openDetails": "Apri dettagli"
   },
   "posture": {
-    "allUnverified": "Nessun controllo di sicurezza ricevuto",
     "passed": "Controlli superati, secondo il dispositivo",
     "failed": "Controlli non superati",
     "unverified": "Non ricevuti"
@@ -47,51 +46,50 @@
     "body": "Aggiungi il primo dispositivo per iniziare."
   },
   "filtered": {
-    "title": "Nessun dispositivo corrisponde a questi filtri",
+    "title": "Nessun risultato",
     "body": "Cambia o cancella i filtri per vedere altro.",
     "reset": "Cancella i filtri"
   },
   "loadFailed": {
-    "title": "Impossibile caricare i dispositivi"
+    "title": "Dispositivi non caricati"
   },
   "actionFailed": "L'operazione non è stata completata.",
   "detail": {
     "pick": "Scegli un dispositivo per vederne qui i dettagli.",
     "list": "Dispositivi",
     "gatewayLocked": "Da questo dispositivo passano telefoni e computer: toglierlo li scollega. Prima spostali su un altro gateway e toglilo dai gateway in Impostazioni.",
-    "description": "Controlli di sicurezza, indirizzi, verifica del collegamento, blocco e rimozione di un dispositivo.",
     "alert": "Questo dispositivo è bloccato e non può comunicare con nessun altro dispositivo della rete.",
     "reason": "Motivo del blocco",
-    "securityChecks": "Controlli di sicurezza del dispositivo",
+    "securityChecks": "Sicurezza",
     "diskEncrypted": "Disco cifrato",
     "firewall": "Firewall attivo",
     "os": "Sistema operativo",
-    "rootless": "NeroNet gira senza permessi di amministratore",
+    "rootless": "NeroNet senza permessi di amministratore",
     "yes": "Sì",
     "no": "No",
     "on": "Attivo",
     "off": "Non attivo",
     "runsAsAdmin": "No",
-    "notReported": "Non ancora segnalato",
-    "kind": "Tipo di dispositivo",
-    "publicKey": "Chiave pubblica del dispositivo",
+    "notReported": "Non ricevuto",
+    "kind": "Tipo",
+    "publicKey": "Chiave pubblica",
     "address": "Indirizzo di rete",
     "subnet": "Sotto-rete",
     "defaultSubnet": "Sotto-rete principale",
-    "testButton": "Verifica collegamento",
+    "testButton": "Prova",
     "testing": "Verifica in corso…",
     "testFailed": "Verifica non riuscita: il dispositivo non ha risposto. Riprova.",
-    "actions": "Azioni sul dispositivo",
-    "block": "Blocca dispositivo",
+    "actions": "Azioni",
+    "block": "Blocca",
     "unblock": "Sblocca dispositivo",
-    "revoke": "Togli dalla rete",
+    "revoke": "Togli",
     "blockTitle": "Bloccare questo dispositivo?",
     "blockBody": "Il dispositivo non comunica con la rete finché non lo sblocchi. Non viene cancellato. Scrivi il motivo (facoltativo):",
     "blockReason": "Motivo (facoltativo)",
     "blockDefaultReason": "Blocco manuale",
     "revokeTitle": "Togliere {{name}} dalla rete?",
     "revokeBody": "Il dispositivo esce subito dalla rete e la sua chiave non vale più. Non si può annullare.",
-    "revokeConfirm": "Togli dalla rete",
+    "revokeConfirm": "Togli",
     "revokeDefaultReason": "Tolto da un amministratore",
     "close": "Chiudi",
     "loadFailed": "Impossibile caricare il dispositivo",
@@ -100,18 +98,18 @@
       "title": "Posizione",
       "label": "Paese",
       "choose": "Scegli un paese",
-      "save": "Salva il paese",
-      "clear": "Segna come sconosciuta",
+      "save": "Salva",
+      "clear": "Togli il paese",
       "saved": "Posizione salvata.",
       "failed": "La posizione non è stata salvata.",
       "notice": "Nulla misura dove si trova un dispositivo. Il paese compare solo se lo ha indicato un amministratore o chi gestisce il dispositivo."
     },
     "response": {
       "title": "Tempo di risposta",
-      "deviceAnswer": "Risposta al ping del gateway",
+      "deviceAnswer": "Dal gateway",
       "deviceAnswerHelp": "Il gateway che serve questo dispositivo lo contatta con un ping attraverso il tunnel circa ogni 30 secondi. Nessuna risposta non significa scollegato: Windows blocca il ping per impostazione predefinita.",
       "meshNotMeasured": "Non misurato. Solo i dispositivi che usano l’app WireGuard vengono contattati dal loro gateway.",
-      "consoleLink": "Collegamento con la console",
+      "consoleLink": "Dalla console",
       "consoleLinkValue": "{{ms}} ms, {{when}}",
       "consoleLinkHelp": "Quanto ha impiegato l’ultimo segnale di questo dispositivo ad arrivare alla console. Non indica la rapidità con cui il dispositivo risponde.",
       "notMeasured": "Non misurato"
@@ -159,8 +157,8 @@
   },
   "name": {
     "title": "Nome",
-    "label": "Nome del dispositivo",
-    "save": "Salva il nome",
+    "label": "Nome",
+    "save": "Salva",
     "saved": "Nome salvato.",
     "dns": "Nome da usare dagli altri dispositivi",
     "inUse": "Un altro dispositivo ha già questo nome. Scegline uno diverso.",
@@ -223,8 +221,8 @@
     }
   },
   "admission": {
-    "waitingTitle_one": "{{count}} dispositivo aspetta la tua approvazione",
-    "waitingTitle_other": "{{count}} dispositivi aspettano la tua approvazione",
+    "waitingTitle_one": "Da approvare",
+    "waitingTitle_other": "Da approvare ({{count}})",
     "waitingBody": "Finché non lo approvi, un dispositivo non raggiunge niente nella rete. Fai entrare solo quelli che riconosci.",
     "hold": {
       "pending_approval": "In attesa di approvazione",
@@ -244,7 +242,7 @@
     "checkApp": "Controlla il nome e la persona."
   },
   "key": {
-    "title": "Chiave del dispositivo",
+    "title": "Chiave",
     "never": "La chiave non scade.",
     "renews": "Vale fino al {{date}}. La data si sposta in avanti ogni volta che il dispositivo si fa sentire.",
     "fixed": "Vale fino al {{date}}. Dopo servirà una nuova approvazione.",
@@ -278,9 +276,9 @@
     "inside": "La porta non porterebbe da nessuna parte: c'è un secondo router, oppure l'operatore usa un solo indirizzo per più case."
   },
   "person": {
-    "title": "Di chi è il dispositivo",
+    "title": "Persona",
     "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di chi dargli i file.",
-    "assigned": "È di {{name}}, scelto da un amministratore.",
+    "assigned": "Scelto da un amministratore.",
     "declared": "{{name}} l'ha aggiunto e ha detto di essere l'unica persona a usarlo. Se salvi qui, vale la tua scelta.",
     "signedIn": "È di {{name}}, che è entrato da qui.",
     "shared": "Da qui sono entrati {{names}}: vale come condiviso e non è di nessuno.",
@@ -291,7 +289,7 @@
     "kept": "Di nessuno: lo ha scelto un amministratore, o la persona scelta non c'è più. Chi entra dall'app da qui non apre nulla di suo.",
     "whoSignsIn": "Chi entra dall'app",
     "nobody": "Nessuno",
-    "save": "Salva la persona",
+    "save": "Salva",
     "saved": "Salvato. Gli altri dispositivi lo sanno entro pochi secondi.",
     "failed": "La persona non è stata salvata."
   }

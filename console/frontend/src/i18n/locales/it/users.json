@@ -1,13 +1,12 @@
 {
   "moreActions": "Altre azioni",
   "pickPerson": "Scegli una persona per vederne qui i dettagli.",
-  "description": "Chi può accedere alla console e cosa permette di fare il ruolo di ciascuno.",
   "tabsLabel": "Parti di questa pagina",
   "title": "Persone",
-  "tabDirectory": "Tutti gli account",
+  "tabDirectory": "Account",
   "tabOrganizations": "Organizzazioni",
-  "tabSso": "Accesso con un altro servizio",
-  "btnProvision": "Aggiungi una persona",
+  "tabSso": "Accesso esterno",
+  "btnProvision": "Crea un account",
   "tableTitle": "Account",
   "searchPlaceholder": "Cerca per nome, email o ruolo",
   "colUsername": "Nome",
@@ -34,7 +33,7 @@
     "usernamePlaceholder": "Es. operatore_alfa",
     "emailPlaceholder": "Es. nome@esempio.org",
     "passwordPlaceholder": "Scegli una password di partenza",
-    "roleHint": "Il ruolo nella rete, come proprietario o osservatore, si sceglie poi in \"Persone della rete\"."
+    "roleHint": "Il ruolo nella rete, come proprietario o osservatore, si sceglie poi in \"Nella rete\"."
   },
   "splitDialog": {
     "title": "App escluse dalla VPN",
@@ -47,7 +46,7 @@
     "save": "Salva le esclusioni",
     "cancel": "Annulla",
     "saving": "Salvataggio...",
-    "removeApp": "Rimuovi {{app}}",
+    "removeApp": "Togli {{app}}",
     "noApps": "Nessuna app esclusa al momento. Tutto il traffico delle app passa dal tunnel della rete."
   },
   "revokeDialog": {
@@ -89,10 +88,10 @@
   "bypassCount": "{{count}} app fuori dalla VPN",
   "bypassNone": "Tutto il traffico passa dalla VPN",
   "sso": {
-    "title": "Accesso con un altro servizio (SSO)",
+    "title": "Accesso esterno",
     "body": "I servizi di login (Keycloak, Okta, Microsoft Entra ID) verificano la password e passano alla console i gruppi dell'utente.",
     "status": "Stato del collegamento",
-    "groupsTitle": "Come i gruppi diventano ruoli",
+    "groupsTitle": "Gruppi e ruoli",
     "groupsBody": "Ogni organizzazione collega i propri gruppi ai ruoli nelle proprie impostazioni. Un gruppo non può dare il ruolo di amministratore della piattaforma."
   },
   "error": {
@@ -105,8 +104,7 @@
     "revoked": "Annullato"
   },
   "members": {
-    "title": "Persone della rete",
-    "description": "Chi fa parte della rete e che cosa permette il ruolo di ciascuno.",
+    "title": "Nella rete",
     "roleOf": "Ruolo di {{name}}",
     "roleSaved": "Il ruolo di {{name}} ora è: {{role}}.",
     "remove": "Togli",

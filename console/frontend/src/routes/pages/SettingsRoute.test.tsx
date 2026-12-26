@@ -203,14 +203,14 @@ describe('SettingsRoute', () => {
     const input = await screen.findByDisplayValue('300');
     await u.clear(input);
     await u.type(input, '600');
-    await u.click(screen.getByRole('button', { name: 'Save settings' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Traffic with no rule' }));
     await waitFor(() => expect(puts).toEqual([{ default_policy: 'deny', max_netmap_staleness_seconds: 600 }]));
   });
 
   it('refuses to save, and calls nothing, when the session has no organisation', async () => {
     const { calls } = render({ withOrg: false });
     expect(await screen.findByText(/not linked to an organisation/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save: Traffic with no rule' })).toBeNull();
     const urls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => u);
     expect(urls.some((u) => u.includes('org-default'))).toBe(false);
     expect(calls).toEqual([]);
@@ -226,7 +226,7 @@ describe('SettingsRoute', () => {
     const u = userEvent.setup();
     render({ putStatus: 403 });
     await screen.findByDisplayValue('300');
-    await u.click(screen.getByRole('button', { name: 'Save settings' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Traffic with no rule' }));
     expect(
       await screen.findByText("Only the organisation's owner or an administrator can change these settings.")
     ).toBeInTheDocument();
@@ -254,7 +254,7 @@ describe('SettingsRoute', () => {
       await screen.findByLabelText(/public address and port/i, { selector: 'input, textarea, select' }),
       'spare.example.org:51820'
     );
-    await u.click(screen.getByRole('button', { name: 'Add gateway' }));
+    await u.click(screen.getByRole('button', { name: 'Add a gateway' }));
     await waitFor(() => expect(gatewayPuts).toEqual([{ node_id: 'node-spare', endpoint: 'spare.example.org:51820' }]));
   });
 
@@ -266,7 +266,7 @@ describe('SettingsRoute', () => {
       await screen.findByLabelText(/public address and port/i, { selector: 'input, textarea, select' }),
       'not an endpoint'
     );
-    await u.click(screen.getByRole('button', { name: 'Add gateway' }));
+    await u.click(screen.getByRole('button', { name: 'Add a gateway' }));
     expect(await screen.findByText('Write an address and a port, like gw.example.org:51820.')).toBeInTheDocument();
     expect(gatewayPuts).toEqual([]);
   });
@@ -326,7 +326,7 @@ describe('SettingsRoute', () => {
     expect(
       screen.getByText(/only a platform administrator or an administrator can manage gateways/i)
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add gateway' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add a gateway' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /default$/ })).not.toBeInTheDocument();
   });
@@ -400,7 +400,7 @@ describe('SettingsRoute', () => {
     await setLanguage('it');
     try {
       render({ role: 'admin' });
-      expect(await screen.findByRole('heading', { level: 2, name: 'Metodi di accesso' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 2, name: 'Modi di collegarsi' })).toBeInTheDocument();
       expect(
         await screen.findByRole('switch', { name: /Reti che riconoscono le VPN \(AmneziaWG\)/ })
       ).toBeInTheDocument();

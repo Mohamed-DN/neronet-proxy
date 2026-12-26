@@ -1,13 +1,13 @@
 {
   "title": "Percorsi a tre tappe",
   "banner": {
-    "title": "Il traffico non usa ancora i percorsi a tre tappe",
+    "title": "Non ancora in uso",
     "body": "Accendere un dispositivo qui salva solo la scelta: per ora il suo traffico passa come sempre."
   },
   "stats": {
-    "set": "Dispositivi impostati per le tre tappe",
+    "set": "Dispositivi con tre tappe",
     "ofTotal": "su {{n}} dispositivi",
-    "exits": "Uscite verso internet disponibili",
+    "exits": "Uscite disponibili",
     "exitsHint": "Un percorso sicuro richiede uscite gestite da persone diverse."
   },
   "table": {

@@ -1,9 +1,8 @@
 {
   "title": "Groups",
-  "description": "People and devices under one name. Use it in services and rules: change the group and it changes everywhere. A person stands for their devices, also those they add tomorrow.",
+  "description": "People and devices under one name. When the group changes, it changes in every service and rule. Devices of hidden sub-networks do not appear.",
   "create": "Create a group",
   "loadFailed": "The groups did not load.",
-  "hidden": "Devices of hidden sub-networks are not shown here.",
   "saving": "One moment…",
   "empty": {
     "title": "No groups",
@@ -20,7 +19,7 @@
     "add": "Add"
   },
   "uses": {
-    "none": "No service and no rule uses it yet.",
+    "none": "Not used",
     "services": "Services",
     "rules": "Rules",
     "unseen": "Something that you cannot see uses it too."
@@ -34,7 +33,7 @@
   "name": "Name",
   "note": "Note (optional)",
   "pick": {
-    "who": "Who is in it?",
+    "who": "People and devices",
     "search": "Look for a name",
     "person": "{{name}} (person)",
     "device": "{{name}} (device)",

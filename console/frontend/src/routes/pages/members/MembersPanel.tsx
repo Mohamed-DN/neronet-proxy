@@ -325,11 +325,9 @@ export function MembersPanel() {
   return (
     <Card className="space-y-4">
       <div className="max-w-prose space-y-1">
-        <WithHint about={t('members.title')} hint={t('members.description')}>
-          <h2 ref={heading} tabIndex={-1} className="text-title font-bold text-ink">
-            {t('members.title')}
-          </h2>
-        </WithHint>
+        <h2 ref={heading} tabIndex={-1} className="sr-only">
+          {t('members.title')}
+        </h2>
       </div>
 
       {orgList.length > 1 && (

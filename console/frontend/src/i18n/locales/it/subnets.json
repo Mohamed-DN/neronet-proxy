@@ -1,16 +1,16 @@
 {
   "title": "Sotto-reti",
   "description": "Gruppi di dispositivi che si raggiungono tra loro; due sotto-reti comunicano solo dopo che le colleghi.",
-  "create": "Nuova sotto-rete",
+  "create": "Crea una sotto-rete",
   "defaultBadge": "Principale",
   "hiddenBadge": "Nascosta",
   "devices_one": "{{count}} dispositivo",
   "devices_other": "{{count}} dispositivi",
   "noDevices": "Nessun dispositivo. Aggiungine uno per usare questa rete.",
-  "isolated": "Isolata: non comunica con altre reti.",
+  "isolated": "Isolata",
   "connectedTo": "Collegata a",
   "addDevices": "Aggiungi dispositivi",
-  "connectTo": "Collega un’altra sotto-rete…",
+  "connectTo": "Collega",
   "remove": "Elimina sotto-rete",
   "disconnect": "Scollega da {{name}}",
   "moveOut": "Sposta {{name}} nella sotto-rete principale",
@@ -23,7 +23,7 @@
     "currentlyIn": "Attualmente in {{name}}"
   },
   "createDialog": {
-    "title": "Nuova sotto-rete",
+    "title": "Crea una sotto-rete",
     "description": "Scegli un nome e i dispositivi da inserire. Questi dispositivi lasciano la rete in cui si trovano ora.",
     "nameLabel": "Nome",
     "namePlaceholder": "Es. Laboratorio, Ufficio Roma, Ospiti",
@@ -59,6 +59,6 @@
   },
   "failed": "Non è cambiato nulla",
   "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare la prima sotto-rete.",
-  "addFirst": "Aggiungi dispositivo",
+  "addFirst": "Aggiungi un dispositivo",
   "connectNone": "Non ci sono altre sotto-reti da collegare."
 }

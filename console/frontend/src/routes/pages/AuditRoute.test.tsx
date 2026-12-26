@@ -642,9 +642,24 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await waitFor(() => expect(screen.getByText('Device added')).toBeInTheDocument());
 
     await user.type(screen.getByLabelText(/filter audit events search/i), 'no-such-event');
-    expect(await screen.findByText(/no events match/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no results/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /clear filters/i }));
     expect(await screen.findByText('Device added')).toBeInTheDocument();
+  });
+
+  it('12. Leaves out the message that only repeats who, and keeps every other', async () => {
+    const entry = (id: string, event_type: string, message: string) => ({ ...mockEvents[0]!, id, event_type, message });
+    eventsState = [
+      entry('in', 'AUTH_LOGIN', 'User anna logged in successfully'),
+      entry('out', 'AUTH_LOGOUT', 'User anna logged out'),
+      entry('app', 'APP_SIGNIN_APPROVED', 'App on Pixel 9 connected'),
+      entry('id', 'SHARED_SIGN_IN_CHANGED', 'The address of NeroID changed')
+    ];
+    vi.stubGlobal('fetch', setupFetchMock());
+    renderAudit();
+    expect(await screen.findByText('App on Pixel 9 connected')).toBeInTheDocument();
+    expect(screen.getByText('The address of NeroID changed')).toBeInTheDocument();
+    expect(screen.queryByText(/User anna logged/)).not.toBeInTheDocument();
   });
 });

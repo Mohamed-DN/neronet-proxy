@@ -3,12 +3,12 @@
   "ruleList": "Rules",
   "title": "Access rules",
   "description": "Decide which devices may reach each other, and for what.",
-  "addRule": "Add access rule",
-  "previewSimulate": "Preview and packet test",
-  "filterActionAll": "All decisions",
+  "addRule": "Add a rule",
+  "previewSimulate": "Test",
+  "filterActionAll": "Any decision",
   "filterActionAccept": "Only allow rules",
   "filterActionDrop": "Only block rules",
-  "filterProtoAll": "All traffic types",
+  "filterProtoAll": "Any traffic",
   "searchPlaceholder": "Search by device, address, description or priority…",
   "ariaSearch": "Search rules",
   "ariaFilterAction": "Filter by decision",
@@ -27,9 +27,9 @@
     "switchedOff_other": "{{count}} more are switched off"
   },
   "statusBanner": {
-    "openTitle": "The network is open: devices with no rule about them can reach each other",
+    "openTitle": "Open network",
     "openDesc": "The first allow rule you add closes everything it does not allow. To close one device and leave the rest as it is, use \"Protect a device\".",
-    "enforcedTitle": "Rules active on devices"
+    "enforcedTitle": "Rules active"
   },
   "columns": {
     "priority": "Priority",
@@ -54,8 +54,8 @@
     "noEffect": "An allow rule exists, so what no rule allows is blocked whatever you choose here."
   },
   "form": {
-    "createTitle": "New access rule",
-    "editTitle": "Edit access rule",
+    "createTitle": "New rule",
+    "editTitle": "Edit the rule",
     "subtitle": "Say who may reach whom, and for what. Below you see what would change before you save.",
     "priorityLabel": "Priority (1 to 65535)",
     "priorityHint": "The lowest number wins: 10 comes before 100.",
@@ -89,16 +89,16 @@
     "confirmAction": "Delete the rule"
   },
   "preview": {
-    "title": "Rules sent to devices and single-packet test",
-    "subtitle": "Check the rules each device receives and whether a packet would pass, before using the rules in production.",
-    "tabCompiled": "Rules received by the device",
-    "tabSimulator": "Test a packet",
+    "title": "Rule test",
+    "subtitle": "See the rules of a device and test whether a packet passes.",
+    "tabCompiled": "Rules received",
+    "tabSimulator": "Packet",
     "selectNode": "Choose the device to inspect",
     "noNodes": "No devices to inspect yet",
     "nodeVip": "Device address: {{ip}}",
     "version": "Version of the rules {{epoch}}",
-    "inboundTitle": "Incoming traffic (from the other device)",
-    "outboundTitle": "Outgoing traffic (to the other device)",
+    "inboundTitle": "Incoming",
+    "outboundTitle": "Outgoing",
     "noRulesCompiled": "No rules reach this device in this direction.",
     "peerVip": "Other device",
     "simSourceIp": "From",
@@ -106,11 +106,11 @@
     "simProto": "Traffic type",
     "simPort": "Destination port",
     "simButton": "Check whether the packet gets through",
-    "verdictTitle": "Test result",
+    "verdictTitle": "Result",
     "verdictAccept": "The packet gets through",
     "verdictDrop": "The packet is blocked",
     "matchedRule": "Decided by the rule with priority {{priority}}: {{action}} from {{from}} to {{to}}, {{what}}.",
-    "emptyTitle": "No rules have been sent to this device yet",
+    "emptyTitle": "No rules received",
     "emptyBody": "Choose another device to see its rules.",
     "close": "Close",
     "noRuleOpen": "No rule mentions it, and traffic with no rule is allowed.",
@@ -123,7 +123,7 @@
     "hidden": "Devices of hidden sub-networks are judged only for who may see them."
   },
   "empty": {
-    "title": "No rules yet",
+    "title": "No rules",
     "desc": "Right now every device can talk to every other. Add the first rule to limit access.",
     "noMatches": "No rules match these filters.",
     "clearFilters": "Clear filters"
@@ -143,11 +143,11 @@
     "same": "The start and the destination are the same device: this rule would do nothing."
   },
   "policyTests": {
-    "title": "Checks on the rules",
+    "title": "Checks",
     "description": "Things the network must always allow or block. Every new rule is checked: if it would break one, it is not saved.",
-    "empty": "No checks yet.",
+    "empty": "No checks",
     "emptyBody": "Run the packet test and save a result as a check.",
-    "run": "Run all checks",
+    "run": "Run",
     "running": "Running checks",
     "runResult": "{{passed}} of {{total}} checks passed",
     "packet": "{{src}} to {{dst}}, {{proto}} port {{port}}",
@@ -191,7 +191,7 @@
     "addressHintSingle": "For example 100.64.1.5"
   },
   "impact": {
-    "title": "What changes if you save",
+    "title": "Preview",
     "to": "to",
     "checking": "Checking what would change…",
     "incomplete": "Fill in the rule to see what would change.",
@@ -221,9 +221,9 @@
     "title": "Protect a device",
     "subtitle": "Choose who may reach it. The other devices keep reaching each other as they do now.",
     "target": "Device to protect",
-    "who": "Who may reach {{target}}?",
+    "who": "From",
     "nobody": "Nobody chosen: no device will be able to reach it.",
-    "what": "What may they use?",
+    "what": "For what",
     "noService": "Choose at least one service.",
     "outgoing": "This is about who may reach it: {{target}} goes on reaching the other devices as it does now.",
     "noRoom": "There is no free priority before your first rule or after the last. Change that rule’s priority, then try again.",
