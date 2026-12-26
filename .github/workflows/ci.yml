@@ -689,7 +689,7 @@ jobs:
       - name: Take over and update a server that runs in Podman
         env:
           NERONET_TEST_UNIT: neronet-by-hand.service
-          NERONET_TEST_CUT: sh scripts/dev/cut-podman.sh neronet-by-hand-test neronet-server-test-d
+          NERONET_TEST_CUT: sh $GITHUB_WORKSPACE/scripts/dev/cut-podman.sh neronet-by-hand-test neronet-server-test-d
         run: |
           XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export XDG_RUNTIME_DIR
@@ -698,7 +698,7 @@ jobs:
           docker images --format '{{.Repository}}:{{.Tag}}' | grep "^ghcr.io/mohamed-dn/.*:$NERONET_TEST_VERSION$" | xargs docker save | podman load
           export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock"
           go test -tags engine -count=1 -timeout 15m -v -run TestEngineTakeOver ./pkg/serversetup
-          NERONET_TEST_CUT="sh scripts/dev/cut-podman.sh neronet-server-test-e neronet-server-test-e-2" \
+          NERONET_TEST_CUT="sh $GITHUB_WORKSPACE/scripts/dev/cut-podman.sh neronet-server-test-e neronet-server-test-e-2" \
             go test -tags engine -count=1 -timeout 25m -v -run TestEngineUpdate ./pkg/serversetup
 
       # A runner has had port 443 taken by something that no log of the test names.
