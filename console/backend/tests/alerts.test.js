@@ -307,6 +307,20 @@ describe('alerts', () => {
     assert.deepStrictEqual(heard[0][1], { kind: 'decoy', count: 1, language: 'it' });
   });
 
+  it('does not tell a new browser again what a sweep told it meanwhile', async () => {
+    await touch('t1');
+    await AlertService.sweep();
+    const { id, since } = await AlertService.addBrowser('usr-alr-owner', ORG, newBrowser('owner'), {
+      label: 'Firefox',
+      language: 'it'
+    });
+    await touch('t2');
+    assert.deepStrictEqual(await told(), ['owner: decoy 1']);
+    heard = [];
+    await AlertService.catchUp(id, since);
+    assert.deepStrictEqual(heard, [['owner', { kind: 'decoy', count: 1, language: 'it' }]], 'only the one of before');
+  });
+
   it('tells once when several instances look at the same time', async () => {
     await turnOn('admin');
     await touch('t1');

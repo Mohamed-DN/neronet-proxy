@@ -72,7 +72,9 @@ router.put('/browser', requireTold, async (req, res, next) => {
     await audit(req, 'ALERTS_TURNED_ON', id, `${req.user.username} turned on alerts in ${label}`);
     res.json({ id });
     if (added.untold) {
-      AlertService.catchUp(id).catch((err) => logger.warn(`[ALERTS] ${id} was not told what is open: ${err.message}`));
+      AlertService.catchUp(id, added.since).catch((err) =>
+        logger.warn(`[ALERTS] ${id} was not told what is open: ${err.message}`)
+      );
     }
   } catch (err) {
     next(err);

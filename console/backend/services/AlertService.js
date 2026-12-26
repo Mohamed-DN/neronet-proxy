@@ -297,7 +297,10 @@ async function addBrowser(userId, organizationId, subscription, { label, languag
       language
     ]
   );
-  return rows[0] ?? null;
+  if (rows.length === 0) return null;
+  // From here on every sweep finds this browser. Text, because a Date has no microseconds.
+  const { rows: clock } = await pool.query('SELECT clock_timestamp()::text AS since');
+  return { ...rows[0], ...clock[0] };
 }
 
 /** By its id, or by the hash of its address: that is what a browser knows of itself when somebody signs out in it. */
@@ -397,13 +400,14 @@ async function sweep({ settled: known = true } = {}) {
 
 /**
  * Tells a browser that was just turned on what is open already: until now nobody may have heard of it. What no sweep has
- * told yet is left to the next one, which tells this browser too.
+ * told yet is left to the next one, which tells this browser too, and so did those that began `since` it is there.
  */
-async function catchUp(id) {
+async function catchUp(id, since) {
   const pool = getPgPool();
   const { rows: open } = await pool.query(
-    `SELECT open.* FROM (${OPEN}) open JOIN alerts_told a USING (subject) WHERE a.finished_at IS NOT NULL`,
-    [settled(), EXIT_ROLES]
+    `SELECT open.* FROM (${OPEN}) open JOIN alerts_told a USING (subject)
+      WHERE a.finished_at IS NOT NULL AND a.told_at < $3`,
+    [settled(), EXIT_ROLES, since]
   );
   if (open.length === 0) return;
   const { reached } = await tellAll(open, await openIdentity(), id);
