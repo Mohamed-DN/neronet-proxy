@@ -53,6 +53,10 @@ export interface FileServer {
   /** There is a service, on a device that the caller may not know of. */
   service_hidden?: boolean;
   last_seen_at: string | null;
+  /** False: its program only brings alerts, and nobody can ask for a space. */
+  gives_spaces?: boolean;
+  /** Its program says what is wrong with its disks and backups (ADR 0080). */
+  storage_alerts?: boolean;
   rights: { user_id: string; username: string; free_spaces: number; free_gib: number }[];
   spaces: ManagedSpace[];
 }
@@ -75,13 +79,13 @@ export function useMySpaces(): UseQueryResult<{ providers: SpaceOffer[]; spaces:
   });
 }
 
-export function useFileServers(enabled = true): UseQueryResult<FileServer[], Error> {
+export function useFileServers(enabled = true, poll = true): UseQueryResult<FileServer[], Error> {
   return useQuery({
     queryKey: queryKeys.spacesAll,
     enabled,
     queryFn: async ({ signal }) =>
       (await apiRequest<{ providers?: FileServer[] }>('/spaces', { signal }))?.providers ?? [],
-    refetchInterval: ({ state }) => every((state.data ?? []).flatMap((server) => server.spaces))
+    refetchInterval: ({ state }) => poll && every((state.data ?? []).flatMap((server) => server.spaces))
   });
 }
 

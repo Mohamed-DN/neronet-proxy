@@ -3,6 +3,8 @@
  * Conforms to OpenAPI 3.1.0 specification in api/openapi.yaml (WP-403).
  */
 
+import type { AccessMethod } from '../devices/wgConfig';
+
 export interface PostureChecks {
   os_name?: string | null;
   os_version?: string | null;
@@ -78,6 +80,11 @@ export interface MeshNode {
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
   only_me?: boolean | null;
+  /** Who uses it, told to owners and administrators. Null: nobody was named. */
+  person_user_id?: string | null;
+  /** Also only on those: how it connects (ADR 0036) and the exit its traffic leaves through (ADR 0032). */
+  access_method?: AccessMethod;
+  exit_node_id?: string | null;
   /** The endpoint a profile device dials, set on the gateway node only. */
   profile_gateway_endpoint?: string | null;
   /** True on a node that serves WireGuard profile devices (an organisation may have several). */
@@ -431,7 +438,7 @@ export interface SiemDestination {
   name: string;
   protocol: 'udp' | 'tcp' | 'tls' | string;
   endpoint: string;
-  format: 'rfc5424' | 'cef' | 'leef' | 'json' | string;
+  format: 'rfc5424' | 'cef' | 'leef' | 'json_nd' | string;
   enabled: boolean;
   created_at?: string;
 }

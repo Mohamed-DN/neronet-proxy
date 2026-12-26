@@ -19,6 +19,7 @@ import { ColourSwatches } from './ColourSwatches';
 import type { EditorLine } from './editorModel';
 import { listPeers } from './editorModel';
 import { errorText, isNameInUse } from './errors';
+import { Hint } from '../../../ui/Hint';
 
 export interface LineDialogProps {
   line: EditorLine;
@@ -121,7 +122,7 @@ export function LineDialog({ line, lines, canMergeOrDelete, onMove, onClose }: L
         open
         onOpenChange={(open) => !open && onClose()}
         title={t('lineMenu.title', { name: line.label })}
-        description={t('lineMenu.description')}
+        hint={t('lineMenu.description')}
         footer={<Button onClick={onClose}>{t('lineMenu.close')}</Button>}
       >
         <div className="space-y-6">
@@ -151,8 +152,10 @@ export function LineDialog({ line, lines, canMergeOrDelete, onMove, onClose }: L
           )}
 
           <div className="space-y-1.5">
-            <p className="text-body font-medium text-ink">{t('lineMenu.colour')}</p>
-            <p className="text-caption text-ink-muted">{t('lineMenu.colourHint')}</p>
+            <p className="flex items-center gap-1 text-body font-medium text-ink">
+              {t('lineMenu.colour')}
+              <Hint about={t('lineMenu.colour')}>{t('lineMenu.colourHint')}</Hint>
+            </p>
             <ColourSwatches
               value={line.colourChosen ? line.colour : null}
               onChange={(colour) => void recolour(colour)}

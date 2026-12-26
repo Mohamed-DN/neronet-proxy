@@ -174,6 +174,13 @@ function Server({
         )}
       </div>
 
+      {mayDecide && server.storage_alerts === false && (
+        <details className="mt-2 text-caption text-ink-muted">
+          <summary className="cursor-pointer">{t('server.alerts')}</summary>
+          <CodeText copyable>sudo nerofs-spaces alerts on</CodeText>
+        </details>
+      )}
+
       {made.length > 0 && (
         <ul className="mt-3 divide-y divide-border-subtle" aria-label={t('spacesOf', about)}>
           {made.map((space) => (
@@ -303,7 +310,7 @@ export default function FileServers({
         <CardHeader
           as="h2"
           title={t('title')}
-          description={t('body')}
+          hint={t('body')}
           actions={
             mayDecide && (
               <Button icon={Plus} onClick={() => ask({ what: 'add' })}>

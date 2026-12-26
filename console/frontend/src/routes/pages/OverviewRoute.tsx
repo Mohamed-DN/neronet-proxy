@@ -36,6 +36,7 @@ import {
   type TransitStationModel
 } from './transitModel';
 import { drawTransit } from './transitDrawing';
+import { WithHint } from '../../ui/Hint';
 
 const RANGES = ['1h', '6h', '24h', '7d'] as const;
 const STATUS_ORDER = ['service', 'interrupted', 'unmeasured', 'blocked'] as const;
@@ -202,6 +203,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
       <div className="space-y-8">
         <PageHeader
           title={t('title')}
+          hint={flowing ? t('map.flowLegend') : undefined}
           description={topologyQuery.data ? <span role="status">{sentence(model.tally)}</span> : undefined}
           actions={
             total > 0 && !unreachable && !editor.active ? (
@@ -277,7 +279,6 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
             )}
 
             {collapsed && <p className="text-caption text-ink-muted">{t('map.collapsedNote')}</p>}
-            {flowing && <p className="text-caption text-ink-muted">{t('map.flowLegend')}</p>}
 
             <ul aria-label={t('map.legend')} className="flex flex-wrap gap-x-5 gap-y-1 text-caption text-ink-muted">
               {STATUS_ORDER.map((status) => (
@@ -353,10 +354,11 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
           <Card role="region" aria-labelledby="overview-traffic-title">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-0">
-                <h2 id="overview-traffic-title" className="text-title font-bold text-ink">
-                  {t('timeseriesTitle')}
-                </h2>
-                <p className="mt-1 max-w-[65ch] text-body text-ink-muted">{t('timeseriesDesc')}</p>
+                <WithHint about={t('timeseriesTitle')} hint={t('timeseriesDesc')}>
+                  <h2 id="overview-traffic-title" className="text-title font-bold text-ink">
+                    {t('timeseriesTitle')}
+                  </h2>
+                </WithHint>
               </div>
               <Segmented
                 label={t('timeseriesTitle')}
@@ -370,7 +372,6 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
               data-testid="native-traffic-coverage"
               className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-caption text-ink-muted"
             >
-              <span>{t('trafficSource')}</span>
               <span>{t(`traffic_${coverage?.status || 'unknown'}`)}</span>
               {coverage && (
                 <span>
@@ -387,9 +388,9 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
               {timeseriesQuery.isLoading ? (
                 <Skeleton lines={5} />
               ) : timeseries.length === 0 ? (
-                <EmptyState title={t('noSamples')} body={t('noSamplesDesc')} />
+                <EmptyState title={t('noSamples')} hint={t('noSamplesDesc')} />
               ) : !sampledTraffic ? (
-                <EmptyState title={t('noTraffic')} body={t('noTrafficDesc')} />
+                <EmptyState title={t('noTraffic')} hint={t('noTrafficDesc')} />
               ) : (
                 <LineChart
                   title={t('timeseriesTitle')}

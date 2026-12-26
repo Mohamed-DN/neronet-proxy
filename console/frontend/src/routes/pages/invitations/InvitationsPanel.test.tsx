@@ -136,7 +136,10 @@ describe('InvitationsPanel', () => {
 
     await user.click(await screen.findByRole('button', { name: /invite a person/i }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/who is it for/i), 'Cugino Piero');
+    await user.type(
+      within(dialog).getByLabelText(/who is it for/i, { selector: 'input, textarea, select' }),
+      'Cugino Piero'
+    );
     await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
 
     const link = `${window.location.origin}/invito#${TOKEN}`;
@@ -173,7 +176,10 @@ describe('InvitationsPanel', () => {
     renderPanel();
     await user.click(await screen.findByRole('button', { name: /invite a person/i }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/^email/i), 'piero@example.com');
+    await user.type(
+      within(dialog).getByLabelText(/^email/i, { selector: 'input, textarea, select' }),
+      'piero@example.com'
+    );
     await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
     await within(dialog).findByText(/you will not see them again/i);
     const [, init] = calls('POST', '/api/organizations/org-a/invitations')[0]!;

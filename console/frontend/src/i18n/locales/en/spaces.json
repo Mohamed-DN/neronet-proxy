@@ -18,7 +18,7 @@
   "status": {
     "making": "being made",
     "closing": "being closed",
-    "closed": "closed, the files are still there",
+    "closed": "closed",
     "failed": "not made",
     "resizing": "another size is on its way"
   },
@@ -42,7 +42,8 @@
     "here": "Connected.",
     "removeTitle": "Remove {{name}}?",
     "removeBody": "NeroNet forgets this file server and its requests, and takes back the access it gave. The spaces and files stay there.",
-    "remove": "Remove"
+    "remove": "Remove",
+    "alerts": "Be told about its disks and backups"
   },
   "token": {
     "title": "Connect the file server",
@@ -87,7 +88,7 @@
   },
   "lost": {
     "title": "A new password is needed",
-    "body": "It is made only on the file server, with this command. Give it to nobody but the person who waits for it, then press “I have done it”.",
+    "body": "Make it on the file server, give it only to the person who waits for it, then press “I have done it”.",
     "line": "{{who}} waits for a new password for the space {{name}} on {{server}}"
   },
   "mine": {
@@ -109,11 +110,15 @@
     "takeBack": "Take it back",
     "open": "Open",
     "status": {
-      "waiting": "Waiting for an administrator to say yes. Then you find Open here.",
-      "making": "It is being made.",
-      "closing": "It is being closed.",
-      "closed": "Closed. Your files are still on the server.",
-      "denied": "An administrator said no."
+      "waiting": "Waiting",
+      "making": "Being made",
+      "closing": "Closing",
+      "closed": "Closed",
+      "denied": "Turned down"
+    },
+    "statusHint": {
+      "waiting": "An administrator has to say yes. Then Open appears here.",
+      "closed": "Your files are still on the server."
     }
   },
   "open": {
@@ -127,9 +132,9 @@
     "show": "Show the password",
     "making": "The file server is making it",
     "once": "Save this password now. It is not shown again.",
-    "given": "The password is shown once, and it was already made. If you do not have it, ask for a new one.",
+    "given": "The password has been made already and is shown only once.",
     "askNew": "Ask for a new password",
-    "asked": "You asked for a new password. An administrator will give it to you.",
+    "asked": "New password asked for. An administrator will give it to you.",
     "away": "Away from home NeroNet has to be on.",
     "noDevice": "To open it away from home, first add this device under My devices.",
     "shut": "Away from home it does not open for now. Tell an administrator."

@@ -316,6 +316,19 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect(clear()).toHaveLength(9);
   });
 
+  it('counts devices, not connections, beside "a device is switched off"', async () => {
+    const off = { last_seen_at: '2020-01-01T00:00:00Z' };
+    const nodes = [device('a', 'Laptop'), device('b', 'NAS', off), device('c', 'Camera', off)];
+    serveTopology(nodes, [
+      { source: 'a', target: 'b' },
+      { source: 'a', target: 'c' },
+      { source: 'b', target: 'c' }
+    ]);
+    const { container } = renderTopology();
+    await station('Laptop');
+    expect(container.querySelector('[data-link-count="offline"]')).toHaveTextContent('A device is switched off 2');
+  });
+
   it('highlights the devices in one state, and goes back to all of them', async () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
@@ -341,7 +354,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     // mode: 'derp' is a preference nothing measures; an isolated end decides the line.
     expect(branches().map((branch) => branch.key)).toEqual(['quarantined']);
     expect([...container.querySelectorAll('[data-link-count]')].map((item) => item.textContent)).toEqual([
-      'A device is isolated 1'
+      'A device is blocked 1'
     ]);
     expect(screen.getByText(/^Direct and relayed paths are not measured yet/)).toBeInTheDocument();
   });
@@ -358,7 +371,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     const user = userEvent.setup();
     renderTopology();
     expect(await station('Gateway')).toHaveAccessibleName(/Gateway or exit/);
-    expect(await station('Phone')).toHaveAccessibleName(/Profile device/);
+    expect(await station('Phone')).toHaveAccessibleName(/With the WireGuard app/);
     await openDevice(user, 'Laptop');
     expect(screen.getByText(/^No line leaves from here/)).toBeInTheDocument();
   });
@@ -367,9 +380,9 @@ describe('Network map: readable, honest and keyboard-first', () => {
     const user = userEvent.setup();
     renderTopology();
     const inspector = await openDevice(user, 'Rome Gateway Alpha');
-    expect(within(inspector).getByText('Interrupted')).toBeInTheDocument();
+    expect(within(inspector).getByText('Not connected')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^List$/i }));
-    expect(screen.getByText('Interrupted')).toBeInTheDocument();
+    expect(screen.getByText('Not connected')).toBeInTheDocument();
   });
 
   it('finds a device, marks the others faint and opens its details', async () => {
@@ -500,7 +513,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     const { container } = renderTopology();
 
     // Verify Page Title and Controls
-    expect(await screen.findByRole('heading', { name: 'Network map', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Map', level: 1 })).toBeInTheDocument();
     expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Show hidden groups' })).toBeInTheDocument();
 

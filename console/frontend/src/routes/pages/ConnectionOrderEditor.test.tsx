@@ -36,8 +36,9 @@ describe('ConnectionOrderEditor', () => {
   });
 
   it('shows the inherited order in words, and passes axe in both modes', async () => {
-    const { container } = setup({ own: { order: null, forced: false } });
-    expect(screen.getByText('It tries: WireGuard, then port 443, then AmneziaWG (Automatic).')).toBeInTheDocument();
+    const { container } = setup({ own: { order: ['wireguard'], forced: false } });
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Automatic' }));
+    expect(screen.getByText('WireGuard, then port 443, then AmneziaWG (Automatic)')).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.setup().click(screen.getByRole('radio', { name: 'Custom' }));
@@ -151,7 +152,7 @@ describe('ConnectionOrderEditor', () => {
     const { onSave } = setup({ onPreview });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
     await u.click(screen.getByRole('button', { name: 'Save' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device must download its profile again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(onSave).not.toHaveBeenCalled();
     await u.click(within(dialog).getByRole('button', { name: 'Save anyway' }));

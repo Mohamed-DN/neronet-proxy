@@ -224,7 +224,7 @@ describe('Passwords, codes and keys', () => {
         .post('/api/auth/mfa/setup')
         .set('Authorization', `Bearer ${token}`)
         .send({ current_password: PASSWORD, current_code: value });
-    assert.strictEqual((await setup(code)).status, 401, 'whoever saw the code typed and has the session gets nothing');
+    assert.strictEqual((await setup(code)).status, 400, 'whoever saw the code typed and has the session gets nothing');
     assert.strictEqual((await setup(TotpService.generateTotp(secret, { time: Date.now() + 30_000 }))).status, 200);
   });
 

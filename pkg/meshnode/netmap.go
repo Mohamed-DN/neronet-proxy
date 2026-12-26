@@ -198,6 +198,12 @@ type netmapManager struct {
 	// nothing changes for a day is not one: a document that is old because nothing
 	// happened is still current.
 	confirmedAt time.Time
+	// confirmedAsleep is how long this computer had slept in all at confirmedAt, and asleep says how long it has by now.
+	// Go's clock leaves that out: a laptop that slept for a week would take its week-old document for current.
+	confirmedAsleep time.Duration
+	asleep          func() time.Duration
+	// overdueSince is when the document was first found past its bound because of time asleep. See wakingGrace.
+	overdueSince time.Time
 	// maxStaleness is the bound the applied document carries, in seconds. Zero means
 	// the control plane set none and the node never fails closed on age.
 	maxStaleness int64
@@ -422,9 +428,21 @@ func relayURLsFromNetmap(netmap *control.NetmapResponse) []string {
 func (m *netmapManager) Confirm(now time.Time) {
 	m.mu.Lock()
 	if now.After(m.confirmedAt) {
-		m.confirmedAt = now
+		m.confirmedLocked(now)
 	}
 	m.mu.Unlock()
+}
+
+// confirmedLocked is called with mu held.
+func (m *netmapManager) confirmedLocked(at time.Time) {
+	m.confirmedAt, m.confirmedAsleep, m.overdueSince = at, m.timeAsleep(), time.Time{}
+}
+
+func (m *netmapManager) timeAsleep() time.Duration {
+	if m.asleep != nil { // a test
+		return m.asleep()
+	}
+	return timeAsleep()
 }
 
 // StillCurrent records, for a restart without the control plane, that the applied document is the current one. The file
@@ -588,7 +606,9 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.version = netmap.Version
 	m.peers = netmap.Peers
 	m.transportDocument = netmap
-	m.confirmedAt = latest(documentTime(netmap, fetchedAt), m.confirmedAt)
+	if at := documentTime(netmap, fetchedAt); at.After(m.confirmedAt) {
+		m.confirmedLocked(at)
+	}
 	m.maxStaleness = netmap.MaxStalenessSeconds
 	m.failClosed = false
 	// The peer set just installed was built without every revoked key.
@@ -726,6 +746,10 @@ func (m *netmapManager) enforceable(peers []dataplane.Peer, dropped []string, do
 	return nil, dropped
 }
 
+// wakingGrace is how long a computer may be awake, in all, before a document that became too old in its sleep takes the
+// peers with it: the network comes back some seconds after the computer, and then the control plane answers.
+const wakingGrace = time.Minute
+
 // EnforceStaleness removes every peer once the applied document is older than the
 // bound the control plane set. It reports whether it changed anything.
 func (m *netmapManager) EnforceStaleness(now time.Time) bool {
@@ -740,8 +764,20 @@ func (m *netmapManager) EnforceStaleness(now time.Time) bool {
 	}
 	age := now.Sub(m.confirmedAt)
 	if age < netmapMaxAge {
-		m.mu.Unlock()
-		return false
+		if m.confirmedAt != m.confirmedAt.Round(0) { // measured with Go's clock; a time from a document or a file is not
+			age += m.timeAsleep() - m.confirmedAsleep
+		}
+		if age < netmapMaxAge {
+			m.mu.Unlock()
+			return false
+		}
+		if m.overdueSince.IsZero() {
+			m.overdueSince = now
+		}
+		if now.Sub(m.overdueSince) < wakingGrace {
+			m.mu.Unlock()
+			return false
+		}
 	}
 	m.mu.Unlock()
 

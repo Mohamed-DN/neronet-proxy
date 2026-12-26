@@ -59,7 +59,7 @@ export function AppleSteps({ result, platform }: { result: AddResultData; platfo
         </FormField>
       </li>
       <li>
-        <p>{t(result.sameDevice ? 'add.result.getFileHere' : 'add.result.getFileMove')}</p>
+        <p>{t(result.sameDevice ? 'add.result.getFileHere' : 'add.result.getFileApple')}</p>
         <div className="mt-3">
           <Button variant="primary" size="lg" icon={Download} onClick={download} className="w-full sm:w-auto">
             {t('add.result.download')}

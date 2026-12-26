@@ -198,6 +198,34 @@ quelli che poteva conoscere.
 Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
 blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
 
+### Bloccare una persona
+
+**Accesso > Persone > Persone della rete > Blocca** tiene fuori una persona senza toglierla dalla rete. Le sue sessioni e
+le sue app finiscono subito, i suoi dispositivi si fermano, le chiavi e gli inviti che ha creato smettono di valere, i
+suoi spazi per i file si chiudono. Uscite, relay e gateway che servono ad altri restano accesi e passano a un proprietario.
+
+**Sblocca** le permette solo di entrare di nuovo. Se l'ha bloccata un proprietario, la sblocca un proprietario. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
+sul server di file: la pagina dice che cosa resta da fare.
+
+Chi togli resta in **Persone tolte**, in fondo alla stessa pagina, finché non premi **Rimetti** o l'account viene
+eliminato. Lì si ritrova anche chi non puoi più invitare perché ha già un account.
+
+### Quando qualcuno perde il telefono con i codici
+
+| Chi | Che cosa fa |
+|---|---|
+| Ha ancora un codice di recupero | Entra con quello, poi **Il mio accesso > Cambia app o telefono > Non ho più il telefono** |
+| Non ne ha più | Un proprietario apre **Persone della rete > Telefono perso** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
+| È un proprietario, lo era fino a ieri, o è un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
+
+```
+docker compose exec backend node scripts/reset-authenticator.js <nome utente>
+```
+
+Tutte le sessioni della persona finiscono. La password da sola apre soltanto il collegamento di una nuova app, anche se
+l'app non è obbligatoria. La persona legge chi l'ha fatto e quando, e per un giorno non conta come seconda persona per
+cancellare un'organizzazione ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md), in inglese).
+
 ### Un solo accesso per tutti i prodotti Nero
 
 NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È
@@ -241,7 +269,8 @@ Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere
 impostato. Per impostarlo serve la password dell'amministratore stesso, e il tempo va da 1 a 366 giorni
 (`POST /api/nuke/owner-dms/setup`); il registro di audit conserva chi l'ha fatto e di chi era quello sostituito, e ogni
 amministratore di piattaforma lo vede in **Cancellazione definitiva dei dati > Controllo di presenza e segnali**. Se ne va con l'account di chi l'ha impostato. Una volta
-scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Ogni sessione ha cinque
+scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Prima della scadenza, il tempo in cui il server è rimasto spento per più di cinque minuti
+viene restituito, perché nessuno poteva confermare: chi può tenere spento il server può quindi anche tenere fermo l'interruttore. Ogni sessione ha cinque
 tentativi in 15 minuti per confermare la presenza, e cinque con la password dell'amministratore. Quella password viene
 chiesta anche prima di creare o eliminare un altro amministratore di piattaforma, di cambiare la password a qualcuno e di
 impostare le password nascoste.

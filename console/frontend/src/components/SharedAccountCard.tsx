@@ -114,6 +114,13 @@ export default function SharedAccountCard({ className }: { className?: string })
             {sharedProblem(connected, t('account.failed.connect'), t)}
           </p>
         )}
+        {data.connected && data.host && (
+          <p className="pb-4 text-body">
+            <a className="underline" href={`https://${data.host}`}>
+              {t('account.keys')}
+            </a>
+          </p>
+        )}
       </div>
 
       {cannot ? (

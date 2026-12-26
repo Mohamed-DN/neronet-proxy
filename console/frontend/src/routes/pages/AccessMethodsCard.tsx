@@ -13,6 +13,7 @@ import {
 } from '../../services/queries/accessMethods';
 import { effectiveRole } from '../../services/roles';
 import { Button, Card, CardHeader, ConfirmDialog, ErrorState, Skeleton, Switch, useToast } from '../../ui';
+import { WithHint } from '../../ui/Hint';
 
 type RoleUser = Parameters<typeof effectiveRole>[0];
 
@@ -115,7 +116,7 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
 
   return (
     <Card>
-      <CardHeader as="h2" title={t('accessMethods.title')} description={t('accessMethods.body')} />
+      <CardHeader as="h2" title={t('accessMethods.title')} hint={t('accessMethods.body')} />
       {settings.isLoading ? (
         <Skeleton lines={3} />
       ) : settings.isError || !data ? (
@@ -129,7 +130,7 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
               void change({ wireguard_wss: on, amneziawg: data.amneziawg, vless: data.vless ?? false }, null)
             }
             label={t('accessMethods.wss')}
-            description={t('accessMethods.wssHint')}
+            hint={t('accessMethods.wssHint')}
           />
           <Switch
             checked={data.amneziawg}
@@ -141,17 +142,17 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
               )
             }
             label={t('accessMethods.awg')}
-            description={t('accessMethods.awgHint')}
+            hint={t('accessMethods.awgHint')}
           />
           {data.amneziawg && (
             <div className="space-y-2 border-t border-border-subtle pt-4">
-              <p className="text-caption text-subtle">
-                {t(data.amneziawg_upgrade ? 'accessMethods.awgUpgrade' : 'accessMethods.regenerateBody')}
-              </p>
+              {data.amneziawg_upgrade && <p className="text-caption text-subtle">{t('accessMethods.awgUpgrade')}</p>}
               {mayManage && (
-                <Button variant="secondary" onClick={() => setConfirming(true)}>
-                  {t('accessMethods.regenerate')}
-                </Button>
+                <WithHint about={t('accessMethods.regenerate')} hint={t('accessMethods.regenerateBody')}>
+                  <Button variant="secondary" onClick={() => setConfirming(true)}>
+                    {t('accessMethods.regenerate')}
+                  </Button>
+                </WithHint>
               )}
             </div>
           )}
@@ -165,15 +166,16 @@ export function AccessMethodsCard({ orgId, user }: { orgId: string; user: RoleUs
               )
             }
             label={t('accessMethods.vless')}
-            description={t('accessMethods.vlessHint')}
+            hint={t('accessMethods.vlessHint')}
           />
           {data.vless === true && (
             <div className="space-y-2 border-t border-border-subtle pt-4">
-              <p className="text-caption text-subtle">{t('accessMethods.vlessRegenerateBody')}</p>
               {mayManage && (
-                <Button variant="secondary" onClick={() => setConfirmingVless(true)}>
-                  {t('accessMethods.regenerate')}
-                </Button>
+                <WithHint about={t('accessMethods.regenerate')} hint={t('accessMethods.vlessRegenerateBody')}>
+                  <Button variant="secondary" onClick={() => setConfirmingVless(true)}>
+                    {t('accessMethods.regenerate')}
+                  </Button>
+                </WithHint>
               )}
             </div>
           )}

@@ -14,7 +14,9 @@ export interface StorageProblem {
 }
 
 export interface StorageServer {
-  node_id: string;
+  /** The device it is on, or the file server whose program brings its lists (ADR 0080). */
+  node_id?: string;
+  provider_id?: string;
   device_name: string;
   server: string;
   heard_at: string;

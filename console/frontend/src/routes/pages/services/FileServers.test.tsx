@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FileServer, ManagedSpace } from '../../../services/queries/spaces';
-import { expectNoAxeViolations, renderUI } from '../../../test/harness';
+import { actionButtons, expectNoAxeViolations, renderUI } from '../../../test/harness';
 import FileServers, { PasswordsWanted, SpaceRequests } from './FileServers';
 
 const TOKEN = `nfs_${'a'.repeat(43)}`;
@@ -67,6 +67,16 @@ function renderWith(providers: FileServer[], mayDecide = true, answer: unknown =
 afterEach(() => vi.unstubAllGlobals());
 
 describe('FileServers', () => {
+  it('says how to hear about the disks until its program brings them', async () => {
+    renderWith([
+      { ...SERVER, storage_alerts: false },
+      { ...SERVER, id: 'spp-2', name: 'Attic', storage_alerts: true }
+    ]);
+    const home = within(await screen.findByRole('region', { name: 'Home' }));
+    expect(home.getByText('sudo nerofs-spaces alerts on')).toBeInTheDocument();
+    expect(screen.getAllByText('sudo nerofs-spaces alerts on')).toHaveLength(1);
+  });
+
   it('connects a file server, with the word on backups, and shows the token once', async () => {
     const sent = renderWith([]);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a file server' }));
@@ -74,7 +84,7 @@ describe('FileServers', () => {
     expect(within(dialog).getByText(/does not copy these files/)).toBeInTheDocument();
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Home');
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Address/ }), 'FS.example.org');
-    await userEvent.type(within(dialog).getByLabelText(/password/i), 'mine');
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add a file server' }));
     expect(await screen.findByText(TOKEN)).toBeInTheDocument();
     expect(screen.getByText(/nerofs-spaces connect http/)).toBeInTheDocument();
@@ -133,7 +143,7 @@ describe('FileServers', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByLabelText(/password/i)).toBeNull();
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Address/ }), '2');
-    await userEvent.type(within(dialog).getByLabelText(/password/i), 'mine');
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent()).toEqual([
@@ -171,7 +181,7 @@ describe('FileServers', () => {
   it('shows an auditor everything and no buttons', async () => {
     const { container } = renderWith([{ ...SERVER, last_seen_at: null }], false);
     expect(await screen.findByText('Not connected yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(actionButtons()).toEqual([]);
     expect(screen.getByText('Administrators may ask, and the people you choose.')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });

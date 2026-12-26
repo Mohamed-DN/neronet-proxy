@@ -26,7 +26,6 @@ interface Options {
   size?: 'desktop' | 'tablet' | 'phone';
   path?: string;
   cloudPc?: boolean;
-  nukeArmed?: boolean;
   quarantined?: number;
   waiting?: number;
 }
@@ -40,14 +39,13 @@ function asUser(role: string) {
   };
 }
 
-function shell({ size = 'desktop', path = '/nodes', cloudPc = false, nukeArmed, quarantined, waiting }: Options) {
+function shell({ size = 'desktop', path = '/nodes', cloudPc = false, quarantined, waiting }: Options) {
   const props = {
     features: { cloud_pc: cloudPc },
     nodeCount: 3,
     reachableCount: 2,
     quarantinedCount: quarantined,
-    waitingCount: waiting,
-    nukeArmed
+    waitingCount: waiting
   };
   return (
     <QueryClientProvider client={createQueryClient()}>
@@ -155,6 +153,11 @@ describe('the bar on a tablet and a phone', () => {
     expect(screen.getByRole('link', { name: label('nav.groups.security') })).toHaveAttribute('href', '/risk');
   });
 
+  it('has a way to search on a phone, where there is no Ctrl K', () => {
+    renderShell('super-admin', { size: 'phone' });
+    expect(screen.getByRole('button', { name: i18n.t('open', { ns: 'command' }) })).toBeInTheDocument();
+  });
+
   it('leaves the "none blocked" filler out on a phone', () => {
     renderShell('super-admin', { size: 'phone' });
     const status = screen.getByRole('group', { name: label('status.label') });
@@ -172,26 +175,46 @@ describe('the status in the band', () => {
     }
   });
 
-  it('shows the armed erasure with its words and a button, and nothing when it is not armed', () => {
-    const armed = renderShell('super-admin', { nukeArmed: true });
-    expect(screen.getByText(label('status.erasureArmed'))).toBeInTheDocument();
-    // In the part that sticks, so it stays in sight when the page is scrolled.
-    expect(
-      screen.getByRole('button', { name: label('status.eraseNow') }).closest('[data-shell-topbar]')
-    ).not.toBeNull();
-    armed.unmount();
-    renderShell('super-admin');
-    expect(screen.queryByText(label('status.erasureArmed'))).toBeNull();
-  });
-
   it('uses no uppercase class and no tracked capitals', () => {
-    const { container } = renderShell('super-admin', { nukeArmed: true });
+    const { container } = renderShell('super-admin');
     expect(container.querySelectorAll('.uppercase, [class*="tracking-"]')).toHaveLength(0);
   });
 
   it.each(['desktop', 'phone'] as const)('has no accessibility violations in either theme on a %s', async (size) => {
     asUser('super-admin');
     stubLayout(size);
-    await expectAccessibleInBothThemes(shell({ size, nukeArmed: true, waiting: 1 }));
+    await expectAccessibleInBothThemes(shell({ size, waiting: 1 }));
+  });
+});
+
+describe('who waits for a yes', () => {
+  const answers: Record<string, unknown> = {
+    '/api/services': { services: [{ requests: [{ id: 'r1' }] }, { requests: [] }] },
+    '/api/spaces': { providers: [{ spaces: [{ status: 'waiting' }, { status: 'open' }] }] }
+  };
+  const stub = () => {
+    const fetchMock = vi.fn(
+      async (url: RequestInfo | URL) =>
+        new Response(JSON.stringify(answers[String(url)] ?? {}), { headers: { 'content-type': 'application/json' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('counts the requests for services and for spaces next to Services, for an administrator', async () => {
+    stub();
+    renderShell('admin', { path: '/services' });
+    const stops = screen.getByRole('navigation', { name: label('nav.stops') });
+    expect(
+      await within(stops).findByRole('link', {
+        name: `${item('services')} ${label('nav.requestCount', { count: 2 })}`
+      })
+    ).toHaveTextContent('2');
+  });
+
+  it.each(['auditor', 'network_admin'])('counts nothing and asks for nothing for the role %s', (role) => {
+    const fetchMock = stub();
+    renderShell(role, { path: '/services' });
+    expect(fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => /services|spaces/.test(url))).toEqual([]);
   });
 });

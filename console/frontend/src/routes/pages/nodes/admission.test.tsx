@@ -84,11 +84,28 @@ describe('deciding about a device', () => {
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/approve', {}]]));
   });
 
+  it('says where the device shows its fingerprint, and that the WireGuard app does not', () => {
+    const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide />);
+    expect(screen.getByText('Compare it with the one on the device.')).toBeVisible();
+    expect(screen.getByText(/The device writes it when it starts/)).toBeInTheDocument();
+    unmount();
+    show(<WaitingDevices nodes={[held({ device_kind: 'profile' })]} mayDecide />);
+    expect(screen.getByText('Check the name and the person.')).toBeVisible();
+    expect(screen.getByText(/The WireGuard app does not show it/)).toBeInTheDocument();
+  });
+
   it('says when somebody else has already decided', async () => {
     answer = { status: 409, body: { error: 'x', code: 'already_rejected' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);
     await userEvent.click(screen.getByRole('button', { name: 'Refuse' }));
     expect(await screen.findByText(/Somebody has already decided/)).toBeInTheDocument();
+  });
+
+  it('sends whoever approves a device of a blocked person to the person', async () => {
+    answer = { status: 409, body: { error: 'x', code: 'person_blocked' } };
+    show(<WaitingDevices nodes={[held()]} mayDecide />);
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(/unblock them first/)).toBeInTheDocument();
   });
 
   it('offers no buttons to a role that cannot decide, and nothing when nobody waits', () => {

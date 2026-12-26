@@ -11,6 +11,9 @@ under another account, `-whois-group <group>` (`SOVEREIGN_WHOIS_GROUP`), which o
 Windows. Update the control plane first: an older one does not take the alerts, and the node
 sends each heartbeat a second time without them.
 
+A file server without a node beside it is heard through `nerofs-spaces`, the program that fetches the orders for file spaces:
+`sudo nerofs-spaces alerts on` there ([ADR 0080](adr/0080-storage-alerts-without-a-node.md)). It speaks the same protocol.
+
 ## Protocol
 
 Connect, send one line of JSON that ends with a newline, read one line, close:

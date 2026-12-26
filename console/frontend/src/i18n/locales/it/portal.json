@@ -7,7 +7,8 @@
     "navDrop": "Invia un file",
     "adminConsole": "Console di amministrazione",
     "signOut": "Esci",
-    "privacy": "Che cosa conserva questo server"
+    "privacy": "Privacy",
+    "sheet": "Foglio per la famiglia"
   },
   "me": {
     "title": "I miei dispositivi",
@@ -18,7 +19,7 @@
     "unnamed": "Dispositivo senza nome",
     "empty": {
       "title": "Nessun dispositivo",
-      "body": "Aggiungi questo telefono o computer per raggiungere le risorse del tuo team."
+      "body": "Aggiungi questo telefono o computer: da lì aprirai quello che ti hanno dato."
     },
     "error": {
       "title": "Impossibile caricare i tuoi dispositivi"
@@ -27,45 +28,46 @@
     "blocked_other": "{{count}} dei tuoi dispositivi sono bloccati. Chiedi il motivo a un amministratore.",
     "row": {
       "reachableAs": "Raggiungibile come",
-      "rebuild": "Rifai l'accesso",
-      "rebuildLabel": "Rifai l'accesso di {{name}}",
-      "remove": "Rimuovi",
-      "removeLabel": "Rimuovi {{name}}"
+      "rebuild": "Rifai il collegamento",
+      "rebuildLabel": "Rifai il collegamento di {{name}}",
+      "remove": "Togli",
+      "removeLabel": "Togli {{name}}"
     },
     "status": {
-      "blocked": "Bloccato da un amministratore",
+      "blocked": "Bloccato",
       "profile": "Non ancora collegato",
       "connected": "Collegato",
-      "lastSeen": "Non collegato, visto {{when}}",
+      "lastSeen": "Visto {{when}}",
       "never": "Mai collegato",
-      "waiting": "In attesa che un amministratore lo approvi",
-      "expired": "Accesso scaduto: rifallo per usarlo ancora"
+      "waiting": "Da approvare",
+      "expired": "Scaduto"
     },
     "remove": {
-      "title": "Rimuovere {{name}}?",
-      "body": "{{name}} perde subito l'accesso alla rete. Per usarlo di nuovo dovrai aggiungerlo come nuovo dispositivo. Non si può annullare.",
-      "confirm": "Rimuovi dispositivo",
-      "done": "{{name}} rimosso.",
-      "failed": "{{name}} non è stato rimosso.",
-      "gatewayInUse": "{{name}} serve a collegare gli altri dispositivi e non si può rimuovere da qui. Chiedi a un amministratore.",
-      "deviceBlocked": "Questo dispositivo è stato bloccato da un amministratore: chiedigli di sbloccarlo o rimuoverlo."
-    },
-    "rebuild": {
-      "title": "Rifare l'accesso di {{name}}?",
-      "body": "L'accesso attuale smette di funzionare subito su {{name}}. Subito dopo ne crei uno nuovo, con lo stesso nome.",
-      "confirm": "Sì, rifai l'accesso"
+      "title": "Togliere {{name}}?",
+      "body": "{{name}} esce subito dalla rete. Per usarlo di nuovo dovrai aggiungerlo come nuovo dispositivo. Non si può annullare.",
+      "confirm": "Togli dispositivo",
+      "done": "{{name}} tolto.",
+      "failed": "{{name}} non è stato tolto.",
+      "gatewayInUse": "{{name}} serve a collegare gli altri dispositivi e non si può togliere da qui. Chiedi a un amministratore.",
+      "deviceBlocked": "Questo dispositivo è bloccato: chiedi a un amministratore di sbloccarlo o toglierlo."
     },
     "onlyMe": {
       "label": "Solo io uso {{name}}",
       "yes": "Lo usi solo tu: ciò che è aperto a te per nome si apre anche qui.",
       "no": "Lo usano anche altri: ciò che è aperto a te per nome qui non si apre.",
       "namedByAdmin": "Un amministratore ha indicato chi lo usa. Chiedi a lui di cambiarlo.",
-      "failed": "La modifica non è stata salvata."
+      "failed": "La modifica non è stata salvata.",
+      "short": "Lo uso solo io"
+    },
+    "why": {
+      "waiting": "Prima un amministratore deve farlo entrare nella rete.",
+      "expired": "Il suo collegamento è finito. Rifallo per usarlo ancora.",
+      "blocked": "L'ha bloccato un amministratore.",
+      "byItself": "L'ha bloccato NeroNet da solo, perché si comportava in modo insolito. Chiedi a un amministratore."
     }
   },
   "downloads": {
     "title": "Scarica le app",
-    "description": "Installa un'app sul dispositivo, poi aggiungilo qui.",
     "loading": "Verifica delle app pubblicate…",
     "platform": {
       "android": "Android",
@@ -76,7 +78,6 @@
     "ourApp": "NeroNet per {{platform}}, versione {{version}}, {{size}}",
     "download": "Scarica per {{platform}}",
     "checksum": "Codice di controllo (SHA-256): {{sha}}",
-    "notPublished": "NeroNet per {{platform}} non è ancora pubblicata. Per ora usa l'app WireGuard.",
     "ios": "Su iPhone e iPad installa l'app ufficiale WireGuard, poi aggiungi il dispositivo da qui.",
     "wireguard": "L'app ufficiale WireGuard funziona su ogni tipo di dispositivo.",
     "link": {
@@ -88,7 +89,7 @@
   },
   "add": {
     "title": "Aggiungi un dispositivo",
-    "description": "Scegli il dispositivo, dagli un nome e crea l'accesso: ci vuole un minuto.",
+    "description": "Scegli il dispositivo, dagli un nome e crea il collegamento: ci vuole un minuto.",
     "platform": {
       "legend": "Su quale dispositivo?",
       "ios": "iPhone o iPad",
@@ -110,24 +111,25 @@
     "name": "Nome del dispositivo",
     "nameHint": "Lo vedrai nell'elenco. Puoi cambiarlo.",
     "nameRequired": "Scrivi un nome da 1 a 64 caratteri.",
-    "submit": "Crea l'accesso",
-    "working": "Sto creando l'accesso…",
+    "submit": "Crea il collegamento",
+    "working": "Sto creando il collegamento…",
     "cancel": "Annulla",
     "result": {
       "title": "Collega {{device}}",
-      "warning": "Il QR e il file sono il tuo accesso personale. Si vedono una volta sola: non condividerli con nessuno.",
+      "warning": "Il QR e il file sono il tuo collegamento personale. Si vedono una volta sola: non condividerli.",
       "install": "Installa l'app WireGuard su {{device}}, se non l'hai già.",
       "installLink": "Scarica WireGuard",
       "scan": "Inquadra con l'app WireGuard sul telefono.",
       "qrAlt": "Codice QR per {{name}}",
-      "getFile": "Scarica il profilo.",
-      "getFileHere": "Scarica il profilo su questo dispositivo.",
-      "getFileMove": "Scarica il profilo e passalo al computer in modo privato, per esempio con AirDrop, un cavo o una chiavetta. Non per email.",
-      "download": "Scarica il profilo",
+      "getFile": "Scarica il file.",
+      "getFileHere": "Scarica il file su questo dispositivo.",
+      "getFileMove": "Scarica il file e passalo all’altro dispositivo in privato, per esempio con un cavo o una chiavetta. Non per email.",
+      "download": "Scarica il file",
       "copy": "Copia il testo",
       "copied": "Copiato.",
       "back": "Fatto",
-      "later": "Lo faccio dopo"
+      "later": "Lo faccio dopo",
+      "getFileApple": "Scarica il file e passalo al Mac o iPhone con AirDrop, un cavo o una chiavetta. Non per email."
     },
     "how": {
       "note": "I nomi tra virgolette sono quelli dell'app WireGuard: possono comparire in inglese.",
@@ -153,14 +155,14 @@
     "wait": {
       "title": "In attesa del tuo dispositivo…",
       "body": "Appena attivi il collegamento lo vediamo qui, senza che tu debba fare altro.",
-      "slow": "Non lo vediamo ancora. Controlla di aver attivato il collegamento nell'app WireGuard. Se non ci riesci, puoi rifare l'accesso dall'elenco dei dispositivi.",
+      "slow": "Non lo vediamo ancora. Controlla di aver attivato il collegamento nell'app WireGuard. Se non ci riesci, puoi rifare il collegamento dall'elenco dei dispositivi.",
       "connected": "Collegato",
       "connectedBody": "{{name}} ora è nella tua rete."
     },
     "trouble": {
       "title": "Hai problemi a collegarti?",
-      "body": "Prova a copiare il testo del profilo e a incollarlo nell'app WireGuard, oppure scarica il profilo come file.",
-      "file": "Scarica il profilo come file"
+      "body": "Prova a copiare il testo del file e a incollarlo nell’app WireGuard, oppure scarica il file.",
+      "file": "Scarica di nuovo il file"
     },
     "linux": {
       "show": "Mostra i passaggi per Linux",
@@ -169,12 +171,12 @@
       "app": "Scarica NeroNet per Linux {{version}}"
     },
     "error": {
-      "noGateway": "La tua organizzazione non è ancora pronta per aggiungere dispositivi. Chiedi a un amministratore di completare la configurazione.",
-      "keyInUse": "Questo accesso era già in uso. Riprova a crearlo.",
+      "noGateway": "Non si possono ancora aggiungere telefoni e computer: prima in Impostazioni va scelto il computer sempre acceso da cui passano. Se non sei amministratore, chiedi a chi lo è.",
+      "keyInUse": "Questo collegamento era già in uso. Riprova a crearlo.",
       "blockedOwner": "Hai un dispositivo bloccato: un amministratore deve sbloccarlo prima che tu ne aggiunga altri.",
-      "generic": "Non siamo riusciti a creare l'accesso.",
-      "noCrypto": "Questo browser non riesce a proteggere l'accesso. Apri la pagina con una versione recente di Chrome, Firefox, Safari o Edge.",
-      "exitNotPermitted": "Solo un amministratore può far passare tutto il traffico dalla rete: chiedi a lui, oppure crea l'accesso senza questa opzione.",
+      "generic": "Il collegamento non è stato creato.",
+      "noCrypto": "Questo browser non riesce a proteggere il collegamento. Apri la pagina con una versione recente di Chrome, Firefox, Safari o Edge.",
+      "exitNotPermitted": "Solo un amministratore può far passare tutto il traffico dalla rete: chiedi a lui, oppure crea il collegamento senza questa opzione.",
       "exitGone": "Questa opzione non è più disponibile. Riprova senza, o scegli un altro punto di passaggio.",
       "methodGone": "Questo modo di collegarsi non è più disponibile. Scegline un altro e riprova."
     },
@@ -189,7 +191,7 @@
     },
     "strict": {
       "title": "Reti che bloccano le VPN (porta 443)",
-      "intro": "Per computer. Alcune reti, come quelle di alberghi, uffici e Wi-Fi per ospiti, lasciano passare solo il web. Con questo metodo il collegamento passa dalla porta 443, come un sito, ma è più lento: usalo solo quando il profilo qui sopra non si collega.",
+      "intro": "Per computer. Alcune reti (alberghi, uffici, Wi-Fi per ospiti) lasciano passare solo il web. Così si passa dalla porta 443, come un sito, ma più lentamente: usalo solo se il file qui sopra non si collega.",
       "install": "Installa wstunnel {{version}} sul computer.",
       "installLink": "Scarica wstunnel {{version}} da GitHub",
       "run": "Avvia questo comando e lascialo aperto finché resti collegato:",
@@ -285,7 +287,7 @@
       "closedSource": "Streisand è gratuita, ma il suo codice non è pubblico: ti fidi di chi la sviluppa."
     },
     "who": {
-      "legend": "Chi lo usa?",
+      "legend": "Chi usa questo dispositivo?",
       "me": "Solo io",
       "meBody": "Ciò che è aperto a te per nome si apre anche qui.",
       "others": "Anche altri",
@@ -299,15 +301,21 @@
     },
     "apple": {
       "wifi": "Dove deve restare spento? Scrivi il nome del Wi-Fi di casa",
-      "wifiHint": "Uno per riga, con maiuscole e minuscole come li vedi nell'elenco dei Wi-Fi. Fuori da lì il collegamento si accende da solo. Resta spento anche su un Wi-Fi estraneo con lo stesso nome: meglio un nome poco comune. Se lasci vuoto, è sempre acceso. I nomi restano nel file: non arrivano al server.",
+      "wifiHint": "Uno per riga, scritti come nell’elenco dei Wi-Fi. Altrove il collegamento si accende da solo. Scegli un nome poco comune. Se lasci vuoto è sempre acceso. I nomi non arrivano al server.",
       "install": {
         "ios": "Apri Impostazioni e tocca \"Profilo scaricato\" in alto, poi \"Installa\". Se la voce non c'è, apri prima il file dall'app File, cartella Download. Fallo entro 8 minuti e a casa: altrove iPhone può chiederti di disattivare per un momento la protezione del dispositivo rubato.",
         "macos": "Apri il file con un doppio clic. Poi in Impostazioni di Sistema cerca \"Profili\" (\"Gestione dispositivi\" sui Mac recenti), aprilo e scegli \"Installa\"."
       },
-      "unsigned": "Il dispositivo scrive che il profilo non è firmato. È normale: nasce qui nel browser, così il tuo accesso personale non passa dal server. Installalo solo se l'hai appena scaricato da questa pagina.",
-      "finish": "Apri una volta l'app WireGuard: il collegamento è già nell'elenco. Se ne hai uno vecchio per questa rete, eliminalo. Poi cancella il file scaricato: è il tuo accesso personale.",
+      "unsigned": "Il dispositivo scrive che il profilo non è firmato. È normale: nasce nel browser, così non passa dal server. Installalo solo se l’hai appena scaricato da qui.",
+      "finish": "Apri una volta l’app WireGuard: il collegamento è già nell’elenco. Se ne hai uno vecchio per questa rete, eliminalo. Poi cancella il file scaricato.",
       "here": "Vuoi che si spenga da solo a casa, senza toccare queste impostazioni? Apri questa pagina dall'iPhone e crea lì il collegamento.",
       "byHand": "Se il profilo non si installa, scarica quello normale e importalo a mano."
+    },
+    "replace": {
+      "first": "Il vecchio collegamento di {{name}} si toglie solo dopo aver creato il nuovo.",
+      "done": "Vecchio collegamento di {{name}} tolto.",
+      "left": "Il vecchio collegamento di {{name}} non è stato tolto.",
+      "retry": "Riprova a toglierlo"
     }
   },
   "homeScreen": {

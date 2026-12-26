@@ -232,6 +232,44 @@ describe('several profile gateways per organisation', () => {
     assert.equal(node.body.node.gateway_node_id, nodes.g1.id);
   });
 
+  it('keeps the exit an administrator set, for a member who may not choose one, when the access is made again', async () => {
+    const old = await registerDevice(member);
+    await pool.query("UPDATE nodes SET role = 'EXIT_BRIDGE' WHERE id = $1", [nodes.g2.id]);
+    await pool.query('UPDATE nodes SET exit_node_id = $2 WHERE id = $1', [old.body.device_id, nodes.g2.id]);
+    const exitOf = async (res) =>
+      (await pool.query('SELECT exit_node_id FROM nodes WHERE id = $1', [res.body.device_id])).rows[0].exit_node_id;
+    const again = await registerDevice(member, { replaces: old.body.device_id });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    assert.equal(await exitOf(again), nodes.g2.id);
+    assert.ok(again.body.allowed_ips.includes('0.0.0.0/0'), JSON.stringify(again.body.allowed_ips));
+    const off = await registerDevice(member, { replaces: old.body.device_id, exit_node_id: null });
+    assert.equal(await exitOf(off), null);
+    await pool.query('DELETE FROM nodes WHERE id = ANY($1)', [[old, again, off].map((r) => r.body.device_id)]);
+    await pool.query("UPDATE nodes SET role = 'CLIENT_ORIGIN' WHERE id = $1", [nodes.g2.id]);
+  });
+
+  it('keeps the gateway of a device whose access its owner makes again, and tells only them how it connects', async () => {
+    const mine = await registerDevice(admin, { gateway_node_id: nodes.g2.id });
+    await pool.query("UPDATE nodes SET user_id = 'usr-mgw-member' WHERE id = $1", [mine.body.device_id]);
+    const again = await registerDevice(member, { replaces: mine.body.device_id });
+    assert.equal(again.status, 201, JSON.stringify(again.body));
+    assert.equal(await gatewayOfRow(again.body.device_id), nodes.g2.id);
+    // Somebody else's device gives nothing away: the new one goes where new devices go.
+    const other = await registerDevice(member, { replaces: nodes.d2.device_id });
+    assert.equal(await gatewayOfRow(other.body.device_id), nodes.g1.id);
+
+    const view = async (token) =>
+      (await request(app).get(`/api/nodes/${mine.body.device_id}`).set(auth(token))).body.node;
+    const own = await view(member);
+    assert.deepEqual([own.access_method, own.exit_node_id], ['wireguard', null]);
+    const seen = await view(admin);
+    assert.deepEqual([seen.access_method, seen.exit_node_id], [undefined, undefined]);
+
+    await pool.query('DELETE FROM nodes WHERE id = ANY($1)', [
+      [mine.body.device_id, again.body.device_id, other.body.device_id]
+    ]);
+  });
+
   it('the topology names the gateway each profile device goes through', async () => {
     const res = await request(app).get('/api/stats/topology').set(auth(admin));
     assert.equal(res.status, 200);

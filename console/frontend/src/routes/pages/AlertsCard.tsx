@@ -12,6 +12,7 @@ import {
   type AlertBrowser
 } from '../../services/queries/alerts';
 import { Button, Card, CardHeader } from '../../ui';
+import { Hint } from '../../ui/Hint';
 
 const whyNot = (t: TFunction<'settings'>, error: Error) => {
   if (error.name === 'NotAllowedError') return t('alerts.refused');
@@ -55,7 +56,13 @@ export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
       <CardHeader
         as="h2"
         title={t('alerts.title')}
-        description={t(leftOver ? 'alerts.leftOver' : 'alerts.description')}
+        hint={
+          <>
+            <span className="block">{t('alerts.description')}</span>
+            <span className="mt-1.5 block">{t('alerts.privacy')}</span>
+          </>
+        }
+        description={leftOver ? t('alerts.leftOver') : undefined}
       />
       <div className="space-y-4 text-body">
         {here ? (
@@ -88,7 +95,10 @@ export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
             {t('alerts.turnOn')}
           </Button>
         ) : (
-          <p className="text-content">{t(`alerts.${support}`)}</p>
+          <p className="flex items-center gap-1 text-content">
+            {t(`alerts.short.${support}`)}
+            <Hint about={t(`alerts.short.${support}`)}>{t(`alerts.${support}`)}</Hint>
+          </p>
         )}
         {refusal ? (
           <p role="alert" className="text-danger">
@@ -121,7 +131,6 @@ export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
             </ul>
           </div>
         )}
-        <p className="text-caption text-ink-muted">{t('alerts.privacy')}</p>
       </div>
     </Card>
   );

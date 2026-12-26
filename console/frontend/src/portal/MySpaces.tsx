@@ -21,6 +21,7 @@ import { CodeText } from '../ui/CodeText';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
 import { FormField } from '../ui/FormField';
+import { WithHint } from '../ui/Hint';
 import { Input } from '../ui/Input';
 import { OwnPasswordField } from '../ui/OwnPasswordField';
 import { RowList } from '../ui/RowList';
@@ -57,7 +58,8 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
       open
       onOpenChange={(open) => !open && !ask.isPending && onClose()}
       title={t('mine.askTitle')}
-      description={t(offer.at_once ? 'mine.atOnce' : 'mine.askBody')}
+      hint={t('mine.askBody')}
+      description={offer.at_once ? t('mine.atOnce') : undefined}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={ask.isPending}>
@@ -101,7 +103,7 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
             />
           </FormField>
         )}
-        <FormField label={t('mine.name')} hint={t('mine.nameHint')} required>
+        <FormField label={t('mine.name')} note={t('mine.nameHint')} required>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value.toLowerCase())}
@@ -264,7 +266,15 @@ export default function MySpaces() {
                 </p>
                 {space.status !== 'open' && (
                   <p className="mt-1 text-body text-muted">
-                    {space.status === 'failed' ? failureText(t, space.failure) : t(`mine.status.${space.status}`)}
+                    {space.status === 'failed' ? (
+                      failureText(t, space.failure)
+                    ) : space.status === 'waiting' || space.status === 'closed' ? (
+                      <WithHint about={space.name} hint={t(`mine.statusHint.${space.status}`)}>
+                        {t(`mine.status.${space.status}`)}
+                      </WithHint>
+                    ) : (
+                      t(`mine.status.${space.status}`)
+                    )}
                   </p>
                 )}
               </div>

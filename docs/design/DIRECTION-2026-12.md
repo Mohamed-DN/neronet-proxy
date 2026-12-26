@@ -79,6 +79,16 @@ Sentence case. No capitals with letter spacing, no small label above a title.
 - Motion: the line at sign-in is laid once; the map draws its lines once. Nothing else moves unless it
   shows a change. Reduced motion shows the end state.
 
+## Words
+
+- A label is a clear verb or a clear noun. No sentence stands under a button to say what the button does.
+- An explanation goes behind the small "i" (`ui/Hint.tsx`): one for each group, one or two short sentences.
+  It opens under the mouse, on keyboard focus and at a tap; Escape or a tap elsewhere closes it.
+- A state is its value alone, such as a date. Where two words leave a question open, the "i" answers it.
+- Always on the page: what an action destroys (in its confirmation), an error, a warning that is true now,
+  the step somebody has to do next.
+- In the components `hint` goes behind the "i"; `description` and `note` stay on the page.
+
 ## Sizes
 
 - From 1280px: full tables, item pages in two columns, section line beside long pages.

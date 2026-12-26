@@ -27,7 +27,7 @@ export function GiveAccessDialog({ service, people, nodes, onClose }: GiveAccess
       open
       onOpenChange={(open) => !open && !give.isPending && onClose()}
       title={t('access.giveTitle', { name: service.name })}
-      description={t('access.giveBody')}
+      hint={t('access.giveBody')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={give.isPending}>

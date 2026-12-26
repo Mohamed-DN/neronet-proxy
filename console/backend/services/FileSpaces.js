@@ -13,6 +13,7 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const ServiceAccess = require('./ServiceAccess');
+const StorageAlerts = require('./StorageAlerts');
 const { isMember } = require('./DevicePersonService');
 
 const DEFAULT_ORG = 'org-default';
@@ -141,6 +142,7 @@ async function replaceToken(organizationId, providerId) {
       providerId,
       hashOf(token)
     ]);
+    await StorageAlerts.forgetLink(client, providerId);
     return found;
   });
   return { provider, token };
@@ -204,6 +206,7 @@ async function isFree(client, right, { providerId, userId, sizeGib }) {
 async function ask(organizationId, providerId, { userId, isAdministrator, name, sizeGib, reason }) {
   return transaction(async (client) => {
     const provider = await lockProvider(client, organizationId, providerId);
+    if (!provider.gives_spaces) throw refuse(404, 'no_such_provider', 'no such file server');
     const { rows: rights } = await client.query('SELECT * FROM space_rights WHERE provider_id = $1 AND user_id = $2', [
       providerId,
       userId
@@ -301,6 +304,21 @@ async function close(organizationId, spaceId, { actorId, userId }) {
     await orderClosing(client, spaceId, actorId);
     return space;
   });
+}
+
+/** Closes the spaces of somebody who is blocked or removed, in the caller's transaction. Returns their names. */
+async function closeOf(client, organizationId, userId, actorId) {
+  const { rows } = await client.query(
+    `SELECT s.id, s.name, s.status FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+      WHERE s.user_id = $1 AND p.organization_id = $2 AND s.status IN ('waiting', 'open') ORDER BY s.id FOR UPDATE OF s`,
+    [userId, organizationId]
+  );
+  const open = rows.filter((s) => s.status === 'open');
+  for (const { id } of open) await orderClosing(client, id, actorId);
+  await client.query("UPDATE spaces SET status = 'withdrawn' WHERE id = ANY($1) AND status = 'waiting'", [
+    rows.map((s) => s.id)
+  ]);
+  return open.map((s) => s.name);
 }
 
 async function orderClosing(client, spaceId, actorId = null) {
@@ -405,7 +423,7 @@ async function mine(organizationId, userId, isAdministrator) {
   const { rows: providers } = await pool.query(
     `SELECT p.id, p.name, p.max_gib, COALESCE(r.free_spaces, 0) AS free_spaces, COALESCE(r.free_gib, 0) AS free_gib
        FROM space_providers p LEFT JOIN space_rights r ON r.provider_id = p.id AND r.user_id = $2
-      WHERE p.organization_id = $1 AND ($3 OR p.everyone_may_ask OR r.user_id IS NOT NULL) ORDER BY LOWER(p.name), p.id`,
+      WHERE p.organization_id = $1 AND p.gives_spaces AND ($3 OR p.everyone_may_ask OR r.user_id IS NOT NULL) ORDER BY LOWER(p.name), p.id`,
     [organizationId, userId, isAdministrator]
   );
   return {
@@ -425,7 +443,8 @@ async function mine(organizationId, userId, isAdministrator) {
 async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const { rows: providers } = await pool.query(
-    `SELECT id, kind, name, host, max_gib, everyone_may_ask, service_id, token_made_at, last_seen_at
+    `SELECT id, kind, name, host, max_gib, everyone_may_ask, service_id, token_made_at, last_seen_at, gives_spaces,
+            storage_said_at IS NOT NULL AS storage_alerts
        FROM space_providers WHERE organization_id = $1 ORDER BY LOWER(name), id`,
     [organizationId]
   );
@@ -467,10 +486,23 @@ async function list(organizationId, { seesHidden }) {
 async function providerOf(token) {
   if (typeof token !== 'string' || !/^nfs_[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const { rows } = await getPgPool().query(
-    'UPDATE space_providers SET last_seen_at = NOW() WHERE token_hash = $1 RETURNING id, organization_id, name',
+    'UPDATE space_providers SET last_seen_at = NOW() WHERE token_hash = $1 RETURNING id, organization_id, name, token_hash',
     [hashOf(token)]
   );
   return rows[0] || null;
+}
+
+/** What the program says of the NeroFS beside it, and whether it gives spaces at all. False for a token that has ended. */
+async function storage(provider, { givesSpaces, reports }) {
+  return transaction(async (client) => {
+    const { rowCount } = await client.query(
+      'UPDATE space_providers SET gives_spaces = $3 WHERE id = $1 AND token_hash = $2',
+      [provider.id, provider.token_hash, givesSpaces]
+    );
+    if (rowCount === 0) return false;
+    await StorageAlerts.recordLink(client, provider.id, reports);
+    return true;
+  });
 }
 
 /** What waits for this file server, oldest first. An order stays here until it is answered or too old. */
@@ -669,6 +701,7 @@ function startSweeper(intervalMs = 15000) {
 
 module.exports = {
   CODE,
+  closeOf,
   addProvider,
   changeProvider,
   replaceToken,
@@ -684,6 +717,7 @@ module.exports = {
   mine,
   list,
   providerOf,
+  storage,
   ordersFor,
   answer,
   report,

@@ -3,6 +3,7 @@ const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
 const { RemovalError } = require('../services/MemberRemoval');
+const MemberStanding = require('../services/MemberStanding');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const SignedDeviceList = require('../services/SignedDeviceList');
 const OidcService = require('../services/OidcService');
@@ -277,7 +278,10 @@ router.get('/:id/members', requireOrgRole('owner', 'admin', 'network_admin', 'au
       return res.status(404).json({ error: 'Organization not found' });
     }
 
-    const members = await OrgService.listMembers(req.params.id);
+    const members = await OrgService.listMembers(req.params.id, {
+      // Who lacks a second factor is a list for an attacker: only for whoever can do something about it.
+      factors: req.user.role === 'super-admin' || req.user.org_role === 'owner'
+    });
     return res.status(200).json({ members });
   } catch (err) {
     next(err);
@@ -309,10 +313,58 @@ router.post('/:id/members', requireOrgRole('owner', 'admin'), async (req, res, n
     }
     return res.status(201).json({ membership });
   } catch (err) {
-    if (err.code === 'belongs_elsewhere') return res.status(err.status).json({ error: err.message, code: err.code });
+    if (/^(belongs|blocked)_elsewhere$/.test(err.code))
+      return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });
+
+// 7b. Block a person, lift it, take away a lost authenticator, and who was removed and can be put back
+const standing = (work) => async (req, res, next) => {
+  try {
+    if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
+      return res.status(404).json({ error: 'Organization not found' });
+    }
+    return res.status(200).json(await work(req));
+  } catch (err) {
+    if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
+    return next(err);
+  }
+};
+router.post(
+  '/:id/members/:userId/block',
+  requireOrgRole('owner', 'admin'),
+  standing((req) => MemberStanding.block(req.params.id, req.params.userId, req.user, { ipAddress: req.ip }))
+);
+router.post(
+  '/:id/members/:userId/unblock',
+  requireOrgRole('owner', 'admin'),
+  standing((req) => MemberStanding.unblock(req.params.id, req.params.userId, req.user, { ipAddress: req.ip }))
+);
+router.post(
+  '/:id/members/:userId/reset-authenticator',
+  requireOrgRole('owner'),
+  requireOwnPassword({
+    field: 'current_password',
+    eventType: 'AUTH_MFA_RESET_REJECTED',
+    what: 'Authenticator of a member not taken away',
+    freshSignIn: true
+  }),
+  standing((req) =>
+    MemberStanding.resetAuthenticator(
+      req.params.id,
+      req.params.userId,
+      req.user,
+      { code: req.body?.code, recovery_code: req.body?.recovery_code },
+      { ipAddress: req.ip }
+    )
+  )
+);
+router.get(
+  '/:id/removed-members',
+  requireOrgRole('owner', 'admin'),
+  standing(async (req) => ({ removed: await OrgService.listRemoved(req.params.id) }))
+);
 
 // People whose account was deleted may sign in through the organisation's provider again
 router.delete('/:id/removed-sign-ins', requireOrgRole('owner'), requireOwnOrganization, async (req, res, next) => {

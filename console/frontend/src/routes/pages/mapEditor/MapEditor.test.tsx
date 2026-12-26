@@ -10,6 +10,7 @@ import { createQueryClient } from '../../../services/queries';
 import type { Compartment, ReachPreview, TopologyNode } from '../../../services/types';
 import { renderUI } from '../../../test/harness';
 import { ShellProvider } from '../../shell';
+import { focusLater } from './useMapEditor';
 import OverviewRoute from '../OverviewRoute';
 
 function json(body: unknown, status = 200) {
@@ -435,6 +436,19 @@ describe('map editor: a line menu', () => {
     expect(within(group).getByRole('radio', { name: 'Red' })).toHaveFocus();
   });
 
+  it('leaves the letters typed in a dialog alone when a late focus arrives', async () => {
+    stubApi();
+    const user = await startEditing();
+    const dialog = await openLine(user, 'Branch');
+    const field = within(dialog).getByLabelText('Name');
+    await user.clear(field);
+    await user.type(field, 'L');
+    focusLater('body button');
+    await new Promise((done) => setTimeout(done, 20));
+    await user.keyboard('ab');
+    expect(field).toHaveValue('Lab');
+  });
+
   it('renames, and says so when the name is taken (409)', async () => {
     const calls = stubApi({
       'PUT /api/compartments/cmp-branch': () =>
@@ -525,7 +539,7 @@ describe('map editor: a line menu', () => {
     const user = await startEditing('owner');
     const dialog = await openLine(user, 'Main sub-network');
     expect(within(dialog).queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument();
-    expect(within(dialog).getByText('The default line cannot be deleted.')).toBeVisible();
+    expect(within(dialog).getByText('The main line cannot be deleted.')).toBeVisible();
   });
 });
 

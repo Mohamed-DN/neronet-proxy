@@ -131,3 +131,57 @@ func TestRevocationDoesNotReopenANodeThatFailedClosed(t *testing.T) {
 		t.Fatalf("%d peer(s) after the document, want only the one not revoked", got)
 	}
 }
+
+// A laptop that slept past the bound trusts nobody it knew before, once it had a minute awake to ask the control plane.
+func TestTimeAsleepCountsForTheAgeOfTheNetmap(t *testing.T) {
+	a := newOverlayNode(t, "100.64.0.31/10")
+	b := newOverlayNode(t, "100.64.0.32/10")
+	m := managerFor(t, a)
+	var asleep time.Duration
+	m.asleep = func() time.Duration { return asleep }
+
+	netmap := netmapFor(7, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
+	netmap.MaxStalenessSeconds = 24 * 3600
+	start := time.Now()
+	if err := m.Apply(netmap, start); err != nil {
+		t.Fatal(err)
+	}
+	m.Confirm(start.Add(time.Second))
+
+	asleep = 23 * time.Hour
+	if m.EnforceStaleness(start.Add(10*time.Second)) || m.EnforceStaleness(start.Add(10*time.Minute)) {
+		t.Fatal("peers removed before the bound")
+	}
+	// The control plane answers after waking: the time starts anew.
+	asleep += 48 * time.Hour
+	if m.EnforceStaleness(start.Add(11 * time.Minute)) {
+		t.Fatal("no time to ask the control plane")
+	}
+	m.Confirm(start.Add(11*time.Minute + 5*time.Second))
+	if m.EnforceStaleness(start.Add(13 * time.Minute)) {
+		t.Fatal("peers removed although the control plane had answered")
+	}
+	// It does not answer. The minute is one awake: more sleep in between neither uses it up nor starts it anew.
+	asleep += 48 * time.Hour
+	at := start.Add(14 * time.Minute)
+	for i := range 6 {
+		if m.EnforceStaleness(at.Add(time.Duration(i) * 10 * time.Second)) {
+			t.Fatalf("peers removed after %d s awake", i*10)
+		}
+		asleep += time.Hour
+	}
+	if !m.EnforceStaleness(at.Add(time.Minute)) {
+		t.Fatal("a control plane that stays away after waking gives a whole new day of trust")
+	}
+	if got := peerCount(t, a.dev); got != 0 {
+		t.Fatalf("%d peer(s) left", got)
+	}
+}
+
+func TestTheTimeAsleepCanBeRead(t *testing.T) {
+	first := timeAsleep()
+	time.Sleep(50 * time.Millisecond)
+	if grown := timeAsleep() - first; first < 0 || grown < -time.Millisecond || grown > 10*time.Millisecond {
+		t.Fatalf("asleep for %v, and %v more in a moment awake", first, grown)
+	}
+}

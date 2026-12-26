@@ -69,3 +69,8 @@ export async function expectAccessibleInBothThemes(element: React.ReactElement):
     unmount();
   }
 }
+
+/** The buttons that do something: all but the small "i" of the explanations. */
+export function actionButtons(within: ParentNode = document.body): HTMLElement[] {
+  return [...within.querySelectorAll<HTMLElement>('button:not([data-hint]), [role="button"]:not([data-hint])')];
+}

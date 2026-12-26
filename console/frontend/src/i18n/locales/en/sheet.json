@@ -1,0 +1,33 @@
+{
+  "title": "Sheet for the family",
+  "description": "To print and keep at home, for yourself or for somebody you help.",
+  "back": "My devices",
+  "failed": "The sheet cannot be prepared now.",
+  "print": "Print",
+  "heading": "NeroNet, the sheet for home",
+  "who": "For {{name}}. Sign in at {{host}}.",
+  "space": "My space for files, {{name}}",
+  "open": {
+    "title": "What I can open",
+    "body": "Away from home, first turn on the connection in the WireGuard or NeroNet app. Then type the name exactly as it is.",
+    "windows": "On Windows: {{address}}",
+    "none": "Nothing yet. When you are given something, print a new sheet."
+  },
+  "lost": {
+    "title": "I lost my phone",
+    "enter": "From another phone or computer open {{host}} and sign in. If it asks for the code of the app, use one of your recovery codes.",
+    "remove": "In \"My devices\" find the lost phone and press \"Remove\": from then on it cannot enter the network.",
+    "renew": "Further down, in \"My access\", change the password, then the code app with \"I no longer have the phone\".",
+    "back": "When you have the new phone, press \"Add a device\" and follow the steps.",
+    "neroid": "You also sign in with NeroID: remove the lost phone there too, under \"Your keys\".",
+    "cannot": "You cannot sign in? Call one of the people below straight away: they can block everything for you."
+  },
+  "call": {
+    "title": "Whom I call",
+    "first": "Who looks after the network:",
+    "second": "If they do not answer:",
+    "name": "Name",
+    "phone": "Phone"
+  },
+  "secrets": "Do not write passwords or codes here: keep them somewhere locked."
+}

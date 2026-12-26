@@ -183,7 +183,7 @@ export default function RiskRoute() {
       <div className="space-y-6">
         <PageHeader
           title={t('title')}
-          description={t('description')}
+          hint={t('description')}
           actions={
             <Button variant="secondary" onClick={refreshAll}>
               {t('refresh')}
@@ -203,7 +203,7 @@ export default function RiskRoute() {
         <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
           <Stat label={t('band.low')} value={summary?.distribution?.low ?? null} />
           <Stat label={t('band.medium')} value={summary?.distribution?.medium ?? null} hint={t('band.mediumHint')} />
-          <Stat label={t('band.critical')} value={summary?.distribution?.high ?? null} hint={t('band.criticalHint')} />
+          <Stat label={t('band.critical')} value={summary?.distribution?.high ?? null} note={t('band.criticalHint')} />
           <Stat label={t('average')} value={average} hint={t('averageHint')} />
         </div>
 

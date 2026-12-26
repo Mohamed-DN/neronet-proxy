@@ -62,7 +62,7 @@ export default function SharedDisconnectDialog({
         {needsPassword && (
           <FormField
             label={t('person.theirs', { name })}
-            hint={t('person.theirsHint')}
+            note={t('person.theirsHint')}
             error={weak ? t('person.weak') : null}
             required
           >

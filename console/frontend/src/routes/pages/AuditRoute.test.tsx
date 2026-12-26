@@ -18,7 +18,7 @@ const mockEvents: AuditEvent[] = [
     sequence_num: 1,
     prev_hash: '0000000000000000000000000000000000000000000000000000000000000000',
     entry_hash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-    event_type: 'NODE_ENROLLED',
+    event_type: 'NODE_CREATE',
     severity: 'info',
     actor_username: 'admin',
     target_id: 'node-rome-1',
@@ -212,14 +212,17 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     const { container } = renderAudit();
 
     await waitFor(() => {
-      expect(screen.getByText('Sovereign node enrolled successfully')).toBeInTheDocument();
-      expect(screen.getByText('Zero-Trust default deny rule created')).toBeInTheDocument();
+      expect(screen.getByText('Device added')).toBeInTheDocument();
+      expect(screen.getByText('Access rule created')).toBeInTheDocument();
     });
 
     // Check sequences and badges
     expect(screen.getByText('#1')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();
-    expect(screen.getByText('NODE_ENROLLED')).toBeInTheDocument();
+    // In words, with the server's own sentence below: only that one names the device or the person.
+    expect(screen.queryByText('NODE_CREATE')).not.toBeInTheDocument();
+    expect(screen.getByText('Sovereign node enrolled successfully')).toHaveAttribute('lang', 'en');
+    expect(screen.getByText('Warning')).toBeInTheDocument();
 
     // Verify zero axe violations
     await expectNoAxeViolations(container);
@@ -231,14 +234,14 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     renderAudit();
 
     await waitFor(() => {
-      expect(screen.getByText('Sovereign node enrolled successfully')).toBeInTheDocument();
+      expect(screen.getByText('Device added')).toBeInTheDocument();
     });
 
     const searchInput = screen.getByLabelText(/filter audit events search/i);
     await user.type(searchInput, 'enrolled');
 
-    expect(screen.getByText('Sovereign node enrolled successfully')).toBeInTheDocument();
-    expect(screen.queryByText('Zero-Trust default deny rule created')).not.toBeInTheDocument();
+    expect(screen.getByText('Device added')).toBeInTheDocument();
+    expect(screen.queryByText('Access rule created')).not.toBeInTheDocument();
   });
 
   it('3. Opens Cryptographic Chain Verification modal and passes axe-core', async () => {
@@ -495,6 +498,22 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     });
   });
 
+  it('5c. Says how to write an address the server cannot read', async () => {
+    const answer = setupFetchMock();
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).includes('/api/audit/siem') && init?.method === 'POST'
+        ? Promise.resolve(jsonResponse({ error: 'no', code: 'unreadable_address' }, 400))
+        : (answer as typeof fetch)(url, init)
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByTestId('siem-button'));
+    await user.type(screen.getByLabelText(/^name/i), 'Elastic');
+    await user.type(screen.getByLabelText(/receiver address/i), 'fd00::5:514');
+    await user.click(screen.getByTestId('add-siem-submit'));
+    expect(await screen.findByText(/This address cannot be used/)).toBeInTheDocument();
+  });
+
   it('6. Inspects individual audit event details including full HMAC hashes and metadata', async () => {
     vi.stubGlobal('fetch', setupFetchMock());
     const user = userEvent.setup();
@@ -529,13 +548,13 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     );
     const user = userEvent.setup();
     renderAudit(['/audit'], 'user');
-    const inspect = await screen.findByRole('button', { name: /^Show details of event NODE_ENROLLED, / });
+    const inspect = await screen.findByRole('button', { name: /^Show details of event Device added, / });
     expect(screen.queryByRole('columnheader', { name: 'No.' })).not.toBeInTheDocument();
     await user.type(screen.getByRole('textbox'), 'undefined');
-    expect(screen.queryByText('Sovereign node enrolled successfully')).not.toBeInTheDocument();
+    expect(screen.queryByText('Device added')).not.toBeInTheDocument();
     await user.clear(screen.getByRole('textbox'));
     await user.click(screen.getByRole('button', { name: inspect.getAttribute('aria-label')! }));
-    expect(await screen.findByRole('heading', { name: /^Details of event NODE_ENROLLED, / })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Details of event Device added, / })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('undefined');
   });
 
@@ -545,7 +564,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     renderAudit(['/audit'], 'user');
 
     await waitFor(() => {
-      expect(screen.getByText('Sovereign node enrolled successfully')).toBeInTheDocument();
+      expect(screen.getByText('Device added')).toBeInTheDocument();
     });
 
     expect(screen.queryByTestId('verify-chain-button')).not.toBeInTheDocument();
@@ -562,7 +581,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     vi.stubGlobal('fetch', setupFetchMock());
     const { unmount } = renderAudit();
     await waitFor(() => expect(screen.getByTestId('verify-chain-button')).toBeInTheDocument());
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Activity log, protected from changes');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Log');
     expect(document.body.textContent).not.toMatch(/immutab/i);
     unmount();
 
@@ -620,12 +639,12 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     vi.stubGlobal('fetch', setupFetchMock());
     const user = userEvent.setup();
     renderAudit();
-    await waitFor(() => expect(screen.getByText('Sovereign node enrolled successfully')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Device added')).toBeInTheDocument());
 
     await user.type(screen.getByLabelText(/filter audit events search/i), 'no-such-event');
     expect(await screen.findByText(/no events match/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /clear filters/i }));
-    expect(await screen.findByText('Sovereign node enrolled successfully')).toBeInTheDocument();
+    expect(await screen.findByText('Device added')).toBeInTheDocument();
   });
 });

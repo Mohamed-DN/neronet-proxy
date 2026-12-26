@@ -11,11 +11,13 @@ import {
   buildVlessLink,
   buildProfileConfig,
   buildStrictNetworkConfig,
-  type AccessMethod
+  type AccessMethod,
+  type ProfileDeviceResponse
 } from '../devices/wgConfig';
 import { ApiError } from '../services/apiClient';
 import { because } from '../services/because';
-import { useProfileExits, useProfileMethods, useRegisterProfileDevice } from '../services/queries/devices';
+import { takeNames, useProfileExits, useProfileMethods, useRegisterProfileDevice } from '../services/queries/devices';
+import { useDeleteOwnDevice } from '../services/queries/nodes';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { FormField } from '../ui/FormField';
@@ -28,9 +30,20 @@ import { AccessMethodPicker } from './AccessMethodPicker';
 import { ChoiceRow } from './ChoiceRow';
 import { detectPlatform, isMobilePlatform, type Platform } from './platform';
 import { PlatformPicker } from './PlatformPicker';
+import { ChoicesHint, WithHint } from '../ui/Hint';
 
 const NAME_MIN = 1;
 const NAME_MAX = 64;
+/** What "Rifai l'accesso" brings along of the old device (MeRoute). */
+export interface Replaced {
+  replaces?: string;
+  name?: string;
+  onlyMe?: boolean | null;
+  method?: AccessMethod;
+  exit?: string | null;
+  dnsName?: string | null;
+}
+
 const SECONDARY_LARGE =
   'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface-raised px-4 text-body font-medium text-content hover:bg-surface-hover focus-visible:outline-focus';
 
@@ -65,6 +78,12 @@ function alertKindFor(error: unknown): AlertKind | null {
   return null;
 }
 
+/** An old access that could not be removed, and how to try again. */
+interface StillThere {
+  error: unknown;
+  retry: () => unknown;
+}
+
 /**
  * Adds a phone or computer, platform first: which device, a name, one button.
  * The keys are made here, in the browser; only the name and the two public
@@ -90,18 +109,20 @@ export default function AddDeviceRoute() {
   const detected = useMemo(() => detectPlatform(), []);
   const [platform, setPlatform] = useState<Platform | null>(detected);
   const [platformError, setPlatformError] = useState(false);
-  // "Rifai l'accesso" arrives here with the old name, and who uses the device, so the new access keeps both.
-  const carried = location.state as { name?: unknown; onlyMe?: unknown } | null;
-  const carriedName = carried?.name;
-  const [customName, setCustomName] = useState<string | null>(typeof carriedName === 'string' ? carriedName : null);
+  // "Rifai l'accesso" arrives here with what the old device was, so the new access keeps it.
+  const old = (location.state ?? {}) as Replaced;
+  const [customName, setCustomName] = useState<string | null>(old.name ?? null);
   const [nameError, setNameError] = useState<string | null>(null);
   // Nobody can guess this one, so nothing is chosen for the person: a wrong answer opens or closes things by name.
-  const [onlyMe, setOnlyMe] = useState<boolean | null>(typeof carried?.onlyMe === 'boolean' ? carried.onlyMe : null);
+  const [onlyMe, setOnlyMe] = useState<boolean | null>(old.onlyMe ?? null);
   const [whoError, setWhoError] = useState(false);
   const whoGroup = useId();
-  const [fullTunnel, setFullTunnel] = useState(false);
-  const [exitId, setExitId] = useState<string | undefined>(undefined);
-  const [chosenMethod, setChosenMethod] = useState<AccessMethod | null>(null);
+  const [fullTunnel, setFullTunnel] = useState(Boolean(old.exit));
+  const [exitId, setExitId] = useState(old.exit ?? undefined);
+  const [chosenMethod, setChosenMethod] = useState(old.method ?? null);
+  const dropOld = useDeleteOwnDevice();
+  // Undefined until the old access was dealt with; null when it is gone; else why it is still there, and how to retry.
+  const [kept, setKept] = useState<StillThere | null>();
   const [alert, setAlert] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AddResultData | null>(null);
@@ -161,38 +182,61 @@ export default function AddDeviceRoute() {
         public_key: keys.publicKey,
         preshared_key: keys.presharedKey,
         only_me: onlyMe,
-        ...(exitNodeId ? { exit_node_id: exitNodeId } : {}),
-        ...(method !== 'wireguard' ? { access_method: method } : {})
+        // Null takes the exit of the old access off; left out, whoever may not choose one keeps what was set for them.
+        ...(exitNodeId ? { exit_node_id: exitNodeId } : old.exit && offersExit ? { exit_node_id: null } : {}),
+        ...(method !== 'wireguard' ? { access_method: method } : {}),
+        ...(old.replaces ? { replaces: old.replaces } : {})
       });
-      const strictInfo = device.strict_network ?? null;
-      const strict = strictInfo
-        ? { info: strictInfo, config: buildStrictNetworkConfig(keys, device, strictInfo) }
-        : null;
-      // The profile text follows the method the server confirmed; an answer without what that
-      // method needs is a failure, never a profile that would not connect.
-      let config: string;
-      if (method === 'amneziawg') {
-        if (!device.amneziawg?.endpoint || !device.amneziawg.params) throw new Error('amneziawg answer incomplete');
-        config = buildAmneziaConfig(keys, device, device.amneziawg);
-      } else if (method === 'vless-reality') {
-        config = buildVlessLink(device);
-      } else if (method === 'wireguard-wss') {
-        if (!strict) throw new Error('strict network answer incomplete');
-        config = strict.config;
-      } else {
-        config = buildProfileConfig(keys, device);
-      }
-      setResult({
-        deviceId: device.device_id,
-        name: trimmed,
-        platform,
-        sameDevice: detected === platform,
-        exitName: device.exit?.name,
-        method,
-        endpoint: device.gateway.endpoint,
-        config,
-        strict
-      });
+      const profileOf = (made: ProfileDeviceResponse) => {
+        const strictInfo = made.strict_network ?? null;
+        const strict = strictInfo
+          ? { info: strictInfo, config: buildStrictNetworkConfig(keys, made, strictInfo) }
+          : null;
+        // The profile text follows the method the server confirmed; an answer without what that
+        // method needs is a failure, never a profile that would not connect.
+        let config: string;
+        if (method === 'amneziawg') {
+          if (!made.amneziawg?.endpoint || !made.amneziawg.params) throw new Error('amneziawg answer incomplete');
+          config = buildAmneziaConfig(keys, made, made.amneziawg);
+        } else if (method === 'vless-reality') {
+          config = buildVlessLink(made);
+        } else if (method === 'wireguard-wss') {
+          if (!strict) throw new Error('strict network answer incomplete');
+          config = strict.config;
+        } else {
+          config = buildProfileConfig(keys, made);
+        }
+        return { config, strict };
+      };
+      const deliver = async () => {
+        // Built before the old access goes: an answer that gives no usable profile takes nothing away.
+        let profile = profileOf(device);
+        if (old.replaces) {
+          try {
+            await dropOld.mutateAsync(old.replaces).catch((error: unknown) => {
+              // Gone already is what was asked.
+              if (!(error instanceof ApiError && error.status === 404)) throw error;
+            });
+            setKept(null);
+            if (trimmed === old.name) {
+              profile = profileOf({ ...device, ...(await takeNames(device.device_id, trimmed, old.dnsName)) });
+            }
+          } catch (error) {
+            setKept({ error, retry: deliver });
+          }
+        }
+        setResult({
+          deviceId: device.device_id,
+          name: trimmed,
+          platform,
+          sameDevice: detected === platform,
+          exitName: device.exit?.name,
+          method,
+          endpoint: device.gateway.endpoint,
+          ...profile
+        });
+      };
+      await deliver();
     } catch (error) {
       if (error instanceof ApiError && error.status === 400) {
         setNameError(t('add.nameRequired'));
@@ -208,6 +252,19 @@ export default function AddDeviceRoute() {
     return (
       <>
         <PageHeader title={t('add.title')} className="mb-7" />
+        {kept === null && (
+          <p role="status" className="mb-6 text-body text-content">
+            {t('add.replace.done', { name: old.name })}
+          </p>
+        )}
+        {kept && (
+          <div role="alert" className="mb-6 space-y-3 rounded-card bg-danger-subtle p-3 text-body text-content">
+            <p>{because(t('add.replace.left', { name: old.name }), kept.error)}</p>
+            <Button loading={dropOld.isPending} onClick={() => void kept.retry()}>
+              {t('add.replace.retry')}
+            </Button>
+          </div>
+        )}
         <AddResult result={result} />
       </>
     );
@@ -215,7 +272,8 @@ export default function AddDeviceRoute() {
 
   return (
     <>
-      <PageHeader title={t('add.title')} description={t('add.description')} className="mb-7" />
+      <PageHeader title={t('add.title')} hint={t('add.description')} className="mb-7" />
+      {old.replaces && <p className="mb-6 text-body text-content">{t('add.replace.first', { name: old.name })}</p>}
 
       {alert && (
         <div
@@ -231,7 +289,11 @@ export default function AddDeviceRoute() {
 
       <form onSubmit={onSubmit} noValidate className="space-y-8">
         <fieldset>
-          <legend className="text-heading font-medium text-content">{t('add.platform.legend')}</legend>
+          <legend className="text-heading font-medium text-content">
+            <WithHint about={t('add.platform.legend')} hint={t('add.platform.limits')}>
+              {t('add.platform.legend')}
+            </WithHint>
+          </legend>
           <div className="mt-3">
             <PlatformPicker
               value={platform}
@@ -247,12 +309,19 @@ export default function AddDeviceRoute() {
               {t('add.platform.required')}
             </p>
           )}
-          {/* What an app from the store does not do, said before the person picks one. */}
-          <p className="mt-3 text-body text-muted">{t('add.platform.limits')}</p>
         </fieldset>
 
         <fieldset>
-          <legend className="text-heading font-medium text-content">{t('add.who.legend')}</legend>
+          <legend className="flex items-center gap-1.5 text-heading font-medium text-content">
+            {t('add.who.legend')}
+            <ChoicesHint
+              about={t('add.who.legend')}
+              choices={[
+                { title: t('add.who.me'), body: t('add.who.meBody') },
+                { title: t('add.who.others'), body: t('add.who.othersBody') }
+              ]}
+            />
+          </legend>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {([true, false] as const).map((mine) => (
               <ChoiceRow
@@ -278,7 +347,13 @@ export default function AddDeviceRoute() {
 
         {offersMethod && (
           <fieldset>
-            <legend className="text-heading font-medium text-content">{t('add.method.legend')}</legend>
+            <legend className="flex items-center gap-1.5 text-heading font-medium text-content">
+              {t('add.method.legend')}
+              <ChoicesHint
+                about={t('add.method.legend')}
+                choices={methods.map((m) => ({ title: t(`add.method.${m}.title`), body: t(`add.method.${m}.body`) }))}
+              />
+            </legend>
             <div className="mt-3">
               <AccessMethodPicker methods={methods} value={method} onChange={setChosenMethod} />
             </div>
@@ -300,7 +375,7 @@ export default function AddDeviceRoute() {
               checked={fullTunnel}
               onCheckedChange={setFullTunnel}
               label={t('add.exit.toggle')}
-              description={t('add.exit.hint')}
+              hint={t('add.exit.hint')}
             />
             {fullTunnel && (
               <>

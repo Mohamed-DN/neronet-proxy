@@ -116,6 +116,12 @@ describe('ConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('writes the word to type inside its sentence', () => {
+    renderUI(<ConfirmHarness onConfirm={vi.fn()} />);
+    const word = screen.getByText('relay-de', { selector: 'code' });
+    expect(word.parentElement).toHaveTextContent('This cannot be undone. Type relay-de to confirm.');
+  });
+
   it('does not confirm on Enter from the phrase field', async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

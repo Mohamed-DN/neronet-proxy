@@ -56,6 +56,7 @@ export {
   type NotImplementedStateProps
 } from './States';
 export { RowList, Row, type RowListProps, type RowProps, type RowDensity } from './RowList';
+export { ChoicesHint, Hint, WithHint, type HintProps } from './Hint';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { Disclosure, type DisclosureProps } from './Disclosure';
 export { MENU_CONTENT, MENU_ITEM } from './menuStyles';

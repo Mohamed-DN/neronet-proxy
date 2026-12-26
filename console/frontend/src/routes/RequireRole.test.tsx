@@ -56,6 +56,21 @@ describe('RequireRole', () => {
     expect(screen.queryByText('Users page')).toBeNull();
   });
 
+  it('says a function is off, not that the role is refused', () => {
+    auth.user = { id: 'u3', username: 'sara', role: 'user', org_role: 'admin' };
+
+    renderAt(
+      '/nodes',
+      <RequireRole page="cloudpc" features={{ cloud_pc: false }}>
+        <p>Cloud page</p>
+      </RequireRole>
+    );
+
+    expect(screen.getByText('This function is off')).toBeInTheDocument();
+    expect(screen.queryByText('Your role cannot open this')).toBeNull();
+    expect(screen.queryByText('Cloud page')).toBeNull();
+  });
+
   it('admin on users sees the page', () => {
     auth.user = { id: 'u3', username: 'sara', role: 'user', org_role: 'admin' };
 
