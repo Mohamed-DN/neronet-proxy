@@ -10,7 +10,15 @@ import { RequireAuth } from './RequireAuth';
 import { RequireRole, RoleLanding } from './RequireRole';
 import { RootLayout } from './RootLayout';
 import { RouteError } from './RouteError';
-import { APP_CONNECT_PATH, PORTAL_PRIVACY_PATH, PORTAL_SHEET_PATH, INVITE_PATH, LOGIN_PATH, ROUTES } from './paths';
+import {
+  APP_CONNECT_PATH,
+  ENTER_PATH,
+  PORTAL_PRIVACY_PATH,
+  PORTAL_SHEET_PATH,
+  INVITE_PATH,
+  LOGIN_PATH,
+  ROUTES
+} from './paths';
 import { SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { ShellProvider } from './shell';
 
@@ -21,6 +29,7 @@ import { ShellProvider } from './shell';
  * (`/me`) is a chunk of its own, so its first load is measured on its own.
  */
 const LoginRoute = lazy(() => import('./LoginRoute'));
+const EnterRoute = lazy(() => import('./EnterRoute'));
 const SharedReturnRoute = lazy(() => import('./SharedReturnRoute'));
 const NotFoundRoute = lazy(() => import('./NotFoundRoute'));
 const GlossaryRoute = lazy(() => import('./GlossaryRoute'));
@@ -114,6 +123,15 @@ export const routes: RouteObject[] = [
     element: (
       <Suspense fallback={<Skeleton lines={6} />}>
         <SharedReturnRoute />
+      </Suspense>
+    ),
+    errorElement: <RouteError />
+  },
+  {
+    path: ENTER_PATH,
+    element: (
+      <Suspense fallback={<Skeleton lines={6} />}>
+        <EnterRoute />
       </Suspense>
     ),
     errorElement: <RouteError />

@@ -304,6 +304,8 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
   Nella rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
 - **Una chiave nuova.** Quando l'accesso comune cambia la chiave con cui firma, non entra nessuno di nuovo finché non l'hai
   confrontata e accettata.
+- **Un indirizzo da dare alle persone.** `https://IL-TUO-NERONET/entra?a=me` apre i loro dispositivi, `/entra?a=dispositivo` la pagina per
+  aggiungerne uno. Chi è già entrato in NeroID ci arriva senza premere altro. Va bene in una mail o in una pagina di NeroID.
 - **Se lo spegni** finiscono le sessioni entrate da lì. A chi non ha una password qui devi darne una.
 
 ### Quando l'ultimo amministratore è bloccato

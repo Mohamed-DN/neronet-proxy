@@ -142,6 +142,7 @@ const ENDINGS = [
   'no_access',
   'provider_unreachable',
   'new_key',
+  'client_refused',
   'removed',
   'use_shared_sign_in'
 ];

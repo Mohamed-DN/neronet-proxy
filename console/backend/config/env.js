@@ -118,7 +118,7 @@ const config = {
   // Default Super-Admin Credentials
   ADMIN_USERNAME: process.env.SOVEREIGN_ADMIN_USER || 'admin',
   ADMIN_PASSWORD: requireSecret('SOVEREIGN_ADMIN_PASS', 'admin_password'),
-  ADMIN_EMAIL: process.env.SOVEREIGN_ADMIN_EMAIL || 'admin@darknero.com',
+  ADMIN_EMAIL: process.env.SOVEREIGN_ADMIN_EMAIL || 'admin@example.org',
 
   // CORS Configuration
   CORS_ORIGINS: (
@@ -131,7 +131,7 @@ const config = {
   // Mesh Relay & Master Server Public Key Configuration
   SERVER_ENDPOINT: process.env.SOVEREIGN_SERVER_ENDPOINT || '',
   SERVER_PUBKEY: process.env.SOVEREIGN_SERVER_PUBKEY || '',
-  CONTROL_PLANE_URL: process.env.SOVEREIGN_CONTROL_PLANE_URL || 'https://neronet.darknero.com/v4/control',
+  CONTROL_PLANE_URL: process.env.SOVEREIGN_CONTROL_PLANE_URL || '',
 
   // Overlay Network VIP Defaults
   OVERLAY_IPV4_BASE: '100.64.0.',

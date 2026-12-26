@@ -86,7 +86,7 @@
     "group_not_empty": "Prima togli tutti dal gruppo.",
     "provider_group_taken": "Quella chiave riempie già un altro gruppo.",
     "provider_group_blocks": "Un gruppo riempito da NeroID non può stare in una regola che blocca: chi perde la chiave entrerebbe.",
-    "invalid_provider_group": "Usa lettere minuscole, numeri, - e _, al massimo 40.",
+    "invalid_provider_group": "Usa da 2 a 31 lettere minuscole e numeri, con una lettera all’inizio.",
     "not_enabled": "Prima collega NeroID a questa organizzazione, nelle impostazioni.",
     "local_sign_in_needed": "Per questo accedi qui con la tua password, non con NeroID."
   }

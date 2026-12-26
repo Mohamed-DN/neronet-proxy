@@ -160,7 +160,19 @@ describe('a group filled from NeroID', () => {
     });
 
     it('to one name under the prefix, and that one only once', async () => {
-      for (const bad of ['', 'Photos', 'a b', '../admin', 'photos@else.test', 7]) {
+      for (const bad of [
+        '',
+        'Photos',
+        'a b',
+        'home-photos',
+        'home_photos',
+        '7days',
+        'x',
+        'x'.repeat(32),
+        '../admin',
+        'photos@else.test',
+        7
+      ]) {
         assert.equal((await tie(bad)).status, 400, String(bad));
       }
       await tied();
@@ -358,6 +370,33 @@ describe('a group filled from NeroID', () => {
       await ProviderGroups.sweep();
       assert.deepEqual([await opens(), await alerts(), (await shown()).provider.state], [true, 0, 'fine']);
       assert.ok((await version()) > before, 'the nodes were not told that it opened');
+    });
+
+    it('forgets what was written while the clock of the machine was ahead', async () => {
+      await tied();
+      const [stays, goes] = [person(PHOTOS), person(PHOTOS)];
+      await photosFor(await signIn(goes));
+      await signIn(stays);
+      await ProviderGroups.sweep();
+      assert.equal(await opens(), true);
+      // It was tomorrow, here and at NeroID.
+      await query('UPDATE provider_group_people SET said_at = said_at + 86400');
+      await query(`UPDATE organization_oidc_configs SET groups_said_at = groups_said_at + 86400,
+        groups_asked_at = groups_asked_at + INTERVAL '1 day', groups_answered_at = groups_answered_at + INTERVAL '1 day'`);
+      idp.down = true;
+      await ProviderGroups.settle();
+      assert.deepEqual([await opens(), (await shown()).provider.state], [false, 'closed']);
+      idp.down = false;
+      setKeys(goes);
+      await ProviderGroups.sweep();
+      assert.deepEqual([await inside(), await opens(), (await shown()).provider.state], [1, false, 'fine']);
+      // A new yes counts at once as well.
+      await later();
+      setKeys(goes, PHOTOS);
+      await query('UPDATE organization_oidc_configs SET groups_said_at = groups_said_at + 86400');
+      await query('UPDATE provider_group_people SET said_at = said_at + 86400 WHERE NOT inside');
+      await signIn(goes);
+      assert.equal(await inside(), 2);
     });
 
     it('keeps out by password too whoever is blocked there, until they sign in there again', async () => {

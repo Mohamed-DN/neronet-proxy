@@ -52,6 +52,8 @@ export const INVITE_PATH = '/invito';
  * with `?code=ABCD-EFGH`. Behind the sign-in, because approving is done as the signed-in person.
  */
 export const APP_CONNECT_PATH = '/collega';
+/** Where a link from NeroID arrives (ADR 0069): `/entra?a=me` or `/entra?a=dispositivo`. Public, like the sign-in. */
+export const ENTER_PATH = '/entra';
 export const DEFAULT_PATH = ROUTES.overview;
 
 export function nodePath(id: string): string {

@@ -73,10 +73,16 @@ The packet test on the rules page judges them for the root tier alone; for anybo
 policy test is judged by what really happens, so whoever is below the root tier writes one only about addresses of things they see. A
 test that the root tier wrote is read, with its result, by whoever reads the rules.
 
+## Requests
+
+Whoever has asked for a service and gets in by a group, or because everybody may, does not wait any more: the request counts as granted
+from that moment (migration 144), whoever or whatever put them in.
+
 ## Limits
 
 100 groups in an organisation, 200 members in a group, 500 devices when somebody is added. Devices that people add later are never
-left out for the limit. Groups stay inside the sub-network boundary of ADR 0021.
+left out for the limit, and it does not hold for a group that NeroID fills ([ADR 0089](0089-groups-from-neroid.md)): a large organisation
+has to watch that itself. Groups stay inside the sub-network boundary of ADR 0021.
 
 A file server with spaces takes no groups in its list: who gets a space is approved one by one, with a size (ADR 0071).
 

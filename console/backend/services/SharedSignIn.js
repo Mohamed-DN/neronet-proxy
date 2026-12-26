@@ -51,7 +51,7 @@ async function connection() {
 /** What the sign-in page needs to know, for anybody. */
 async function offer() {
   const row = await connection();
-  return row?.enabled ? { enabled: true, host: new URL(row.issuer_url).hostname } : { enabled: false };
+  return row?.enabled ? { enabled: true, host: new URL(row.issuer_url).host } : { enabled: false };
 }
 
 async function enabledConfig() {
@@ -347,7 +347,7 @@ async function ofAccount(userId, sessionId) {
   const connected = isConnected(user) && user.strict;
   return {
     available: Boolean(row?.enabled) && (user.organization_id || 'org-default') === row.organization_id,
-    host: row ? new URL(row.issuer_url).hostname : null,
+    host: row ? new URL(row.issuer_url).host : null,
     connected,
     connected_at: connected ? user.oidc_linked_at : null,
     has_password: hasPassword(user),

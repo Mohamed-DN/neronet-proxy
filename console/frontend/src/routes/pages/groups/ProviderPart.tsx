@@ -94,7 +94,6 @@ export function ProviderDialog({ group, onClose }: { group: AccessGroup; onClose
         >
           <Input
             value={name}
-            maxLength={40}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}

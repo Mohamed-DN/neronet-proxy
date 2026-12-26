@@ -24,6 +24,15 @@ const ANSWER_SECONDS = 120;
 const MOST_PEOPLE = 1000;
 const MOST_GROUPS = 5;
 
+/**
+ * A machine may start with a clock that is ahead. What was written then lies in the future once the clock is right, and does
+ * not count any more. The view access_group_everybody says the same.
+ */
+const AHEAD = `INTERVAL '${ANSWER_SECONDS} seconds'`;
+const answeredWithin = (hours) =>
+  `COALESCE(groups_answered_at BETWEEN NOW() - INTERVAL '${hours} hours' AND NOW() + ${AHEAD}, FALSE)`;
+const isAhead = (saidAt) => `to_timestamp(${saidAt}) > NOW() + ${AHEAD}`;
+
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 const partsOf = (all, size) =>
   Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
@@ -63,9 +72,9 @@ async function hear(client, config, user, claims) {
     const { rowCount } = await client.query(
       `INSERT INTO provider_group_people AS p (group_id, user_id, config_id, inside, said_at)
        SELECT $1, $2, c.id, $4, $5 FROM organization_oidc_configs c
-        WHERE c.id = $3 AND c.enabled AND (NOT $4 OR $5 > COALESCE(c.groups_said_at, 0))
+        WHERE c.id = $3 AND c.enabled AND (NOT $4 OR $5 > COALESCE(c.groups_said_at, 0) OR ${isAhead('c.groups_said_at')})
        ON CONFLICT (group_id, user_id) DO UPDATE SET config_id = $3, inside = $4, said_at = $5
-        WHERE $5 > p.said_at OR ($5 = p.said_at AND NOT $4)`,
+        WHERE $5 > p.said_at OR ($5 = p.said_at AND NOT $4) OR ${isAhead('p.said_at')}`,
       [group.id, user.id, config.id, inside, Math.floor(claims.iat)]
     );
     if (rowCount > 0 && inside !== Boolean(group.inside)) {
@@ -95,7 +104,7 @@ async function takeAway(config, groups, people, answer) {
     const still = answer.in.get(group.provider_group);
     const { rows } = await getPgPool().query(
       `UPDATE provider_group_people p SET inside = FALSE, said_at = $4 FROM users u
-        WHERE u.id = p.user_id AND p.group_id = $1 AND p.config_id = $2 AND p.inside AND p.said_at <= $4
+        WHERE u.id = p.user_id AND p.group_id = $1 AND p.config_id = $2 AND p.inside AND (p.said_at <= $4 OR ${isAhead('p.said_at')})
           AND u.oidc_sub = ANY($3) AND NOT u.oidc_sub = ANY($5) RETURNING u.username`,
       [group.id, config.id, subs, answer.at, still.filter((sub) => typeof sub === 'string')]
     );
@@ -105,7 +114,7 @@ async function takeAway(config, groups, people, answer) {
   // A person who may not sign in there does not get in with the password they have here either (migration 138).
   await getPgPool().query(
     `UPDATE users u SET provider_refused_at = NOW() WHERE oidc_idp_id = $1 AND oidc_sub = ANY($2) AND provider_refused_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM provider_sign_ins s WHERE s.user_id = u.id AND s.confirmed_at >= to_timestamp($3))`,
+        AND NOT EXISTS (SELECT 1 FROM provider_sign_ins s WHERE s.user_id = u.id AND s.confirmed_at BETWEEN to_timestamp($3) AND NOW() + ${AHEAD})`,
     [config.id, subs.filter((sub) => !answer.active.has(sub)), answer.at]
   );
 }
@@ -115,7 +124,8 @@ async function ask() {
   const pool = getPgPool();
   const { rows } = await pool.query(
     `UPDATE organization_oidc_configs SET groups_asked_at = NOW()
-      WHERE strict AND enabled AND (groups_asked_at IS NULL OR groups_asked_at < NOW() - $1 * INTERVAL '1 minute')
+      WHERE strict AND enabled AND (groups_asked_at IS NULL OR groups_asked_at < NOW() - $1 * INTERVAL '1 minute'
+                                   OR groups_asked_at > NOW() + ${AHEAD})
       RETURNING id`,
     [ASK_MINUTES]
   );
@@ -147,7 +157,8 @@ async function ask() {
     }
     // With nobody to ask about, nothing can be out of date.
     await pool.query(
-      `UPDATE organization_oidc_configs SET groups_answered_at = NOW(), groups_said_at = GREATEST(groups_said_at, $2)
+      `UPDATE organization_oidc_configs SET groups_answered_at = NOW(), 
+              groups_said_at = CASE WHEN ${isAhead('groups_said_at')} THEN $2 ELSE GREATEST(groups_said_at, $2) END
         WHERE id = $1 AND enabled`,
       [config.id, oldest]
     );
@@ -162,7 +173,7 @@ async function settle() {
   await require('./OidcService').inTransaction(async (client) => {
     const { rowCount } = await client.query(
       `UPDATE organization_oidc_configs c SET groups_count = now.count
-         FROM (SELECT id, enabled AND strict AND COALESCE(groups_answered_at > NOW() - INTERVAL '24 hours', FALSE) AS count
+         FROM (SELECT id, enabled AND strict AND ${answeredWithin(24)} AS count
                  FROM organization_oidc_configs) now
         WHERE now.id = c.id AND c.groups_count <> now.count`
     );
@@ -194,8 +205,9 @@ function startSweeper(intervalMs = 60_000) {
 
 /** Ties an empty group to one of NeroID, by the name behind the prefix, or with null lets it go, empty again. */
 async function tie(organizationId, groupId, name) {
-  if (name !== null && !/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name)) {
-    throw refuse(400, 'invalid_provider_group', 'small letters, digits, - and _, at most 40');
+  // As NeroID names its programs: a group with any other name cannot come to be there.
+  if (name !== null && !/^[a-z][a-z0-9]{1,30}$/.test(name)) {
+    throw refuse(400, 'invalid_provider_group', '2 to 31 small letters and digits, a letter first');
   }
   return require('./ServiceAccess').change(organizationId, async (client) => {
     const group = await require('./AccessGroups').requireGroup(client, organizationId, groupId);
@@ -242,8 +254,7 @@ async function tie(organizationId, groupId, name) {
 async function stateOf(organizationId) {
   const { rows } = await getPgPool().query(
     `SELECT issuer_url, enabled, groups_answered_at,
-            COALESCE(groups_answered_at > NOW() - INTERVAL '1 hour', FALSE) AS answers,
-            COALESCE(groups_answered_at > NOW() - INTERVAL '24 hours', FALSE) AS counts
+            ${answeredWithin(1)} AS answers, ${answeredWithin(24)} AS counts
        FROM organization_oidc_configs WHERE strict AND organization_id = $1`,
     [organizationId]
   );
