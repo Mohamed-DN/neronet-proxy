@@ -215,6 +215,26 @@ describe('a new version before its checks', () => {
   it('answers only the gateway beside it on trial, does nothing by itself, and opens without a start', async () => {
     const seen = async () => (await pool.query('SELECT seen_at::text FROM server_alive')).rows;
     fs.writeFileSync(file(), 'trial');
+    // Access whose time is over ends on trial too; a device that nobody answers is not held for its silence.
+    await pool.query(
+      "INSERT INTO users (id, username, email, password_hash) VALUES ('trial-user', 'trial', 'trial', 'x')"
+    );
+    for (const [n, id, renew] of [
+      [1, 'trial-over', false],
+      [2, 'trial-silent', true]
+    ]) {
+      await pool.query(
+        `INSERT INTO nodes (id, name, role, is_healthy, public_key, overlay_ipv4, overlay_ipv6, organization_id, user_id, key_expires_at, key_auto_renew)
+         VALUES ($1, $1, 'CLIENT_ORIGIN', TRUE, $1, $2, $4, 'org-default', 'trial-user', NOW() - INTERVAL '1 hour', $3)`,
+        [id, `100.64.77.${n}`, renew, `fd00:77::${n}`]
+      );
+    }
+    await pool.query(
+      "INSERT INTO services (id, organization_id, node_id, name, port) VALUES ('svc-trial', 'org-default', 'trial-silent', 'Photos', 80)"
+    );
+    await pool.query(
+      "INSERT INTO service_grants (id, service_id, subject, expires_at) VALUES ('sgr-trial', 'svc-trial', 'everyone', NOW())"
+    );
     const was = await seen();
     const { ask, child } = await start();
     const gateway = { headers: { host: 'frontend' } };
@@ -228,7 +248,20 @@ describe('a new version before its checks', () => {
       assert.deepStrictEqual([status, JSON.parse(text).code], [503, 'updating'], target);
     }
     assert.notStrictEqual((await ask('POST', '/v4/control/register', gateway)).status, 503);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const holds = async () =>
+      (await pool.query("SELECT id, admission_hold FROM nodes WHERE id LIKE 'trial-%' ORDER BY id")).rows.map((r) => [
+        r.id,
+        r.admission_hold
+      ]);
+    for (let i = 0; (await holds())[0][1] === null; i++) {
+      assert.ok(i < 80, 'an expired key goes on');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.deepStrictEqual(await holds(), [
+      ['trial-over', 'key_expired'],
+      ['trial-silent', null]
+    ]);
+    assert.strictEqual((await pool.query("SELECT 1 FROM service_grants WHERE id = 'sgr-trial'")).rowCount, 0);
     assert.deepStrictEqual(await seen(), was, 'something began to work by itself');
     assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'trial');
 

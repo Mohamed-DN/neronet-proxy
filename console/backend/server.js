@@ -256,6 +256,17 @@ const fatal = (err) => {
   process.exit(1);
 };
 
+/**
+ * What takes access away when its time is over works on trial too: after a cut a trial can last until somebody opens the
+ * guide, and the gateway lets devices in meanwhile. The old server would do the same by itself. A device that did not report
+ * says nothing here, because nobody answers it.
+ */
+const endAccess = () =>
+  Promise.all([
+    require('./services/ServiceAccess').endExpired(),
+    require('./services/DeviceAdmission').sweepExpired({ upSince: Date.now() })
+  ]).catch((err) => logger.warn(`Ending expired access failed: ${err.message}`));
+
 async function initDatabase() {
   try {
     initValkey();
@@ -269,7 +280,13 @@ async function initDatabase() {
     const trial = Closed.trial();
     if (!trial) return await act(workers);
     logger.info('On trial: only the gateway beside this server is answered.');
-    trial.then(() => act(workers)).catch(fatal);
+    const sweeps = setInterval(endAccess, 5000);
+    trial
+      .then(() => {
+        clearInterval(sweeps);
+        return act(workers);
+      })
+      .catch(fatal);
   } catch (err) {
     logger.error('Database initialization error:', err);
     throw err;
