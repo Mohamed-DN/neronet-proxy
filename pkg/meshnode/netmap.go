@@ -235,8 +235,9 @@ type netmapManager struct {
 // because it needs the overlay addresses that registration returned. Both touch the
 // manager, so the handover is guarded rather than assumed.
 type netmapHolder struct {
-	mu sync.RWMutex
-	m  *netmapManager
+	mu    sync.RWMutex
+	m     *netmapManager
+	homes heldHomes
 }
 
 func (h *netmapHolder) set(m *netmapManager) {

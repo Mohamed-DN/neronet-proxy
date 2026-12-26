@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sovereign/proxy/v4/internal/derpwire"
@@ -97,7 +98,7 @@ func (h *netmapHolder) transportReport(request *control.HeartbeatRequest) {
 		return
 	}
 	now := time.Now()
-	for _, id := range m.mux.RelayHomes() {
+	for _, id := range h.homes.now(m.mux.RelayHomes(), m.mux.Allows(transport.DERP), now) {
 		request.RelayHomes = append(request.RelayHomes, control.RelayHome{RelayID: id, ObservedAtUnix: now.Unix()})
 	}
 	m.mu.Lock()
@@ -113,6 +114,34 @@ func (h *netmapHolder) transportReport(request *control.HeartbeatRequest) {
 		rtts = m.prober
 	}
 	request.PeerPaths = peerPathReport(peers, revoked, failClosed, m.dev.SampleAuthenticatedPaths(), m.mux, rtts, now)
+}
+
+// homesHeldFor is how long a node goes on naming the relays it was last connected to.
+const homesHeldFor = 10 * time.Minute
+
+// heldHomes remembers the relays a node was last connected to. After a cut the first heartbeat often gets through a moment
+// before the relay connection does. Saying "no relay" then takes the way to this node from its peers just when it comes back,
+// and gives it to them again seconds later. So for a while the node names the relays that it is connecting to again. The
+// console forgets them by itself when no heartbeat comes.
+type heldHomes struct {
+	mu   sync.Mutex
+	last []string
+	seen time.Time
+}
+
+// now is what to report when the node is connected to these relays.
+func (h *heldHomes) now(homes []string, allowed bool, at time.Time) []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case !allowed:
+		h.last = nil
+	case len(homes) > 0:
+		h.last, h.seen = homes, at
+	case at.Sub(h.seen) > homesHeldFor:
+		h.last = nil
+	}
+	return h.last
 }
 
 // rttView is what the report reads from the prober.

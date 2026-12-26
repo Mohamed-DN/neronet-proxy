@@ -2,6 +2,7 @@ package meshnode
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +134,30 @@ func TestVersionedPolicyNeedsThePeerToAllowTheTransport(t *testing.T) {
 	future.TransportPolicyVersion = "derp-v9"
 	if paths, _ := peerTransportPaths(derpOnly, &future); len(paths) != 0 {
 		t.Fatalf("unknown version produced paths %v", paths)
+	}
+}
+
+func TestTheRelaysOfANodeAreHeldWhileItConnectsAgain(t *testing.T) {
+	var h heldHomes
+	start := time.Now()
+	for _, step := range []struct {
+		after   time.Duration
+		homes   []string
+		allowed bool
+		want    []string
+	}{
+		{0, nil, true, nil},
+		{time.Second, []string{"one", "two"}, true, []string{"one", "two"}},
+		{2 * time.Second, nil, true, []string{"one", "two"}},
+		{3 * time.Second, []string{"two"}, true, []string{"two"}}, // the other one is really away
+		{4 * time.Second, nil, true, []string{"two"}},
+		{homesHeldFor + 4*time.Second, nil, true, nil},
+		{homesHeldFor + 5*time.Second, []string{"one"}, true, []string{"one"}},
+		{homesHeldFor + 6*time.Second, nil, false, nil}, // relays are no longer allowed
+		{homesHeldFor + 7*time.Second, nil, true, nil},
+	} {
+		if got := h.now(step.homes, step.allowed, start.Add(step.after)); !slices.Equal(got, step.want) {
+			t.Errorf("after %s with %v: %v, want %v", step.after, step.homes, got, step.want)
+		}
 	}
 }
