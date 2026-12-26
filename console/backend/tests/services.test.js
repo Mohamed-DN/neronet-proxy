@@ -284,6 +284,33 @@ describe('services', () => {
     assert.strictEqual(await reaches(BRUNO_PC, NAS, 2342), false);
   });
 
+  it('answers who asked when a group or everybody lets them in', async () => {
+    const id = await make({ requestable: true });
+    const other = await make({ requestable: true, name: 'Films', port: 2343 });
+    const waiting = async () =>
+      (await request(app).get('/api/services').set(as.admin)).body.services
+        .flatMap((s) => s.requests.map((r) => `${s.name}: ${r.username}`))
+        .sort();
+    for (const who of ['anna', 'bruno']) {
+      for (const service of [id, other]) {
+        assert.strictEqual((await post(`/${service}/requests`, { minutes: 60 }, who)).status, 201);
+      }
+    }
+    const made = await request(app).post('/api/groups').set(as.admin).send({ name: 'Family', members: [] });
+    assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+    const group = made.body.group.id;
+    assert.strictEqual((await post(`/${id}/access`, { subject: 'group', id: group, minutes: null })).status, 201);
+    assert.strictEqual((await waiting()).length, 4, 'nobody is in it yet');
+    const added = await request(app)
+      .post(`/api/groups/${group}/members`)
+      .set(as.admin)
+      .send({ members: [{ user_id: 'usr-svc-anna' }] });
+    assert.strictEqual(added.status, 201, JSON.stringify(added.body));
+    assert.deepStrictEqual(await waiting(), ['Films: anna', 'Films: bruno', 'Photos: bruno']);
+    assert.strictEqual((await post(`/${other}/access`, { subject: 'everyone', minutes: null })).status, 201);
+    assert.deepStrictEqual(await waiting(), ['Photos: bruno']);
+  });
+
   const back = (id, who) => request(app).delete(`/api/services/${id}/requests`).set(as[who]);
   const waitingNow = async () => (await request(app).get('/api/services').set(as.admin)).body.services[0].requests;
 
