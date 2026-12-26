@@ -41,16 +41,25 @@ async function requireAnotherAdministrator(client, userId) {
   }
 }
 
-/** Throws for an account whose organisation is gone: active, it would count as a member of the default one. */
+/** Somebody removed from their only organisation, for a statement about users u. */
+const REMOVED = `u.role <> 'super-admin' AND u.removed_from_organization_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)`;
+
+/**
+ * Throws for somebody whose account waits for an organisation and for nothing else: opened alone it would work in none,
+ * and no list would show it. A block on such an account can be lifted; it goes on waiting.
+ */
 async function requireOrganisation(client, userId) {
-  const { rowCount } = await client.query(
-    `SELECT 1 FROM users u WHERE u.id = $1 AND u.role <> 'super-admin' AND u.organization_id IS NULL
-        AND u.removed_from_organization_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id) FOR UPDATE`,
+  const { rows } = await client.query(
+    `SELECT u.organization_id, u.suspended_before_removal FROM users u WHERE u.id = $1 AND ${REMOVED} FOR UPDATE`,
     [userId]
   );
-  if (rowCount > 0) {
+  if (rows.length === 0) return;
+  if (rows[0].organization_id === null) {
     throw new RemovalError('no_organisation', 'The organisation of this person was deleted: add them to another one');
+  }
+  if (!rows[0].suspended_before_removal) {
+    throw new RemovalError('removed', 'This person was removed from their organisation: put them back there');
   }
 }
 
@@ -307,5 +316,6 @@ module.exports = {
   deletionRefusal,
   isLastAdministrator,
   requireAnotherAdministrator,
+  REMOVED,
   requireOrganisation
 };
