@@ -24,6 +24,7 @@
 
 const crypto = require('node:crypto');
 const { v4: uuidv4 } = require('uuid');
+const settings = require('../config/env');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
@@ -229,8 +230,11 @@ async function generateAuthorizationUrl(organizationId, redirectUri) {
   if (!['https:', 'http:'].includes(redirect.protocol)) {
     throw new OidcError('redirect_uri must be an http(s) URL');
   }
-  if (config.strict && redirectUri !== config.redirect_uri) {
-    throw new OidcError('redirect_uri is not the one this sign-in was set up with');
+  // Whoever gets the answer of the provider gets the code in it.
+  const known =
+    config.redirect_uri || !settings.CORS_ORIGINS.includes(redirect.origin) ? config.redirect_uri : redirectUri;
+  if (redirectUri !== known) {
+    throw new OidcError('redirect_uri is not a page of this console that this sign-in was set up with');
   }
   return Protocol.begin(config, { redirectUri, purpose: 'sign_in' });
 }
