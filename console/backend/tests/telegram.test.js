@@ -313,6 +313,16 @@ describe('alerts on Telegram', () => {
     assert.strictEqual((await call('admin', 'get', '')).body.telegram.refused, true);
   });
 
+  it('hears who comes long after the last one, though Telegram counts its messages anew', async () => {
+    await setBot();
+    await linked('owner', 7);
+    // After a week with nothing new the next number is any number, also a lower one.
+    updates = 3;
+    await link('admin', 5);
+    await pool.query("UPDATE telegram_bot SET reading_until = NOW() - INTERVAL '8 days'");
+    assert.strictEqual((await call('admin', 'get', '/telegram/link')).body.state, 'came');
+  });
+
   const diskIsFull = () =>
     pool.query(
       `INSERT INTO server_disk (level, since, measured_at, free_bytes, total_bytes) VALUES ('full', NOW(), NOW(), 1, 2)`

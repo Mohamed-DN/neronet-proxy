@@ -168,7 +168,10 @@ async function came(token, code, chat, from) {
 async function listen() {
   const pool = getPgPool();
   const { rows } = await pool.query(
-    `UPDATE telegram_bot SET reading_until = NOW() + INTERVAL '40 seconds'
+    // After a quiet week Telegram goes on from any number, also a lower one, so where it was counts for a day only. Telegram
+    // itself knows what was taken before, and keeps the rest no longer than that.
+    `UPDATE telegram_bot SET reading_until = NOW() + INTERVAL '40 seconds',
+            next_update = CASE WHEN reading_until > NOW() - INTERVAL '1 day' THEN next_update ELSE 0 END
       WHERE reading_until IS NULL OR reading_until < NOW() RETURNING *`
   );
   const bot = rows[0];
