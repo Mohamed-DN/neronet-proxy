@@ -55,7 +55,8 @@ two devices of the same person spend each other's.
 11. **Whoever comes for the first time is asked first** (added on 26 December 2026). An account made at once would be a second, empty one for
     somebody who has one here, and theirs could not be connected any more. So while anybody here has a password and is not connected,
     nothing is made: the page says that it is the first time. They sign in with their password and connect the two, or say
-    that they are new. Somebody new gets the first part of their address as a name while that is free; a name differs from
+    that they are new. Somebody new is called as in NeroID (`preferred_username`), or by the first part of their
+    address, while that is free; a name differs from
     another by more than capital letters.
 12. **An open page renews from the tenth minute**, again every minute while this server does not answer, and sooner when the server says that the last
     yes is about to run out. A short restart of the provider does not end

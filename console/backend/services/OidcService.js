@@ -466,8 +466,9 @@ async function provision(client, { config, claims, organizationId, mappedRole, i
      RETURNING *`,
     [
       `usr-${uuidv4().substring(0, 8)}`,
-      // A made-up address says nothing about anybody.
-      email === given ? await AccountName.fromAddress(client, email) : `sso-${uuidv4().substring(0, 4)}`,
+      // The name in NeroID was chosen by its administrator, so a person is called the same in both. A made-up address says
+      // nothing about anybody.
+      await AccountName.firstFree(client, config.strict && claims.preferred_username, email === given && email),
       email,
       organizationId,
       claims.sub,

@@ -8,15 +8,22 @@ async function isTaken(client, name) {
 /** Names that others would take for this server or whoever runs it. Nobody gets one from an address by itself. */
 const OFFICIAL = /^(admin|administrator|root|system|support|owner|neronet|nerofs|neroid)$/i;
 
-/** A name for somebody who comes from an identity provider: the first part of their address, and more only where that is taken. */
-async function fromAddress(client, email) {
-  const short =
-    email
-      .split('@')[0]
-      .replace(/[^a-zA-Z0-9._-]/g, '')
-      .slice(0, 40) || 'sso';
-  if (short.length >= 3 && !OFFICIAL.test(short) && !(await isTaken(client, short))) return short;
-  return `${short}-${randomBytes(2).toString('hex')}`;
+const firstPart = (text) =>
+  text
+    .split('@')[0]
+    .replace(/[^a-zA-Z0-9._-]/g, '')
+    .slice(0, 40);
+
+/**
+ * A name for somebody who comes from an identity provider: the first part of what they are called there, in the order given,
+ * and more only where each is taken.
+ */
+async function firstFree(client, ...called) {
+  const names = called.filter((text) => typeof text === 'string').map(firstPart);
+  for (const name of names) {
+    if (name.length >= 3 && !OFFICIAL.test(name) && !(await isTaken(client, name))) return name;
+  }
+  return `${names.find(Boolean) || 'sso'}-${randomBytes(2).toString('hex')}`;
 }
 
-module.exports = { isTaken, fromAddress };
+module.exports = { isTaken, firstFree };
