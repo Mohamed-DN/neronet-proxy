@@ -52,7 +52,15 @@ export function takeLeaving(): Leaving | null {
 
 /** The server wants a sign-in that is minutes old: the next one has to ask who it is, also if NeroID still knows. */
 export const askAgainNextTime = (): void => keep(ASK_AGAIN, '1');
-export const mustAskAgain = (): boolean => take(ASK_AGAIN) !== null;
+/** Until NeroID has answered: a try that failed, or that the person went back from, asked nobody. */
+export function mustAskAgain(): boolean {
+  try {
+    return sessionStorage.getItem(ASK_AGAIN) !== null;
+  } catch {
+    return false;
+  }
+}
+export const wasAsked = (): void => void take(ASK_AGAIN);
 
 /** Whether a link may leave for NeroID by itself: once in each tab, or a sign-in that fails there would go round for ever. */
 export function firstEntrance(): boolean {

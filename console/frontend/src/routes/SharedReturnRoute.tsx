@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { finishConnecting } from '../services/queries/sharedSignIn';
 import { MfaChallenge, startMfaEnrolment } from '../services/session';
-import { setArrival, takeLeaving } from '../services/sharedSignIn';
+import { setArrival, takeLeaving, wasAsked } from '../services/sharedSignIn';
 import { Logo } from '../ui';
 import { LOGIN_PATH, NEXT_PARAM, ROUTES } from './paths';
 
@@ -47,6 +47,7 @@ export default function SharedReturnRoute() {
     const code = params.get('code');
     const state = params.get('state');
     const left = takeLeaving();
+    if (code) wasAsked();
     const missing = params.has('error') ? 'refused_there' : 'attempt_unknown';
 
     const signIn = async (next: string) => {

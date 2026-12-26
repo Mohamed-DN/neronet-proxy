@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -142,6 +142,20 @@ describe('the link from NeroID', () => {
     expect(browser.go).not.toHaveBeenCalled();
   });
 
+  it('still asks who it is after "Not you?" when the first try does not go through', async () => {
+    askAgainNextTime();
+    answers['/shared-sign-in/start'] = { status: 503, body: { error: 'x', code: 'unreachable' } };
+    open(`${ENTER_PATH}?a=me`);
+    await waitFor(() => expect(where()).toBe(toLogin(ROUTES.me)));
+    await userEvent.click(await neroId());
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }, { fresh: true }]));
+    // NeroID asked and answered: the next sign-in is an ordinary one again.
+    cleanup();
+    left('sign_in', ROUTES.me);
+    back('asked-1');
+    await waitFor(() => expect(sessionStorage.getItem('neronet-shared-sign-in-again')).toBeNull());
+  });
+
   it('asks NeroID who it is after "Not you?"', async () => {
     askAgainNextTime();
     open(`${ENTER_PATH}?a=me`);
@@ -203,7 +217,7 @@ describe('the button on the sign-in page', () => {
     expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
   });
 
-  it('has NeroID ask again after the server wanted a fresh sign-in, once', async () => {
+  it('has NeroID ask again after the server wanted a fresh sign-in, also after going back from there', async () => {
     askAgainNextTime();
     open(LOGIN_PATH);
     await userEvent.click(await neroId());
@@ -212,7 +226,7 @@ describe('the button on the sign-in page', () => {
     await waitFor(async () => expect(await neroId()).not.toHaveAttribute('aria-disabled'));
     await userEvent.click(await neroId());
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toHaveLength(2));
-    expect(bodies('/shared-sign-in/start')[1]).toEqual({});
+    expect(bodies('/shared-sign-in/start')[1]).toEqual({ fresh: true });
   });
 
   it('is pointed at when the password is right but no longer the way in', async () => {
