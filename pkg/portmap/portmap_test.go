@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,6 +44,7 @@ type router struct {
 	location   string // instead of its own
 	describing string // instead of the description
 	calls      []string
+	described  []string // what the entries are called
 }
 
 func (r *router) mapping(port uint16) string {
@@ -179,6 +181,7 @@ func (r *router) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		answer = "<NewInternalPort>" + inner + "</NewInternalPort><NewInternalClient>" + client + "</NewInternalClient><NewLeaseDuration>" + strconv.Itoa(r.left) + "</NewLeaseDuration>"
 	case "AddPortMapping":
 		lease, _ := strconv.Atoi(in["NewLeaseDuration"])
+		r.described = append(r.described, in["NewPortMappingDescription"])
 		if r.permanent && lease != 0 {
 			refuse(725)
 			return
@@ -265,6 +268,20 @@ func TestUPnPLeavesThePortOfAnotherComputer(t *testing.T) {
 	}
 	if m.External.Port() < 20000 || r.mapping(51820) != "192.168.1.9:51820" || r.mapping(m.External.Port()) != "127.0.0.1:51820" {
 		t.Fatalf("got %+v, the router has %v", m, r.mappings())
+	}
+}
+
+// Everybody in the network can read what an entry is called: it does not say what runs on this computer.
+func TestUPnPDoesNotNameTheProgram(t *testing.T) {
+	r := newRouter(t)
+	r.upnp()
+	if _, err := ask(t, 0); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !slices.Equal(r.described, []string{"udp"}) {
+		t.Fatalf("the entries are called %q", r.described)
 	}
 }
 

@@ -24,7 +24,7 @@ import (
 
 const (
 	upnpAnswer = 256 << 10 // the longest description or answer that is read
-	upnpName   = "NeroNet"
+	upnpName   = "udp"     // everybody in the network can read it
 )
 
 // These are variables for the tests.
