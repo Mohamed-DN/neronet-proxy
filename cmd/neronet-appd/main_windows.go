@@ -25,6 +25,7 @@ import (
 
 	"github.com/sovereign/proxy/v4/pkg/clientcore"
 	"github.com/sovereign/proxy/v4/pkg/config"
+	"github.com/sovereign/proxy/v4/pkg/statedir"
 )
 
 const (
@@ -119,7 +120,7 @@ func setup(args []string) (*running, error) {
 	if _, err := clientcore.PipeSDDL(owner); err != nil {
 		return nil, err
 	}
-	if err := ensureProtectedDir(*c.stateDir); err != nil {
+	if err := statedir.Protect(*c.stateDir); err != nil {
 		return nil, err
 	}
 	core, tunnel, err := c.build()

@@ -193,6 +193,22 @@ step "xray cannot read the node's state; it holds only a private copy"
 if runuser -u neronet-xray -- cat /var/lib/neronet-gateway/xray/config.json >/dev/null 2>&1; then die "neronet-xray can read the node's file"; fi
 ls -l /run/neronet-gateway-xray/ 2>&1 | head -3
 [ "$(stat -c "%U %a" /run/neronet-gateway-xray/config.json)" = "neronet-xray 400" ] || die "the private copy is not neronet-xray 0400"
+cmp /var/lib/neronet-gateway/xray/config.json /run/neronet-gateway-xray/config.json || die "the private copy is another file"
+
+step "a link of the node to a file of root is not followed"
+echo of-root-only >/root/of-root && chmod 0600 /root/of-root
+systemctl stop neronet-gateway-xray.path neronet-gateway-xray.service
+mv /var/lib/neronet-gateway/xray/config.json /root/kept
+runuser -u neronet-gw -- ln -s /root/of-root /var/lib/neronet-gateway/xray/config.json
+[ -e /var/lib/neronet-gateway/xray/config.json ] || die "the link does not lead to the file"
+systemctl start neronet-gateway-xray.service 2>/dev/null && die "xray started with a file of root" || true
+grep -rqs of-root-only /run/neronet-gateway-xray && die "xray was given a file of root" || true
+systemctl stop neronet-gateway-xray.service
+mv -f /root/kept /var/lib/neronet-gateway/xray/config.json
+systemctl reset-failed neronet-gateway-xray.service
+systemctl start neronet-gateway-xray.path neronet-gateway-xray.service
+wait_until 15 "xray active again" active neronet-gateway-xray.service
+x1=$(pidof_unit neronet-gateway-xray.service)
 
 step "a changed file restarts Xray"
 put fedcba9876543210
