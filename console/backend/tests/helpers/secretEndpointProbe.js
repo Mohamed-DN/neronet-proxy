@@ -217,6 +217,83 @@ const scenarios = {
     return { backing: counterBacking(), codes };
   },
 
+  /** The codes of a household behind one address, of one account, and of whoever makes the challenge up. */
+  async secondFactor() {
+    const app = await freshApp();
+    const secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    for (let i = 0; i < 12; i++) {
+      await dbHelper.pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, status, totp_enabled, totp_secret)
+         VALUES ($1::text, $1::text, $1::text || '@example.test', $2, 'user', 'active', TRUE, $3)`,
+        [`probe-${i}`, OWN_PASSWORD_HASH, secret]
+      );
+    }
+    const challenge = async (username, from) =>
+      (
+        await request(app)
+          .post('/api/auth/login')
+          .set('X-Forwarded-For', from)
+          .send({ username, password: OWN_PASSWORD })
+      ).body.mfa_token;
+    const verify = async (body, from, route = 'verify') =>
+      (await request(app).post(`/api/auth/mfa/${route}`).set('X-Forwarded-For', from).send(body)).status;
+
+    const household = [];
+    for (let i = 0; i < 12; i++) {
+      const token = await challenge(`probe-${i}`, '198.51.100.1');
+      household.push(
+        await verify(
+          { mfa_token: token, code: require('../../services/TotpService').generateTotp(secret) },
+          '198.51.100.1'
+        )
+      );
+    }
+    // One account, a new password step for every guess, half of them at the setup.
+    const oneAccount = [];
+    for (let i = 0; i < 10; i++) {
+      const token = await challenge('probe-0', `203.0.113.${i + 1}`);
+      const guess = { mfa_token: token, code: 'guess!' };
+      oneAccount.push(await verify(guess, '198.51.100.2', i % 2 ? 'setup' : 'verify'));
+    }
+    const beside = await verify(
+      { mfa_token: await challenge('probe-1', '198.51.100.9'), code: 'guess!' },
+      '198.51.100.2'
+    );
+    // Signed by somebody else, each for another account and with another id.
+    const forged = [];
+    for (let i = 0; i < 9; i++) {
+      const token = require('jsonwebtoken').sign({ sub: `made-up-${i}`, type: 'mfa_pending' }, 'another secret', {
+        jwtid: crypto.randomUUID()
+      });
+      forged.push(await verify({ mfa_token: token, code: 'guess!' }, '198.51.100.3'));
+    }
+    // Accounts that are real, all from one address: the count of the address ends it.
+    let whole = 0;
+    while (
+      whole < 150 &&
+      (await verify(
+        { mfa_token: await challenge(`probe-${whole % 12}`, `192.0.2.${whole + 1}`), code: 'x' },
+        '198.51.100.4'
+      )) !== 429
+    )
+      whole++;
+    return { backing: counterBacking(), household, oneAccount, beside, forged, whole };
+  },
+
+  /** Coming back from an identity provider, with nothing to say who it is. */
+  async providerReturn() {
+    const app = await freshApp();
+    const { token } = await anAccount();
+    const codes = [];
+    for (let i = 0; i < 31; i++) {
+      const back = request(app).post(i % 2 ? '/api/auth/oidc/callback' : '/api/shared-sign-in/account/connect/finish');
+      codes.push(
+        (await back.set('Authorization', `Bearer ${token}`).set('X-Forwarded-For', '198.51.100.5').send({})).status
+      );
+    }
+    return { codes };
+  },
+
   /** Five tries at another authenticator, then none. */
   async authenticatorSetup() {
     const app = await freshApp();

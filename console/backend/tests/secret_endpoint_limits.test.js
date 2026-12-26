@@ -45,6 +45,29 @@ describe('Limits on the endpoints that verify a secret', () => {
     return JSON.parse(line.slice('PROBE_RESULT '.length));
   }
 
+  describe('Second factor and identity provider', () => {
+    it('lets a household in, stops one account and a made-up one', { timeout: 2 * PROBE_TIMEOUT_MS }, () => {
+      const r = probe('secondFactor');
+      assert.strictEqual(r.backing, 'in-process');
+      assert.deepStrictEqual(r.household, Array(12).fill(200), 'twelve people behind one address, after a power cut');
+      assert.ok(!r.oneAccount.slice(0, 8).includes(429), String(r.oneAccount));
+      assert.deepStrictEqual(r.oneAccount.slice(8), [429, 429], 'a new password step brings no new tries');
+      assert.strictEqual(r.beside, 401, 'another account at that address still can');
+      assert.deepStrictEqual(
+        r.forged,
+        [...Array(8).fill(401), 429],
+        'an account that nobody vouches for counts nothing'
+      );
+      assert.ok(r.whole > 80 && r.whole <= 100, `the address ends at ${r.whole}`);
+    });
+
+    it('counts who comes back from a provider by address, as at the start', { timeout: PROBE_TIMEOUT_MS }, () => {
+      const { codes } = probe('providerReturn');
+      assert.ok(!codes.slice(0, 30).includes(429), String(codes));
+      assert.strictEqual(codes[30], 429);
+    });
+  });
+
   describe('Personal dead man switch unlock', () => {
     it('refuses the sixth attempt in the window, correct passphrase included', { timeout: PROBE_TIMEOUT_MS }, () => {
       const r = probe('dmsUnlock');

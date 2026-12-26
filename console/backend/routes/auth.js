@@ -8,7 +8,10 @@ const {
   loginLimiter,
   loginAddressLimiter,
   oidcStartLimiter,
+  oidcFinishLimiter,
   registerLimiter,
+  mfaAddressLimiter,
+  mfaAccountLimiter,
   mfaChallengeLimiter,
   authenticatorSetupLimiter
 } = require('../middleware/rateLimit');
@@ -323,7 +326,7 @@ const confirmAuthenticator = requireOwnPassword({
   when: fromSession
 });
 
-const startEnrolment = [loginLimiter, identifyMfaCaller, limitSetup, confirmAuthenticator];
+const startEnrolment = [mfaAddressLimiter, mfaAccountLimiter, identifyMfaCaller, limitSetup, confirmAuthenticator];
 router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
   try {
     const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
@@ -361,7 +364,7 @@ router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
 //   it and completes the sign-in.
 // - Full session: a code from the pending authenticator replaces the enrolled one.
 // The password-step token is spent when it completes a sign-in.
-router.post('/mfa/verify', loginLimiter, mfaChallengeLimiter, async (req, res, next) => {
+router.post('/mfa/verify', mfaAddressLimiter, mfaAccountLimiter, mfaChallengeLimiter, async (req, res, next) => {
   try {
     const caller = await resolveMfaCaller(req);
     if (caller.error) {
@@ -691,7 +694,7 @@ router.get('/oidc/authorize', oidcStartLimiter, async (req, res, next) => {
   }
 });
 
-router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
+router.post('/oidc/callback', oidcFinishLimiter, async (req, res, next) => {
   // Whatever happens next, this attempt cannot be finished a second time.
   const pending = takeOidcCookie(req, res);
   try {

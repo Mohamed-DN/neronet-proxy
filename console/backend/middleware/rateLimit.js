@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 /**
  * Request rate limiting, backed by Valkey with an in-process fallback.
  *
@@ -198,6 +199,47 @@ const oidcStartLimiter = rateLimit({
   failClosed: true,
   message: 'too many sign-in attempts; wait before trying again',
   keyFn: clientIp
+});
+
+// Coming back from there. A household or an office is behind one address and gives no name here, and whoever comes back
+// has already been let in there: nothing can be guessed.
+const oidcFinishLimiter = rateLimit({
+  name: 'oidc-finish',
+  limit: 30,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// Second-factor steps of everybody behind one address, wide enough for a household or an office.
+const mfaAddressLimiter = rateLimit({
+  name: 'mfa-address',
+  limit: 100,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many second-factor attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// And of one account from one address, however many times the password step is done again. The account comes only from a
+// challenge that this server signed: a made-up one would start a new count each time. Without one the address counts.
+const mfaAccountLimiter = rateLimit({
+  name: 'mfa-account',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many second-factor attempts; wait before trying again',
+  keyFn: (req) => {
+    const ip = clientIp(req);
+    if (!ip) return null;
+    try {
+      const { type, sub } = jwt.verify(req.body?.mfa_token, config.JWT_SECRET, { algorithms: ['HS256'] });
+      return type === 'mfa_pending' && sub ? `${ip}|${sub}` : ip;
+    } catch {
+      return ip;
+    }
+  }
 });
 
 // Second-factor completion is metered per password-step challenge (its jti), not
@@ -518,6 +560,9 @@ module.exports = {
   loginLimiter,
   loginAddressLimiter,
   oidcStartLimiter,
+  oidcFinishLimiter,
+  mfaAddressLimiter,
+  mfaAccountLimiter,
   mfaChallengeLimiter,
   authenticatorSetupLimiter,
   registerLimiter,

@@ -5,7 +5,7 @@
 const express = require('express');
 const { authenticateToken } = require('../middleware/auth');
 const { requireOwnPassword } = require('../middleware/ownPassword');
-const { oidcStartLimiter, loginLimiter } = require('../middleware/rateLimit');
+const { oidcStartLimiter, oidcFinishLimiter } = require('../middleware/rateLimit');
 const { requireSuperAdmin } = require('../middleware/rbac');
 const { STATE_TTL_MS } = require('../services/OidcProtocol');
 const SharedSignIn = require('../services/SharedSignIn');
@@ -70,7 +70,7 @@ router.post(
 );
 router.post(
   '/account/connect/finish',
-  loginLimiter,
+  oidcFinishLimiter,
   answer((req, res) => {
     const sealedPending = takeOidcCookie(req, res);
     const { code, state } = req.body || {};
