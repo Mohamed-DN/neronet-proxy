@@ -347,7 +347,7 @@ probe_discovery() {
 # directions, and for a fresh successful registration before measuring recovery.
 QUARANTINE_TIMEOUT=${NERONET_OVERLAY_QUARANTINE_TIMEOUT_SECONDS:-180}
 reenrol_count() {
-  node_logs "$1" 2>/dev/null < /dev/null | grep -c 'Re-enrolled after the control plane lost this node:' || true
+  node_logs "$1" 2>/dev/null < /dev/null | grep -cE 'Re-enrolled after the control plane lost this node:|Proved this node.s key to the control plane again' || true
 }
 
 wait_quarantine_pair() {

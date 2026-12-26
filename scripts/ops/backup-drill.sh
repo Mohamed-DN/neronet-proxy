@@ -49,7 +49,7 @@ reenrol_count() {
   for service in $NERONET_NODE_SERVICES; do
     # shellcheck disable=SC2086
     $COMPOSE --profile nodes logs --no-color "$service"
-  done | awk '/Re-enrolled after the control plane lost this node/ { n++ } END { print n+0 }'
+  done | awk '/Re-enrolled after the control plane lost this node|Proved this node.s key to the control plane again/ { n++ } END { print n+0 }'
 }
 tool() {
   # shellcheck disable=SC2086
