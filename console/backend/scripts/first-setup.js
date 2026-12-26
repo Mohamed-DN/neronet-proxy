@@ -9,7 +9,7 @@
 // The password comes this way so that it is in no file, no environment and no process list. It only works until
 // somebody has signed in: after that the account belongs to its person, and the installer cannot change it.
 const bcrypt = require('bcryptjs');
-const { getPgPool, closeDatabase } = require('../db/index');
+const { getPgPool, closeDatabase, databaseAnswers } = require('../db/index');
 const DeviceAdmission = require('../services/DeviceAdmission');
 const Gateways = require('../services/ProfileGatewayService');
 const AclEngine = require('../services/AclEngine');
@@ -122,7 +122,9 @@ async function run(input) {
 }
 
 if (require.main === module) {
-  run(require('node:fs').readFileSync(0, 'utf8'))
+  const asked = require('node:fs').readFileSync(0, 'utf8');
+  databaseAnswers()
+    .then(() => run(asked))
     .then((answer) => console.log(`NERONET-SETUP ${JSON.stringify(answer)}`))
     .catch((err) => {
       console.error(err.message);

@@ -1,6 +1,9 @@
 // The installer's step inside a new server (ADR 0054): the first account and the gateway for phones.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
+const net = require('node:net');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
@@ -117,5 +120,36 @@ describe('first setup', () => {
     const { signed } = await setup({ signed: true });
     assert.strictEqual(signed.bundle, bundle);
     assert.ok(signed.waiting.includes('laptop') && signed.waiting.includes('old phone'), signed.waiting.join());
+  });
+
+  it('waits for a database that is not found for some seconds', async () => {
+    const at = new URL(process.env.DATABASE_URL);
+    at.pathname = `/${db.dbName}`;
+    const { hostname: host, port } = at;
+    const late = net.createServer((client) => {
+      const server = net.connect({ host, port: Number(port) || 5432 }, () => client.pipe(server).pipe(client));
+      for (const [one, other] of [
+        [client, server],
+        [server, client]
+      ])
+        one.on('error', () => other.destroy()).on('close', () => other.destroy());
+    });
+    const listen = (on) => new Promise((resolve) => late.listen(on, '127.0.0.1', resolve));
+    await listen(0);
+    at.host = `127.0.0.1:${late.address().port}`;
+    await new Promise((resolve) => late.close(resolve));
+    const script = spawn(process.execPath, [path.join(__dirname, '../scripts/first-setup.js')], {
+      env: { ...process.env, DATABASE_URL: at.href },
+      stdio: ['pipe', 'pipe', 'inherit']
+    });
+    let said = '';
+    script.stdout.on('data', (part) => (said += part));
+    script.stdin.end(JSON.stringify({ signed: true }));
+    const ended = new Promise((resolve) => script.on('close', resolve));
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await listen(Number(at.port));
+    assert.strictEqual(await ended, 0);
+    late.close();
+    assert.match(said, /^NERONET-SETUP \{"signed"/m);
   });
 });

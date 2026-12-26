@@ -16,7 +16,7 @@ process.on('uncaughtException', () => say({ failed: 'start' }));
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { getPgPool, closeDatabase } = require('../db/index');
+const { getPgPool, closeDatabase, databaseAnswers } = require('../db/index');
 const { CryptoShreddingService } = require('../services/CryptoShreddingService');
 const NetmapService = require('../services/NetmapService');
 const Closed = require('../services/Closed');
@@ -37,7 +37,8 @@ async function check() {
   // Only ever on the copy that this file closes: what comes last writes.
   if (!Closed.isClosed()) return failed('open');
 
-  const migrations = await migrated(pool);
+  await databaseAnswers();
+  const migrations = await migrated(getPgPool());
   if (!migrations) return failed('migrations');
   counts.migrations = migrations;
 
@@ -73,6 +74,7 @@ async function check() {
   }
   await closeDatabase();
   delete process.env.PGOPTIONS;
+  await databaseAnswers();
   try {
     if (!(await starts())) return failed('start');
   } catch {
@@ -111,7 +113,8 @@ async function starts() {
 }
 
 if (process.argv[2] === 'migrated')
-  migrated(getPgPool())
+  databaseAnswers()
+    .then(() => migrated(getPgPool()))
     .catch(() => null)
     .then((migrations) => {
       if (migrations) return say({ migrations });
