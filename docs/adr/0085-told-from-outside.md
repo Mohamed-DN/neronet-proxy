@@ -61,6 +61,8 @@ computer only: that one is off too when the power is.
   watch forgets what it had until the server is new again.
 - A server that starts ends "quiet until". With two behind one name, the one that starts ends the quiet of the one that stops: to be
   settled when there are two.
+- A server of a release before `told_heard` never says that a report was heard, so the watch repeats it with every heartbeat. Turn the
+  watch off before a server goes back to such a release.
 
 ## Not done
 
