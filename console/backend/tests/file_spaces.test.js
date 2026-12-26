@@ -413,10 +413,24 @@ describe('file spaces', () => {
       [id('leaver'), ORG]
     );
     await made('admin', 'photos', 1900000001);
-    await pool.query("UPDATE spaces SET user_id = $1 WHERE name = 'photos'", [id('leaver')]);
+    for (const status of ['waiting', 'denied', 'withdrawn', 'failed']) {
+      await pool.query(
+        `INSERT INTO spaces (id, provider_id, name, size_gib, status) SELECT 'spc-none-' || $1, provider_id, 'none-' || $1, 1, $1
+           FROM spaces WHERE name = 'photos'`,
+        [status]
+      );
+    }
+    await pool.query('UPDATE spaces SET user_id = $1', [id('leaver')]);
     await deleteAccount(id('leaver'), { id: id('admin'), username: 'spc-admin' });
-    const [shown] = (await call('admin', 'get', '/').expect(200)).body.providers[0].spaces;
+    const { spaces } = (await call('admin', 'get', '/').expect(200)).body.providers[0];
+    const shown = spaces.find((s) => s.name === 'photos');
     assert.deepStrictEqual([shown.user_id, shown.username], [null, 'spc-leaver']);
+    // Where no file can be, no name stays either, and it goes when the space is put away.
+    const named = async () => (await pool.query('SELECT name FROM spaces WHERE person_name IS NOT NULL')).rows;
+    assert.deepStrictEqual(await named(), [{ name: 'photos' }]);
+    await pool.query("UPDATE spaces SET status = 'closed', missing_at = NOW() WHERE name = 'photos'");
+    await call('admin', 'delete', `/${shown.id}/request`).expect(204);
+    assert.deepStrictEqual(await named(), []);
   });
 
   it('an organisation with open spaces is not deleted, because nobody could close them any more', async () => {

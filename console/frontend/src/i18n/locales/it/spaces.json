@@ -15,7 +15,7 @@
   "used": "{{used}} usati su {{size}}",
   "spacesOf": "Spazi su {{name}}",
   "refused": "Il server di file ha rifiutato l'ultima modifica. Il motivo è nel suo registro.",
-  "missing": "Il server di file non lo conosce più. Se lì non serve, toglilo dall'elenco: il nome torna libero.",
+  "missing": "Il server di file non lo conosce più. Se lì non serve, quando è chiuso toglilo dall'elenco: il nome torna libero.",
   "stuck": "NeroNet non può chiuderlo, e in casa forse si apre ancora. Chiudilo sul server di file, poi toglilo dall'elenco.",
   "personGone": "{{who}}, account eliminato",
   "status": {

@@ -15,7 +15,7 @@
   "used": "{{used}} of {{size}} used",
   "spacesOf": "Spaces on {{name}}",
   "refused": "The file server refused the last change. Its log says why.",
-  "missing": "The file server does not know it any more. If nobody needs it there, remove it from the list: the name is free again.",
+  "missing": "The file server does not know it any more. If nobody needs it there, remove it from the list once it is closed: the name is free again.",
   "stuck": "NeroNet cannot close it, and at home it may still open. Close it on the file server, then remove it from the list.",
   "personGone": "{{who}}, account deleted",
   "status": {

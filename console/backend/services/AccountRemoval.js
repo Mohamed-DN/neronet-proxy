@@ -173,8 +173,11 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
       );
       for (const { id } of left) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
 
-      // Their files stay on the file servers. An administrator still has to know whose they are.
-      await client.query('UPDATE spaces SET person_name = $2 WHERE user_id = $1', [userId, user.username]);
+      // Their files stay on the file servers. An administrator still has to know whose they are. Where there are none, no name stays.
+      await client.query(
+        "UPDATE spaces SET person_name = $2 WHERE user_id = $1 AND status IN ('making', 'open', 'closing', 'closed')",
+        [userId, user.username]
+      );
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
       const record = await recordAuditEvent(client, {

@@ -54,7 +54,7 @@ There can be several file servers, and other things that are given out in the sa
 - A closing that the file server will never do (`not_ours`, `no_such_space`) is not ordered again. The space may still be open at
   home, so an administrator is told, with the command for the file server, and then removes it here.
 - An organisation with open spaces is not deleted: nobody could close them any more. Who had a space is still said after the
-  account is gone.
+  account is gone, until the space is removed from the list. Requests that never became a space keep no name.
 - Names that mean something to the machine of a file server (`admin`, `root`) are refused when they are asked for, and the page
   does not propose them. The list is NeroFS's own; a file server may still refuse others, and the page has words for it.
 - The size counts what the files say they hold; older versions that a file server keeps are not counted.

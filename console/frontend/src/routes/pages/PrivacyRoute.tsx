@@ -180,6 +180,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
                 term={days(query.data.keeps.requests_days)}
               />
               <Kept what={t('keeps.decoys')} term={days(query.data.keeps.decoys_days)} />
+              <Kept what={t('keeps.spaces')} detail={t('keeps.spacesBody')} term={t('keeps.whileThere')} />
               <Kept
                 what={t('keeps.log')}
                 term={query.data.history_days === null ? t('keeps.forever') : days(query.data.history_days)}
