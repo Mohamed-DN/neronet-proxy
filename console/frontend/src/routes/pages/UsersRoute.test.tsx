@@ -209,6 +209,19 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
           return jsonResponse({ user: targetUser });
         }
 
+        if (url.endsWith('/api/spaces')) {
+          return jsonResponse({
+            providers: [
+              {
+                spaces: [
+                  { user_id: 'usr-compliance', status: 'closed' },
+                  { user_id: 'usr-node-ops', status: 'waiting' }
+                ]
+              }
+            ]
+          });
+        }
+
         // 7. GET /api/organizations
         if (url.includes('/api/organizations') && method === 'GET') {
           return jsonResponse({ organizations: orgsState });
@@ -531,7 +544,21 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete the account of auditor_bob?')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('This cannot be undone');
+    await waitFor(() => expect(dialog).toHaveTextContent('the files stay on the file server'));
     expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('10b. Files that stay are named only where somebody has some', async () => {
+    const user = userEvent.setup();
+    renderUsers();
+    await waitFor(() => expect(screen.getByText('mesh_operator')).toBeInTheDocument());
+    await user.click(nth(screen.getAllByRole('button', { name: /delete the account/i }), 1));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('mesh_operator');
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/api/spaces'))).toBe(true)
+    );
+    expect(dialog).not.toHaveTextContent('the files stay on the file server');
   });
 
   it('11. A new account needs a starting password, so no default password is sent', async () => {
