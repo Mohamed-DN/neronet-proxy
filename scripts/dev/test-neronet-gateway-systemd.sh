@@ -285,6 +285,7 @@ useradd --system --user-group --no-create-home nerofs
 cat >/usr/local/bin/nerofs <<'FAKE'
 #!/bin/sh
 echo "$*" >>/tmp/nerofs-asked
+[ ! -e /tmp/nerofs-refuses ]
 FAKE
 chmod 0755 /usr/local/bin/nerofs
 neronet-nerofs on
@@ -297,6 +298,19 @@ runuser -u neronet-xray -- ls /run/neronet >/dev/null 2>&1 && die "others can lo
 np=$(pidof_unit neronet-gateway-node.service)
 grep -q "^Groups:.*\b$(getent group nerofs | cut -d: -f3)\b" /proc/"$np"/status && die "the node is in the group of NeroFS" || true
 neronet-nerofs status | grep -q '^on: ' || die "the status is not on"
+# A NeroFS that does not turn it off goes on telling the node, so the node goes on listening.
+touch /tmp/nerofs-refuses
+neronet-nerofs off 2>/dev/null && die "off went on although NeroFS refused" || true
+rm /tmp/nerofs-refuses
+[ "$(pidof_unit neronet-gateway-node.service)" = "$np" ] || die "the refused off restarted the node"
+neronet-nerofs status | grep -q '^on: ' || die "the refused off took something away"
+# The node passes on what it heard with its next word to the console, so it is not restarted before that.
+start=$(date +%s)
+neronet-nerofs off
+[ $(($(date +%s) - start)) -ge 15 ] || die "off restarted the node before it could tell the console"
+neronet-nerofs status | grep -q '^off' || die "the status is not off"
+[ ! -e /run/neronet/storage.sock ] || die "off left the socket"
+neronet-nerofs on
 # NeroFS is removed one day: the gateway has to start all the same.
 userdel nerofs; groupdel nerofs 2>/dev/null || true
 rm -rf /run/neronet

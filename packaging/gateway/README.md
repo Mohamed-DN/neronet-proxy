@@ -193,6 +193,9 @@ sudo neronet-nerofs status
 sudo neronet-nerofs off
 ```
 
+`off` changes nothing if NeroFS does not take it, for example because it is stopped: start it and run `off` again. If NeroFS
+was removed, `off` cleans up this side alone.
+
 They share the directory `/run/neronet`, where only the node writes and only NeroFS may enter. Names, paths and addresses do
 not go there. If another NeroNet program on this server already keeps its state in that directory, the command says so and
 changes nothing. Whose device is calling ([WHOIS](https://github.com/Mohamed-DN/neronet-proxy/blob/main/docs/WHOIS.md)) is not
