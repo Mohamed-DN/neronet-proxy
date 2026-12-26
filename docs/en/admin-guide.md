@@ -678,6 +678,8 @@ first browser that turns them on, and an alert that reached nobody is tried agai
   something was sent.
 - Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
 - A phone you lost keeps getting them until you turn it off under **Your other browsers**.
+- If you are no longer an administrator nothing arrives, and you find your browsers under
+  **Privacy**, to turn them off.
 
 A server without power cannot tell you. **Settings > Alert when this server does not answer** lets one of your devices do it that
 is on in another place, for example a gateway on a small rented server ([ADR 0085](../adr/0085-told-from-outside.md)). It is off
@@ -685,8 +687,6 @@ until whoever runs the platform chooses the device, with their password. After 5
 when the server is back it says from when to when it was away. Send a trial after you chose it. A device in the same house is of no use:
 it goes off together with the server. An update announces itself and raises no alert. Before you stop the server by hand for longer,
 run `node scripts/planned-stop.js` in the container of the backend: it is quiet for 30 minutes.
-- If you are no longer an administrator nothing arrives, and you find your browsers under
-  **Privacy**, to turn them off.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and

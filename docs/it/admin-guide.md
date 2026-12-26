@@ -705,6 +705,8 @@ detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno 
   è partito qualcosa.
 - Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
 - Un telefono perso continua a riceverli finché non lo disattivi in **I tuoi altri browser**.
+- Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
+  disattivarli.
 
 Un server senza corrente non può avvisarti. In **Impostazioni > Avviso se questo server non risponde** lo può fare un tuo
 dispositivo acceso in un altro posto, per esempio un gateway su un piccolo server in affitto
@@ -713,8 +715,6 @@ sua password. Dopo 5 minuti senza risposta arriva l'avviso, e quando il server t
 scelto manda una prova. Un dispositivo nella stessa casa non serve: si spegne insieme al server. Un aggiornamento si annuncia da solo e non
 fa partire avvisi. Prima di fermare a lungo il server a mano, esegui `node scripts/planned-stop.js` nel contenitore del backend:
 per 30 minuti non arriva niente.
-- Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
-  disattivarli.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.

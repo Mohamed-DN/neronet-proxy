@@ -273,13 +273,55 @@ describe('the watch', () => {
         [outside.id, ORG]
       );
       assert.strictEqual(await beat(outside), undefined, change);
-      assert.deepStrictEqual(await ServerWatch.brief(), { name: 'Oracle', ended: true });
+      assert.deepStrictEqual(await ServerWatch.brief(), { ended: true });
     }
     const gone = await enrol('Gone', [ServerWatch.CAPABILITY]);
     await choose('boss', gone);
     await pool.query('DELETE FROM nodes WHERE id = $1', [gone.id]);
     const { watch } = (await call('boss', 'get')).body;
     assert.deepStrictEqual([watch.name, watch.state], ['Gone', 'ended']);
+  });
+
+  it('ends when its network is hidden, and is named to nobody then', async () => {
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, subnet_cidr) VALUES ('cmp-wtc-away', $1, 'Away', 'away', '10.9.0.0/24')`,
+      [ORG]
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-wtc-away' WHERE id = $1", [outside.id]);
+    try {
+      await choose();
+      assert.ok(await beat(outside));
+      await pool.query("UPDATE compartments SET is_hidden = TRUE WHERE id = 'cmp-wtc-away'");
+      assert.strictEqual(await beat(outside), undefined);
+      const { watch } = (await call('boss', 'get')).body;
+      assert.deepStrictEqual([watch.name, watch.state], [null, 'ended']);
+      assert.deepStrictEqual(await ServerWatch.brief(), { ended: true });
+      await pool.query("UPDATE compartments SET is_hidden = FALSE WHERE id = 'cmp-wtc-away'");
+      assert.strictEqual(await beat(outside), undefined, 'seen again, it has to be chosen again');
+    } finally {
+      await pool.query('UPDATE nodes SET compartment_id = NULL WHERE id = $1', [outside.id]);
+    }
+  });
+
+  it('is asked to say again what could not be written down', async (t) => {
+    await turnOn('boss');
+    await choose();
+    await beat(outside);
+    await pool.query("UPDATE server_watch SET heard_at = NOW() - INTERVAL '20 minutes'");
+    const broken = t.mock.method(ServerStops, 'look', async () => Promise.reject(new Error('no database')));
+    const lost = await beat(outside, { told: true });
+    assert.deepStrictEqual([lost.told_heard, Boolean(lost.version)], [undefined, true]);
+    broken.mock.restore();
+    assert.strictEqual((await beat(outside, { told: true })).told_heard, true);
+    assert.deepStrictEqual(await told(false), [['boss', 'server-away']]);
+  });
+
+  it('marks its answer also when a device asks too often', async () => {
+    const res = await request(app).post('/v4/control/no-such-thing').send({});
+    assert.strictEqual(res.headers['x-nero-control'], '1');
+    const stack = app._router?.stack ?? app.router.stack;
+    const at = (name) => stack.findIndex((layer) => layer.handle.name === name);
+    assert.ok(at('controlMark') >= 0 && at('controlMark') < at('rateLimitMiddleware'), 'before the limits');
   });
 
   it('says at once that the server is back after it was off, once', async () => {
@@ -322,6 +364,11 @@ describe('the watch', () => {
     await pool.query("UPDATE server_stops SET back_at = back_at - INTERVAL '2 hours'");
     await beat(outside, { told: true });
     assert.strictEqual((await pool.query('SELECT 1 FROM server_stops')).rowCount, 1);
+    await settleAuditWrites();
+    const logged = await pool.query(
+      "SELECT 1 FROM audit_events WHERE event_type = 'SERVER_WATCH_TOLD' AND message LIKE 'Oracle%'"
+    );
+    assert.ok(logged.rowCount <= 3, `it fills the log: ${logged.rowCount}`);
     assert.deepStrictEqual(await told(true), []);
   });
 

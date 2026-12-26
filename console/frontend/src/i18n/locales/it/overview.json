@@ -109,7 +109,7 @@
     "phoneTurnOn": "In Impostazioni tocca Attiva gli avvisi qui.",
     "wasAway": "{{name}} non raggiungeva il server: da {{from}} a {{to}}.",
     "watchAction": "Ricevi un avviso anche mentre è spento",
-    "watchEnded": "{{name}} non controlla più il server da fuori",
+    "watchEnded": "Nessun dispositivo controlla più il server da fuori",
     "watchAgain": "Scegli di nuovo un dispositivo"
   },
   "storage": {

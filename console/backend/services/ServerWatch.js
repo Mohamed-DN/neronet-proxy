@@ -70,6 +70,7 @@ function versionOf(watch, browsers) {
 
 /** The watch could not reach this server and told so. Since when is what this server knows itself, not what a device says. */
 async function wasTold(watch, organizationId) {
+  let news = true;
   // First: whether it was off is found by the next look, and that can be a minute away.
   await ServerStops.look();
   const pool = getPgPool();
@@ -78,7 +79,7 @@ async function wasTold(watch, organizationId) {
     [watch.heard_at]
   );
   if (off === 0) {
-    await pool.query(
+    const { rowCount: away } = await pool.query(
       `INSERT INTO server_stops (stopped_at, told_outside, seen_by)
        SELECT $1::timestamptz, TRUE, $2::text
         WHERE $1::timestamptz < NOW() - INTERVAL '${ServerStops.LONG_MINUTES} minutes'
@@ -87,7 +88,10 @@ async function wasTold(watch, organizationId) {
        ON CONFLICT DO NOTHING`,
       [watch.heard_at, watch.node_name]
     );
+    news = away > 0;
   }
+  // One that says it with every heartbeat does not fill the log.
+  if (!news) return;
   logAuditEvent({
     eventType: 'SERVER_WATCH_TOLD',
     organizationId,
@@ -121,24 +125,42 @@ async function orderFor(node, report) {
   const { rows } = await pool.query(
     `SELECT w.*, GREATEST(0, CEIL(EXTRACT(EPOCH FROM w.quiet_until - NOW())))::int AS quiet,
             w.trial_sent IS NULL AND w.trial_asked_at > NOW() - INTERVAL '${TRIAL_MINUTES} minutes' AS on_trial
-       FROM server_watch w WHERE w.node_id = $1 AND w.ended_at IS NULL`,
+       FROM server_watch w JOIN nodes n ON n.id = w.node_id
+      WHERE w.node_id = $1 AND w.ended_at IS NULL AND ${AlertService.visible}`,
     [node.id]
   );
   const watch = rows[0];
   if (!watch) return null;
 
-  if (report.told && watch.heard_at) await wasTold(watch, node.organization_id);
+  let toldHeard = Boolean(report.told);
+  if (report.told && watch.heard_at) {
+    try {
+      await wasTold(watch, node.organization_id);
+    } catch (err) {
+      // It says it again with the next heartbeat. When it was heard last stays as it is for that.
+      toldHeard = false;
+      logger.error(`[WATCH] that ${node.id} told is not written down: ${err.message}`);
+    }
+  }
   const browsers = await browsersOf();
   const version = versionOf(watch, browsers);
   const tried = watch.on_trial && report.trial?.id === watch.trial_id ? report.trial : null;
   // Ready with what it holds, also when newer ones go out with this answer. Only the choice that was read.
   await pool.query(
-    `UPDATE server_watch SET heard_at = NOW(), ready = $3, trial_sent = COALESCE($4, trial_sent),
+    `UPDATE server_watch SET heard_at = CASE WHEN $6 THEN heard_at ELSE NOW() END, ready = $3, trial_sent = COALESCE($4, trial_sent),
             trial_of = COALESCE($5, trial_of) WHERE node_id = $1 AND chosen_at = $2`,
-    [node.id, watch.chosen_at, Boolean(report.ready), tried?.sent ?? null, tried?.of ?? null]
+    [
+      node.id,
+      watch.chosen_at,
+      Boolean(report.ready),
+      tried?.sent ?? null,
+      tried?.of ?? null,
+      Boolean(report.told) && !toldHeard
+    ]
   );
   return {
     version,
+    ...(toldHeard && { told_heard: true }),
     ...(report.version !== version && { messages: await seal(browsers, 'server-silent', WebPush.SERVER_TOPIC) }),
     ...(watch.quiet > 0 && { quiet_seconds: Math.min(watch.quiet, 1800) }),
     ...(watch.on_trial &&
@@ -170,8 +192,8 @@ async function candidates(organizationId) {
 
 async function view(organizationId) {
   const { rows } = await getPgPool().query(
-    `SELECT COALESCE(n.name, w.node_name) AS name, w.node_id, w.chosen_at,
-            CASE WHEN w.node_id IS NULL OR w.ended_at IS NOT NULL THEN 'ended'
+    `SELECT CASE WHEN ${AlertService.visible} THEN COALESCE(n.name, w.node_name) END AS name, w.node_id, w.chosen_at,
+            CASE WHEN w.node_id IS NULL OR w.ended_at IS NOT NULL OR NOT ${AlertService.visible} THEN 'ended'
                  WHEN COALESCE(w.heard_at, w.chosen_at) < NOW() - INTERVAL '2 minutes' THEN 'silent'
                  WHEN w.ready THEN 'ready' ELSE 'preparing' END AS state,
             CASE WHEN w.trial_id IS NOT NULL THEN jsonb_build_object('sent', w.trial_sent, 'of', w.trial_of, 'waiting',
@@ -185,12 +207,10 @@ async function view(organizationId) {
   };
 }
 
-/** For the overview: which device it is, and whether it is one no more without anybody having turned it off. */
+/** For the overview: whether there is one, and whether it is one no more without anybody having turned it off. */
 async function brief() {
   if (!isPostgres()) return null;
-  const { rows } = await getPgPool().query(
-    'SELECT node_name AS name, node_id IS NULL OR ended_at IS NOT NULL AS ended FROM server_watch'
-  );
+  const { rows } = await getPgPool().query('SELECT node_id IS NULL OR ended_at IS NOT NULL AS ended FROM server_watch');
   return rows[0] ?? null;
 }
 

@@ -427,6 +427,20 @@ describe('groups of people and devices', () => {
       assert.ok(now.acl > was.acl && now.netmap > was.netmap);
     });
 
+    it("when an administrator makes a device nobody's and gives it back, once each", async () => {
+      await group('Family', anna);
+      await ways['somebody signs in on a device']();
+      for (const source of ["'assigned'", 'NULL']) {
+        const was = await versions();
+        const say = () => pool.query(`UPDATE nodes SET person_source = ${source} WHERE id = 'node-nas'`);
+        await say();
+        const now = await versions();
+        assert.ok(now.acl > was.acl && now.netmap > was.netmap, source);
+        await say();
+        assert.deepStrictEqual(await versions(), now);
+      }
+    });
+
     it('and not when somebody without groups adds a device', async () => {
       const was = await versions();
       await device('alone', 9);

@@ -254,7 +254,7 @@ func (w *serverWatch) answered(ctx context.Context, reported *control.WatchRepor
 	if order.QuietSeconds > 0 {
 		w.quiet = w.now().Add(min(time.Duration(min(order.QuietSeconds, 86400))*time.Second, watchQuietMax))
 	}
-	changed := reported.Told && w.state.Told
+	changed := reported.Told && w.state.Told && order.ToldHeard
 	if changed {
 		w.state.Told = false
 	}

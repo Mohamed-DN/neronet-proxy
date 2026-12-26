@@ -70,7 +70,7 @@ export function TakeCare() {
       )}
       {watch?.ended && (
         <div className="border-l-2 border-warning pl-3 text-body text-ink">
-          <p className="font-medium">{t('care.watchEnded', { name: watch.name })}</p>
+          <p className="font-medium">{t('care.watchEnded')}</p>
           <Link to={ROUTES.settings} className="underline underline-offset-4 focus-visible:outline-focus">
             {t('care.watchAgain')}
           </Link>

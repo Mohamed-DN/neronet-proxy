@@ -109,7 +109,7 @@
     "phoneTurnOn": "In Settings tap Turn on alerts here.",
     "wasAway": "{{name}} could not reach the server: {{from}} to {{to}}.",
     "watchAction": "Be told while it is off, too",
-    "watchEnded": "{{name}} no longer watches the server from outside",
+    "watchEnded": "No device watches the server from outside any more",
     "watchAgain": "Choose a device again"
   },
   "storage": {

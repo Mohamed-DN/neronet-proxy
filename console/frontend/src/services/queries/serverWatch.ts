@@ -5,7 +5,8 @@ import { queryKeys } from './keys';
 
 export interface ServerWatch {
   watch: {
-    name: string;
+    /** Null for one in a hidden network. */
+    name: string | null;
     state: 'ready' | 'preparing' | 'silent' | 'ended';
     trial: { sent: number | null; of: number | null; waiting: boolean } | null;
   } | null;

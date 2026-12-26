@@ -74,12 +74,6 @@ function publicMessage(err) {
   return err.status && err.status < 500 ? err.message : 'Internal Server Error';
 }
 
-// A proxy or a tunnel in front of a server that is off answers in its place. By this a device knows who did (pkg/control).
-router.use((_req, res, next) => {
-  res.set('X-Nero-Control', '1');
-  next();
-});
-
 router.use(
   responseValidationInterceptor({
     '/challenge': 'ChallengeResponse',
