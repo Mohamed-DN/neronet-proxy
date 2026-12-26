@@ -183,7 +183,7 @@ const OPEN = `
   SELECT 'keys-silent:' || md5(c.id) || ':' || EXTRACT(EPOCH FROM c.groups_answered_at)::bigint, 'keys-silent',
          c.organization_id, NULL, NULL, FALSE
     FROM organization_oidc_configs c
-   WHERE $1 AND c.strict AND c.enabled AND c.groups_answered_at < NOW() - INTERVAL '1 hour'
+   WHERE $1 AND c.strict AND c.enabled AND c.groups_answered_at NOT BETWEEN NOW() - INTERVAL '1 hour' AND NOW() + INTERVAL '2 minutes'
      AND EXISTS (SELECT 1 FROM provider_group_people p WHERE p.config_id = c.id AND p.inside)
   UNION ALL
   -- The lists were not read for days: without this, silence would mean that nobody got a certificate.

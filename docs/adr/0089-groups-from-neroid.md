@@ -20,6 +20,8 @@ is the worst of the two.
    made before the key was taken back does not let anybody in after it.
 5. **Silence changes nothing for a day.** No answer, a refused secret, half an answer or one older than two minutes counts as silence.
    Administrators hear of it after an hour. After 24 hours these groups are closed, and the next good answer opens them again.
+   A machine may start with a clock that is ahead. What was written then, more than two minutes in the future, counts for nothing
+   once the clock is right again (migration 145), so it neither keeps anybody in nor hides the silence.
 6. **It holds people only, gives no role, and nobody changes it by hand.** It cannot stand in a rule that blocks: whoever loses the key
    would get in.
 7. **Turning the connection off, removing it or disconnecting a person empties it.** Coming back takes a new sign-in.
@@ -37,7 +39,7 @@ is the worst of the two.
 { "at": 1798285710, "active": ["..."], "in": { "nero_neronet_open_photos@id.example": ["..."] } }
 ```
 
-At most 50 groups and 1,000 people in one question. It names only people whom NeroID itself sent here, so neither side learns of anybody new.
+NeroID takes at most 50 groups and 1,000 people in one question; this server asks for five groups at a time, so that an answer stays small. It names only people whom NeroID itself sent here, so neither side learns of anybody new.
 Every group asked for has to be in the answer.
 
 ## How
