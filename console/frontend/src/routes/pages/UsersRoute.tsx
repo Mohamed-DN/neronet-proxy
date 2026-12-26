@@ -33,6 +33,7 @@ import {
   useUpdateSplitTunneling,
   useUsers
 } from '../../services/queries';
+import { useFileServers } from '../../services/queries/spaces';
 import type { CreateOrgPayload, CreateUserPayload, Organization, UserAccount } from '../../services/types';
 import {
   Badge,
@@ -133,6 +134,12 @@ export default function UsersRoute() {
 
   // Delete Modal
   const [selectedUserForDelete, setSelectedUserForDelete] = useState<UserAccount | null>(null);
+  const { data: fileServers = [] } = useFileServers(selectedUserForDelete !== null, false);
+  const leavesSpaces = fileServers.some((server) =>
+    server.spaces.some(
+      (space) => space.user_id === selectedUserForDelete?.id && ['open', 'closing', 'closed'].includes(space.status)
+    )
+  );
 
   // Create Org Modal
   const [isCreateOrgOpen, setIsCreateOrgOpen] = useState(false);
@@ -908,6 +915,7 @@ export default function UsersRoute() {
         passwordError={deleteUserMutation.error}
         onConfirm={handleConfirmDelete}
       >
+        {leavesSpaces && <p className="text-body text-content">{t('deleteDialog.spaces')}</p>}
         {selectedUserForDelete?.role === 'super-admin' && deleteUserMutation.error && (
           <p role="alert" className="text-caption text-danger">
             {because(t('deleteDialog.failed'), deleteUserMutation.error)}

@@ -58,6 +58,7 @@
   "deleteDialog": {
     "title": "Eliminare l'account di {{name}}?",
     "desc": "L'account e le chiavi di tutti i suoi dispositivi vengono cancellati. Non si annulla: i suoi dispositivi smettono di funzionare. Per fermare una persona solo per un po' usa Blocca.",
+    "spaces": "I suoi spazi vengono chiusi, ma i file restano sul server di file, con il suo nome.",
     "switch": "Se è stato questo amministratore a impostare la cancellazione automatica della rete, sparisce anche quella.",
     "confirm": "Elimina definitivamente l'account",
     "failed": "L'account non è stato eliminato."

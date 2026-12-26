@@ -58,6 +58,7 @@
   "deleteDialog": {
     "title": "Delete the account of {{name}}?",
     "desc": "The account and the keys of all its devices are deleted. This cannot be undone: their devices stop working. To stop somebody only for a while, use Block.",
+    "spaces": "Their file spaces are closed, but the files stay on the file server, under their name.",
     "switch": "If this administrator set the automatic erasure of the network, that goes with them.",
     "confirm": "Permanently delete the account",
     "failed": "The account was not deleted."
