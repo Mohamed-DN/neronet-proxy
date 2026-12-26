@@ -295,6 +295,7 @@ platform administrator turns it on, and NeroNet works the same without it.
   sign-in is down. Other connected people cannot, unless you allow it.
 - **One person.** Somebody who can no longer sign in there gets their password way back in **Access > People >
   In the network**: **Disconnect NeroID**. Whoever has no password here is given one in the same window.
+- **Removing NeroID forgets whom it stopped.** Whoever must stay out has to be blocked in NeroNet itself first.
 - **A new key.** When the shared sign-in gets a new signing key, nobody new comes in until you have compared and accepted it.
 - **A link for people.** `https://YOUR-NERONET/entra?a=me` opens their devices, `/entra?a=dispositivo` the page that adds one. Whoever is
   signed in to NeroID gets there without pressing anything on the way. Good for a mail or a page of NeroID.

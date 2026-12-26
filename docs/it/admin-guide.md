@@ -302,6 +302,7 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
   quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta.
 - **Una sola persona.** A chi non riesce più a entrare da lì ridai l'accesso con la password in **Accesso > Persone >
   Nella rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
+- **Togliere NeroID fa dimenticare chi aveva fermato.** Chi deve restare fuori va prima bloccato in NeroNet stesso.
 - **Una chiave nuova.** Quando l'accesso comune cambia la chiave con cui firma, non entra nessuno di nuovo finché non l'hai
   confrontata e accettata.
 - **Un indirizzo da dare alle persone.** `https://IL-TUO-NERONET/entra?a=me` apre i loro dispositivi, `/entra?a=dispositivo` la pagina per
