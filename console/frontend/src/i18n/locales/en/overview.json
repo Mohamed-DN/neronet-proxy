@@ -158,11 +158,11 @@
       },
       "backup-late": {
         "title": "The backup is late",
-        "body": "There is no recent backup that was checked."
+        "body": "There is no recent backup that was checked. Keep the last good one."
       },
       "backup-incomplete": {
         "title": "The last backup is not complete",
-        "body": "Some data had to be left out."
+        "body": "Some data had to be left out. Keep the last good backup."
       },
       "backup-unknown": {
         "title": "Nobody checks the backups",
@@ -170,7 +170,7 @@
       },
       "snapshots-stopped": {
         "title": "Snapshots have stopped",
-        "body": "None could be made for a day. There may be too many: delete some old ones."
+        "body": "None could be made for a day. \"sudo nerofs status\" says why. Do not delete any before you have read it."
       },
       "store-unreachable": {
         "title": "The remote store is not answering",

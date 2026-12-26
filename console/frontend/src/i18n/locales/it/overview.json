@@ -158,11 +158,11 @@
       },
       "backup-late": {
         "title": "La copia di sicurezza è in ritardo",
-        "body": "Non c'è una copia recente e controllata."
+        "body": "Non c'è una copia recente e controllata. Tieni l'ultima buona."
       },
       "backup-incomplete": {
         "title": "L'ultima copia di sicurezza non è completa",
-        "body": "Una parte dei dati è rimasta fuori."
+        "body": "Una parte dei dati è rimasta fuori. Tieni l'ultima copia buona."
       },
       "backup-unknown": {
         "title": "Nessuno controlla le copie di sicurezza",
@@ -170,7 +170,7 @@
       },
       "snapshots-stopped": {
         "title": "Le istantanee si sono fermate",
-        "body": "Da un giorno non se ne riescono a fare. Forse sono troppe: elimina qualcuna vecchia."
+        "body": "Da un giorno non se ne riescono a fare. \"sudo nerofs status\" dice perché. Non cancellare istantanee prima di averlo letto."
       },
       "store-unreachable": {
         "title": "Il deposito remoto non risponde",
