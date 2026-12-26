@@ -711,7 +711,7 @@ jobs:
           NERONET_TEST_CUT="sh $GITHUB_WORKSPACE/scripts/dev/cut-podman.sh neronet-server-test-e neronet-server-test-e-2" \
             go test -tags engine -count=1 -timeout 25m -v -run TestEngineUpdate ./pkg/serversetup
 
-      # A runner has had port 443 taken by something that no log of the test names.
+      # What the runner itself has there: its own outbound-proxy has been seen on 127.0.0.2:443.
       - name: Who has the web ports
         if: failure()
         run: |
