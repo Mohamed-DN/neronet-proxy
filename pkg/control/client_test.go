@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"golang.org/x/crypto/curve25519"
@@ -392,6 +393,60 @@ func TestAnOlderControlPlaneStillHearsTheHeartbeat(t *testing.T) {
 	}
 	if got := logged.String(); strings.Count(got, "status 400: contract") != 1 {
 		t.Errorf("logged %q", got)
+	}
+}
+
+// It names what it does not know: the rest still arrives, and the next heartbeats do not ask again.
+func TestOnlyWhatTheControlPlaneNamesIsLeftOut(t *testing.T) {
+	var bodies []HeartbeatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body HeartbeatRequest
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		bodies = append(bodies, body)
+		var errs []string
+		if body.ServerWatch != nil {
+			errs = append(errs, `{"pointer":"/server_watch","keyword":"additionalProperties"}`)
+		}
+		if len(body.LANShares) > 0 && body.LANShares[0].Wakes {
+			errs = append(errs, `{"pointer":"/lan_shares/0/wakes","keyword":"additionalProperties"}`)
+		}
+		if len(body.Storage) > 0 && body.Storage[0].Server == "bad" {
+			errs = append(errs, `{"pointer":"/storage/0/server","keyword":"pattern"}`)
+		}
+		if errs != nil {
+			http.Error(w, `{"error":"contract","errors":[`+strings.Join(errs, ",")+`]}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer srv.Close()
+	client := NewClient(srv.URL)
+	send := func(server string) HeartbeatRequest {
+		t.Helper()
+		bodies = nil
+		if _, err := client.SendHeartbeatWithPosture(context.Background(), "n", nil, 0, 0, 0, 0, false, nil, func(r *HeartbeatRequest) {
+			r.ServerWatch, r.RouterPort, r.NameFilter, r.DoorRequest = &WatchReport{}, &RouterPortState{}, &NameFilterState{}, &DoorRequest{}
+			r.LANShares = []LANShareState{{Wakes: true}}
+			r.DoorPages = []DoorPageState{{ID: "p", State: "answers"}}
+			r.Storage = []StorageReport{{Server: server, Open: []StorageProblem{}}}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return bodies[len(bodies)-1]
+	}
+	arrived := func(b HeartbeatRequest) bool {
+		return b.ServerWatch == nil && len(b.LANShares) == 1 && !b.LANShares[0].Wakes && b.RouterPort != nil && b.NameFilter != nil && b.DoorRequest != nil && len(b.DoorPages) == 1
+	}
+	if b := send("bad"); len(bodies) != 2 || !arrived(b) || b.Storage != nil {
+		t.Errorf("first, after %d: %+v", len(bodies), b)
+	}
+	if b := send("good"); len(bodies) != 1 || !arrived(b) || len(b.Storage) != 1 {
+		t.Errorf("second, after %d: %+v", len(bodies), b)
+	}
+	// After an update it is asked again.
+	client.unknown.Store("server_watch", time.Now())
+	if send("good"); len(bodies) != 2 {
+		t.Errorf("asked %d times", len(bodies))
 	}
 }
 
