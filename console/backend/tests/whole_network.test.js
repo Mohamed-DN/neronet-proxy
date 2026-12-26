@@ -375,6 +375,13 @@ describe('whole home networks', () => {
     assert.deepStrictEqual(await outdated(), [1, []]);
     await pool.query("UPDATE nodes SET node_capabilities = '{}' WHERE id = 'home-1'");
     assert.deepStrictEqual(await outdated(), [0, ['home-1']]);
+    // A gateway in a hidden sub-network has no name for whoever may not know of it: the phone's stands there.
+    await pool.query(
+      "INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-vault', $1, 'V', 'vault', TRUE)",
+      [ORG]
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-vault' WHERE id = 'home-1'");
+    assert.deepStrictEqual(await outdated(), [0, ['phone']]);
   });
 
   it('answers the simulator about an address of a home as the nodes would', async () => {

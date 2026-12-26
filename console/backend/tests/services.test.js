@@ -441,6 +441,25 @@ describe('services', () => {
     assert.strictEqual((await post(`/${id}/requests`, { minutes: 60 }, 'anna')).status, 404);
   });
 
+  it('says nothing of a device in a hidden sub-network, whomever the access is for', async () => {
+    const id = await make({ access: [person('anna')] });
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-svc-hidden', $1, 'Vault', 'vault', TRUE)`,
+      [ORG]
+    );
+    await pool.query(`UPDATE nodes SET compartment_id = 'cmp-svc-hidden' WHERE id = 'node-anna-phone'`);
+    const seen = async () => {
+      const [{ access }] = (await request(app).get('/api/services').set(as.admin)).body.services;
+      return access.map((a) => [a.subject, a.devices, a.other_subnet]);
+    };
+    assert.deepStrictEqual(await seen(), [['user', 0, false]]);
+    const all = (await pool.query('SELECT COUNT(*)::int AS n FROM nodes WHERE organization_id = $1', [ORG])).rows[0].n;
+    await post(`/${id}/access`, { subject: 'everyone', minutes: null }).expect(201);
+    const everyone = (await seen()).find(([subject]) => subject === 'everyone');
+    // Neither the server that offers it nor the hidden phone.
+    assert.deepStrictEqual(everyone.slice(1), [all - 2, false]);
+  });
+
   it('refuses a change that breaks a policy test, and writes nothing', async () => {
     await pool.query(
       `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
