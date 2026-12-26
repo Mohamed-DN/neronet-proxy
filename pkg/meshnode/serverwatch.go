@@ -342,7 +342,7 @@ func writeWatchFile(path string, raw []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
+	defer func() { _ = os.Remove(f.Name()) }()
 	_, err = f.Write(raw)
 	if err == nil {
 		err = f.Sync()
@@ -460,7 +460,7 @@ func postWatchMessage(ctx context.Context, client *http.Client, m control.WatchM
 		}
 		return false, err
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	_, _ = io.CopyN(io.Discard, response.Body, 512)
 	if response.StatusCode/100 == 2 {
 		return false, nil
