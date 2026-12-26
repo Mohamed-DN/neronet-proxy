@@ -138,7 +138,29 @@ function invalidPriority({ priority }) {
   return { error: `priority must be a whole number from 1 to ${LAST_ORDER}`, code: 'invalid_priority' };
 }
 
-const TEXT_FIELDS = ['id', 'source_cidr', 'destination_cidr', 'protocol', 'action', 'description'];
+const TEXT_FIELDS = [
+  'id',
+  'source_cidr',
+  'destination_cidr',
+  'source_group_id',
+  'destination_group_id',
+  'protocol',
+  'action',
+  'description'
+];
+const ENDS = ['source', 'destination'];
+
+/** An end that a request gives twice: whichever was taken, somebody would read the other. */
+function twoAtOneEnd(rule) {
+  const end = ENDS.find((name) => rule[`${name}_group_id`] && (rule[`${name}_cidr`] ?? null) !== null);
+  return end ? { error: `give ${end}_cidr or ${end}_group_id, not both`, code: 'range_and_group' } : null;
+}
+
+/** The ranges a rule names, without the ends that are groups. */
+const rangesOf = (rule) =>
+  Object.fromEntries(
+    ENDS.filter((end) => !rule[`${end}_group_id`]).map((end) => [`${end}_cidr`, rule[`${end}_cidr`] || '0.0.0.0/0'])
+  );
 
 /** A text field that holds something else, or a NUL, which the database cannot store. */
 function invalidText(rule) {
@@ -153,12 +175,9 @@ function invalidText(rule) {
 function invalidRule(rule) {
   // Every field has a default, so anything that is not a rule would become one that allows everything.
   if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return { error: 'a rule must be an object' };
-  const text = invalidText(rule);
+  const text = invalidText(rule) || twoAtOneEnd(rule);
   if (text) return text;
-  const cidr = invalidCidr({
-    source_cidr: rule.source_cidr || '0.0.0.0/0',
-    destination_cidr: rule.destination_cidr || '0.0.0.0/0'
-  });
+  const cidr = invalidCidr(rangesOf(rule));
   if (cidr) return { error: cidr };
   const order = invalidPriority(rule);
   if (order) return order;
@@ -190,33 +209,42 @@ function invalidUpdate(existing, updates) {
     (key) => updates[key] === null || (updates[key] === '' && key !== 'description')
   );
   if (empty) return { error: `${empty} cannot be empty` };
+  const twice = twoAtOneEnd(updates);
+  if (twice) return twice;
+  const bare = ENDS.find(
+    (end) => updates[`${end}_group_id`] === null && !updates[`${end}_cidr`] && existing[`${end}_group_id`]
+  );
+  if (bare) return { error: `${bare}_cidr is needed when the group goes` };
   const states = ['protocol', 'port_start', 'port_end', 'action'].some((key) => updates[key] !== undefined);
-  if (states || updates.enabled) return invalidRule({ ...existing, ...updates });
+  if (states || updates.enabled)
+    return invalidRule({
+      ...existing,
+      ...ENDS.reduce((all, end) => ({ ...all, ...AclEngine.endOf(updates, end) }), {}),
+      ...withoutEnds(updates)
+    });
   const cidr = invalidCidr(updates);
   return cidr ? { error: cidr } : invalidPriority(updates);
 }
 
+const withoutEnds = (updates) =>
+  Object.fromEntries(Object.entries(updates).filter(([key]) => !/^(source|destination)_(cidr|group_id)$/.test(key)));
+
+const inWords = (rule) =>
+  `${AclEngine.endWords(rule, 'source')} -> ${AclEngine.endWords(rule, 'destination')} ${rule.action}`;
+
 // The rule as the audit row keeps it: enough to rebuild the change, nothing else.
 function ruleState(rule) {
   if (!rule) return null;
-  const {
-    id,
-    priority,
-    source_cidr,
-    destination_cidr,
-    protocol,
-    port_start,
-    port_end,
-    action,
-    description,
-    enabled,
-    organization_id
-  } = rule;
+  const { id, priority, protocol, port_start, port_end, action, description, enabled, organization_id } = rule;
   return {
     id,
     priority,
-    source_cidr,
-    destination_cidr,
+    ...Object.assign(
+      {},
+      ...ENDS.map((end) =>
+        rule[`${end}_group_id`] ? { [`${end}_group`]: rule[`${end}_group`] } : { [`${end}_cidr`]: rule[`${end}_cidr`] }
+      )
+    ),
     protocol,
     port_start,
     port_end,
@@ -291,7 +319,7 @@ router.post('/rules', requireAdministrator, async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: id,
       targetType: 'acl_rule',
-      message: `ACL rule ${id} created: ${created.source_cidr} -> ${created.destination_cidr} ${created.action}`,
+      message: `ACL rule ${id} created: ${inWords(created)}`,
       ipAddress: req.ip,
       metadata: { before: null, after: ruleState(created) }
     });
@@ -346,7 +374,7 @@ router.post('/rules/batch', requireAdministrator, async (req, res, next) => {
         actorUsername: req.user.username,
         targetId: rule.id,
         targetType: 'acl_rule',
-        message: `ACL rule ${rule.id} created: ${stored.source_cidr} -> ${stored.destination_cidr} ${stored.action}`,
+        message: `ACL rule ${rule.id} created: ${inWords(stored)}`,
         ipAddress: req.ip,
         metadata: { before: null, after: ruleState(stored) }
       });
@@ -457,7 +485,7 @@ router.put('/rules/:id', requireAdministrator, async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: req.params.id,
       targetType: 'acl_rule',
-      message: `ACL rule ${req.params.id} updated: ${updated.source_cidr} -> ${updated.destination_cidr} ${updated.action}`,
+      message: `ACL rule ${req.params.id} updated: ${inWords(updated)}`,
       ipAddress: req.ip,
       metadata: { before: ruleState(before), after: ruleState(updated) }
     });

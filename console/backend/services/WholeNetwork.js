@@ -200,15 +200,14 @@ const HOME = 2; // this home, or something in it
 function readRule(rule, service, { mapped: range, home, devices }) {
   const { parseCidr, portRangeOf } = acl();
   const protocol = String(rule.protocol || 'ALL').toUpperCase();
-  const to = parseCidr(rule.destination_cidr);
-  const from = parseCidr(rule.source_cidr);
-  if (rule.enabled === false || protocol === 'ICMP' || !to || !from) return [];
+  // A group is devices, never a part of a home.
+  const to = rule.destination_group_id ? null : parseCidr(rule.destination_cidr);
+  if (rule.enabled === false || protocol === 'ICMP' || (!to && !rule.destination_group_id)) return [];
   const { start, end } = portRangeOf(rule);
   const action = String(rule.action).toUpperCase() === 'ACCEPT' ? 'ACCEPT' : 'DROP';
   const everything = protocol === 'ALL' && start === 0 && end === 65535;
   const said = (cidr, level) => ({
     rule,
-    from,
     level,
     all: everything && cidr === service.mapped_network,
     says: { cidr, protocol, port_start: start, port_end: end, action }
@@ -218,12 +217,14 @@ function readRule(rule, service, { mapped: range, home, devices }) {
     const first = range.first + (to.first - at.first);
     return `${toAddress(first)}/${32 - Math.log2(to.last - to.first + 1)}`;
   };
-  const inside = [home, range].filter((at) => holds(at, to)).map((at) => said(part(at), HOME));
-  if (inside.length > 0) return inside;
-  if (holds(to, home)) return [said(service.mapped_network, AROUND)];
-  if (holds(to, range)) return [said(service.mapped_network, DEVICES)];
+  if (to) {
+    const inside = [home, range].filter((at) => holds(at, to)).map((at) => said(part(at), HOME));
+    if (inside.length > 0) return inside;
+    if (holds(to, home)) return [said(service.mapped_network, AROUND)];
+    if (holds(to, range)) return [said(service.mapped_network, DEVICES)];
+  }
   // Whoever is kept away from the device altogether does not get past it either. A single port of it is no port of the home.
-  const named = devices.filter((address) => to.first <= address && address <= to.last).length;
+  const named = devices.filter((address) => acl().covers(rule, 'destination', address)).length;
   const counts = action === 'DROP' ? named > 0 : named > 0 && named === devices.length;
   return everything && counts ? [said(service.mapped_network, DEVICES)] : [];
 }
@@ -239,15 +240,15 @@ function judgeOf(stored, service, carriers) {
   const about = {
     mapped: split(service.mapped_network),
     home: split(service.lan_network),
-    devices: carriers.map(toInt)
+    devices: carriers
   };
   const read = stored.flatMap((rule) => readRule(rule, service, about));
+  const asks = (rule, source) => acl().covers(rule, 'source', source);
   return (source) => {
-    const address = toInt(source);
     const out = [];
     let opened = false; // by a rule that names the home less closely than one can
     for (const entry of read) {
-      if (address < entry.from.first || address > entry.from.last) continue;
+      if (!asks(entry.rule, source)) continue;
       if (!opened) {
         opened = entry.says.action === 'ACCEPT' && entry.level < HOME;
         out.push(entry);
@@ -319,7 +320,7 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
   );
   if (services.length === 0) return [];
   const { rows: grants } = await client.query(
-    'SELECT service_id, subject, user_id, node_id FROM service_grants WHERE service_id = ANY($1) ORDER BY id',
+    'SELECT service_id, subject, user_id, node_id FROM service_admissions WHERE service_id = ANY($1) ORDER BY id',
     [services.map((s) => s.id)]
   );
   const { rows: nodes } = await client.query(

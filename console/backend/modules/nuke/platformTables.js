@@ -54,6 +54,8 @@ const ERASED = [
   'invitations',
   'acl_policy_tests',
   'acl_rules',
+  'access_group_members',
+  'access_groups',
   'compartment_peerings',
   'compartments',
   'name_filters',

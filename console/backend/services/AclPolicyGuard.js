@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
+const { withMembers } = require('./AccessGroups');
 
 // 0x0A1C0028: "ACL", ADR 0028. Any constant works as long as only this guard takes it.
 const LOCK_KEY = 0x0a1c0028;
@@ -53,6 +54,12 @@ async function locked(fn) {
   }
 }
 
+/** A group, or a range; without either it is everything. */
+const normalEnd = (rule, end) =>
+  rule[`${end}_group_id`]
+    ? { [`${end}_group_id`]: rule[`${end}_group_id`] }
+    : { [`${end}_cidr`]: rule[`${end}_cidr`] || '0.0.0.0/0' };
+
 /** A rule in the shape AclEngine stores and evaluates, from a request body. */
 function normalizeRule(rule, organizationId) {
   const ports = AclEngine.portRangeOf(rule);
@@ -60,8 +67,8 @@ function normalizeRule(rule, organizationId) {
     id: rule.id,
     // Zero is refused today, but an older rule can hold it and is judged by it.
     priority: Number(rule.priority ?? 100),
-    source_cidr: rule.source_cidr || '0.0.0.0/0',
-    destination_cidr: rule.destination_cidr || '0.0.0.0/0',
+    ...normalEnd(rule, 'source'),
+    ...normalEnd(rule, 'destination'),
     protocol: String(rule.protocol || 'ALL').toUpperCase(),
     port_start: ports.start,
     port_end: ports.end,
@@ -73,15 +80,20 @@ function normalizeRule(rule, organizationId) {
   };
 }
 
+/** One end of a stored rule alone; a group has no range to copy. */
+const withEnd = (rule, end) =>
+  rule[`${end}_group_id`] ? { [`${end}_group_id`]: rule[`${end}_group_id`] } : { [`${end}_cidr`]: rule[`${end}_cidr`] };
+
 /** The rule an update would leave, merged the way AclEngine.updateRule merges it. */
 function mergeUpdate(existing, updates) {
   const pick = (k) => (updates[k] !== undefined ? updates[k] : existing[k]);
+  const end = (name) => normalEnd({ ...withEnd(existing, name), ...AclEngine.endOf(updates, name) }, name);
   return normalizeRule(
     {
       id: existing.id,
       priority: pick('priority'),
-      source_cidr: pick('source_cidr'),
-      destination_cidr: pick('destination_cidr'),
+      ...end('source'),
+      ...end('destination'),
       protocol: pick('protocol'),
       port_start: pick('port_start'),
       port_end: pick('port_end'),
@@ -109,10 +121,9 @@ async function candidateRules(organizationId, change) {
   rules = rules.filter((r) => !removed.has(r.id));
 
   const added = change.rules || (change.kind === 'delete' ? [] : [change.rule]);
-  for (const r of added) {
-    const applies = r.organization_id === null || r.organization_id === organizationId;
-    if (r.enabled && applies) rules.push(r);
-  }
+  // A rule of the whole platform names no group, so the members are those of this organisation.
+  const applying = added.filter((r) => r.organization_id === null || r.organization_id === organizationId);
+  rules.push(...(await withMembers(applying, organizationId)).filter((r) => r.enabled));
   return AclEngine.withServices(rules);
 }
 

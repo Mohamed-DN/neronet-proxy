@@ -10,6 +10,7 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
 const { steadyMs } = require('../utils/steadyClock');
 const ServiceNames = require('./ServiceNames');
+const AccessGroups = require('./AccessGroups');
 
 const DEFAULT_ORG = 'org-default';
 /** Before every stored rule, whose lowest order number is 0. */
@@ -57,7 +58,7 @@ async function blocksOf(organizationId, client = getPgPool()) {
             g.subject, g.user_id, device.overlay_ipv4 AS device_address
        FROM services s
        JOIN nodes host_node ON host_node.id = s.node_id AND COALESCE(host_node.organization_id, '${DEFAULT_ORG}') = $1
-       LEFT JOIN service_grants g ON g.service_id = s.id
+       LEFT JOIN service_admissions g ON g.service_id = s.id
        LEFT JOIN nodes device ON device.id = g.node_id AND COALESCE(device.organization_id, '${DEFAULT_ORG}') = $1
       WHERE s.organization_id = $1 AND host_node.overlay_ipv4 IS NOT NULL AND s.port IS NOT NULL
       ORDER BY s.id, g.id`,
@@ -120,16 +121,16 @@ function admit(rules) {
 
 /** For the port of a service: the stored rule that drops what an address sends there, or null. */
 function dropFor(stored, { destination_cidr: destination, protocol, port_start: port }) {
-  const { cidrContains, portRangeOf } = require('./AclEngine');
+  const { covers, portRangeOf } = require('./AclEngine');
   const address = destination.split('/')[0];
   const deciding = stored.filter((rule) => {
     const { start, end } = portRangeOf(rule);
     const same = ['ALL', protocol].includes(String(rule.protocol || 'ALL').toUpperCase());
-    return same && port >= start && port <= end && cidrContains(rule.destination_cidr, address);
+    return same && port >= start && port <= end && covers(rule, 'destination', address);
   });
   if (!deciding.some((rule) => rule.action === 'DROP')) return () => null;
   return (source) => {
-    const first = deciding.find((rule) => cidrContains(rule.source_cidr, source));
+    const first = deciding.find((rule) => covers(rule, 'source', source));
     return first && first.action === 'DROP' ? first : null;
   };
 }
@@ -146,7 +147,7 @@ async function screenOf(node, identities) {
   const { rows } = await client.query(
     `SELECT DISTINCT u.id, u.username AS name, s.dns_label
        FROM services s
-       LEFT JOIN service_grants g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
+       LEFT JOIN service_admissions g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
        LEFT JOIN users u ON (g.subject = 'everyone' OR u.id = g.user_id) AND g.id IS NOT NULL AND ${ACTIVE_MEMBER}
       WHERE s.organization_id = $1 AND s.node_id = $2 AND s.kind = 'desktop' AND s.protocol = 'TCP' AND s.port = $3
         AND s.lan_host IS NULL
@@ -518,10 +519,11 @@ async function writeGrant(client, service, { subject, id, minutes, forSpace = fa
   if (subject === 'user' && !(await require('./DevicePersonService').isMember(service.organization_id, id, client))) {
     throw refuse(404, 'no_such_person', 'no such person in the organisation');
   }
+  if (subject === 'group') await AccessGroups.requireGroup(client, service.organization_id, id);
   const { rows } = await client.query(
-    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by)
-     VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7)
-     ON CONFLICT (service_id, subject, user_id, node_id)
+    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by, group_id, group_organization_id)
+     VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7, $8, $9)
+     ON CONFLICT (service_id, subject, user_id, node_id, group_id)
      ${forSpace ? 'DO NOTHING' : 'DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by'}
      RETURNING *`,
     [
@@ -531,9 +533,12 @@ async function writeGrant(client, service, { subject, id, minutes, forSpace = fa
       subject === 'user' ? id : null,
       subject === 'device' ? id : null,
       minutes,
-      actorId
+      actorId,
+      subject === 'group' ? id : null,
+      subject === 'group' ? service.organization_id : null
     ]
   );
+  if (subject === 'group') await AccessGroups.refuseWithSpaces(client, service.id);
   if (forSpace && rows[0]) await client.query('INSERT INTO space_grants VALUES ($1)', [rows[0].id]);
   if (!forSpace && subject === 'user') {
     // Given by hand, it is no longer the space's, and no longer kept from the person either.
@@ -579,7 +584,7 @@ async function withdraw(organizationId, serviceId, grantId, { seesHidden }, { by
           [serviceId, rows[0].user_id]
         );
       }
-      return { service, grant: rows[0] };
+      return { service, grant: rows[0], still: await AccessGroups.stillLetIn(client, serviceId, rows[0]) };
     },
     { judged: byHand }
   );
@@ -617,10 +622,12 @@ async function list(organizationId, { seesHidden }) {
   );
   const ids = services.rows.map((s) => s.id);
   const grants = await pool.query(
-    `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name
+    `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name,
+            g.group_id, c.name AS group_name
        FROM service_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN nodes n ON n.id = g.node_id
+       LEFT JOIN access_groups c ON c.id = g.group_id
       WHERE g.service_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
-      ORDER BY g.subject <> 'everyone', LOWER(COALESCE(u.username, n.name)), g.id`,
+      ORDER BY g.subject <> 'everyone', g.subject <> 'group', LOWER(COALESCE(c.name, u.username, n.name)), g.id`,
     [ids, seesHidden]
   );
   const requests = await pool.query(
@@ -629,7 +636,10 @@ async function list(organizationId, { seesHidden }) {
       WHERE r.service_id = ANY($1) AND r.status = 'pending' ORDER BY r.created_at, r.id`,
     [ids]
   );
-  const reach = await reachOf(organizationId, services.rows);
+  const reach = await reachOf(organizationId, services.rows, {
+    seesHidden,
+    groups: grants.rows.map((g) => g.group_id)
+  });
   const homes = await homesOf(services.rows, seesHidden);
   // The devices to update, without those that the caller may not know of.
   const { rows: secret } = await pool.query(
@@ -711,7 +721,7 @@ async function homesOf(services, seesHidden) {
  * What an access comes to, for somebody who wonders why it does not work: how many devices it is for, how many get
  * through, and what keeps the others out.
  */
-async function reachOf(organizationId, services) {
+async function reachOf(organizationId, services, { seesHidden = true, groups = [] } = {}) {
   const pool = getPgPool();
   const AclEngine = require('./AclEngine');
   const stored = (await AclEngine.listRules(organizationId)).filter((r) => !r.service_id);
@@ -720,10 +730,11 @@ async function reachOf(organizationId, services) {
   const nodes = await pool.query(
     `SELECT id, overlay_ipv4 AS address, is_quarantined,
             COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment,
-            name, device_kind, gateway_node_id, node_capabilities
+            name, device_kind, gateway_node_id, node_capabilities, ${hiddenNode('nodes')} AS hidden
        FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
     [organizationId]
   );
+  const members = await AccessGroups.devicesOf(organizationId, [...new Set(groups.filter(Boolean))], pool);
   const hosts = new Map(nodes.rows.map((n) => [n.id, n]));
   const carriers = new Map();
   const served = await require('./ProfileGatewayService').resolver(organizationId);
@@ -745,13 +756,16 @@ async function reachOf(organizationId, services) {
         : dropFor(stored, { destination_cidr: `${s.address}/32`, protocol: s.protocol, port_start: s.port })
     ])
   );
-  return (service, { subject, user_id: userId, node_id: nodeId }) => {
+  const stands = {
+    everyone: () => true,
+    user: (n, g) => people.get(n.id)?.person_id === g.user_id,
+    device: (n, g) => n.id === g.node_id,
+    // A device the caller may not know of is not counted among those of a group either.
+    group: (n, g) => (seesHidden || !n.hidden) && members.get(g.group_id).nodes.has(n.id)
+  };
+  return (service, entry) => {
     const host = hosts.get(service.node_id);
-    const devices = nodes.rows.filter(
-      (n) =>
-        n.id !== service.node_id &&
-        (subject === 'everyone' || (subject === 'user' ? people.get(n.id)?.person_id === userId : n.id === nodeId))
-    );
+    const devices = nodes.rows.filter((n) => n.id !== service.node_id && stands[entry.subject](n, entry));
     const kept = { rule: null, subnet: false };
     const outdated = new Set();
     let open = 0;
@@ -800,7 +814,7 @@ async function listFor(organizationId, userId, isAdministrator) {
        FROM services s
        JOIN nodes n ON n.id = s.node_id
        JOIN organizations o ON o.id = s.organization_id
-       LEFT JOIN service_grants g ON g.service_id = s.id
+       LEFT JOIN service_admissions g ON g.service_id = s.id
         AND (g.subject = 'everyone' OR g.user_id = $2 OR g.node_id = ANY($3))
       WHERE s.organization_id = $1
       GROUP BY s.id, n.id, o.id
@@ -1041,6 +1055,7 @@ function stopSweeper() {
 }
 
 module.exports = {
+  change,
   KINDS,
   NETWORK,
   changeCarrier,

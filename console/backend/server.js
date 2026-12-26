@@ -45,6 +45,7 @@ const compartmentsRoutes = require('./routes/compartments');
 const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
+const groupsRoutes = require('./routes/groups');
 const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
@@ -127,6 +128,7 @@ function createApp() {
   app.use('/api/connection-order', connectionOrderRoutes);
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
+  app.use('/api/groups', groupsRoutes);
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);

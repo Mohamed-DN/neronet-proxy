@@ -19,6 +19,9 @@ person, whose account others may watch. Here it only meant that whoever forgot i
 3. **Checking in** takes the phrase, as before.
 4. **Every change is told** to all platform administrators as an alert, also to whoever made it, since it may be somebody else
    with their password. It is in the audit trail too. The switch goes with the account of whoever set it, and that is told as well.
+   Not when that account goes by a duress password: an alert could show up on a second phone in the same hands. The trail has it.
+   The last administrator's account is locked then and not deleted, and the switch stays: with nobody left to check in, the
+   server erases itself at the deadline.
 5. **It is announced in three places**, to platform administrators only:
    - an alert each day on their phones and computers, from when a quarter of the time is left, a week at most;
    - a red line on the overview, from the first alert on, with a link to the check-in;
