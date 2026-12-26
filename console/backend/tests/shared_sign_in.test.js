@@ -493,6 +493,8 @@ describe('the shared sign-in', () => {
     it('waits for an administrator when the key is a new one', async () => {
       const sub = person([MEMBER]);
       let session = await signIn(sub);
+      const second = person([MEMBER]);
+      const signInBefore = await signIn(second);
       const { kid } = idp.changeKey();
       const refused = await signIn(sub);
       assert.deepEqual([refused.status, refused.body.code], [401, 'new_key']);
@@ -501,6 +503,14 @@ describe('the shared sign-in', () => {
       const state = (await call('get', `${BASE}/connection`, boss.body.token)).body;
       assert.equal(state.trouble, 'new_key');
       assert.ok(!state.keys.some((k) => k.kid === kid));
+      // After it the person reads the reason, and not that NeroID could not be reached.
+      await query(
+        `UPDATE provider_sign_ins SET confirmed_at = NOW() - INTERVAL '16 minutes'
+          WHERE user_id = (SELECT id FROM users WHERE oidc_sub = $1) AND ended_at IS NULL`,
+        [second]
+      );
+      const ended = await refresh(signInBefore);
+      assert.deepEqual([ended.status, ended.body.code], [401, 'new_key']);
 
       const shown = await call('post', `${BASE}/connection/look`, boss.body.token, { issuer_url: idp.issuer });
       const accept = (keys) =>

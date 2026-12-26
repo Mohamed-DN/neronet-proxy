@@ -229,7 +229,7 @@ async function judge(row, config, idToken, askedAt) {
   } catch (err) {
     if (Oidc.TROUBLES.includes(err.code)) {
       await Oidc.noteTrouble(config, err.code);
-      return unanswered(row, err.message);
+      return unanswered(row, err.message, err.code);
     }
     if (!(err instanceof Oidc.OidcError)) throw err;
     return end(row, err.message, err.code);

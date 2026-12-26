@@ -245,7 +245,7 @@ const mfaAccountLimiter = rateLimit({
 // Second-factor completion is metered per password-step challenge (its jti), not
 // per claimed username: the username in the body is ignored on this path, so the
 // login limiter alone let a password holder spray TOTP codes across fresh buckets.
-// A full-session caller has no challenge and is metered per address.
+// A full-session caller has no challenge: authenticatorCodeLimiter.
 const mfaChallengeLimiter = rateLimit({
   name: 'mfa-challenge',
   limit: 5,
@@ -275,6 +275,16 @@ const authenticatorSetupLimiter = rateLimit({
   windowMs: 15 * 60_000,
   failClosed: true,
   message: 'too many attempts to set up an authenticator; wait before trying again',
+  keyFn: (req) => `user:${req.mfaCaller.user.id}`
+});
+
+// The codes that confirm it, from a session.
+const authenticatorCodeLimiter = rateLimit({
+  name: 'authenticator-code',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many second-factor attempts; wait before trying again',
   keyFn: (req) => `user:${req.mfaCaller.user.id}`
 });
 
@@ -594,6 +604,7 @@ module.exports = {
   mfaAccountLimiter,
   mfaChallengeLimiter,
   authenticatorSetupLimiter,
+  authenticatorCodeLimiter,
   registerLimiter,
   invitationAcceptLimiter,
   enrolmentLimiter,

@@ -13,7 +13,8 @@ const {
   mfaAddressLimiter,
   mfaAccountLimiter,
   mfaChallengeLimiter,
-  authenticatorSetupLimiter
+  authenticatorSetupLimiter,
+  authenticatorCodeLimiter
 } = require('../middleware/rateLimit');
 const router = express.Router();
 const { getPgPool } = require('../db/index');
@@ -300,11 +301,11 @@ async function resolveMfaCaller(req) {
 // the new secret is held as pending; the one in use is untouched until /mfa/verify
 // confirms a code from the new one.
 async function identifyMfaCaller(req, res, next) {
+  // Whoever is nobody here counts as before a sign-in.
+  const refuse = (err) => mfaAccountLimiter(req, res, (limited) => next(limited || err));
   try {
     const caller = await resolveMfaCaller(req);
-    if (caller.error) {
-      return res.status(caller.error.status).json({ error: caller.error.message });
-    }
+    if (caller.error) return refuse(new SessionAuthorityError(caller.error.status, caller.error.message));
     req.mfaCaller = caller;
     if (!caller.passwordStepOnly) {
       req.user = req.user || caller.user;
@@ -312,12 +313,20 @@ async function identifyMfaCaller(req, res, next) {
     }
     return next();
   } catch (err) {
-    return next(err);
+    return refuse(err);
   }
 }
 
 const fromSession = (req) => !req.mfaCaller.passwordStepOnly;
-const limitSetup = (req, res, next) => (fromSession(req) ? authenticatorSetupLimiter(req, res, next) : next());
+// Who is signed in counts for themselves. A house or an office is behind one address, and with it as the count the third
+// person of a family who sets up an authenticator was sent away.
+const limit =
+  (inSession, ...atSignIn) =>
+  (req, res, next) =>
+    (fromSession(req) ? [inSession] : atSignIn).reduceRight(
+      (then, limiter) => (err) => (err ? next(err) : limiter(req, res, then)),
+      next
+    )();
 const confirmAuthenticator = requireOwnPassword({
   field: 'current_password',
   eventType: 'AUTH_MFA_SETUP_REJECTED',
@@ -326,7 +335,12 @@ const confirmAuthenticator = requireOwnPassword({
   when: fromSession
 });
 
-const startEnrolment = [mfaAddressLimiter, mfaAccountLimiter, identifyMfaCaller, limitSetup, confirmAuthenticator];
+const startEnrolment = [
+  mfaAddressLimiter,
+  identifyMfaCaller,
+  limit(authenticatorSetupLimiter, mfaAccountLimiter),
+  confirmAuthenticator
+];
 router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
   try {
     const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
@@ -364,12 +378,10 @@ router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
 //   it and completes the sign-in.
 // - Full session: a code from the pending authenticator replaces the enrolled one.
 // The password-step token is spent when it completes a sign-in.
-router.post('/mfa/verify', mfaAddressLimiter, mfaAccountLimiter, mfaChallengeLimiter, async (req, res, next) => {
+const limitCodes = limit(authenticatorCodeLimiter, mfaAccountLimiter, mfaChallengeLimiter);
+router.post('/mfa/verify', mfaAddressLimiter, identifyMfaCaller, limitCodes, async (req, res, next) => {
   try {
-    const caller = await resolveMfaCaller(req);
-    if (caller.error) {
-      return res.status(caller.error.status).json({ error: caller.error.message });
-    }
+    const caller = req.mfaCaller;
     const browser = browserOperation(req);
     const { session, confirmingPending } = await MfaSessionService.complete(
       caller,
