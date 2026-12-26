@@ -137,6 +137,33 @@ describe('FileServers', () => {
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-2/request', null]]));
   });
 
+  it('says what is left to do by hand, and whose a space was', async () => {
+    const stuck: ManagedSpace = {
+      ...SPACE,
+      status: 'closing',
+      stuck: true,
+      refused: { kind: 'close', why: 'not_ours' }
+    };
+    const missing: ManagedSpace = {
+      ...SPACE,
+      id: 'spc-2',
+      name: 'old',
+      status: 'closed',
+      missing: true,
+      user_id: null
+    };
+    const sent = renderWith([{ ...SERVER, spaces: [stuck, missing] }]);
+    expect(await screen.findByText('sudo nerofs space close anna')).toBeInTheDocument();
+    expect(screen.getByText(/NeroNet cannot close it/)).toBeInTheDocument();
+    expect(screen.getByText(/does not know it any more/)).toBeInTheDocument();
+    expect(screen.getByText(/anna, account deleted/)).toBeInTheDocument();
+    expect(screen.queryByText(/How to open it again/)).toBeNull();
+    const [first] = screen.getAllByRole('button', { name: 'Remove from the list' });
+    await userEvent.click(first!);
+    expect(sent()).toEqual([['DELETE', '/spc-1/request', null]]);
+    await expectNoAxeViolations(sent.container);
+  });
+
   it('asks for the own password only when the place changes', async () => {
     const sent = renderWith([SERVER]);
     await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));

@@ -42,7 +42,20 @@ function whole(value, field, min, max) {
 
 const sizeOf = (value) => whole(value, 'size_gib', 1, MAX_GIB);
 
-/** As NeroFS takes them. Which of these mean something to its machine is for the file server to say. */
+/**
+ * What NeroFS refuses as names of the machine (RESERVED in its spaces.rs), so that nobody waits for a yes that comes to
+ * nothing. The file server has the last word: it may refuse others.
+ */
+const RESERVED = new Set(
+  (
+    'admin administrator adm apt avahi backup bin closed daemon dbus everyone files games global gnats guest homes ipc irc kvm ' +
+    'list lp mail man messagebus nerofs nerofs-spaces neronet nerosmb nerosmb-spaces nerosmb-users netlogon news nobody nogroup ' +
+    'operator postgres print printers profiles proxy public root samba shadow shutdown sshd staff streams sudo sync sys sysvol ' +
+    'tty users uucp video wheel www-data'
+  ).split(' ')
+);
+
+/** As NeroFS takes them. */
 function spaceName(value) {
   if (typeof value !== 'string' || !/^[a-z][a-z0-9-]{0,18}[a-z0-9]$/.test(value) || value.endsWith('-deleted')) {
     throw bad('name must be 2 to 20 of a-z, 0-9 and -, beginning with a letter', 'invalid_name');
@@ -174,6 +187,7 @@ router.post(
   route(async (req, res) => {
     const body = bodyOf(req);
     if (typeof body.provider_id !== 'string' || !body.provider_id) throw bad('provider_id is required');
+    if (RESERVED.has(body.name)) throw bad('this name means something else on a file server', 'invalid_name');
     const wanted = { name: spaceName(body.name), sizeGib: sizeOf(body.size_gib), reason: reasonOf(body.reason) };
     const { space } = await FileSpaces.ask(orgOf(req), body.provider_id, {
       ...wanted,

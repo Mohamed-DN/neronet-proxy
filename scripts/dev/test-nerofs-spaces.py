@@ -8,6 +8,7 @@ program of NeroFS that fetches the orders, `nerofs-spaces run`. No node and no r
   password   its person sees the first password once
   size       another size reaches NeroFS
   closed     a closed space is closed in NeroFS, and still there
+  stuck      a program that lost its record closes nothing: NeroNet says so, orders it no more, and lets it be put away
   token      a token that was replaced fetches nothing more
 
 What makes accounts for phones, the SMB bridge, needs root and a machine of its own. A few lines here answer in its place,
@@ -103,12 +104,12 @@ socket = "{home}/socket/spaces.sock"
             'NEROFS_SPACES_SOCKET': str(self.work / 'spaces/socket/spaces.sock'),
             'NEROFS_BRIDGE_SOCKET': str(self.work / 'bridge.sock')})
 
-    def mine(self):
-        return self.api('GET', '/spaces/mine')['spaces'][0]
+    def mine(self, name='anna'):
+        return next((s for s in self.api('GET', '/spaces/mine')['spaces'] if s['name'] == name), {})
 
-    def in_nerofs(self):
+    def in_nerofs(self, name='anna'):
         """The line of the space in `nerofs space list`: name, number, open or closed, used, limit."""
-        return next((line for line in self.nerofs('space', 'list').stdout.splitlines() if line.startswith('anna ')), '')
+        return next((line for line in self.nerofs('space', 'list').stdout.splitlines() if line.startswith(name + ' ')), '')
 
 
 def refused(lab, method, path, body):
@@ -147,6 +148,24 @@ def main(lab):
     waited = until(lambda: lab.mine()['status'] == 'closed', PATIENCE)
     check('it is closed', waited is not None, lab.mine())
     check('in NeroFS too, and not gone', re.search(r'\bclosed\b', lab.in_nerofs()), lab.in_nerofs())
+
+    left = lab.api('POST', '/spaces', {'provider_id': server['id'], 'name': 'carla', 'size_gib': 1})['id']
+    check('a second one is made', until(lambda: lab.mine('carla')['status'] == 'open', PATIENCE) is not None)
+    lab.stop('nerofs-spaces')
+    (lab.work / 'orders/orders.json').unlink()
+    lab.program_up(server['token'])
+    waited = until(lambda: lab.mine('carla').get('missing') and lab.mine().get('missing'), PATIENCE)
+    check('without its record the program tells of no space, and NeroNet says that they are missing', waited is not None)
+    check('and concludes nothing from it', (lab.mine('carla')['status'], lab.mine()['status']) == ('open', 'closed'))
+    lab.api('POST', f'/spaces/{left}/close')
+    waited = until(lambda: lab.mine('carla').get('stuck'), PATIENCE)
+    check('a closing that is refused for good is told', waited is not None, lab.mine('carla'))
+    check('it is still open in NeroFS', re.search(r'\bopen\b', lab.in_nerofs('carla')), lab.in_nerofs('carla'))
+    lab.nerofs('space', 'close', 'carla')
+    check('its owner closes it there', re.search(r'\bclosed\b', lab.in_nerofs('carla')), lab.in_nerofs('carla'))
+    lab.api('DELETE', f'/spaces/{left}/request')
+    lab.api('DELETE', f'/spaces/{space}/request')
+    check('an administrator puts both away', not lab.mine('carla') and not lab.mine())
 
     lab.api('POST', f'/spaces/providers/{server["id"]}/token', own)
     second = lab.api('POST', '/spaces', {'provider_id': server['id'], 'name': 'bruno', 'size_gib': 1})['id']

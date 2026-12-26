@@ -188,19 +188,27 @@ function Server({
               <div className="min-w-0">
                 <p className="break-words text-body text-content">
                   {space.name}
-                  {space.username && <span className="text-ink-muted"> · {space.username}</span>}
+                  {space.username && (
+                    <span className="text-ink-muted">
+                      {' · '}
+                      {space.user_id ? space.username : t('personGone', { who: space.username })}
+                    </span>
+                  )}
                 </p>
                 <p className="text-caption text-ink-muted">
                   {usedOf(t, i18n.language, space)}
                   {space.status !== 'open' && ` · ${t(`status.${space.status as 'closed'}`)}`}
                   {space.resizing && ` · ${t('status.resizing')}`}
                 </p>
-                {(space.status === 'failed' || space.refused) && (
+                {(space.status === 'failed' || space.refused || space.missing) && (
                   <p className="text-caption text-warning">
-                    {space.status === 'failed' ? failureText(t, space.failure) : t('refused')}
+                    {space.status === 'failed'
+                      ? failureText(t, space.failure)
+                      : t(space.stuck ? 'stuck' : space.missing ? 'missing' : 'refused')}
                   </p>
                 )}
-                {space.status === 'closed' && mayDecide && (
+                {space.stuck && <CodeText copyable>{`sudo nerofs space close ${space.name}`}</CodeText>}
+                {space.status === 'closed' && !space.missing && mayDecide && (
                   <details className="text-caption text-ink-muted">
                     <summary className="cursor-pointer">{t('reopen')}</summary>
                     <CodeText copyable>
@@ -209,11 +217,12 @@ function Server({
                   </details>
                 )}
               </div>
-              {mayDecide && space.status === 'failed' && (
-                <Button size="sm" disabled={putAway.isPending} onClick={() => putAway.mutate(space.id)}>
-                  {t('putAway')}
-                </Button>
-              )}
+              {mayDecide &&
+                (space.status === 'failed' || space.stuck || (space.status === 'closed' && space.missing)) && (
+                  <Button size="sm" disabled={putAway.isPending} onClick={() => putAway.mutate(space.id)}>
+                    {t('putAway')}
+                  </Button>
+                )}
               {mayDecide && space.status === 'open' && (
                 <div className="flex gap-2">
                   <Button

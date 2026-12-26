@@ -38,6 +38,8 @@
     "appsBody": "Device name and system. Counted from when you disconnect them; 1 year if you never do.",
     "requests": "Invitations and requests for access",
     "decoys": "Which device tried a decoy",
+    "spaces": "Whose each file space is",
+    "spacesBody": "The name stays after the account, as long as the files may be there.",
     "log": "The log",
     "server": "Technical records of the web server",
     "serverBody": "Which page was asked for and when, without who asked.",

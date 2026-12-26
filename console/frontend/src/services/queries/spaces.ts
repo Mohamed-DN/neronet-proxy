@@ -20,6 +20,10 @@ interface SpaceState {
   resizing?: boolean;
   /** Its person has no password any more and waits for a new one. */
   password_asked_at?: string;
+  /** The file server does not list it any more. */
+  missing?: boolean;
+  /** NeroNet cannot close it: its owner has to, there. */
+  stuck?: boolean;
 }
 
 /** A space as its person sees it. Where it is comes only while it is open. */
@@ -65,7 +69,7 @@ export type FileServerFields = Pick<FileServer, 'name' | 'host' | 'max_gib' | 's
 
 /** Something is on its way to the file server, which looks every few seconds. */
 const moving = (spaces: readonly SpaceState[]) =>
-  spaces.some((s) => s.status === 'making' || s.status === 'closing' || s.resizing);
+  spaces.some((s) => s.status === 'making' || (s.status === 'closing' && !s.stuck) || s.resizing);
 const every = (spaces: readonly SpaceState[]) => (moving(spaces) ? 3_000 : 30_000);
 
 export function useMySpaces(): UseQueryResult<{ providers: SpaceOffer[]; spaces: MySpace[] }, Error> {

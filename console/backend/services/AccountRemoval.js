@@ -178,6 +178,11 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
         "DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'owner_global' AND status = 'active'",
         [userId]
       );
+      // Their files stay on the file servers. An administrator still has to know whose they are. Where there are none, no name stays.
+      await client.query(
+        "UPDATE spaces SET person_name = $2 WHERE user_id = $1 AND status IN ('making', 'open', 'closing', 'closed')",
+        [userId, user.username]
+      );
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
       const record = await recordAuditEvent(client, {
@@ -227,6 +232,19 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
       // Whoever imposes one locks this row too, so none can come in between.
       if (await CryptoShreddingService.hasActiveLegalHold(orgId, client)) {
         throw new RemovalError('legal_hold', 'A legal hold is active on this organisation: release it first');
+      }
+      // With the organisation its file servers are forgotten here, and nobody could close these any more.
+      await client.query('SELECT 1 FROM space_providers WHERE organization_id = $1 ORDER BY id FOR UPDATE', [orgId]);
+      const { rowCount: open } = await client.query(
+        `SELECT 1 FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+          WHERE p.organization_id = $1 AND s.status IN ('making', 'open', 'closing') LIMIT 1`,
+        [orgId]
+      );
+      if (open > 0) {
+        throw new RemovalError(
+          'open_spaces',
+          'File spaces of this organisation are still open: close them, or remove its file servers first'
+        );
       }
       const nodes = await client.query('SELECT id FROM nodes WHERE organization_id = $1 ORDER BY id FOR UPDATE', [
         orgId
