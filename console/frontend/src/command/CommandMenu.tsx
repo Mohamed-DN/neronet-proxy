@@ -122,7 +122,8 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
   }, []);
 
   const items = useMemo<Item[]>(() => {
-    const matches = (label: string) => needle === '' || label.toLowerCase().includes(needle);
+    // Word by word, so "add device" finds "Add a device".
+    const matches = (label: string) => needle.split(/\s+/).every((word) => label.toLowerCase().includes(word));
 
     const pages: Item[] = PAGE_IDS.filter((id) => canSee(id, role, features))
       .map((id) => ({
