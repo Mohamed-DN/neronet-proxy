@@ -23,6 +23,8 @@ tempo di ripristino dipende dalla dimensione del dump e dall'host: misura il tuo
 
 1. Ferma chi scrive sull'installazione danneggiata, se è ancora in piedi:
    `podman compose --profile backup stop backend backup`.
+   Con `NERONET_RESTART=always` un backend fermato riparte insieme al motore dei contenitori, anche a metà di un
+   ripristino: usa `rm --stop --force backend backup` al posto di `stop`, e `up -d backend` al posto di `start`.
 2. Sullo stesso host, o su uno nuovo con il `.env` dell'installazione recuperato dal
    suo archivio separato (restic non lo contiene), avvia lo stack con lo stesso nome
    di progetto e gli stessi segreti.

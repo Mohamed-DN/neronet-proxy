@@ -406,7 +406,7 @@ async function catchUp(id, since) {
   const pool = getPgPool();
   const { rows: open } = await pool.query(
     `SELECT open.* FROM (${OPEN}) open JOIN alerts_told a USING (subject)
-      WHERE a.finished_at IS NOT NULL AND a.told_at < $3`,
+      WHERE a.finished_at IS NOT NULL AND (a.told_at < $3 OR NOT a.reached)`,
     [settled(), EXIT_ROLES, since]
   );
   if (open.length === 0) return;

@@ -321,6 +321,30 @@ describe('alerts', () => {
     assert.deepStrictEqual(heard, [['owner', { kind: 'decoy', count: 1, language: 'it' }]], 'only the one of before');
   });
 
+  it('tells the first browser what a sweep marked for nobody while it was turned on', async () => {
+    await touch('t1');
+    const pool = require('../db/index').getPgPool();
+    const query = pool.query;
+    let added;
+    pool.query = async function (text, ...rest) {
+      const answer = await query.call(pool, text, ...rest);
+      if (text === 'SELECT 1 FROM alert_browsers LIMIT 1') {
+        pool.query = query;
+        assert.strictEqual(answer.rowCount, 0);
+        added = await AlertService.addBrowser('usr-alr-owner', ORG, newBrowser('owner'), {
+          label: 'Firefox',
+          language: 'it'
+        });
+      }
+      return answer;
+    };
+    await AlertService.sweep();
+    pool.query = query;
+    assert.deepStrictEqual(heard, []);
+    await AlertService.catchUp(added.id, added.since);
+    assert.deepStrictEqual(heard, [['owner', { kind: 'decoy', count: 1, language: 'it' }]]);
+  });
+
   it('tells once when several instances look at the same time', async () => {
     await turnOn('admin');
     await touch('t1');
