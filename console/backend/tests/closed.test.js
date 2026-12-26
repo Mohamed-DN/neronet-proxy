@@ -278,7 +278,14 @@ describe('a new version before its checks', () => {
     await pool.query(`INSERT INTO server_alive (seen_at) VALUES (NOW() - INTERVAL '10 minutes')
       ON CONFLICT (only_row) DO UPDATE SET seen_at = EXCLUDED.seen_at`);
     fs.writeFileSync(file(), 'closed');
-    await stop((await start()).child);
+    const closed = (await start()).child;
+    // It answers before it has looked at the database.
+    const told = () => pool.query("SELECT 1 FROM server_alive WHERE seen_at > NOW() - INTERVAL '5 minutes'");
+    for (let i = 0; (await told()).rowCount === 0; i++) {
+      assert.ok(i < 100, 'the copy is not told that it is alive');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await stop(closed);
     fs.writeFileSync(file(), 'checked');
     const { ask, up, child } = await start();
     assert.ok(!fs.existsSync(file()));
