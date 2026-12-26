@@ -161,18 +161,19 @@ and up to ten more of waiting. Devices with a direct path were not affected: the
   heartbeat gets through, and for 90 s after the first that does.
 
 Two devices behind carrier routers, 10 ms on each line, a call every fifth of a second
-(`scripts/dev/net-bench.py cuts`). Seconds from the return to the first answer, median and worst, of six cuts before and three
-after for the lines, and of 5 and 27 for the relays:
+(`scripts/dev/net-bench.py cuts`). Seconds from the return to the first answer, median and worst, of three to six cuts each,
+and of 30 for the relays that were off for 20 s:
 
 | What was away | For | Before | After |
 |---|---|---|---|
 | the line of the server with the relays | 20 s | 10.4, 15.0 | 2.6, 3.1 |
 | | 45 s | 24.3, 30.5 | 1.1, 1.6 |
-| | 90 s | 37.1, 59.7 | 2.1, 2.6 |
-| the line of one device | 20 s | 11.8, 13.0 | 1.6, 1.6 |
+| | 90 s | 37.1, 59.7 | 1.6, 2.6 |
+| the line of one device | 20 s | 11.8, 13.0 | 1.9, 2.6 |
 | | 45 s | 19.2, 24.0 | 1.1, 1.3 |
-| | 90 s | 23.3, 25.5 | 2.1, 2.1 |
+| | 90 s | 23.3, 25.5 | 2.1, 2.6 |
 | the relays alone, switched off | 20 s | 4.4, 4.6 | 2.1, 4.1 |
+| | 90 s | not measured | 2.4, 4.4 |
 
 An idle device on the relay sent and received 154 packets a minute instead of 143, and 2 % more bytes: the question goes out
 with WireGuard's own keepalive. The throughput over the relay did not change. All of this is simulated; no real line was cut.
