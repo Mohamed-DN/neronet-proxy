@@ -48,4 +48,4 @@ async function start() {
   setInterval(alive, 60_000).unref();
 }
 
-module.exports = { start };
+module.exports = { answer, start };

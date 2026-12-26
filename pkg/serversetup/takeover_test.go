@@ -34,7 +34,9 @@ type machine struct {
 	left       int    // commands until the power goes; negative is never
 	off        bool
 	said       []string
-	both       bool // two servers have run together
+	both       bool   // two servers have run together
+	word       string // in the file that keeps the new server's backend closed
+	open       bool   // the new server has answered people
 	folder     string
 	named      string            // a volume with a name of its own in the person's file, which no container holds
 	elsewhere  map[string]string // volumes that are a place somebody gave them
@@ -82,6 +84,9 @@ func (m *machine) does(line string, what func() (string, error)) (string, error)
 	m.left = max(m.left-2, -1)
 	if m.serves("home") && m.serves(Project) {
 		m.both = true
+	}
+	if m.serves(Project) && m.word != "trial" {
+		m.open = true
 	}
 	return out, err
 }
@@ -198,6 +203,19 @@ func (m *machine) run(line string, args []string) (string, error) {
 		}
 		if strings.Contains(line, "du -sk") {
 			return "2048\n" + m.free + "\n", nil
+		}
+		if at := regexp.MustCompile(`--volume (\S+_backend_data):/data`).FindStringSubmatch(line); at != nil {
+			switch {
+			case strings.Contains(line, "echo trial"):
+				m.word = "trial"
+			case strings.Contains(line, "echo checked"):
+				m.word = "checked"
+			case strings.Contains(line, "seq"):
+				m.word = ""
+			default:
+				return "", fmt.Errorf("what is %q?", line)
+			}
+			return "", nil
 		}
 		vols := regexp.MustCompile(`--volume (\S+):/old:ro --volume (\S+):/new `).FindStringSubmatch(line)
 		for _, c := range m.containers {
@@ -520,6 +538,12 @@ func TestAPowerCutAtEveryStepOfATakeover(t *testing.T) {
 			if !maps.Equal(before, oldData(m)) {
 				t.Fatalf("cut %d at %q: the old data has changed", cut, last)
 			}
+			if m.serves(Project) && m.word == "trial" {
+				t.Fatalf("cut %d at %q: the new server is still closed to people", cut, last)
+			}
+			if m.serves("home") && m.open {
+				t.Fatalf("cut %d at %q: what people did in the new server is lost", cut, last)
+			}
 			if m.serves("home") {
 				for _, c := range m.containers {
 					if c.policy != "unless-stopped" || c.project != "home" {
@@ -544,7 +568,7 @@ func TestAPowerCutAtEveryStepOfATakeover(t *testing.T) {
 }
 
 func TestATakeoverThatFailsGivesTheOldServerBack(t *testing.T) {
-	for _, refuse := range []string{"pull", " create ", "du -sk", "stop --time 60 " + id(6), "diff -r", " up ", "compose logs", "--profile backup up"} {
+	for _, refuse := range []string{"pull", " create ", "du -sk", "stop --time 60 " + id(6), "diff -r", " up ", "compose logs", "--profile backup up", "echo trial"} {
 		both(t, func(t *testing.T, podman bool) {
 			m := oldMachine(t, podman)
 			m.refuse = refuse
@@ -556,11 +580,35 @@ func TestATakeoverThatFailsGivesTheOldServerBack(t *testing.T) {
 			if s.Phase != "failed" || s.Record != nil || s.Log != "the reason" || !m.serves("home") || m.both {
 				t.Fatalf("%q: %+v, old %v", refuse, s, m.serves("home"))
 			}
+			if m.open {
+				t.Errorf("%q: people could use a server that went away again", refuse)
+			}
 			m.powered()
 			if !m.serves("home") {
 				t.Errorf("%q: the old server does not come back after a power cut", refuse)
 			}
 		})
+	}
+}
+
+// Once the new server may have opened, a fault leaves it: somebody may have blocked a stolen phone there.
+func TestATakeoverThatFailsAfterTheOpeningGoesOn(t *testing.T) {
+	m := oldMachine(t, false)
+	m.refuse = "echo checked"
+	i := openOn(t, t.TempDir(), m)
+	if err := i.TakeOver(ctxOf(t), "home"); err != nil {
+		t.Fatal(err)
+	}
+	s := finish(t, i)
+	if s.Phase != "failed" || s.Problem == nil || s.Problem.Code != "old_unsettled" || !m.serves(Project) || m.serves("home") {
+		t.Fatalf("%+v %+v, new %v", s, s.Problem, m.serves(Project))
+	}
+	m.refuse = ""
+	if err := i.Settle(ctxOf(t)); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "ready" || !m.serves(Project) || m.serves("home") || m.both {
+		t.Fatalf("%+v %+v", s, s.Problem)
 	}
 }
 
