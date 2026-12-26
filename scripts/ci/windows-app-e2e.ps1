@@ -51,7 +51,6 @@ $work = Join-Path $env:RUNNER_TEMP 'neronet-e2e'
 New-Item -ItemType Directory -Force $work | Out-Null
 $dest = Join-Path $env:ProgramFiles 'NeroNet'
 $state = Join-Path $env:ProgramData 'NeroNet\app'
-$pgPort = 55432
 $apiPort = 8081
 $console = "http://127.0.0.1:$apiPort"
 $echoPort = 9999
@@ -209,6 +208,14 @@ function FreeUdpPort {
   }
   throw 'no UDP port for the peer'
 }
+# The same is done with TCP ports. PostgreSQL then ends with "could not bind ... Permission denied".
+function FreeTcpPort {
+  foreach ($port in 55432, 45432, 35432, 25432) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
+    try { $listener.Start(); return $port } catch { Write-Host "TCP $port cannot be opened: $($_.Exception.Message)" } finally { $listener.Stop() }
+  }
+  throw 'no TCP port for PostgreSQL'
+}
 function SvcPid { return [int](Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").ProcessId }
 function SvcCommandLine { return (Get-CimInstance Win32_Service -Filter "Name='NeroNetApp'").PathName }
 
@@ -257,6 +264,7 @@ try {
   $pgdata = Join-Path $work 'pgdata'
   Set-Content -Path (Join-Path $work 'pwfile') -Value $pgPass -NoNewline
   if ((RunTimed (Join-Path $pgbin 'initdb.exe') @('-D', $pgdata, '-U', 'neronet', '--pwfile', (Join-Path $work 'pwfile'), '--auth=scram-sha-256', '-E', 'UTF8') 120) -ne 0) { throw 'initdb failed' }
+  $pgPort = FreeTcpPort
   if ((RunTimed (Join-Path $pgbin 'pg_ctl.exe') @('-D', $pgdata, '-o', "-p $pgPort -c listen_addresses=127.0.0.1", '-l', (Join-Path $work 'postgres.log'), '-w', 'start') 120) -ne 0) { TailLog (Join-Path $work 'postgres.log'); throw 'PostgreSQL did not start' }
   $env:PGPASSWORD = $pgPass
   if ((RunTimed (Join-Path $pgbin 'createdb.exe') @('-h', '127.0.0.1', '-p', "$pgPort", '-U', 'neronet', 'neronet_db') 60) -ne 0) { throw 'createdb failed' }
