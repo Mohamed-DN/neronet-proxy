@@ -382,7 +382,7 @@ func (h *house) run(line string, args []string) (string, error) {
 			h.marks[vols["/data"]] = "checked"
 		}
 	case strings.Contains(line, "--detach"):
-		h.boxes = append(h.boxes, &box{id: id(900 + len(h.said)), service: "forget", policy: "unless-stopped", running: true, volumes: vols})
+		h.boxes = append(h.boxes, &box{id: id(9000000 + len(h.said)), service: "forget", policy: "unless-stopped", running: true, volumes: vols})
 	default:
 		return "", fmt.Errorf("what is %q?", line)
 	}

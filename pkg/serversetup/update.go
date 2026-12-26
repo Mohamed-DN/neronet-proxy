@@ -1226,21 +1226,29 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 	if err := i.makeAgain(ctx, next, old); err != nil {
 		return errors.Join(files, err)
 	}
-	for _, c := range old {
-		way := slices.Contains(ways, c.Service)
-		if !c.Running || (way && i.closed()) {
+	// A command that was ended can still be carried out: something may be stopped after it was started here.
+	// After a cut in which only this program ended, the engine may still be at it for a while, so there is a second look.
+	looks := 1
+	if i.within == "settle" && next.Started != "" {
+		looks = 2
+	}
+	for tries := 1; looks > 0; {
+		off, err := i.startOld(ctx, next, old)
+		if err == nil && off == "" {
+			if looks--; looks > 0 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(15 * i.wait):
+				}
+			}
 			continue
 		}
-		if _, err := i.engine(ctx, "start", c.ID); err != nil && (!way || !i.closed()) {
-			return err
+		if tries++; tries > 3 {
+			return errors.Join(&Problem{Code: "old_not_running", Detail: off}, err)
 		}
 	}
 	for _, c := range old {
-		if c.Service == "backend" && !next.Broken {
-			if err := i.healthy(ctx, c.ID, math.MaxInt); err != nil {
-				return err
-			}
-		}
 		if policy := c.Policy; !i.podman && policy != "" {
 			if err := i.policy(ctx, policy, c.ID); err != nil && (!slices.Contains(ways, c.Service) || !i.closed()) {
 				return err
@@ -1256,6 +1264,46 @@ func (i *Installer) back(ctx context.Context, next *Next, keep bool) error {
 		return i.change(func(r *Record) { r.Copies = next.Project })
 	}
 	return nil
+}
+
+// startOld starts what ran of the old server, waits for its backend, and names what does not run after that.
+func (i *Installer) startOld(ctx context.Context, next *Next, old []oldContainer) (off string, err error) {
+	var ids, backend []string
+	for _, c := range old {
+		way := slices.Contains(ways, c.Service)
+		if !c.Running || (way && i.closed()) {
+			continue
+		}
+		if _, err := i.engine(ctx, "start", c.ID); err != nil && (!way || !i.closed()) {
+			return c.Service, err
+		}
+		switch {
+		case way, c.Service == "backend" && next.Broken:
+		case c.Service == "backend":
+			backend = append(backend, c.ID)
+			fallthrough
+		default:
+			ids = append(ids, c.ID)
+		}
+	}
+	for _, id := range backend {
+		if err := i.healthy(ctx, id, math.MaxInt); err != nil {
+			return "backend", err
+		}
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	now, err := i.inspect(ctx, ids...)
+	if err != nil {
+		return "", err
+	}
+	for _, c := range now {
+		if !c.State.Running {
+			return c.service(), nil
+		}
+	}
+	return "", nil
 }
 
 // clear deletes copies that could not be deleted when an update went back.
