@@ -28,7 +28,7 @@
   },
   "statusBanner": {
     "openTitle": "Open network",
-    "openDesc": "The first allow rule you add closes everything it does not allow. To close one device and leave the rest as it is, use \"Protect a device\".",
+    "openDesc": "Devices that no rule mentions can all reach each other. The first allow rule you add closes everything it does not allow. To close one device and leave the rest as it is, use \"Protect a device\".",
     "enforcedTitle": "Rules active"
   },
   "columns": {

@@ -7,6 +7,14 @@ import { Input } from './Input';
 
 const REASONS = ['own_password_needed', 'own_password_wrong', 'sign_in_again', 'authority_too_recent'];
 
+const reasonOf = (error: unknown) => {
+  const { status, code } = (error ?? {}) as { status?: number; code?: string | null };
+  return status === 429 ? 'too_many' : REASONS.find((known) => known === code);
+};
+
+/** Whether the field below tells what went wrong, so that the page does not say it a second time. */
+export const isAboutPassword = (error: unknown): boolean => reasonOf(error) !== undefined;
+
 /**
  * The password of the person at the console, asked again before something a stolen session must not do. With
  * `optional` it may stay empty: an account of a company's sign-in has none, and the server says what it wants instead. `error` is what the last
@@ -26,8 +34,7 @@ export function OwnPasswordField({
   label?: string;
 }) {
   const { t } = useTranslation('ui');
-  const { status, code } = (error ?? {}) as { status?: number; code?: string | null };
-  const reason = status === 429 ? 'too_many' : REASONS.find((known) => known === code);
+  const reason = reasonOf(error);
   // Signing out and in again helps only if NeroID asks who it is.
   useEffect(() => {
     if (reason === 'sign_in_again') askAgainNextTime();

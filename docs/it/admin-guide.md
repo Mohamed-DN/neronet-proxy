@@ -446,8 +446,8 @@ fino a quando.
 - Una regola che blocca vince sempre. Se qualcuno dell'elenco non riesce a entrare, la
   pagina dice perché: una regola, un'altra sotto-rete, un dispositivo bloccato, o nessun
   dispositivo che risulti suo.
-- Spunta «Su richiesta» per ricevere richieste.
-  Compaiono in cima alla pagina.
+- Spunta «Su richiesta» per ricevere richieste. Tutti nell'organizzazione vedono allora che esiste.
+  Le richieste compaiono in cima alla pagina.
 
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
 aprirlo. Per una cartella condivisa il pulsante mostra l'indirizzo e i passi per ogni tipo di dispositivo. Scrivi il nome

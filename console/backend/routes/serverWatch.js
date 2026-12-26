@@ -17,6 +17,15 @@ const route = (handler) => async (req, res, next) => {
     next(err);
   }
 };
+/** Also to turn it off: whoever has only a stolen session must not silence it first. */
+const ownPasswordFor = (what) =>
+  requireOwnPassword({
+    field: 'current_password',
+    eventType: 'SERVER_WATCH_REJECTED',
+    what,
+    severity: 'warn',
+    freshSignIn: true
+  });
 const show = async (req, res) => res.json(await ServerWatch.view(orgOf(req)));
 
 router.get('/', route(show));
@@ -27,13 +36,7 @@ router.put(
     typeof req.body?.node_id === 'string' && /^[\x21-\x7e]{1,255}$/.test(req.body.node_id)
       ? next()
       : res.status(400).json({ error: 'node_id names the device', code: 'invalid_request' }),
-  requireOwnPassword({
-    field: 'current_password',
-    eventType: 'SERVER_WATCH_REJECTED',
-    what: 'Device that watches the server not chosen',
-    severity: 'warn',
-    freshSignIn: true
-  }),
+  ownPasswordFor('Device that watches the server not chosen'),
   route(async (req, res) => {
     await ServerWatch.choose(orgOf(req), req.body.node_id, req.user, {
       proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
@@ -45,6 +48,7 @@ router.put(
 
 router.delete(
   '/',
+  ownPasswordFor('Watch over the server not turned off'),
   route(async (req, res) => {
     await ServerWatch.turnOff(orgOf(req), req.user, req.ip);
     await show(req, res);

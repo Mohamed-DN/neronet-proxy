@@ -4,7 +4,18 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import { useChangeServerWatch, useServerWatch, type ServerWatch } from '../../services/queries/serverWatch';
-import { Button, Card, CardHeader, Dialog, FormField, Input, OwnPasswordField, Select } from '../../ui';
+import {
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  Dialog,
+  FormField,
+  Input,
+  OwnPasswordField,
+  Select,
+  isAboutPassword
+} from '../../ui';
 
 function ChooseDialog({
   devices,
@@ -24,7 +35,7 @@ function ChooseDialog({
   const beside = devices.find((d) => d.id === id)?.beside ?? [];
   const failed = choose.error instanceof ApiError ? choose.error : null;
   const aboutCode = /^second_factor_(required|invalid)$/.test(failed?.code ?? '');
-  const aboutPassword = /^(own_password_|sign_in_again)/.test(failed?.code ?? '') || failed?.status === 429;
+  const aboutPassword = isAboutPassword(choose.error);
 
   return (
     <Dialog
@@ -95,9 +106,9 @@ function ChooseDialog({
 export function ServerWatchCard({ codes }: { codes: boolean }) {
   const { t } = useTranslation('settings');
   const { data } = useServerWatch();
-  const turnOff = useChangeServerWatch('DELETE');
+  const turnOff = useChangeServerWatch<object>('DELETE');
   const tryIt = useChangeServerWatch('POST');
-  const [choosing, setChoosing] = useState(false);
+  const [open, setOpen] = useState<'choose' | 'end' | null>(null);
   // An older control plane has none.
   if (!data?.devices) return null;
   const { watch, devices, anybody_hears: heard } = data;
@@ -107,9 +118,7 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
     ? nobody
       ? t('watch.nobodyHere')
       : because(t('watch.trialFailed'), tryIt.error)
-    : turnOff.isError
-      ? because(t('failed'), turnOff.error)
-      : trial && !trial.waiting && !trial.sent && t('watch.trialFailed');
+    : trial && !trial.waiting && !trial.sent && t('watch.trialFailed');
 
   return (
     <Card>
@@ -141,7 +150,14 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
                   {t('alerts.trial')}
                 </Button>
               )}
-              <Button variant="secondary" size="sm" loading={turnOff.isPending} onClick={() => turnOff.mutate()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  turnOff.reset();
+                  setOpen('end');
+                }}
+              >
                 {t('alerts.off')}
               </Button>
             </div>
@@ -149,7 +165,7 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
         )}
         {(!watch || watch.state === 'ended') &&
           (devices.length > 0 ? (
-            <Button variant="primary" onClick={() => setChoosing(true)}>
+            <Button variant="primary" onClick={() => setOpen('choose')}>
               {t('watch.choose')}
             </Button>
           ) : (
@@ -168,7 +184,24 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
           Boolean(trial?.sent) && <p role="status">{t('alerts.trialSent')}</p>
         )}
       </div>
-      {choosing && <ChooseDialog devices={devices} codes={codes} onClose={() => setChoosing(false)} />}
+      {open === 'choose' && <ChooseDialog devices={devices} codes={codes} onClose={() => setOpen(null)} />}
+      <ConfirmDialog
+        open={open === 'end'}
+        onOpenChange={(next) => !next && !turnOff.isPending && setOpen(null)}
+        title={t('watch.endTitle')}
+        description={t('watch.endBody')}
+        confirmLabel={t('alerts.off')}
+        busy={turnOff.isPending}
+        askPassword
+        passwordError={turnOff.error}
+        onConfirm={(password) => turnOff.mutate({ current_password: password }, { onSuccess: () => setOpen(null) })}
+      >
+        {turnOff.isError && !isAboutPassword(turnOff.error) && (
+          <p role="alert" className="text-body text-danger">
+            {because(t('failed'), turnOff.error)}
+          </p>
+        )}
+      </ConfirmDialog>
     </Card>
   );
 }

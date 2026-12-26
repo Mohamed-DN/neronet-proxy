@@ -240,14 +240,19 @@ describe('alerts on Telegram', () => {
 
     says(66, '/start');
     says(66, `/start ${'x'.repeat(22)}`);
-    const code = await link('admin', 5, { first_name: 'An\u202ena', last_name: 'B', username: 'anna_b' });
+    const code = await link('admin', 5, {
+      first_name: 'An\u202ena',
+      last_name: 'B @x\uFF20y',
+      username: 'anna_b'
+    });
     const { rows } = await pool.query('SELECT * FROM telegram_links');
     assert.ok(!JSON.stringify(rows).includes(code), 'only its hash is kept');
     assert.strictEqual((await call('admin', 'post', '/telegram/link/confirm')).status, 409, 'nobody came yet');
     says(67, `/start ${code}`, { first_name: 'Late' });
     assert.deepStrictEqual((await call('admin', 'get', '/telegram/link')).body, {
       state: 'came',
-      name: 'Anna B @anna_b'
+      name: 'Anna B xy',
+      username: 'anna_b'
     });
     assert.deepStrictEqual(
       written.map(([chat]) => chat),
@@ -271,7 +276,24 @@ describe('alerts on Telegram', () => {
     assert.ok(!/anna|Anna/.test(JSON.stringify(kept.rows)), 'the name is not kept');
 
     // Another chat of theirs takes its place.
-    await linked('admin', 6);
+    await pool.query(
+      `INSERT INTO alert_browsers (id, organization_id, user_id, endpoint_hash, subscription, label, language)
+       SELECT 'alr-full-' || n, organization_id, user_id, 'full-' || n, subscription, 'Full', language
+         FROM alert_browsers, generate_series(1, 19) n WHERE id = $1`,
+      [id]
+    );
+    await link('admin', 6, { first_name: 'Anna' });
+    assert.deepStrictEqual((await call('admin', 'get', '/telegram/link')).body, {
+      state: 'came',
+      name: 'Anna',
+      username: null
+    });
+    assert.strictEqual(
+      (await call('admin', 'post', '/telegram/link/confirm')).status,
+      200,
+      'also with every place taken'
+    );
+    await pool.query("DELETE FROM alert_browsers WHERE label = 'Full'");
     assert.strictEqual((await call('admin', 'get', '')).body.browsers.length, 1);
   });
 
@@ -372,8 +394,12 @@ describe('alerts on Telegram', () => {
     await setBot();
     await linked('admin', 5);
     assert.strictEqual((await call('admin', 'delete', '/telegram')).status, 403);
-    assert.deepStrictEqual((await call('owner', 'delete', '/telegram')).body, { telegram: null });
-    assert.strictEqual((await call('owner', 'delete', '/telegram')).status, 404);
+    const without = await call('owner', 'delete', '/telegram');
+    assert.deepStrictEqual([without.status, without.body.code], [400, 'own_password_needed']);
+    assert.strictEqual((await pool.query('SELECT 1 FROM alert_browsers')).rowCount, 1);
+    const own = { current_password: OWN_PASSWORD };
+    assert.deepStrictEqual((await call('owner', 'delete', '/telegram', own)).body, { telegram: null });
+    assert.strictEqual((await call('owner', 'delete', '/telegram', own)).status, 404);
     for (const table of ['telegram_bot', 'telegram_links', 'alert_browsers']) {
       assert.strictEqual((await pool.query(`SELECT 1 FROM ${table}`)).rowCount, 0, table);
     }
