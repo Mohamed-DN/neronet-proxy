@@ -20,8 +20,9 @@ const PREFIX = 'nero_neronet_open_';
 const ASK_MINUTES = 5;
 /** An answer made longer ago than this, or later than now by more than a clock may be wrong, is none. */
 const ANSWER_SECONDS = 120;
+// An answer names every person once more for each group, and has to stay under what OidcProtocol reads of one.
 const MOST_PEOPLE = 1000;
-const MOST_GROUPS = 50;
+const MOST_GROUPS = 5;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 const partsOf = (all, size) =>
