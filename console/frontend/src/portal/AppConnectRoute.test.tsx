@@ -192,7 +192,7 @@ describe('AppConnectRoute', () => {
   it('denies without typing the code or any second factor', async () => {
     const user = userEvent.setup();
     await reachReview(user);
-    await user.click(screen.getByRole('button', { name: /^deny$/i }));
+    await user.click(screen.getByRole('button', { name: /^refuse$/i }));
     expect(await screen.findByRole('heading', { name: /you denied it/i })).toBeInTheDocument();
     expect(calls('/device/deny')).toEqual([{ user_code: 'abcd-efgh' }]);
   });

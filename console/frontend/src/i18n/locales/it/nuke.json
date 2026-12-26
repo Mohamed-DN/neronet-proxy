@@ -18,10 +18,8 @@
     "unknown": "Non noto",
     "legalHolds": "Blocchi legali attivi",
     "holdsBlocked": "Cancellazioni bloccate dalla legge",
-    "noHolds": "Nessun blocco attivo",
     "dualAuthGate": "Richieste in attesa",
     "pendingAuth": "In attesa del secondo amministratore",
-    "allClear": "Nessuna azione richiesta",
     "deadManSwitch": "Conto alla rovescia",
     "armed": "Attivo e in controllo",
     "disarmed": "Inattivo"

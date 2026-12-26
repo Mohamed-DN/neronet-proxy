@@ -258,15 +258,17 @@
     "others": "Devices in hidden sub-networks that do not have it are left out too.",
     "askTitleOthers": "Only connections protected this way?",
     "askYesOthers": "Switch it on",
-    "without": "These do not have it yet: {{names}}. Update NeroNet on them.",
-    "out": "These cannot reach your other devices until you update them: {{names}}.",
     "only": "Protected connections only",
     "askTitle": "Leave these devices out?",
     "askBody": "{{names}} will no longer reach your other devices until you update NeroNet on them.",
     "askYes": "Leave them out",
     "phones": "Phones that go through {{names}} lose the other devices too.",
     "more": "{{names}} and {{count}} more",
-    "loadError": "Could not load the devices"
+    "loadError": "Could not load the devices",
+    "without_one": "{{count}} device to update",
+    "without_other": "{{count}} devices to update",
+    "out_one": "{{count}} device cannot reach the others until you update it",
+    "out_other": "{{count}} devices cannot reach the others until you update them"
   },
   "programs": {
     "title": "Keys for other programs",

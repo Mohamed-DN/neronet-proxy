@@ -528,12 +528,12 @@ export default function NukeRoute() {
           <Stat
             label={t('stats.legalHolds')}
             value={overview?.active_legal_holds ?? legalHolds.filter((h) => h.active).length}
-            note={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : t('stats.noHolds')}
+            note={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : undefined}
           />
           <Stat
             label={t('stats.dualAuthGate')}
             value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
-            note={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : t('stats.allClear')}
+            note={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : undefined}
           />
           <Stat label={t('stats.deadManSwitch')} value={dmsLabel(overview?.owner_dms_armed)} hint={t('switch.hint')} />
         </div>

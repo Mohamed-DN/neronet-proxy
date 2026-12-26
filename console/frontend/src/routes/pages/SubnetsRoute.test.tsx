@@ -236,7 +236,7 @@ describe('Sub-networks: plain language and honest failures', () => {
     await expectNoAxeViolations(container);
   });
 
-  it('says why a sub-network cannot be linked when there is no other one', async () => {
+  it('offers no link when there is no other sub-network', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -251,8 +251,8 @@ describe('Sub-networks: plain language and honest failures', () => {
 
     renderSubnets();
 
-    expect(await screen.findByRole('button', { name: 'Connect' })).toBeDisabled();
-    expect(screen.getByText('There is no other sub-network to link.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add devices' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
   });
 
   it('the delete dialog does not say the change cannot be undone', async () => {

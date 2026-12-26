@@ -228,7 +228,7 @@ export default function RiskRoute() {
           rowKey={(row) => row.node_id}
           empty={
             rows.length === 0 ? (
-              <EmptyState body={t('empty.leaderboard')} />
+              <EmptyState title={t('empty.leaderboard')} />
             ) : (
               <FilteredEmptyState
                 title={t('filter.emptyTitle')}
@@ -247,7 +247,7 @@ export default function RiskRoute() {
           {eventsQuery.error && !eventsQuery.data ? (
             <ErrorState title={t('error.feed')} error={eventsQuery.error} onRetry={() => void eventsQuery.refetch()} />
           ) : (eventsQuery.data ?? []).length === 0 ? (
-            <EmptyState body={t('empty.feed')} />
+            <EmptyState title={t('empty.feed')} />
           ) : (
             <RowList label={t('feed')}>
               {(eventsQuery.data ?? []).map((event: RiskEvent) => {

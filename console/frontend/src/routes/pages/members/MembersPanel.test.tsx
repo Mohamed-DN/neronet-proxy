@@ -233,7 +233,7 @@ describe('MembersPanel', () => {
     list.focus();
     await user.keyboard('o');
     const dialog = await screen.findByRole('dialog', { name: 'Change the role of marco?' });
-    expect(dialog).toHaveTextContent('From Member to Owner.');
+    expect(dialog).toHaveTextContent('From Person to Owner.');
     expect(sent).toEqual([]);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(list).toHaveFocus());
@@ -313,7 +313,7 @@ describe('MembersPanel', () => {
       return names;
     };
     expect(await roles('marco')).toEqual(['Owner', 'Viewer']);
-    expect(await roles('ada')).toEqual(['Owner', 'Member']);
+    expect(await roles('ada')).toEqual(['Owner', 'Person']);
     expect(await roles('luca')).toHaveLength(5);
     expect(screen.getAllByText('NeroID decides it')).toHaveLength(1);
   });

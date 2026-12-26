@@ -24,7 +24,6 @@
     "unknownBadge": "Unknown which fields are protected",
     "emptyBadge": "Nothing to check yet",
     "tamperedBadge": "Possible tampering",
-    "eventsHint": "Changes can be detected: each entry is linked to the one before",
     "checkpointsHint": "Signed with the system key",
     "siemHint": "Systems receiving events",
     "adminOnlyHint": "Verification available to the platform administrator only",

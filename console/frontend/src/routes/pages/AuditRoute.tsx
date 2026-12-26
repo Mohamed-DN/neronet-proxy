@@ -392,7 +392,7 @@ export default function AuditRoute() {
 
       {/* Stats Cards Grid */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-        <Stat label={t('stats.totalEvents')} value={events.length} hint={t('stats.eventsHint')} />
+        <Stat label={t('stats.totalEvents')} value={events.length} />
         <Stat
           label={t('stats.chainStatus')}
           value={

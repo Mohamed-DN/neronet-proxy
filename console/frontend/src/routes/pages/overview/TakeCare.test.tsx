@@ -62,7 +62,7 @@ describe('what somebody has to see to, on the overview', () => {
   it('shows how to turn them on on a phone, when they reach a computer only', async () => {
     show({ ...mine, anybody_hears: true, phone_hears: false }, { servers: [] });
     expect(await screen.findByText('Alerts reach no phone')).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on on the phone' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on by phone' }));
     const dialog = await screen.findByRole('dialog', { name: 'Alerts on the phone' });
     expect(dialog).toHaveTextContent(/Add to Home Screen/);
     expect(

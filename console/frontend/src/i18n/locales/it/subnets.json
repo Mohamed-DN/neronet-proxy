@@ -59,6 +59,5 @@
   },
   "failed": "Non è cambiato nulla",
   "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare la prima sotto-rete.",
-  "addFirst": "Aggiungi un dispositivo",
-  "connectNone": "Non ci sono altre sotto-reti da collegare."
+  "addFirst": "Aggiungi un dispositivo"
 }
