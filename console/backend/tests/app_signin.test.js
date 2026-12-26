@@ -523,6 +523,10 @@ describe('app sign-in by device code', () => {
       assert.strictEqual((await request(app).get(`${base}/app/me`).set(bearer(one.body.access_token))).status, 200);
       // The first access token stops working once rotated.
       assert.strictEqual((await request(app).get(`${base}/app/me`).set(bearer(r.tokens.access_token))).status, 401);
+      // While the app stands, its device proves its key again with nothing else (ADR 0017).
+      const proved = await register(app, { public_key_hex: r.key, role: 'CLIENT_ORIGIN' });
+      assert.strictEqual(proved.status, 200);
+      assert.strictEqual(proved.body.assigned_node_id, r.grant.node_id);
       // The day-long window for a lost response is over: the old token again, even signed, is a replay.
       await pool.query("UPDATE app_sessions SET rotated_at = NOW() - INTERVAL '25 hours' WHERE node_id = $1", [
         r.grant.node_id
