@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -457,7 +458,7 @@ func TestAServerStartedByHandIsTakenOver(t *testing.T) {
 			t.Error("there is a second place for certificates")
 		}
 		over, _ := os.ReadFile(filepath.Join(dir, overlay))
-		if !strings.Contains(string(over), filepath.Join("certs", "server.key")) || strings.Contains(string(over), "ports:") {
+		if !strings.Contains(string(over), strings.Trim(strconv.Quote(filepath.Join("certs", "server.key")), `"`)) || strings.Contains(string(over), "ports:") {
 			t.Errorf("the overlay:\n%s", over)
 		}
 		m.powered()
