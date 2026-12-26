@@ -761,6 +761,14 @@ paths:
           description: "`telegram_no_answer`"
     delete:
       summary: Forget the bot and every chat linked with it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
       responses:
         "200":
           description: Forgotten
@@ -784,7 +792,7 @@ paths:
       summary: How far that is. The bot listens only when this is asked
       responses:
         "200":
-          description: "`state` (`none`, `waiting`, `came`), the `name` of who came, and `trouble` when Telegram cannot be read"
+          description: "`state` (`none`, `waiting`, `came`), the `name` that who came chose and their `username` or null, and `trouble` when Telegram cannot be read"
     delete:
       summary: Give it up
       responses:
@@ -826,6 +834,14 @@ paths:
           description: "`cannot_watch`: blocked, or its NeroNet is too old"
     delete:
       summary: Turn it off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
       responses:
         "200":
           description: As GET

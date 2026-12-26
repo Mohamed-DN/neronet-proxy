@@ -170,7 +170,11 @@
       "telegram_bot_in_use": "Another program reads the messages of this bot. Stop it there for a moment, or make a bot of its own for NeroNet.",
       "telegram_no_answer": "The server cannot reach Telegram. Check that it gets out to the Internet, and try again."
     },
-    "linkPhone": "Open Telegram, tap Start, then come back here."
+    "linkPhone": "Open Telegram, tap Start, then come back here.",
+    "username": "User name: {{name}}",
+    "noUsername": "User name: none",
+    "name": "Name shown: {{name}}",
+    "reads": "Telegram can read the alerts."
   },
   "watch": {
     "title": "Server down alert",
@@ -191,7 +195,9 @@
       "preparing": "Getting ready",
       "silent": "Not heard from: it cannot tell you now",
       "ended": "No longer watches: it was blocked, removed or given to somebody else"
-    }
+    },
+    "endTitle": "Turn off the server down alert?",
+    "endBody": "When the server is down, nobody tells you any more."
   },
   "admission": {
     "title": "New devices",

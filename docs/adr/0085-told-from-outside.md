@@ -11,7 +11,8 @@ a small rented server. That one can see that home is silent.
 
 ## Decision
 
-1. **One device elsewhere is the watch.** An administrator of the platform picks it, with their password and a code. Nothing
+1. **One device elsewhere is the watch.** An administrator of the platform picks it, with their password and a code, and turns it off with
+   their password. Nothing
    is sent anywhere until then. Offered are devices that are on and can do it; a phone cannot. The page names the
    other devices with the same way out to the Internet: one in the same house goes off together with the server.
 2. **It gets ready-made messages and no key.** The server makes the whole Web Push request beforehand, one for each browser of

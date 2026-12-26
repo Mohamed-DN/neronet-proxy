@@ -140,12 +140,17 @@ async function startLink(userId, organizationId, { language, timeZone }) {
   return { url: `https://t.me/${bot.username}?start=${code}` };
 }
 
-/** What a person calls themselves there, for them to know it again. Nothing that could turn the line around. */
+/**
+ * What a person is called there, for them to know it again. The name is chosen freely, so it holds nothing that could turn the
+ * line around or look like a user name; only the user name belongs to one person.
+ */
 const nameOf = ({ first_name: first, last_name: last, username } = {}) => {
   const name = [first, last].filter((part) => typeof part === 'string').join(' ');
-  const plain = name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim();
-  const handle = /^\w{1,64}$/.test(username) ? `@${username}` : '';
-  return [[...plain].slice(0, 64).join(''), handle].filter(Boolean).join(' ') || '?';
+  const plain = name.replace(/[\p{C}\p{Zl}\p{Zp}@\uFE6B\uFF20]/gu, '').trim();
+  return {
+    name: [...plain].slice(0, 64).join('') || '?',
+    username: typeof username === 'string' && /^\w{1,64}$/.test(username) ? username : null
+  };
 };
 
 /** Somebody opened the bot with a code: the first one who comes with it. */
@@ -156,7 +161,7 @@ async function came(token, code, chat, from) {
     [hashOf(code)]
   );
   if (!rows[0]) return;
-  const who = JSON.stringify({ chat, name: nameOf(from) });
+  const who = JSON.stringify({ chat, ...nameOf(from) });
   const { rowCount } = await pool.query('UPDATE telegram_links SET came = $1 WHERE code_hash = $2 AND came IS NULL', [
     await CryptoShreddingService.sealForOrg(rows[0].organization_id, who),
     hashOf(code)
@@ -212,7 +217,7 @@ const openLink = async (userId) =>
   (await getPgPool().query('SELECT * FROM telegram_links WHERE user_id = $1 AND expires_at > NOW()', [userId])).rows[0];
 const whoCame = async (link) => JSON.parse(await CryptoShreddingService.openForOrg(link.organization_id, link.came));
 
-/** How far the caller's link is: { state: 'none' | 'waiting' | 'came', name, trouble }. Asking is what makes the bot listen. */
+/** How far the caller's link is: { state: 'none' | 'waiting' | 'came', name, username, trouble }. Asking is what makes the bot listen. */
 async function link(userId) {
   let mine = await openLink(userId);
   let trouble = null;
@@ -227,7 +232,8 @@ async function link(userId) {
   }
   if (!mine) return { state: 'none' };
   if (!mine.came) return { state: 'waiting', ...(trouble && { trouble }) };
-  return { state: 'came', name: (await whoCame(mine)).name };
+  const { name, username } = await whoCame(mine);
+  return { state: 'came', name, username };
 }
 
 /** The caller says that it is them: the chat, for AlertService to keep. */

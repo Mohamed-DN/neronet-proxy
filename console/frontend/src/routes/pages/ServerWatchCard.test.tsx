@@ -69,6 +69,7 @@ describe('the device that tells when the server does not answer', () => {
       at(null),
       at({ sent: 1, of: 1, waiting: false }),
       { status: 409, error: 'x', code: 'nobody_to_tell' },
+      { status: 400, error: 'x', code: 'own_password_wrong' },
       { watch: null, devices: [oracle], anybody_hears: true }
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Send a trial' }));
@@ -76,8 +77,15 @@ describe('the device that tells when the server does not answer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send a trial' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/of yours first/);
     await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    expect(await within(dialog).findAllByRole('alert')).toHaveLength(1);
+    await expectNoAxeViolations(dialog);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
     expect(await screen.findByRole('button', { name: 'Choose a device' })).toBeInTheDocument();
-    expect(sent.map((s) => s.split(' ')[0])).toEqual(['POST', 'POST', 'DELETE']);
+    expect(sent.map((s) => s.split(' ')[0])).toEqual(['POST', 'POST', 'DELETE', 'DELETE']);
+    expect(sent.at(-1)).toContain('{"current_password":"secret"}');
   });
 
   it('says when nothing would arrive', async () => {

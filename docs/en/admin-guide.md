@@ -431,7 +431,7 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 - An access with an end is removed by itself within seconds.
 - A rule that blocks always wins. If somebody on the list still cannot get in, the page
   says why: a rule, another sub-network, a blocked device, or no device known to be theirs.
-- Tick "On request" to receive requests. They wait at the
+- Tick "On request" to receive requests. Everybody in the organization then sees that it exists. The requests wait at the
   top of the page.
 
 People find what they may use under **My devices**, with a button that opens it. For a shared folder it shows the address
