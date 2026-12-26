@@ -457,6 +457,15 @@ const vaultUnlockLimiter = rateLimit({
   keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
 });
 
+// A trial alert goes out at once. Many together make Telegram ask for a pause, and a real alert would wait for its end.
+const alertTrialLimiter = rateLimit({
+  name: 'alert-trial',
+  limit: 1,
+  windowMs: 10_000,
+  message: 'one trial in ten seconds; wait a moment',
+  keyFn: (req) => (req.user?.id ? `user:${req.user.id}:${String(req.params.id).slice(0, 80)}` : null)
+});
+
 const dmsUnlockLimiter = rateLimit({
   name: 'dms-unlock',
   limit: 5,
@@ -622,6 +631,7 @@ module.exports = {
   ownPasswordLimiter,
   ownerCheckInLimiter,
   vaultUnlockLimiter,
+  alertTrialLimiter,
   gatewayAuthAddressLimiter,
   gatewayAuthDomainLimiter
 };
