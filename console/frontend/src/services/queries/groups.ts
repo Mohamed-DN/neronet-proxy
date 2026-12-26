@@ -29,6 +29,13 @@ export interface AccessGroup {
   description: string;
   members: GroupMember[];
   uses: GroupUses;
+  /** NeroID fills it (ADR 0089): by which group there, and whether it says of late who is in it. */
+  provider?: {
+    name: string;
+    full_name: string;
+    state: 'fine' | 'silent' | 'closed' | 'off';
+    answered_at: string | null;
+  };
 }
 
 export const isUsed = ({ uses }: AccessGroup) => uses.services.length + uses.rules.length > 0 || uses.unseen;
@@ -87,6 +94,12 @@ export const useRenameGroup = () =>
   );
 
 export const useDeleteGroup = () => useGroupMutation((id: string) => apiRequest(pathOf(id), { method: 'DELETE' }));
+
+/** With null as the name NeroID fills it no longer, and it is empty. */
+export const useTieGroup = () =>
+  useGroupMutation(({ id, ...body }: { id: string; name: string | null; current_password: string }) =>
+    apiRequest(`/shared-sign-in/groups/${encodeURIComponent(id)}`, { method: 'PUT', body })
+  );
 
 export const useAddMembers = () =>
   useGroupMutation(({ id, members }: { id: string; members: NewMember[] }) =>

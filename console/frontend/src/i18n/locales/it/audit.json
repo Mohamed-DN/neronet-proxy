@@ -189,6 +189,7 @@
     "ACCESS_GROUP_DELETED": "Gruppo eliminato",
     "ACCESS_GROUP_MEMBERS_ADDED": "Qualcuno messo in un gruppo",
     "ACCESS_GROUP_MEMBER_REMOVED": "Qualcuno tolto da un gruppo",
+    "ACCESS_GROUP_TIED": "Gruppo collegato a NeroID o lasciato",
     "DECOY_TOUCHED": "Qualcuno ha toccato una trappola",
     "AUTH_MFA_ENROLLED": "App dei codici collegata",
     "AUTH_MFA_SETUP_STARTED": "Iniziato il collegamento di un’app dei codici",

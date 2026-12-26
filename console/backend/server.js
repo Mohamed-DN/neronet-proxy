@@ -223,6 +223,7 @@ const loadWorkers = () => [
     require('./services/AlertService'),
     require('./services/DoorCertificates'),
     require('./services/NameFilter'),
+    require('./services/ProviderGroups'),
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission')
   ].map((service) => () => service.startSweeper())

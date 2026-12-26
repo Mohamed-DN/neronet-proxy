@@ -52,6 +52,23 @@
     "unused": "Nothing uses the group: nobody’s access changes.",
     "confirm": "Take out"
   },
+  "provider": {
+    "from": "Filled from NeroID: {{name}}",
+    "nobody": "Nobody who has the key signed in here yet.",
+    "silent": "NeroID has not said who has the key since {{when}}. After a day the group closes.",
+    "closed": "Closed: NeroID has not said who has the key since {{when}}.",
+    "off": "Empty: the sign-in with NeroID is off.",
+    "tie": "Fill from NeroID",
+    "title": "Fill {{name}} from NeroID",
+    "body": "NeroID then decides who is in it. If NeroID is silent for a day, the group closes: never let your own way in depend on it.",
+    "name": "Name of the key in NeroID",
+    "nameHint": "The group in NeroID is called {{full}}. People get in when they sign in here.",
+    "save": "Fill from NeroID",
+    "end": "No longer from NeroID",
+    "endTitle": "No longer fill {{name}} from NeroID?",
+    "endBody": "Everybody in it is taken out at once. The group stays, empty.",
+    "endConfirm": "Empty the group"
+  },
   "errors": {
     "failed": "Nothing was changed.",
     "policyTests": "Nothing was changed: these tests would no longer pass.",
@@ -64,6 +81,13 @@
     "no_such_group": "That group is not there any more.",
     "no_such_member": "They are not in the group any more.",
     "no_such_person": "That person is not on the network any more.",
-    "no_such_device": "That device is not there any more."
+    "no_such_device": "That device is not there any more.",
+    "group_from_provider": "NeroID decides who is in this group.",
+    "group_not_empty": "First take everybody out of the group.",
+    "provider_group_taken": "Another group is filled from that key already.",
+    "provider_group_blocks": "A group filled from NeroID cannot be in a rule that blocks: whoever loses the key would get in.",
+    "invalid_provider_group": "Use small letters, numbers, - and _, at most 40.",
+    "not_enabled": "First connect NeroID to this organization, in the settings.",
+    "local_sign_in_needed": "Sign in here with your password for this, not with NeroID."
   }
 }

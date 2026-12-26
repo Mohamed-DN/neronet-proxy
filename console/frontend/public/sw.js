@@ -84,6 +84,10 @@ const ALERTS = {
       'If you did not ask for it, find out who did. Then choose a new one.'
     ],
     'own-device': ['A device can reach your other devices now', 'Was it not you? Open NeroNet and take it back.'],
+    'keys-silent': [
+      'NeroID does not say who still has a key',
+      'Services stay open for a day after its last answer, then they close until it answers.'
+    ],
     other: ['Something is waiting for you', 'Open NeroNet.']
   },
   it: {
@@ -137,6 +141,10 @@ const ALERTS = {
       'Se non lo hai chiesto, scopri chi è stato. Poi scegline una nuova.'
     ],
     'own-device': ['Un dispositivo ora raggiunge gli altri tuoi', 'Non lo hai fatto tu? Apri NeroNet e toglilo.'],
+    'keys-silent': [
+      'NeroID non dice chi ha ancora una chiave',
+      "I servizi restano aperti per un giorno dall'ultima risposta, poi si chiudono finché non risponde."
+    ],
     other: ['Qualcosa ti aspetta', 'Apri NeroNet.']
   }
 };
@@ -166,7 +174,8 @@ const PAGES = {
   'lists-silent': '/services',
   administrator: '/users',
   password: '/',
-  'own-device': '/me'
+  'own-device': '/me',
+  'keys-silent': '/settings'
 };
 
 /** What one of these says is over when the next one comes, so they share a place. */

@@ -390,7 +390,8 @@ break one is refused.
 - A device added later stays out until its person confirms it under **My devices** with a code of the second step, or you say on the
   page of the device whose it is. Choose "Open, an administrator confirms" if only you should. Somebody without a second step has to ask you.
 - The person gets an alert when a device of theirs was let in, and takes it back with one tap.
-- An exit, a gateway or a device that opens a home network can be reached, and does not reach the others by this.
+- An exit, a gateway or a device that opens a home network can be reached, and does not reach the others by this. Whoever reaches a
+  device that carries a network gets the way to that network too.
 - It ends when the device changes hands, somebody else signs in on it, or it gets another key.
 
 ### Groups
@@ -410,6 +411,20 @@ is in there too, and whoever you take out is out at once.
 - Somebody taken off a service may still get in through a group. The page says so and names the group.
 - A file server that gives spaces to people takes no groups: its spaces are given one by one.
 - Limits: 100 groups, 200 people and devices in each, 500 devices in all behind one group.
+
+#### A group filled from NeroID
+
+A platform administrator can let NeroID decide who is in a group ([ADR 0089](../adr/0089-groups-from-neroid.md)). First run
+`neroid-product reach photos on` on the server of NeroID, for the program that is called `photos` there. Then, on an empty group, choose **Fill from NeroID** and write the name of the key: `photos` for the group `nero_neronet_open_photos`. You sign in
+with your password here for this, not with NeroID.
+
+- Whoever has the key gets in when they sign in here, or within 15 minutes if they are signed in. They need the member role of NeroNet in
+  NeroID as well, and a device of their own.
+- Whoever loses the key is out within about five minutes, also with the console closed.
+- If NeroID does not answer for an hour, you get an alert. After a day the group closes until it answers again. **Never let your own way in,
+  or that to the server of NeroID, depend on such a group.**
+- Nobody can be put in or taken out by hand, it gives nobody a role, and it cannot be in a rule that blocks.
+- Turning the sign-in with NeroID off, or disconnecting a person, takes them out. They come back with their next sign-in.
 
 ### Keys for other programs
 

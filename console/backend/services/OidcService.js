@@ -31,6 +31,7 @@ const { CryptoShreddingService } = require('./CryptoShreddingService');
 const AccountEmail = require('./AccountEmail');
 const AccountName = require('./AccountName');
 const Protocol = require('./OidcProtocol');
+const ProviderGroups = require('./ProviderGroups');
 
 const { OidcError } = Protocol;
 
@@ -301,7 +302,7 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
     const sealedRefresh = await CryptoShreddingService.sealForOrg(config.organization_id, refreshToken);
     const signedIn = { config, claims, organizationId: config.organization_id, mappedRole: role, isNew: pending.isNew };
     try {
-      const { change, ...result } = await inTransaction(async (client) => {
+      const { change, heard, ...result } = await inTransaction(async (client) => {
         const known = await client.query('SELECT 1 FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
           config.id,
           claims.sub
@@ -314,9 +315,10 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
           nonce: pending.nonce,
           sealedRefresh
         });
-        return { ...done, signInId };
+        return { ...done, signInId, heard: await ProviderGroups.hear(client, config, done.user, claims) };
       });
       noteRoleChange(change);
+      ProviderGroups.tell(config, heard);
       return { ...result, claims };
     } catch (err) {
       // Two first sign-ins at once, or an address taken in between.

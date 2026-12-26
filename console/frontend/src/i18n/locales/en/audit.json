@@ -189,6 +189,7 @@
     "ACCESS_GROUP_DELETED": "Group deleted",
     "ACCESS_GROUP_MEMBERS_ADDED": "Somebody put in a group",
     "ACCESS_GROUP_MEMBER_REMOVED": "Somebody taken out of a group",
+    "ACCESS_GROUP_TIED": "Group tied to NeroID or let go",
     "DECOY_TOUCHED": "Somebody touched a decoy",
     "AUTH_MFA_ENROLLED": "Code app connected",
     "AUTH_MFA_SETUP_STARTED": "Connecting a code app started",

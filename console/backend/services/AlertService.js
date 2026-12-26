@@ -179,6 +179,13 @@ const OPEN = `
     FROM connect_keys k WHERE k.ended_at IS NULL AND k.expires_at > NOW()
      AND k.expires_at - LEAST(INTERVAL '14 days', (k.expires_at - k.created_at) / 4) < NOW()
   UNION ALL
+  -- NeroID does not say who still has a key: what is open stays so for a day (ADR 0089).
+  SELECT 'keys-silent:' || md5(c.id) || ':' || EXTRACT(EPOCH FROM c.groups_answered_at)::bigint, 'keys-silent',
+         c.organization_id, NULL, NULL, FALSE
+    FROM organization_oidc_configs c
+   WHERE $1 AND c.strict AND c.enabled AND c.groups_answered_at < NOW() - INTERVAL '1 hour'
+     AND EXISTS (SELECT 1 FROM provider_group_people p WHERE p.config_id = c.id AND p.inside)
+  UNION ALL
   -- The lists were not read for days: without this, silence would mean that nobody got a certificate.
   SELECT 'lists-silent:' || md5(c.organization_id) || ':' || EXTRACT(EPOCH FROM c.lists_failing_since)::bigint, 'lists-silent',
          c.organization_id, NULL, NULL, FALSE

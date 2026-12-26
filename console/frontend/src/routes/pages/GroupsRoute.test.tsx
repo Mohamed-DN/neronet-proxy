@@ -46,6 +46,7 @@ const impact = {
 };
 
 let groups: AccessGroup[];
+let connection: unknown;
 let refuse: { status: number; body: unknown } | null;
 let sent: Array<{ method: string; path: string; body: unknown }>;
 const json = (body: unknown, status = 200) =>
@@ -53,6 +54,7 @@ const json = (body: unknown, status = 200) =>
 
 beforeEach(() => {
   groups = [family()];
+  connection = { configured: false };
   refuse = null;
   sent = [];
   vi.stubGlobal(
@@ -65,6 +67,7 @@ beforeEach(() => {
         if (path.endsWith('/preview')) return json(impact);
         return refuse ? json(refuse.body, refuse.status) : json({});
       }
+      if (path === '/shared-sign-in/connection') return json(connection);
       if (path === '/groups') return json({ groups });
       if (path.startsWith('/organizations/org-1/members')) {
         return json({
@@ -81,11 +84,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function renderPage(orgRole = 'admin') {
+function renderPage(orgRole = 'admin', role = 'user') {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   const auth = {
-    user: { id: 'u-1', username: 'me', role: 'user', org_role: orgRole, organization_id: 'org-1' }
+    user: { id: 'u-1', username: 'me', role, org_role: orgRole, organization_id: 'org-1' }
   } as unknown as AuthValue;
   return renderUI(
     <MemoryRouter>
@@ -208,5 +211,67 @@ describe('the groups page', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ method: 'PUT', path: '/groups/agr-1', body: { name: 'Home', description: '' } });
+  });
+
+  describe('filled from NeroID', () => {
+    const provider = (state: 'fine' | 'silent' | 'closed' | 'off') => ({
+      name: 'photos',
+      full_name: 'nero_neronet_open_photos@id.test',
+      state,
+      answered_at: '2026-12-26T10:00:00Z'
+    });
+    const connected = { configured: true, enabled: true, organization_id: 'org-1' };
+    const empty = family({ members: [] });
+
+    it('is offered for an empty group, to whoever may change the connection', async () => {
+      connection = connected;
+      groups = [empty, family({ id: 'agr-2', name: 'Full' })];
+      const { unmount } = renderPage('admin', 'super-admin');
+      expect(await screen.findByRole('button', { name: /^Fill from NeroID ?: Family/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Fill from NeroID ?: Full/ })).toBeNull();
+      unmount();
+      renderPage('admin');
+      await screen.findByTestId('group-agr-1');
+      expect(screen.queryByRole('button', { name: /NeroID/ })).toBeNull();
+    });
+
+    it('sends the short name, also when the whole one is pasted, with the password', async () => {
+      connection = connected;
+      groups = [empty];
+      const { container } = renderPage('admin', 'super-admin');
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /^Fill from NeroID ?: Family/ }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent('never let your own way in depend on it');
+      await user.click(within(dialog).getByRole('textbox', { name: /^Name of the key/ }));
+      await user.paste('nero_neronet_open_photos@id.test');
+      await user.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await expectNoAxeViolations(container);
+      refuse = { status: 409, body: { error: 'x', code: 'provider_group_taken' } };
+      await user.click(within(dialog).getByRole('button', { name: 'Fill from NeroID' }));
+      expect(await within(dialog).findByText(/Another group is filled from that key/)).toBeInTheDocument();
+      expect(sent.at(-1)).toEqual({
+        method: 'PUT',
+        path: '/shared-sign-in/groups/agr-1',
+        body: { name: 'photos', current_password: 'secret' }
+      });
+    });
+
+    it('is not changed by hand, and says what is wrong now', async () => {
+      groups = [family({ provider: provider('silent') })];
+      renderPage('admin', 'super-admin');
+      const card = await screen.findByTestId('group-agr-1');
+      expect(card).toHaveTextContent('Filled from NeroID: photos');
+      expect(card).toHaveTextContent(/NeroID has not said who has the key since .*2026/);
+      expect(within(card).queryByRole('button', { name: /Take|Add/ })).toBeNull();
+      const user = userEvent.setup();
+      await user.click(within(card).getByRole('button', { name: /^No longer from NeroID ?: Family/ }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Empty the group' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent).toEqual([
+        { method: 'PUT', path: '/shared-sign-in/groups/agr-1', body: { name: null, current_password: '' } }
+      ]);
+    });
   });
 });

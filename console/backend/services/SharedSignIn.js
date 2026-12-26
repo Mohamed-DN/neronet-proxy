@@ -18,6 +18,7 @@ const { CryptoShreddingService } = require('./CryptoShreddingService');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
 const ProviderSessions = require('./ProviderSessions');
+const ProviderGroups = require('./ProviderGroups');
 const { ROLE_HIERARCHY } = Oidc;
 const { OidcError } = Protocol;
 
@@ -295,6 +296,21 @@ async function remove(actor, { ipAddress, leavePeople = false } = {}) {
   record(actor, 'SHARED_SIGN_IN_REMOVED', `${actor.username} removed the shared sign-in`, { ipAddress, row });
 }
 
+/** Fills a group of the organisation from one of NeroID, or with null no longer. */
+async function tieGroup(groupId, name, actor, { ipAddress } = {}) {
+  const row = await existingConnection();
+  const { group, before, after } = await ProviderGroups.tie(row.organization_id, groupId, name);
+  record(
+    actor,
+    'ACCESS_GROUP_TIED',
+    after
+      ? `${actor.username} let ${after} fill the group ${group.name}`
+      : `${actor.username} emptied the group ${group.name}, which ${before || 'nothing'} filled`,
+    { ipAddress, row, targetId: group.id, targetType: 'access_group' }
+  );
+  return { id: group.id, provider_group: after ?? null };
+}
+
 // ---------------------------------------------------------------------------
 // An account that is here already
 // ---------------------------------------------------------------------------
@@ -418,13 +434,14 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
           });
           await require('./ConsoleSessionService').adoptProviderSignIn(client, user.id, sessionId, signInId);
         }
-        return { roleChange, adopted };
+        return { roleChange, adopted, heard: await ProviderGroups.hear(client, row, user, claims) };
       });
     } catch (err) {
       if (err.code === '23505') refuse(409, 'That sign-in is connected to another account here', 'connected_elsewhere');
       throw err;
     }
     Oidc.noteRoleChange(done.roleChange);
+    ProviderGroups.tell(row, done.heard);
     if (!done.adopted) Oidc.farewell(row, refreshToken);
     record(user, 'SHARED_SIGN_IN_CONNECTED', `${user.username} connected their account to the shared sign-in`, {
       ipAddress,
@@ -498,6 +515,7 @@ module.exports = {
   acceptKeys,
   change,
   remove,
+  tieGroup,
   isLocalSession,
   ofAccount,
   startConnecting,
