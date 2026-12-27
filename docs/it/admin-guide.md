@@ -493,7 +493,7 @@ computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-serv
 mandano a te: lo trovi in cima a **Servizi**, finché premi «Fatto».
 
 Per guardare tu, premi **Arriva?** sulla mappa e scegli una persona e un servizio. Una linea mostra la strada fermata per
-fermata, dove finisce, e un pulsante che la ripara ([ADR 0090](../adr/0090-can-it-be-reached.md), in inglese).
+fermata, dove finisce, e un pulsante che la ripara ([ADR 0093](../adr/0093-can-it-be-reached.md), in inglese).
 
 **Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
 un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome

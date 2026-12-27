@@ -475,7 +475,7 @@ whether the computer is on and whether the program answers ([ADR 0079](../adr/00
 sends it to you: it waits at the top of **Services** until you press "Done".
 
 To look yourself, press **Gets through?** on the map and choose a person and a service. A line shows the way stop by stop, where
-it ends, and a button that repairs it ([ADR 0090](../adr/0090-can-it-be-reached.md)).
+it ends, and a button that repairs it ([ADR 0093](../adr/0093-can-it-be-reached.md)).
 
 **Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
 place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It

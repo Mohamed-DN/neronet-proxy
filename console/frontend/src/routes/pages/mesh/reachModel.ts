@@ -1,6 +1,6 @@
 import type { PersonsWay } from '../../../services/queries/serviceCheck';
 
-/** The stops of the way of a person to a service (ADR 0090), in the order somebody passes them. */
+/** The stops of the way of a person to a service (ADR 0093), in the order somebody passes them. */
 export const STOPS = ['device', 'access', 'computer', 'program'] as const;
 export type Stop = (typeof STOPS)[number];
 

@@ -5,7 +5,7 @@ import type { PastState } from '../../../services/types';
 import { keptMinute, readAt, writeAt } from './pastModel';
 
 /**
- * The moment of the past the map shows (ADR 0091), or null for the present. It stands in the address, so it can be sent
+ * The moment of the past the map shows (ADR 0094), or null for the present. It stands in the address, so it can be sent
  * to somebody and the browser's back button leaves it. The slider is ahead of the address: Safari refuses more than a
  * hundred new addresses in half a minute.
  */

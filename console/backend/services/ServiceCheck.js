@@ -6,7 +6,7 @@
  * The person learns nothing about what they were not given: a service without an access answers like one that is not there,
  * and that a rule keeps them out is said without the rule.
  *
- * An administrator can ask the same about somebody else (ADR 0090). What they are told more comes from ServiceWay. The
+ * An administrator can ask the same about somebody else (ADR 0093). What they are told more comes from ServiceWay. The
  * row is theirs, and stays with them: it is never sent.
  */
 const crypto = require('crypto');

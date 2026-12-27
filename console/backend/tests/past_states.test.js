@@ -1,4 +1,4 @@
-// The map of yesterday (ADR 0091): GET /api/stats/past sends the changes of state of the devices the reader may see,
+// The map of yesterday (ADR 0094): GET /api/stats/past sends the changes of state of the devices the reader may see,
 // and the times nobody measured.
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');

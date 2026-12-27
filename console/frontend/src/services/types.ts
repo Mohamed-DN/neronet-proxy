@@ -556,7 +556,7 @@ export interface GeoMatrixEntry {
   status: 'Online' | 'Degraded' | 'Offline';
 }
 
-/** What a sample of the past says of a device (ADR 0091). `absent`: it had none, while others did. */
+/** What a sample of the past says of a device (ADR 0094). `absent`: it had none, while others did. */
 export type PastState = 'on' | 'off' | 'blocked' | 'unmeasured' | 'absent';
 
 export interface TopologyNode {

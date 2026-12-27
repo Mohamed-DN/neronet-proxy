@@ -16,7 +16,7 @@ export type ServiceCheck = Findings & { id: string };
 /** Somebody could not open a service and sent what was found. */
 export type Trouble = ServiceCheck & { user_id?: string; username: string; told_at: string };
 
-/** The same asked by an administrator about somebody else, with what the stops of the way need (ADR 0090). */
+/** The same asked by an administrator about somebody else, with what the stops of the way need (ADR 0093). */
 export type PersonsWay = ServiceCheck & {
   person: { id: string; name: string };
   devices: { id: string; name: string; connected: boolean; heard?: string; held?: 'isolated' | 'waiting' }[];

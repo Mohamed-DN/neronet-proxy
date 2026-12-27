@@ -77,7 +77,7 @@ import type { ReachMark } from './mesh/Reach';
 
 const Reach = lazy(() => import('./mesh/Reach'));
 
-// Read only when somebody looks back (ADR 0091).
+// Read only when somebody looks back (ADR 0094).
 const PastSign = lazy(() => import('./mesh/PastBar').then((module) => ({ default: module.PastSign })));
 const PastBar = lazy(() => import('./mesh/PastBar').then((module) => ({ default: module.PastBar })));
 
@@ -125,7 +125,7 @@ export function TopologyRoute() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<SelectedLink | null>(null);
 
-  // "Gets through?" (ADR 0090): the person and the service stand in the address, and what they concern on the map.
+  // "Gets through?" (ADR 0093): the person and the service stand in the address, and what they concern on the map.
   const [params, setParams] = useSearchParams();
   const mayReach = mayDecideAccess(useContext(AuthContext)?.user ?? null);
   const reachOpen = mayReach && (params.has('person') || params.has('service'));

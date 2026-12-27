@@ -49,7 +49,7 @@ async function ask(key, { ipAddress } = {}) {
   });
 }
 
-/** The ports whose things this device is to wake, for the answer to its heartbeat. Told once. By a key, or by an administrator (ADR 0090). */
+/** The ports whose things this device is to wake, for the answer to its heartbeat. Told once. By a key, or by an administrator (ADR 0093). */
 async function askedOf({ id, node_capabilities: capabilities }) {
   if (!isPostgres() || !(capabilities || []).includes(HomeNetwork.WAKE_NOW_CAPABILITY)) return [];
   const { rows } = await getPgPool().query(

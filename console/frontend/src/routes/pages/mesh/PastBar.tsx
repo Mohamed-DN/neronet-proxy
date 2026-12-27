@@ -66,7 +66,7 @@ export interface PastBarProps {
   onEveryDevice: () => void;
 }
 
-/** The time under the map: a day, its 24 hours, and what changed in them (ADR 0091). */
+/** The time under the map: a day, its 24 hours, and what changed in them (ADR 0094). */
 export function PastBar({ at, onMove, onStates, nodes, picked, onEveryDevice }: PastBarProps) {
   const { t } = useTranslation('topology');
   const dayName = useDayName();

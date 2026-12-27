@@ -1,7 +1,7 @@
 import type { PastState } from '../../../services/types';
 
 /*
- * The map of yesterday (ADR 0091): from the server's changes to the state of each device at one minute. Pure, so it is
+ * The map of yesterday (ADR 0094): from the server's changes to the state of each device at one minute. Pure, so it is
  * tested without a browser. A minute is counted from the start of its day, because a day can have 23 or 25 hours.
  */
 

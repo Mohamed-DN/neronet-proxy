@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * What was connected at each minute of a past day (ADR 0091), read from the samples of MetricsCollector.
+ * What was connected at each minute of a past day (ADR 0094), read from the samples of MetricsCollector.
  *
  * Only changes are sent. A device without a sample at a minute when others have one was "absent" for this reader: not
  * there yet, or with another organization or person, or in a hidden sub-network. Which of them is not said. A time

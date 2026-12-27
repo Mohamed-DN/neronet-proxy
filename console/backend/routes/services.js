@@ -270,7 +270,7 @@ router.delete(
 );
 
 // Why a service of theirs does not open (ADR 0079), and to tell an administrator. With a person, an administrator asks
-// where the way of that person ends (ADR 0090).
+// where the way of that person ends (ADR 0093).
 router.post(
   '/:id/checks',
   (req, res, next) => (bodyOf(req).person === undefined ? next() : requireAdministrator(req, res, next)),

@@ -48,7 +48,7 @@ interface Marking {
   colourOf: (id: string) => MapLineColour;
 }
 
-/** Whether a person gets to a service, and the stop where the way ends (ADR 0090). Both stand in the address. */
+/** Whether a person gets to a service, and the stop where the way ends (ADR 0093). Both stand in the address. */
 export default function Reach(marking: Marking) {
   // `services` has the words of a refused access: fetched here, or the question would wait for them.
   const { t } = useTranslation(['reach', 'services']);

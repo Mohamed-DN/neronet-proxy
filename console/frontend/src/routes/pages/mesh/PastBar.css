@@ -1,4 +1,4 @@
-/* The look into the past under the map (ADR 0091). The map stands on a darker ground meanwhile (TopologyRoute.css). */
+/* The look into the past under the map (ADR 0094). The map stands on a darker ground meanwhile (TopologyRoute.css). */
 .past-sign {
   position: sticky;
   top: calc(var(--top-bar-height, 5rem) + 0.5rem);

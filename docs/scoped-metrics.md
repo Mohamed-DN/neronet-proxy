@@ -18,7 +18,7 @@ inherit a hidden default compartment. The root compartment tier remains a separa
 password-authenticated session capability; it does not remove tenant boundaries.
 
 These rules cover `/api/stats`, `/overview`, `/geo`, `/geo-matrix`, `/timeseries`,
-`/bandwidth` and `/past` ([ADR 0091](adr/0091-the-map-of-yesterday.md)), plus node list/detail reads. They do not certify the authorization of other administration,
+`/bandwidth` and `/past` ([ADR 0094](adr/0094-the-map-of-yesterday.md)), plus node list/detail reads. They do not certify the authorization of other administration,
 audit, recovery or session endpoints.
 
 ## History and rates

@@ -1,4 +1,4 @@
-# ADR 0091: The map shows what was connected at a past minute
+# ADR 0094: The map shows what was connected at a past minute
 
 Status: accepted. 27 December 2026. Builds on [scoped statistics](../scoped-metrics.md) and [ADR 0029](0029-device-apps-and-profile-gateway.md).
 

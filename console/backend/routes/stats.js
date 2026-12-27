@@ -206,7 +206,7 @@ async function timeseriesHandler(req, res, next) {
 router.get('/bandwidth', timeseriesHandler);
 router.get('/timeseries', timeseriesHandler);
 
-// The map of yesterday (ADR 0091): the changes of state of each visible device between ?from and ?to.
+// The map of yesterday (ADR 0094): the changes of state of each visible device between ?from and ?to.
 router.get('/past', async (req, res, next) => {
   try {
     const window = PastStates.readWindow(req.query);

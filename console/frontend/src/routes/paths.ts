@@ -60,7 +60,7 @@ export function nodePath(id: string): string {
   return `${ROUTES.nodes}/${encodeURIComponent(id)}`;
 }
 
-/** The map with the way of one person to one service (ADR 0090). */
+/** The map with the way of one person to one service (ADR 0093). */
 export const reachPath = (person: string, service: string): string =>
   `${ROUTES.topology}?${new URLSearchParams({ person, service })}`;
 
