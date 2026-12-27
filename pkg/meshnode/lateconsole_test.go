@@ -35,6 +35,7 @@ type lateConsole struct {
 	mu        sync.Mutex
 	doc       *control.NetmapResponse
 	noNetmap  bool   // registers nodes and cannot give them a netmap
+	excludes  bool   // registers nodes and says at the netmap that this one is out of the mesh
 	registers string // the address it registers nodes with, when not the one of doc
 	enrols    int
 	beats     int
@@ -74,6 +75,11 @@ func (s *lateConsole) serve(w http.ResponseWriter, r *http.Request) {
 		s.beats++
 		answer(control.HeartbeatResponse{Acknowledged: true, NetmapVersion: s.doc.Version})
 	case "/v4/control/netmap":
+		if s.excludes {
+			w.WriteHeader(403)
+			answer(map[string]string{"error": "node_excluded", "code": "node_excluded"})
+			return
+		}
 		if s.noNetmap {
 			w.WriteHeader(503)
 			return
@@ -322,6 +328,24 @@ func TestALateConsoleRemovesThePhoneItNoLongerHas(t *testing.T) {
 	eventually(t, "the document without it to be stored", func() bool { return storedDocument(t, n.dir).Netmap.Version == 5 })
 	if _, err := n.dial(); err == nil {
 		t.Fatal("the removed phone still answers")
+	}
+}
+
+// A node that was blocked while it had no console hears so at the netmap. It must not go on with the document it stored.
+func TestALateConsoleThatExcludesTheNodeEndsItsSessions(t *testing.T) {
+	s, n := newLateConsole(t), newLateNode(t)
+	s.excludes = true
+	n.run(t, s)
+	n.startPhone(t)
+	c := n.dialWithin(t, 20*time.Second)
+	s.serves(n.document(5, "100.64.0.2"))
+	eventually(t, "the phone to be cut off", func() bool { return c.echoes(300*time.Millisecond) != nil })
+	eventually(t, "the stored document to go", func() bool {
+		_, err := os.Stat(netmapPathFor(filepath.Join(n.dir, "node.key")))
+		return os.IsNotExist(err)
+	})
+	if _, err := n.dial(); err == nil {
+		t.Fatal("the phone is served by a node that is out of the mesh")
 	}
 }
 
