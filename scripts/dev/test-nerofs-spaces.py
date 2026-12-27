@@ -133,7 +133,8 @@ def main(lab):
     space = lab.api('POST', '/spaces', {'provider_id': server['id'], 'name': 'anna', 'size_gib': 1})['id']
     waited = until(lambda: lab.mine()['status'] == 'open', PATIENCE)
     check('a space that is asked for is made', waited is not None, lab.mine())
-    check('NeroFS has it open, with its size', re.search(r'\bopen\b.*\b1\.0 GiB', lab.in_nerofs()), lab.in_nerofs())
+    # 1 GB is 1000 ** 3 bytes. A NeroFS from before 27 December 2026 makes 1 GiB of it.
+    check('NeroFS has it open, with its size', re.search(r'\bopen\b.*\b(953\.6 MiB|1\.0 GiB)', lab.in_nerofs()), lab.in_nerofs())
 
     shown = lab.api('POST', f'/spaces/{space}/password', own)
     check('its person sees the first password', shown['password'] in bridge.given.values())
@@ -141,7 +142,7 @@ def main(lab):
     check('once', again is not None and shown['password'] not in again, again)
 
     lab.api('PUT', f'/spaces/{space}/size', {'size_gib': 2})
-    waited = until(lambda: re.search(r'\bopen\b.*\b2\.0 GiB', lab.in_nerofs()), PATIENCE)
+    waited = until(lambda: re.search(r'\bopen\b.*\b(1\.8 GiB|2\.0 GiB)', lab.in_nerofs()), PATIENCE)
     check('another size reaches NeroFS', waited is not None, lab.in_nerofs())
 
     lab.api('POST', f'/spaces/{space}/close')

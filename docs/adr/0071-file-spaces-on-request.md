@@ -62,6 +62,8 @@ There can be several file servers, and other things that are given out in the sa
   account is gone, until the space is removed from the list. Requests that never became a space keep no name.
 - Names that mean something to the machine of a file server (`admin`, `root`) are refused when they are asked for, and the page
   does not propose them. The list is NeroFS's own; a file server may still refuse others, and the page has words for it.
+- A size is in GB of 1000 ** 3 bytes, as on the box of a disk, on the pages and at the file server. The fields and columns called `size_gib`, `max_gib`
+  and `free_gib` keep their names from before, so that an older file server and a newer NeroNet, or the other way round, understand each other.
 - The size counts what the files say they hold; older versions that a file server keeps are not counted.
 
 ## With more than one server

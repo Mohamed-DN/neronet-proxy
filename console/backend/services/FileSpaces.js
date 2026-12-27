@@ -226,7 +226,7 @@ async function ask(organizationId, providerId, { userId, isAdministrator, name, 
     if (!isAdministrator && !rights[0] && !provider.everyone_may_ask) {
       throw refuse(404, 'no_such_provider', 'no such file server');
     }
-    if (sizeGib > provider.max_gib) throw refuse(400, 'too_large', `at most ${provider.max_gib} GiB`);
+    if (sizeGib > provider.max_gib) throw refuse(400, 'too_large', `at most ${provider.max_gib} GB`);
     const free = isAdministrator || (await isFree(client, rights[0], { providerId, userId, sizeGib }));
     await client.query("SELECT pg_advisory_xact_lock(hashtext('space-requests'), hashtext($1))", [userId]);
     const { rows: asked } = await client.query(
@@ -281,7 +281,7 @@ async function decide(organizationId, spaceId, { approve, sizeGib }, actorId) {
     if (space.status !== 'waiting') throw refuse(409, 'already_answered', 'this request was answered already');
     const size = sizeGib ?? space.size_gib;
     if (approve) {
-      if (size > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GiB`);
+      if (size > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GB`);
       if (!space.user_id || !(await isMember(organizationId, space.user_id, client))) {
         throw refuse(409, 'person_gone', 'this person is not in the organisation any more');
       }
@@ -299,7 +299,7 @@ async function resize(organizationId, spaceId, sizeGib, actorId) {
   return transaction(async (client) => {
     const space = await lockSpace(client, organizationId, spaceId);
     if (space.status !== 'open') throw refuse(409, 'not_open', 'this space is not open');
-    if (sizeGib > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GiB`);
+    if (sizeGib > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GB`);
     await client.query(
       "UPDATE space_orders SET status = 'expired' WHERE space_id = $1 AND kind = 'limit' AND status = 'waiting'",
       [spaceId]
