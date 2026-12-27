@@ -105,7 +105,7 @@ router.post(
       expected
         ? `${who} tries decoys on purpose: nothing more is kept about it`
         : `The attempt of ${who} on ${touch.device_name}, port ${touch.port}, was looked at`,
-      { touch_id: touch.id, decoy_id: touch.decoy_id, expected }
+      { touch_id: touch.id, decoy_id: touch.decoy_id, decoy_node_id: touch.device_id, expected }
     );
     res.json({ reviewed: touch.id });
   })

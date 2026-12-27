@@ -57,8 +57,8 @@ function writtenDown(entry, details) {
  * stands in it. Only ids count, which nobody can guess: whoever writes a rule for an address, or gives something a name, must
  * not learn from the log that there is a hidden device with it.
  */
-async function aboutHidden() {
-  const { rows } = await getPgPool().query(
+async function aboutHidden(client) {
+  const { rows } = await client.query(
     `WITH vault AS (SELECT id FROM compartments WHERE is_hidden),
           device AS (SELECT id FROM nodes
                       WHERE COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) IN (SELECT id FROM vault))
@@ -67,31 +67,16 @@ async function aboutHidden() {
   );
   if (rows.length === 0) return () => false;
   const ids = new Set(rows.map((row) => row.id));
+  // As it stands, without what ends a word in a sentence, and also glued to something else ("silent:<id>").
+  const isOne = (word) => ids.has(word) || ids.has(word.replace(/[.:-]+$/, ''));
   const says = (value) => {
-    // A full stop or a colon at the end of a word is of the sentence.
     if (typeof value === 'string') {
-      return (value.match(/[\w.:-]+/g) || []).some((word) => ids.has(word) || ids.has(word.replace(/[.:]+$/, '')));
+      return (value.match(/[\w.:-]+/g) || []).some((word) => isOne(word) || word.split(/[.:]/).some(isOne));
     }
     if (value === null || typeof value !== 'object') return false;
     return Object.entries(value).some(([key, below]) => ids.has(key) || says(below));
   };
   return (entry, details) => ids.has(entry.target_id) || says(entry.message) || says(details);
-}
-
-/**
- * What a reader of the log is told: the name of what each entry is about, by the id of the entry, and the entries of which
- * nothing is said because they are about something that is hidden from this reader.
- */
-async function forReader(entries, accessTier, scope, detailsOf) {
-  const about = accessTier === 'root' ? () => false : await aboutHidden();
-  const hidden = new Set(entries.filter((entry) => about(entry, detailsOf(entry))).map((entry) => entry.id));
-  const names = await namesOf(
-    entries.filter((entry) => !hidden.has(entry.id)),
-    accessTier,
-    scope,
-    detailsOf
-  );
-  return { names, hidden };
 }
 
 /** A map from the id of an entry to the name of what it is about, for those that have one. */
@@ -121,4 +106,4 @@ async function namesOf(entries, accessTier, scope, detailsOf) {
   return names;
 }
 
-module.exports = { forReader };
+module.exports = { aboutHidden, namesOf };

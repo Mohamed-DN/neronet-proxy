@@ -1,6 +1,7 @@
 {
   "title": "Registro",
   "description": "Ogni voce è legata a quella di prima, così una modifica si scopre.",
+  "hiddenKept": "Quello che riguarda i gruppi nascosti si mostra solo a chi li ha aperti.",
   "captionEntries": "Voci del registro",
   "actions": {
     "verifyChain": "Verifica",
@@ -277,6 +278,5 @@
     "USER_": "Account",
     "VAULT_": "Gruppi nascosti",
     "APP_TOKEN_REUSE_DETECTED": "App forse copiata: scollegata"
-  },
-  "hidden": "Qualcosa di nascosto"
+  }
 }

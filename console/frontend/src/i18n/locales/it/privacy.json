@@ -12,6 +12,7 @@
     "forever": "Sempre",
     "count_one": "{{count}} voce, {{date}}",
     "count_other": "{{count}} voci dal {{date}}",
+    "since": "Dal {{date}}",
     "addresses": "Indirizzi di rete",
     "addressesBody": "L'indirizzo da cui qualcuno entra o cambia qualcosa. Ti aiuta a riconoscere un intruso.",
     "onlyOwner": "Può cambiarlo solo chi gestisce il server.",

@@ -143,7 +143,7 @@ function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean 
             />
             {data.history?.oldest && (
               <p className="text-caption text-ink-muted">
-                {t('history.count', {
+                {t(data.history.events === undefined ? 'history.since' : 'history.count', {
                   count: data.history.events,
                   date: formatDate(i18n.language, data.history.oldest)
                 })}

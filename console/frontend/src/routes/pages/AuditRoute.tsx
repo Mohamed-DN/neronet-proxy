@@ -146,34 +146,32 @@ export default function AuditRoute() {
     });
   }, [events, searchTerm, severityFilter, what]);
 
+  const numbered = events.some((e) => e.sequence_num != null);
+
   // Handle Export CSV
   const handleExportCsv = () => {
-    const headers = [
-      'sequence_num',
-      'created_at',
-      'event_type',
-      'severity',
-      'actor_username',
-      'target_id',
-      'message',
-      'entry_hash',
-      'prev_hash',
-      'ip_address'
-    ];
     // A spreadsheet takes a cell that begins like a formula for a formula.
     const text = (v?: string | null) => `"${(v || '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = filteredEvents.map((e) => [
-      e.sequence_num ?? '',
-      text(e.created_at),
-      text(e.event_type),
-      text(e.severity || 'info'),
-      text(e.actor_username),
-      text(e.target_id),
-      text(e.message),
-      text(e.entry_hash || e.chain_hash),
-      text(e.prev_hash),
-      text(e.ip_address)
-    ]);
+    const cells: [string, (e: AuditEvent) => string | number][] = [
+      ['created_at', (e) => text(e.created_at)],
+      ['event_type', (e) => text(e.event_type)],
+      ['severity', (e) => text(e.severity || 'info')],
+      ['actor_username', (e) => text(e.actor_username)],
+      ['target_id', (e) => text(e.target_id)],
+      ['message', (e) => text(e.message)],
+      ['ip_address', (e) => text(e.ip_address)]
+    ];
+    if (numbered) {
+      cells.unshift(['sequence_num', (e) => e.sequence_num ?? '']);
+      cells.splice(
+        7,
+        0,
+        ['entry_hash', (e) => text(e.entry_hash || e.chain_hash)],
+        ['prev_hash', (e) => text(e.prev_hash)]
+      );
+    }
+    const headers = cells.map(([name]) => name);
+    const rows = filteredEvents.map((e) => cells.map(([, cell]) => cell(e)));
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -189,6 +187,8 @@ export default function AuditRoute() {
   const handleExportJson = () => {
     const bundle = {
       export_timestamp: new Date().toISOString(),
+      // Only who has opened the hidden groups is told how many there are.
+      complete: verifyResult?.events_count === filteredEvents.length,
       chain_verification: verifyResult,
       total_events: filteredEvents.length,
       events: filteredEvents
@@ -255,7 +255,6 @@ export default function AuditRoute() {
         : t(key, { seq: e.sequence_num }),
     [t, what, i18n.language]
   );
-  const numbered = events.some((e) => e.sequence_num != null);
 
   // Table Columns
   const columns = useMemo(() => {
@@ -291,7 +290,6 @@ export default function AuditRoute() {
         cell: (e) => (
           <span className="flex flex-col">
             <span className="text-content">{what(e.event_type)}</span>
-            {e.hidden && <span className="text-caption text-muted">{t('hidden')}</span>}
             {/* Somebody who signs in is in the column "Who" already. */}
             {e.target_name && e.target_name !== e.actor_username && (
               <span className="[overflow-wrap:anywhere] text-caption text-muted">{e.target_name}</span>
@@ -372,7 +370,7 @@ export default function AuditRoute() {
       {/* Header */}
       <PageHeader
         title={t('title')}
-        hint={t('description')}
+        hint={`${t('description')} ${t('hiddenKept')}`}
         actions={
           isPlatformAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -446,8 +444,8 @@ export default function AuditRoute() {
                   : undefined
           }
           note={
-            isPlatformAdmin && verifyResult?.valid === false
-              ? t('stats.brokenAtHint', { sequence: verifyResult.broken_at_sequence ?? '?' })
+            isPlatformAdmin && verifyResult?.valid === false && verifyResult.broken_at_sequence != null
+              ? t('stats.brokenAtHint', { sequence: verifyResult.broken_at_sequence })
               : undefined
           }
         />
@@ -563,12 +561,14 @@ export default function AuditRoute() {
               </div>
               <p className="text-caption text-muted leading-relaxed">{t(`verifyModal.${verificationCoverage}Desc`)}</p>
               <div className="pt-2 border-t border-border/50 text-caption font-mono text-muted space-y-1">
-                <div>{t('verifyModal.eventsCount', { count: verifyResult.events_count ?? events.length })}</div>
-                {verificationCoverage !== 'empty' && (
+                {verifyResult.events_count != null && (
+                  <div>{t('verifyModal.eventsCount', { count: verifyResult.events_count })}</div>
+                )}
+                {verificationCoverage !== 'empty' && verifyResult.last_sequence != null && (
                   <div>
                     {t('verifyModal.range', {
                       first: verifyResult.first_sequence ?? 1,
-                      last: verifyResult.last_sequence ?? events.length
+                      last: verifyResult.last_sequence
                     })}
                   </div>
                 )}
@@ -587,9 +587,10 @@ export default function AuditRoute() {
                 {verifyResult.unattributed_events != null && (
                   <div>{t('verifyModal.unattributedCount', { count: verifyResult.unattributed_events })}</div>
                 )}
-                {(verifyResult.organization_attributed_events == null || verifyResult.unattributed_events == null) && (
-                  <div>{t('verifyModal.attributionUnavailable')}</div>
-                )}
+                {verifyResult.events_count != null &&
+                  (verifyResult.organization_attributed_events == null || verifyResult.unattributed_events == null) && (
+                    <div>{t('verifyModal.attributionUnavailable')}</div>
+                  )}
               </div>
             </div>
           ) : (
@@ -600,7 +601,9 @@ export default function AuditRoute() {
               </div>
               <p className="text-caption text-muted leading-relaxed">{t('verifyModal.tamperedDesc')}</p>
               <div className="pt-2 border-t border-border/50 text-caption font-mono text-danger space-y-1">
-                <div>{t('verifyModal.brokenSeq', { seq: verifyResult?.broken_at_sequence ?? '?' })}</div>
+                {verifyResult?.broken_at_sequence != null && (
+                  <div>{t('verifyModal.brokenSeq', { seq: verifyResult.broken_at_sequence })}</div>
+                )}
                 <div>{t('verifyModal.reason', { reason: verifyResult?.reason ?? t('verifyModal.defaultReason') })}</div>
               </div>
             </div>
@@ -647,7 +650,9 @@ export default function AuditRoute() {
               {checkpoints.map((cp) => (
                 <div key={cp.id} className="space-y-1 border-t border-border-subtle py-3 text-body">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-accent">#{cp.sequence_num}</span>
+                    {cp.last_sequence_num != null && (
+                      <span className="font-bold text-accent">#{cp.last_sequence_num}</span>
+                    )}
                     <span className="text-muted tabular-nums">{formatDateTime(i18n.language, cp.created_at)}</span>
                   </div>
                   <div className="text-caption text-muted truncate">

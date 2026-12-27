@@ -60,7 +60,14 @@ describe('privacy', () => {
          VALUES ($1::varchar, $1::varchar, $1::varchar || '@example.test', 'x', $2, 'org-default')`,
         [id, role]
       );
-      as[name] = await issueConsoleTestToken({ id, username: id, role, organization_id: 'org-default' });
+      as[name] = await issueConsoleTestToken({
+        id,
+        username: id,
+        role,
+        organization_id: 'org-default',
+        // How many entries there are is for who has opened the hidden groups.
+        compartment_access: name === 'root' ? 'root' : 'standard'
+      });
     }
   });
 

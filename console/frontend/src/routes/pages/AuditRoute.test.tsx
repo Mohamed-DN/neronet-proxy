@@ -57,8 +57,8 @@ const mockVerification: AuditVerificationResult = {
 const mockCheckpoints: AuditCheckpoint[] = [
   {
     id: 'cp-1',
-    sequence_num: 2,
-    event_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
+    last_sequence_num: 2,
+    checkpoint_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
     signature: '3045022100abcd...ed25519sig',
     public_key: 'base64pubkey...',
     created_at: '2026-09-24T08:15:00.000Z'
@@ -165,8 +165,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
       if (urlStr.includes('/api/audit/checkpoints') && method === 'POST') {
         const newCp: AuditCheckpoint = {
           id: `cp-${Date.now()}`,
-          sequence_num: 2,
-          event_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
+          last_sequence_num: 2,
+          checkpoint_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
           signature: 'newsigned25519',
           created_at: new Date().toISOString()
         };
@@ -555,6 +555,18 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(screen.getByRole('button', { name: inspect.getAttribute('aria-label')! }));
     expect(await screen.findByRole('heading', { name: /^Details of event Device added, / })).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('undefined');
+  });
+
+  it('6c. Says nothing of numbers when the server sends none', async () => {
+    eventsState = mockEvents.map(({ sequence_num: _n, prev_hash: _p, entry_hash: _h, ...event }) => event);
+    verificationState = { valid: true, integrity_profile: 'canonical-v3' };
+    checkpointsState = [{ id: 'x', signature: 'sig', created_at: '2026-09-24T08:15:00.000Z' }];
+    vi.stubGlobal('fetch', setupFetchMock());
+    renderAudit();
+    await screen.findAllByText('Device added');
+    await userEvent.click(screen.getByTestId('verify-chain-button'));
+    const card = await screen.findByTestId('verification-pass-card');
+    expect(card).not.toHaveTextContent(/\d/);
   });
 
   it('7. Shows an ordinary user their events without the platform-admin panels', async () => {

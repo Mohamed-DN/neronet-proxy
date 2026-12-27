@@ -2,6 +2,7 @@
 const express = require('express');
 const router = express.Router();
 const PrivacyService = require('../services/PrivacyService');
+const { seesAll } = require('../services/AuditReader');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 
 router.use(authenticateToken);
@@ -10,7 +11,7 @@ const runsServer = (req) => req.user.role === 'super-admin';
 
 router.get('/', async (req, res, next) => {
   try {
-    res.json(await PrivacyService.overview({ serverWide: runsServer(req) }));
+    res.json(await PrivacyService.overview({ serverWide: runsServer(req), seesAll: seesAll(req.user) }));
   } catch (err) {
     next(err);
   }
@@ -37,7 +38,7 @@ router.put('/', requireRole('super-admin'), async (req, res, next) => {
     );
     // The new term holds now, not at the next round.
     const { stopped = null } = await PrivacyService.shortenHistory();
-    res.json({ ...(await PrivacyService.overview({ serverWide: true })), stopped });
+    res.json({ ...(await PrivacyService.overview({ serverWide: true, seesAll: seesAll(req.user) })), stopped });
   } catch (err) {
     next(err);
   }

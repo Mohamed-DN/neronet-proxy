@@ -315,7 +315,7 @@ async function list(organizationId, { seesHidden }) {
 async function review(organizationId, touchId, { expected }, { actorId, seesHidden }) {
   return transaction(async (client) => {
     const { rows } = await client.query(
-      `SELECT t.*, d.port, n.name AS device_name FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
+      `SELECT t.*, d.port, n.id AS device_id, n.name AS device_name FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
          LEFT JOIN nodes s ON s.id = t.source_node_id
         WHERE t.id = $1 AND d.organization_id = $2 AND t.reviewed_at IS NULL
           AND ($3 OR (${visible('n')} AND (s.id IS NULL OR ${visible('s')}))) FOR UPDATE OF t`,

@@ -12,6 +12,7 @@
     "forever": "No end",
     "count_one": "{{count}} entry, {{date}}",
     "count_other": "{{count}} entries since {{date}}",
+    "since": "Since {{date}}",
     "addresses": "Network addresses",
     "addressesBody": "The address somebody signs in or changes something from. It helps you recognize an intruder.",
     "onlyOwner": "Only the person who runs the server can change this.",

@@ -895,8 +895,9 @@ things there:
   from where. The addresses of the open sessions are forgotten at once; those already in the
   log go when its entries reach their term.
 
-An entry about something in a hidden group says **Something hidden**, without names, to whoever has not opened the hidden
-groups. The entry itself and its place in the chain do not change.
+Entries that concern hidden groups are shown only to whoever has opened them: the page says so to everybody, always. The
+numbers and fingerprints of the chain, the count of the entries and a complete export need the hidden groups open too. The
+entries themselves, their check and the copies sent to a SIEM do not change.
 
 Nothing is deleted while an organisation has a legal hold, or when the old part of the log was
 altered: check it on the Log page first. Backups, downloaded logs and the copies sent to a SIEM

@@ -1,6 +1,7 @@
 {
   "title": "Log",
   "description": "Each entry is tied to the one before, so a change shows.",
+  "hiddenKept": "What concerns hidden groups is shown only to who has opened them.",
   "captionEntries": "Log entries",
   "actions": {
     "verifyChain": "Verify",
@@ -277,6 +278,5 @@
     "USER_": "Account",
     "VAULT_": "Hidden groups",
     "APP_TOKEN_REUSE_DETECTED": "App perhaps copied: disconnected"
-  },
-  "hidden": "Something hidden"
+  }
 }

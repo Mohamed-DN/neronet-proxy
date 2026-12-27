@@ -56,10 +56,9 @@ describe('GET /api/audit/events', () => {
   const named = (rows) => rows.map((row) => row.target_name).reverse();
 
   it('says the name of today, or the one written down when it was deleted', async () => {
+    // Without the five about something hidden.
     assert.deepEqual(named(await read()), [
       'NAS',
-      null,
-      null,
       'usr-sec-owner',
       'Old (blue) phone',
       null,
@@ -67,9 +66,6 @@ describe('GET /api/audit/events', () => {
       // Of another organization, whatever the entry says.
       null,
       'usr-sec-owner',
-      null,
-      null,
-      null,
       null
     ]);
     const [entry] = (await read()).slice(-1);
@@ -84,10 +80,12 @@ describe('GET /api/audit/events', () => {
 
   it('leaves out who came and went', async () => {
     const all = await read({ sign_ins: '0' });
-    assert.equal(all.length, 11);
+    assert.equal(all.length, 6);
     assert.ok(!all.some((row) => row.event_type.startsWith('AUTH_')));
-    assert.equal((await read({ sign_ins: '0', limit: 7 })).length, 7);
-    assert.equal((await read({ sign_ins: '0' }, 'superAdmin')).length, 11);
+    // As many as asked for, whatever was left out between them.
+    assert.equal((await read({ sign_ins: '0', limit: 5 })).length, 5);
+    assert.equal((await read({ sign_ins: '0' }, 'superAdmin')).length, 6);
+    assert.equal((await read({ sign_ins: '0' }, 'rootOwner')).length, 11);
   });
 
   it('keeps the entries of another organization away', async () => {
@@ -124,19 +122,10 @@ describe('GET /api/audit/events', () => {
     await write('NODE_APPROVE', 'node', NODES.v1.id, { message: `Device ${NODES.v1.id} approved` });
     await settleAuditWrites();
 
-    const rows = (await read()).reverse();
-    assert.deepEqual(
-      rows.map((row) => row.hidden === true),
-      [true, true, true, true, true, true, false, false]
-    );
-    assert.doesNotMatch(JSON.stringify(rows.slice(0, 6)), /dark|203\.0\.113\.9/i);
-    assert.deepEqual(
-      [rows[0].event_type, rows[0].target_type, rows[0].message],
-      ['NODE_REGISTER', 'node', 'About something hidden']
-    );
-    assert.equal(rows[7].target_name, 'NAS');
+    const told = async () => (await read()).map((row) => row.target_id).reverse();
+    assert.deepEqual(await told(), ['rule-3', NODES.v1.id]);
     const all = (await read({}, 'rootOwner')).reverse();
-    assert.ok(all.every((row) => row.hidden === undefined));
+    assert.equal(all.length, 8);
     assert.match(all[0].message, /Dark box/);
     // One service alone, the other with its device.
     await db.pool.query("DELETE FROM services WHERE id = 'svc-dark'");
@@ -146,7 +135,20 @@ describe('GET /api/audit/events', () => {
       gone.rows.map((row) => row.id),
       ['nod-dark', 'svc-dark', 'svc-dark-2']
     );
-    const after = (await read()).reverse();
-    for (const at of [0, 1, 4, 5]) assert.equal(after[at].hidden, true, String(at));
+    assert.deepEqual(await told(), ['rule-3', NODES.v1.id]);
+  });
+
+  it('finds an id also where it is glued to something else', async () => {
+    const id = NODES.h1.id;
+    await db.pool.query('TRUNCATE audit_events, audit_checkpoints');
+    for (const message of [`silent:${id}`, `${id}->x`, `(${id})`, `${id}: gone.`, `${id}...`, `${id}/32`, `"${id}",`]) {
+      await write('NODE_X', 'server', null, { message });
+    }
+    await write('NODE_X', 'server', null, { message: `${id}2` });
+    await settleAuditWrites();
+    assert.deepEqual(
+      (await read()).map((row) => row.message),
+      [`${id}2`]
+    );
   });
 });

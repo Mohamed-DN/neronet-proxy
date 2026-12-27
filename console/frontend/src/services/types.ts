@@ -414,7 +414,7 @@ export interface AclDefaultPolicyResponse {
 
 export interface AuditEvent {
   id?: string | number;
-  /** Sent to the platform administrator only, like the fingerprints. */
+  /** Sent to the platform administrator only and with the hidden groups open, like the fingerprints. */
   sequence_num?: number;
   prev_hash?: string;
   entry_hash?: string;
@@ -427,8 +427,6 @@ export interface AuditEvent {
   target_type?: string | null;
   /** The name of what it is about; null when it has none, or when nothing wrote it down before it went. */
   target_name?: string | null;
-  /** About something hidden from the reader: the server says nothing more of it. */
-  hidden?: boolean;
   message: string;
   ip_address?: string;
   details?: Record<string, unknown>;
@@ -457,8 +455,8 @@ export interface AuditVerificationResult {
 
 export interface AuditCheckpoint {
   id: string;
-  sequence_num: number;
-  event_hash: string;
+  last_sequence_num?: number | string;
+  checkpoint_hash?: string;
   signature: string;
   public_key?: string;
   created_at: string;

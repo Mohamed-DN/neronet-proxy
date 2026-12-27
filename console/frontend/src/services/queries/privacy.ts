@@ -24,7 +24,7 @@ export interface PrivacyData extends PrivacySettings {
     traffic_days: number;
   };
   /** Only with may_change. */
-  history?: { events: number; oldest: string | null; copies: number; on_hold: boolean };
+  history?: { events?: number; oldest: string | null; copies: number; on_hold: boolean };
   /** Why the last change deleted nothing, when something stood in the way. */
   stopped?: string | null;
 }

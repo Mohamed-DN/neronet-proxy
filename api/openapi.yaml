@@ -1267,7 +1267,7 @@ paths:
           schema: { type: string, enum: ["0"] }
       responses:
         "200":
-          description: Newest first. `target_name` is the name of what an entry is about, or null
+          description: Newest first. `target_name` is the name of what an entry is about, or null. Entries that concern hidden groups come only to a session that has opened them, and so do the numbers of the chain
           content:
             application/json:
               schema:
@@ -1674,9 +1674,6 @@ components:
         target_type: { type: string, nullable: true }
         target_id: { type: string, nullable: true }
         target_name: { type: string, nullable: true }
-        hidden:
-          type: boolean
-          description: About something hidden from the reader, so the sentence, the target and the details are left out
         message: { type: string }
         created_at: { type: string }
         chain_hash: { type: string }
