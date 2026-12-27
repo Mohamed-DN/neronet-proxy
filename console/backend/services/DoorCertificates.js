@@ -591,6 +591,7 @@ function startSweeper(intervalMs = 15_000) {
 }
 
 module.exports = {
+  isPublic: (address) => !NOT_PUBLIC.check(address),
   overview,
   terms,
   start,

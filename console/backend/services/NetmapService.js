@@ -978,6 +978,7 @@ async function compileNetmap(nodeId) {
   if (doorPages.length > 0) selfObj.door_pages = doorPages;
   const doorCertificate = await require('./DoorCertificates').forNode(self);
   if (doorCertificate) selfObj.door_certificate = doorCertificate;
+  Object.assign(selfObj, await require('./Links').forNode(self));
   const nameFilter = await require('./NameFilter').forNode(self);
   if (nameFilter) selfObj.name_filter = nameFilter;
   if (self.router_port && !self.is_quarantined && require('./RouterPort').canAsk(self)) selfObj.router_port = true;

@@ -256,6 +256,10 @@ describe('a new version before its checks', () => {
     await pool.query(
       "INSERT INTO service_grants (id, service_id, subject, expires_at) VALUES ('sgr-trial', 'svc-trial', 'everyone', NOW())"
     );
+    await pool.query(
+      `INSERT INTO service_links (id, organization_id, service_id, secret_sha256, ends_at)
+       VALUES ('lnk-trial', 'org-default', 'svc-trial', repeat('a', 64), NOW())`
+    );
     // An access outside its hours, which come in three days.
     await pool.query(
       `INSERT INTO service_grants (id, service_id, subject, node_id, hours_days, hours_from, hours_to, time_zone)
@@ -300,6 +304,10 @@ describe('a new version before its checks', () => {
     await pool.query("UPDATE service_grants SET outside_hours = FALSE WHERE id = 'sgr-hours'");
     for (let i = 0; (await pool.query(outside)).rowCount === 0; i++) {
       assert.ok(i < 80, 'nobody looks at the hours again');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    for (let i = 0; (await pool.query('SELECT 1 FROM service_links')).rowCount > 0; i++) {
+      assert.ok(i < 80, 'a link goes on after its end');
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     assert.deepStrictEqual(await seen(), was, 'something began to work by itself');

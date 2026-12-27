@@ -42,6 +42,8 @@ const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // lan-wake-v1: and wakes a computer there that sleeps (ADR 0073).
 // lan-wake-now-v1: also when it is told to, with no visitor there (ADR 0084).
 // pass-end-v1: a gateway that ends a pass by its own clock (ADR 0090).
+// web-entrance-v1: the node can pass visitors with a link on to the door (ADR 0092).
+// door-links-v1: its door asks whoever comes from there for the link.
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
@@ -69,7 +71,9 @@ const KNOWN_CAPABILITIES = [
   'server-watch-v1',
   'server-watch-telegram-v1',
   'pass-end-v1',
-  'rule-end-v1'
+  'rule-end-v1',
+  'web-entrance-v1',
+  'door-links-v1'
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

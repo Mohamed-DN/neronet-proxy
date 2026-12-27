@@ -186,6 +186,11 @@ const OPEN = `
     FROM connect_keys k WHERE k.ended_at IS NULL AND k.expires_at > NOW()
      AND k.expires_at - LEAST(INTERVAL '14 days', (k.expires_at - k.created_at) / 4) < NOW()
   UNION ALL
+  -- Somebody opened a page with a link for the first time (ADR 0092).
+  SELECT 'link-used:' || l.id, 'link-used', l.organization_id, 'links-of:' || md5(l.organization_id), NULL, FALSE
+    FROM service_links l JOIN services s ON s.id = l.service_id JOIN nodes n ON n.id = s.node_id
+   WHERE l.first_used_at > NOW() - INTERVAL '1 day' AND ${visible}
+  UNION ALL
   -- NeroID does not say who still has a key: what is open stays so for a day (ADR 0089).
   SELECT 'keys-silent:' || md5(c.id) || ':' || EXTRACT(EPOCH FROM c.groups_answered_at)::bigint, 'keys-silent',
          c.organization_id, NULL, NULL, FALSE

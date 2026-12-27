@@ -47,6 +47,7 @@ const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const groupsRoutes = require('./routes/groups');
 const passesRoutes = require('./routes/passes');
+const linksRoutes = require('./routes/links');
 const connectRoutes = require('./routes/connect');
 const connectKeysRoutes = require('./routes/connectKeys');
 const decoysRoutes = require('./routes/decoys');
@@ -146,6 +147,7 @@ function createApp() {
   app.use('/api/services', servicesRoutes);
   app.use('/api/groups', groupsRoutes);
   app.use('/api/passes', passesRoutes);
+  app.use('/api/links', linksRoutes);
   app.use('/api/connect-keys', connectKeysRoutes);
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
@@ -269,6 +271,7 @@ const endAccess = () =>
       .endExpired()
       .catch((err) => logger.warn(`Ending passes failed: ${err.message}`))
       .then(() => require('./services/ServiceAccess').endExpired()),
+    require('./services/Links').endExpired(),
     require('./services/ServiceAccess').keepHours(),
     require('./services/DeviceAdmission').sweepExpired({ upSince: Date.now() })
   ]).catch((err) => logger.warn(`Ending expired access failed: ${err.message}`));

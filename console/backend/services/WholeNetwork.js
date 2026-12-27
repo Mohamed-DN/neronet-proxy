@@ -341,6 +341,8 @@ async function planOf(organizationId, client = getPgPool(), rules = null, { ever
   const people = await require('./DevicePersonService').peopleOf(org, client);
   const connected = await require('./AclImpact').connectedCompartments();
   const stored = (rules || (await acl().listRules(org, client))).filter((r) => !r.service_id && !r.own);
+  // The entrance for links has no part in it, on either side (ADR 0092).
+  const entrance = (await require('./Links').given(org, client))?.id;
   return services.map((service) => {
     const given = grants.filter((g) => g.service_id === service.id);
     const waysOf = (node) =>
@@ -351,10 +353,12 @@ async function planOf(organizationId, client = getPgPool(), rules = null, { ever
       );
     const host = byId.get(service.node_id);
     const carriers = service.carriers.map((id) => byId.get(id)?.address).filter(Boolean);
-    const open = !service.is_quarantined && Boolean(host) && offers(service, service.lan_network);
+    const open =
+      !service.is_quarantined && Boolean(host) && host.id !== entrance && offers(service, service.lan_network);
     let said = null; // nothing is read for a home that nobody asks about
     const clients = new Clients(nodes, byId, (node) => {
-      if (!open || node.id === service.node_id || node.is_quarantined || node.revoked) return null;
+      if (!open || node.id === service.node_id || node.id === entrance || node.is_quarantined || node.revoked)
+        return null;
       const ways = waysOf(node);
       if (ways.length === 0) return null;
       if (!connected(host.compartment, node.compartment)) return null;

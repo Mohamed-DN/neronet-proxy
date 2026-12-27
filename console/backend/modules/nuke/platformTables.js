@@ -37,6 +37,7 @@ const ERASED = [
   'service_checks',
   'service_grants',
   'service_requests',
+  'service_links',
   'space_grants_refused',
   'space_grants',
   'space_rights',

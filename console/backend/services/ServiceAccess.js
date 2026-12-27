@@ -72,6 +72,8 @@ async function blocksOf(organizationId, client = getPgPool(), { everyHour = fals
   const everybody = rows.some((r) => r.subject === 'everyone') ? await allAddresses(organizationId, client) : [];
 
   const services = new Map();
+  // What the entrance for links reaches is decided by the links, whoever put it on a list, and nobody reaches it (ADR 0092).
+  const entrance = await require('./Links').given(organizationId, client);
   for (const row of rows) {
     if (!services.has(row.id)) services.set(row.id, { ...row, admits: new Map() });
     const { admits } = services.get(row.id);
@@ -79,6 +81,12 @@ async function blocksOf(organizationId, client = getPgPool(), { everyHour = fals
     for (const address of addresses.filter(Boolean)) {
       admits.set(address, [...(admits.get(address) || []), row.ends_at]);
     }
+  }
+  for (const service of entrance?.address ? services.values() : []) {
+    if (service.address === entrance.address) service.admits.clear();
+    service.admits.delete(entrance.address);
+    const ends = entrance.links.filter((l) => l.service_id === service.id).map((l) => l.ends_at);
+    if (ends.length > 0) service.admits.set(entrance.address, ends);
   }
   return [...services.values()].map(({ id, name, protocol, port, address, admits, created_at }) => ({
     id: `${id}-block`,
@@ -783,6 +791,8 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
     [organizationId]
   );
   const members = await AccessGroups.devicesOf(organizationId, [...new Set(groups.filter(Boolean))], pool);
+  // Closed to every list for as long as it is the entrance (blocksOf).
+  const entrance = (await require('./Links').given(organizationId))?.id;
   const hosts = new Map(nodes.rows.map((n) => [n.id, n]));
   const carriers = new Map();
   const served = await require('./ProfileGatewayService').resolver(organizationId);
@@ -824,6 +834,7 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
       if (rule) kept.rule = kept.rule || { id: rule.id, description: rule.description };
       else if (!host || !connected(host.compartment, device.compartment)) kept.subnet = true;
       else if (entry.outside_hours || device.is_quarantined || host.is_quarantined) continue;
+      else if (entrance && [device.id, host.id].includes(entrance)) continue;
       else if (homes.includes(service.id) && !knowsHomes(runs(device))) outdated.add(nameOf(runs(device), device));
       else open++;
     }
@@ -1127,6 +1138,9 @@ function startSweeper(intervalMs = 5000) {
       .endExpired()
       .catch((err) => logger.warn(`[SERVICES] ending passes failed: ${err.message}`));
     await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    await require('./Links')
+      .endExpired()
+      .catch((err) => logger.warn(`[SERVICES] ending links failed: ${err.message}`));
     await keepHours().catch((err) => logger.warn(`[SERVICES] keeping the hours of access failed: ${err.message}`));
     await require('./ServiceCheck')
       .forget()

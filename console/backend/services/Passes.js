@@ -43,27 +43,35 @@ async function rulesOf(organizationId, client = getPgPool()) {
       ORDER BY id`,
     [organizationId]
   );
-  const everything = '0.0.0.0/0';
-  return rows.flatMap(({ id, address, created_at }) =>
-    [
-      ['from', `${address}/32`, everything],
-      ['to', everything, `${address}/32`]
-    ].map(([way, source_cidr, destination_cidr]) => ({
-      id: `pass-${id}-${way}`,
-      pass: true,
-      priority: ORDER,
-      source_cidr,
-      destination_cidr,
-      protocol: 'ALL',
-      port_start: null,
-      port_end: null,
-      action: 'DROP',
-      description: 'A pass reaches its services only',
-      enabled: true,
-      organization_id: organizationId,
-      created_at
-    }))
+  return rows.flatMap((node) =>
+    shut(node, organizationId, 'One of the two is a pass for a visitor, which reaches its services only')
   );
+}
+
+/**
+ * Nothing from a device and nothing to it, but for what services let in before. `pass` marks rules that nobody wrote and that
+ * close no service: those of a pass, and of the entrance for links (ADR 0092). `why` is what the simulator says.
+ */
+function shut({ id, address, created_at }, organizationId, why) {
+  const everything = '0.0.0.0/0';
+  return [
+    ['from', `${address}/32`, everything],
+    ['to', everything, `${address}/32`]
+  ].map(([way, source_cidr, destination_cidr]) => ({
+    id: `pass-${id}-${way}`,
+    pass: true,
+    priority: ORDER,
+    source_cidr,
+    destination_cidr,
+    protocol: 'ALL',
+    port_start: null,
+    port_end: null,
+    action: 'DROP',
+    description: why,
+    enabled: true,
+    organization_id: organizationId,
+    created_at
+  }));
 }
 
 /** Whether a gateway ends a pass when this server does not answer. NetmapService gives no pass to one that does not. */
@@ -345,5 +353,6 @@ module.exports = {
   requireStillFit,
   rulesOf,
   setEnd,
+  shut,
   takeBack
 };

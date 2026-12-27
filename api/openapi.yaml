@@ -624,6 +624,85 @@ paths:
           description: invalid_minutes
         "404":
           description: No such pass, or its time is over
+  /links:
+    get:
+      summary: >-
+        The running links that open a page to somebody who installs nothing, and the device that takes such visitors (ADR 0092);
+        administrators
+      responses:
+        "200":
+          description: >-
+            The links, the entrance and the devices that could be it; can_make, and the reason when it is false: signed_list,
+            no_door, no_entrance, same_machine, old_program, foreign_certificates or no_certificate. Of the entrance
+            same_as_door and same_as_console are true when both are seen at one public address, null when that cannot be told,
+            and false otherwise, which is no proof for a console behind a proxy of somebody else. Of a link, open says whether
+            it lets somebody in now, and managing is always "unknown": what a page manages is for whoever shares it to know.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Links" }
+    post:
+      summary: Open one page to whoever has a link, until a time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_id, secret_sha256, minutes, password]
+              properties:
+                service_id: { type: string }
+                secret_sha256:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                  description: Of the 32 bytes of the secret, which stays with the caller. It is not told again.
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+                password: { type: string, description: The caller's own }
+      responses:
+        "201":
+          description: The link, and the DNS record that its name needs; value is null while no public address is known
+        "400":
+          description: >-
+            invalid_minutes, invalid_secret, own_password_needed, own_password_wrong, or a page that never has a link
+            (not_for_a_link, with why: files, console, sign_in, manages or kind)
+        "404":
+          description: No such service
+        "409":
+          description: >-
+            A reason as above, not_a_page, too_many_links (20), too_many_links_for_service (5), secret_in_use, dns_silent, or a
+            policy test would fail
+  /links/entrance:
+    put:
+      summary: Choose the device that takes visitors with a link, or none. The links that run end with every change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, password]
+              properties:
+                node_id: { type: [string, "null"] }
+                password: { type: string, description: The caller's own }
+      responses:
+        "200":
+          description: As GET /links
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Links" }
+        "400":
+          description: own_password_needed or own_password_wrong
+        "409":
+          description: not_an_entrance, same_machine, or a policy test would fail
+  /links/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Take a link back at once
+      responses:
+        "204":
+          description: It opens nothing any more
+        "404":
+          description: No such link
 
   # ----------------------------------------------------------------------------
   # Services: what runs on the devices, and who may use it (ADR 0053)
@@ -1391,6 +1470,50 @@ components:
       description: A key for another program (ADR 0084). It opens /connect/v1 and nothing else.
 
   schemas:
+    Links:
+      type: object
+      required: [entrance, can_be_entrance, links, can_make]
+      properties:
+        entrance:
+          type: [object, "null"]
+          properties:
+            node_id: { type: [string, "null"] }
+            name: { type: [string, "null"] }
+            online: { type: [boolean, "null"] }
+            hidden: { type: boolean, description: A device that the caller may not know of has this task; the rest is null }
+            same_as_door: { type: [boolean, "null"] }
+            same_as_console: { type: [boolean, "null"] }
+        can_be_entrance:
+          type: array
+          items:
+            type: object
+            properties:
+              node_id: { type: string }
+              name: { type: string }
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              service:
+                type: object
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+              name: { type: string, description: The name of the page, as in the DNS }
+              ends_at: { type: string, format: date-time }
+              created_by:
+                type: [object, "null"]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+              created_at: { type: string, format: date-time }
+              last_used_at: { type: [string, "null"], format: date-time, description: By the minute }
+              open: { type: boolean }
+              managing: { type: string, enum: [unknown] }
+        can_make: { type: boolean }
+        reason: { type: string }
     Invitation:
       type: object
       properties:

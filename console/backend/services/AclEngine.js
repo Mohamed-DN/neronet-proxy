@@ -223,8 +223,8 @@ function withServices(rules) {
  *
  * With an organisation, the rules that apply to its nodes: its own and the platform's
  * (organization_id NULL), and three kinds that are stored nowhere: those its services stand for (ADR 0053), which carry
- * service_id, those that close a pass (ADR 0090), which carry `pass`, and those for the devices of one person (ADR 0088),
- * which carry `own` and come last.
+ * service_id, those that close a pass (ADR 0090) or the entrance for links (ADR 0092), which carry `pass`, and those for
+ * the devices of one person (ADR 0088), which carry `own` and come last.
  * Without one, every stored rule, for the platform super-admin. `everyHour`: see ServiceAccess.blocksOf.
  */
 async function listRules(organizationId, client = null, { everyHour = false } = {}) {
@@ -240,7 +240,8 @@ async function listRules(organizationId, client = null, { everyHour = false } = 
   const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined, { everyHour });
   const own = isPostgres() ? await require('./OwnDevices').rulesOf(organizationId, client || undefined) : [];
   const passes = await require('./Passes').rulesOf(organizationId, client || undefined);
-  return withServices([...stored, ...services, ...passes, ...own]);
+  const entrance = await require('./Links').rulesOf(organizationId, client || undefined);
+  return withServices([...stored, ...services, ...passes, ...entrance, ...own]);
 }
 
 async function ownRules(organizationId, client) {
@@ -815,7 +816,7 @@ async function simulatePacket({
       return {
         verdict: 'DROP',
         matched_rule: null,
-        reason: 'One of the two is a pass for a visitor, which reaches its services only',
+        reason: rule.description,
         packet: { source_ip, destination_ip, protocol: proto, port: portNum }
       };
     }

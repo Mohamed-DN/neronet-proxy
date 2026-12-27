@@ -26,6 +26,12 @@ WITH ended AS (UPDATE nodes SET pass_ends_at = NOW() WHERE pass_ends_at > NOW() 
 SELECT count(*) AS "passes for visitors ended: make new ones" FROM ended HAVING count(*) > 0;
 \endif
 
+SELECT to_regclass('service_links') IS NOT NULL AS has_links \gset
+\if :has_links
+WITH ended AS (DELETE FROM service_links RETURNING 1)
+SELECT count(*) AS "links from the Internet ended: make new ones" FROM ended HAVING count(*) > 0;
+\endif
+
 -- Whatever else was closed since the backup is open again: what to go through, and from when.
 SELECT max(created_at) AS "the backup knows nothing after" FROM audit_events;
 SELECT to_regclass('space_providers') IS NOT NULL AS has_file_servers \gset

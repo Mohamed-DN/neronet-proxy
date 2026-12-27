@@ -30,6 +30,7 @@ const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
+const Links = require('../services/Links');
 const DoorPages = require('../services/DoorPages');
 const NameFilter = require('../services/NameFilter');
 const RouterPort = require('../services/RouterPort');
@@ -697,6 +698,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       if (req.body.lan_shares) await HomeNetwork.record(nodeId, req.body.lan_shares);
       if (req.body.door_pages) await DoorPages.record(nodeId, req.body.door_pages);
       if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
+      if (req.body.link_uses) await Links.record(nodeId, req.body.link_uses);
       if (req.body.name_filter) await NameFilter.record(nodeId, req.body.name_filter);
       if (req.body.router_port && (await RouterPort.record(nodeId, req.body.router_port))) {
         NodeLive.notifyNodeUpdated(nodeId);
