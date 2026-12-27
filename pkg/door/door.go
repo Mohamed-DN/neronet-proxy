@@ -154,8 +154,10 @@ type visitor struct {
 	links map[string]Link
 	came  time.Time
 	wrong atomic.Int32 // secrets that opened nothing
-	once  sync.Once
-	left  func()
+	// opening is whether a secret is being read. One at a time, or a stranger could make the door wait for thousands.
+	opening atomic.Bool
+	once    sync.Once
+	left    func()
 }
 
 func (v *visitor) Read(b []byte) (int, error) { return v.read.Read(b) }
@@ -170,8 +172,33 @@ func visitOf(ctx context.Context) Visit { return ctx.Value(visitorKey{}).(*visit
 
 // Serve takes the connections the node brings until ctx ends.
 func (d *Door) Serve(ctx context.Context, from net.Listener) error {
-	in := &entrance{Listener: from, ready: make(chan net.Conn), done: make(chan struct{})}
-	server := &http.Server{
+	done := make(chan struct{})
+	inside := &queue{addr: from.Addr(), ready: make(chan net.Conn), done: done}
+	outside := &queue{addr: from.Addr(), ready: make(chan net.Conn), done: done}
+	devices, visitors := d.server(), d.server()
+	// Who comes from the internet may be anybody, and may ask before showing a link. One request takes little, so what one
+	// connection can hold at a time is what counts.
+	visitors.MaxHeaderBytes = 16 << 10
+	visitors.HTTP2 = &http.HTTP2Config{MaxConcurrentStreams: 32, MaxReceiveBufferPerConnection: 256 << 10, MaxReceiveBufferPerStream: 128 << 10}
+	stop := context.AfterFunc(ctx, func() {
+		close(done)
+		_ = from.Close()
+		_ = devices.Close()
+		_ = visitors.Close()
+	})
+	defer stop()
+	go d.receive(from, inside, outside)
+	ended := make(chan error, 2)
+	go func() { ended <- visitors.ServeTLS(outside, "", "") }()
+	go func() { ended <- devices.ServeTLS(inside, "", "") }()
+	if err := errors.Join(<-ended, <-ended); ctx.Err() == nil {
+		return err
+	}
+	return nil
+}
+
+func (d *Door) server() *http.Server {
+	return &http.Server{
 		Handler:           http.HandlerFunc(d.serve),
 		ReadHeaderTimeout: 15 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -185,48 +212,41 @@ func (d *Door) Serve(ctx context.Context, from net.Listener) error {
 			return context.WithValue(ctx, visitorKey{}, c)
 		},
 	}
-	stop := context.AfterFunc(ctx, func() {
-		close(in.done)
-		_ = from.Close()
-		_ = server.Close()
-	})
-	defer stop()
-	go d.receive(in)
-	if err := server.ServeTLS(in, "", ""); ctx.Err() == nil {
-		return err
-	}
-	return nil
 }
 
-// entrance gives the web server the connections whose header has been read.
-type entrance struct {
-	net.Listener
+// queue gives a web server the connections whose header has been read.
+type queue struct {
+	addr  net.Addr
 	ready chan net.Conn
-	done  chan struct{}
-	err   error
+	done  chan struct{} // the door ends
+	err   error         // why there are no more, once ready is closed
 }
 
-func (e *entrance) Accept() (net.Conn, error) {
-	c, ok := <-e.ready
+func (q *queue) Accept() (net.Conn, error) {
+	c, ok := <-q.ready
 	if !ok {
-		return nil, e.err
+		return nil, q.err
 	}
 	return c, nil
 }
 
-func (d *Door) receive(in *entrance) {
+func (q *queue) Addr() net.Addr { return q.addr }
+func (q *queue) Close() error   { return nil }
+
+func (d *Door) receive(from net.Listener, inside, outside *queue) {
 	var waiting sync.WaitGroup
 	defer func() {
 		waiting.Wait()
-		close(in.ready)
+		close(inside.ready)
+		close(outside.ready)
 	}()
 	var pause time.Duration
 	for {
-		c, err := in.Listener.Accept()
+		c, err := from.Accept()
 		if err != nil {
 			var passing interface{ Temporary() bool }
 			if !errors.As(err, &passing) || !passing.Temporary() {
-				in.err = err
+				inside.err, outside.err = err, err
 				return
 			}
 			// Too many open files, or a visitor that hung up at once: the door stays open, as the web server's own would.
@@ -234,7 +254,7 @@ func (d *Door) receive(in *entrance) {
 			d.logf("taking a connection failed, trying again in %v: %v", pause, err)
 			select {
 			case <-time.After(pause):
-			case <-in.done:
+			case <-inside.done:
 			}
 			continue
 		}
@@ -259,9 +279,13 @@ func (d *Door) receive(in *entrance) {
 				go d.sendOn(v) // it ends by itself, and nobody waits for it
 				return
 			}
+			to := inside
+			if v.visit.Entrance {
+				to = outside
+			}
 			select {
-			case in.ready <- v:
-			case <-in.done:
+			case to.ready <- v:
+			case <-to.done:
 				_ = v.Close()
 			}
 		})
@@ -300,6 +324,12 @@ func (d *Door) admit(c net.Conn) (*visitor, error) {
 	}
 	_ = c.SetReadDeadline(time.Time{})
 	device := v.visit.Device
+	var gives *visitor // its place
+	defer func() {
+		if gives != nil {
+			_ = gives.Close()
+		}
+	}()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if v.page = (*d.pages.Load())[v.visit.Service]; v.page == nil {
@@ -307,16 +337,22 @@ func (d *Door) admit(c net.Conn) (*visitor, error) {
 	}
 	if v.visit.Entrance {
 		// Counted apart: whatever comes from the internet leaves the places of the devices alone.
-		if d.outside >= maxOutside || !d.linkedLocked(v.visit.Service) {
+		if !d.linkedLocked(v.visit.Service) {
 			return nil, errOutside
+		}
+		if strangers, oldest := d.strangersLocked(); strangers >= maxStrangers || d.outside >= maxOutside {
+			if oldest == nil {
+				return nil, errOutside
+			}
+			gives = oldest
+			d.leaveLocked(oldest)
 		}
 		d.outside++
 		d.here[v] = struct{}{}
 		v.left = func() {
 			d.mu.Lock()
 			defer d.mu.Unlock()
-			d.outside--
-			delete(d.here, v)
+			d.leaveLocked(v)
 		}
 		return v, nil
 	}
@@ -334,6 +370,30 @@ func (d *Door) admit(c net.Conn) (*visitor, error) {
 		}
 	}
 	return v, nil
+}
+
+// strangersLocked are the visitors from outside who have shown no link yet: how many, and who came first.
+func (d *Door) strangersLocked() (n int, oldest *visitor) {
+	if d.outside < maxStrangers {
+		return 0, nil // the usual case, without a look at each
+	}
+	for v := range d.here {
+		if !v.visit.Entrance || len(v.links) > 0 {
+			continue
+		}
+		if n++; oldest == nil || v.came.Before(oldest.came) {
+			oldest = v
+		}
+	}
+	return n, oldest
+}
+
+// leaveLocked frees the place of a visitor from outside, once.
+func (d *Door) leaveLocked(v *visitor) {
+	if _, ok := d.here[v]; ok {
+		d.outside--
+		delete(d.here, v)
+	}
 }
 
 // greet refuses a handshake for any other name than that of the service the node let the device in for.
@@ -391,6 +451,12 @@ func (d *Door) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		who = "link " + link
+		// Such a script stays in the browser and stands between it and this name from then on, also before the page that takes
+		// the secret of the next link.
+		if r.Header.Get("Service-Worker") != "" {
+			say(seen, r, http.StatusNotFound, saysUnusable)
+			return
+		}
 	} else if r.URL.Path == linkPath && d.linked(page.ID) {
 		// Somebody at home who opens the link goes to the page as the device they are.
 		d.serveOwn(seen, r, v)
@@ -409,6 +475,11 @@ type counted struct {
 func (c *counted) WriteHeader(status int) {
 	if status >= 200 || status == http.StatusSwitchingProtocols {
 		c.status = status
+	} else {
+		// What comes before the answer passes by answered.
+		for _, name := range []string{"Set-Cookie", "Alt-Svc", "Clear-Site-Data"} {
+			c.Header().Del(name)
+		}
 	}
 	c.ResponseWriter.WriteHeader(status)
 }

@@ -21,6 +21,13 @@ import (
 // errKey is a program behind the door that shows another key than the one an administrator saw.
 var errKey = errors.New("the program shows another key")
 
+// errConsole is a page that says it is one from which NeroNet itself is run.
+var errConsole = errors.New("this is the console of NeroNet")
+
+// ownConsole is a header on every answer of the console (console/backend/server.js, console/frontend/nginx.conf.template). By name and
+// address the console cannot always tell that a page is its own; here it says so itself.
+const ownConsole = "X-Nero-Console"
+
 // foreign are headers with which proxies tell a program who is calling. One that comes from outside is a lie, whatever it
 // says, and a program that was behind a proxy before may believe it.
 var (
@@ -112,8 +119,13 @@ func newPage(s Service, d *Door) *page {
 			r.Out.Header["X-Forwarded-Proto"] = []string{"https"}
 			r.Out.Header["X-Forwarded-Host"] = []string{s.Name}
 		},
-		ModifyResponse: func(r *http.Response) error { return p.answered(r) },
-		ErrorHandler:   func(w http.ResponseWriter, r *http.Request, err error) { d.failed(w, r, p, err) },
+		ModifyResponse: func(r *http.Response) error {
+			if len(r.Header.Values(ownConsole)) > 0 && visitOf(r.Request.Context()).Entrance {
+				return errConsole
+			}
+			return p.answered(r)
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) { d.failed(w, r, p, err) },
 	}
 	return p
 }
@@ -184,6 +196,11 @@ func (p *page) serve(w http.ResponseWriter, r *http.Request) {
 func (d *Door) failed(w http.ResponseWriter, r *http.Request, p *page, err error) {
 	if r.Context().Err() != nil {
 		panic(http.ErrAbortHandler) // the visitor has gone
+	}
+	if errors.Is(err, errConsole) {
+		d.logf("service %s: %v, which no link opens", p.ID, err)
+		say(w, r, http.StatusForbidden, saysNoLink)
+		return
 	}
 	if errors.Is(err, errKey) {
 		d.logf("service %s: %v; it stays closed until an administrator accepts the new one", p.ID, err)

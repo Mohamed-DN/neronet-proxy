@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptrace"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"slices"
@@ -433,13 +435,21 @@ func TestVisitorsFromOutsideHavePlacesOfTheirOwn(t *testing.T) {
 		t.Fatal(a.StatusCode)
 	}
 	_, _ = ask(t, in, "GET", "https://"+photos+"/", nil)
-	for range maxOutside - 1 {
+	first := l.bring(outside("s1"))
+	if !places(2) {
+		t.Fatal("the first stranger is not here")
+	}
+	for range maxStrangers - 1 {
 		l.bring(outside("s1"))
 	}
-	if !places(maxOutside) {
+	if !places(1 + maxStrangers) {
 		t.Fatal("not all are here")
 	}
-	closedSoon(t, l.bring(outside("s1")), "one too many")
+	last := l.outsider("s1", true)
+	if a := send(t, last, photos, secret); a.StatusCode != 204 {
+		t.Errorf("somebody with a link while the strangers have all places: %d", a.StatusCode)
+	}
+	closedSoon(t, first, "who came first and showed nothing")
 	if a, _ := ask(t, l.browser("s1", true), "GET", "https://"+photos+"/", nil); a.StatusCode != 200 {
 		t.Errorf("a device while the entrance is full: %d", a.StatusCode)
 	}
@@ -453,8 +463,124 @@ func TestVisitorsFromOutsideHavePlacesOfTheirOwn(t *testing.T) {
 	if !places(1) {
 		t.Error("strangers stay")
 	}
+	// Those who have shown their link give nobody their place.
+	l.Door.mu.Lock()
+	for v := range l.here {
+		for range maxOutside - 1 {
+			other := &visitor{visit: v.visit, links: v.links}
+			other.left, other.Conn = func() {}, v.Conn
+			l.here[other], l.outside = struct{}{}, l.outside+1
+		}
+		break
+	}
+	l.Door.mu.Unlock()
+	closedSoon(t, l.bring(outside("s1")), "one too many")
 	if a, _ := ask(t, in, "GET", "https://"+photos+"/", nil); a.StatusCode != 200 {
 		t.Errorf("who has a link: %d", a.StatusCode)
+	}
+}
+
+func TestAStrangerMakesTheDoorWaitForOneSecretAtATime(t *testing.T) {
+	l := open(t, nil)
+	page := program(t, "s1", photos, nil)
+	l.serveAll(page)
+	link, secret := newLink("l1", page, time.Now().Add(time.Hour))
+	l.setLinks(link)
+	c := l.outsider("s1", true)
+	post := func(body io.Reader, length int64) int {
+		r, _ := http.NewRequest("POST", "https://"+photos+linkPath, body)
+		r.ContentLength = length
+		a, err := c.Do(r)
+		if err != nil {
+			t.Error(err)
+			return 0
+		}
+		_ = a.Body.Close()
+		return a.StatusCode
+	}
+	slow, rest := io.Pipe()
+	first := make(chan int, 1)
+	go func() { first <- post(slow, secretText) }()
+	_, _ = rest.Write([]byte(secret[:20]))
+	busy := func() (yes bool) {
+		l.Door.mu.Lock()
+		defer l.Door.mu.Unlock()
+		for v := range l.here {
+			yes = yes || v.opening.Load()
+		}
+		return yes
+	}
+	for i := 0; !busy(); i++ {
+		if i > 500 {
+			t.Fatal("nobody waits for the first secret")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for what, got := range map[string]int{
+		"another beside it": post(strings.NewReader(secret), secretText) - http.StatusTooManyRequests,
+		"a longer text":     post(strings.NewReader(secret+"x"), secretText+1) - http.StatusForbidden,
+		"without a length":  post(io.MultiReader(strings.NewReader(secret)), -1) - http.StatusForbidden,
+	} {
+		if got != 0 {
+			t.Errorf("%s: off by %d", what, got)
+		}
+	}
+	_, _ = rest.Write([]byte(secret[20:]))
+	_ = rest.Close()
+	if got := <-first; got != 204 {
+		t.Errorf("the first: %d", got)
+	}
+}
+
+func TestWhatAPageCannotLeaveWithAVisitorFromOutside(t *testing.T) {
+	l := open(t, nil)
+	page := program(t, "s1", photos, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/worker.js":
+			_, _ = io.WriteString(w, "a script")
+		case "/early":
+			w.Header().Set("Set-Cookie", linkCookie+"=x; Path=/; Secure")
+			w.Header().Set("Link", "</a.css>; rel=preload")
+			w.WriteHeader(http.StatusEarlyHints)
+			w.Header().Del("Set-Cookie")
+		case "/console":
+			w.Header().Set(ownConsole, "1")
+			_, _ = io.WriteString(w, "the console")
+		}
+	})
+	l.serveAll(page)
+	link, secret := newLink("l1", page, time.Now().Add(time.Hour))
+	l.setLinks(link)
+	guest, home := l.outsider("s1", true), l.browser("s1", true)
+	if a := send(t, guest, photos, secret); a.StatusCode != 204 {
+		t.Fatal(a.StatusCode)
+	}
+	script := map[string]string{"Service-Worker": "script"}
+	if a, body := ask(t, guest, "GET", "https://"+photos+"/worker.js", script); a.StatusCode != 404 || strings.Contains(body, "a script") {
+		t.Errorf("a script that stays: %d %q", a.StatusCode, body)
+	}
+	if a, _ := ask(t, home, "GET", "https://"+photos+"/worker.js", script); a.StatusCode != 200 {
+		t.Errorf("the same for a device: %d", a.StatusCode)
+	}
+	if a, body := ask(t, guest, "GET", "https://"+photos+"/console", nil); a.StatusCode != 403 || strings.Contains(body, "the console") {
+		t.Errorf("the console: %d %q", a.StatusCode, body)
+	}
+	if a, body := ask(t, home, "GET", "https://"+photos+"/console", nil); a.StatusCode != 200 || body != "the console" {
+		t.Errorf("the console for a device: %d %q", a.StatusCode, body)
+	}
+	early := make(chan textproto.MIMEHeader, 1)
+	r, _ := http.NewRequest("GET", "https://"+photos+"/early", nil)
+	r = r.WithContext(httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{Got1xxResponse: func(_ int, h textproto.MIMEHeader) error {
+		early <- h
+		return nil
+	}}))
+	a, err := guest.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = a.Body.Close()
+	if h := <-early; h.Get("Link") == "" || h.Get("Set-Cookie") != "" {
+		t.Errorf("before the answer: %v", h)
 	}
 }
 

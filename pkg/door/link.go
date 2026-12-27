@@ -59,9 +59,13 @@ const (
 
 	maxBrowsers = 3
 	// maxOutside are the connections of entrances, counted apart from those of the devices.
-	maxOutside    = 1024
+	maxOutside = 1024
+	// maxStrangers are those among them who have shown no link. One more takes the place of who came first: many strangers
+	// at once then never keep out somebody who has a link and needs a moment to show it.
+	maxStrangers  = 512
 	maxWrong      = 5
 	secretLen     = 32
+	secretText    = 43 // as the link has it
 	openPatience  = 10 * time.Second
 	strangersSaid = time.Minute
 	strangerStays = 30 * time.Second
@@ -202,11 +206,19 @@ func (d *Door) find(v *visitor, secret []byte) (Link, bool) {
 
 // openLink is what the page of the door sends the secret to.
 func (d *Door) openLink(w http.ResponseWriter, r *http.Request, v *visitor) int {
-	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(openPatience))
 	if !v.page.sameOrigin(r) {
 		return http.StatusForbidden
 	}
-	text, err := io.ReadAll(io.LimitReader(r.Body, 128))
+	// Refused before anything is waited for.
+	if r.ContentLength < 0 || r.ContentLength > secretText {
+		return http.StatusForbidden
+	}
+	if !v.opening.CompareAndSwap(false, true) {
+		return http.StatusTooManyRequests
+	}
+	defer v.opening.Store(false)
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(openPatience))
+	text, err := io.ReadAll(io.LimitReader(r.Body, secretText))
 	if err != nil {
 		return http.StatusBadRequest
 	}
