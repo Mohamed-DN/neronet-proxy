@@ -335,8 +335,10 @@
       "invalid_minutes": "Scegli una fine tra 15 minuti e 30 giorni da adesso.",
       "no_profile_gateway": "I telefoni non si possono ancora collegare. Prima scegli in Impostazioni il computer sempre acceso da cui passano.",
       "too_many_passes": "Ci sono troppi pass. Prima ritirane uno.",
-      "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un pass non aprirebbe nulla. Aggiungi il telefono dell'ospite come dispositivo.",
-      "no_such_service": "Uno di questi servizi non c'è più. Chiudi e scegli di nuovo."
+      "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un pass non aprirebbe nulla.",
+      "no_such_service": "Uno di questi servizi non c'è più. Chiudi e scegli di nuovo.",
+      "gateway_too_old": "Il computer da cui passano i telefoni ha una versione vecchia di NeroNet, che non saprebbe far finire un pass. Prima aggiornalo.",
+      "service_closed": "{{name}} non si aprirebbe: lo chiude una regola, o sta in una sotto-rete separata. Togli la spunta o cambia la regola."
     }
   }
 }

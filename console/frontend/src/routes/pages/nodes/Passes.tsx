@@ -40,6 +40,8 @@ const REFUSALS = [
   'invalid_name',
   'invalid_minutes',
   'no_profile_gateway',
+  'gateway_too_old',
+  'service_closed',
   'too_many_passes',
   'signed_list',
   'no_such_service'
@@ -58,7 +60,8 @@ function Refusal({ error }: { error: unknown }) {
 function refusalText(t: TFunction<['nodes', 'portal']>, error: unknown): string {
   if (error instanceof KeyGenerationUnavailable) return t('add.error.noCrypto', { ns: 'portal' });
   const known = REFUSALS.find((code) => error instanceof ApiError && error.code === code);
-  return known ? t(`pass.error.${known}`) : because(t('actionFailed'), error);
+  const { name } = ((error as ApiError).details as { service?: { name?: string } } | null)?.service ?? {};
+  return known ? t(`pass.error.${known}`, { name }) : because(t('actionFailed'), error);
 }
 
 function EndFields({ value, onChange }: { value: EndChoice; onChange: (value: EndChoice) => void }) {
@@ -223,8 +226,8 @@ export function NewPassDialog({ onClose }: { onClose: () => void }) {
           {t(
             ready
               ? 'pass.noServices'
-              : passes.data.reason === 'signed_list'
-                ? 'pass.error.signed_list'
+              : passes.data.reason === 'signed_list' || passes.data.reason === 'gateway_too_old'
+                ? `pass.error.${passes.data.reason}`
                 : 'pass.error.no_profile_gateway'
           )}
         </p>
