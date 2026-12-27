@@ -1,11 +1,10 @@
 [Unit]
-Description=NeroNet: check the public IPv4 every 5 minutes
+Description=NeroNet: check the public IPv4 every minute
 
 [Timer]
-OnBootSec=2min
-OnUnitActiveSec=5min
-RandomizedDelaySec=60
-AccuracySec=30s
+OnBootSec=20s
+OnUnitActiveSec=1min
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target

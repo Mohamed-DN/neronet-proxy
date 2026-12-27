@@ -52,16 +52,18 @@ const read = async (sessionId, userId) =>
   ).rows[0];
 
 /**
- * Whether an account that is connected to the shared sign-in may not use the password it has here: when the owner does not
- * let such accounts, or when the shared sign-in said that this one has no access. The way in of an owner and of an
- * administrator of the platform always stays open.
+ * Why an account that is connected to the shared sign-in may not use the password it has here, or null: the owner does not
+ * let such accounts, or the shared sign-in said that this one has no access. That no outlasts the shared sign-in being
+ * turned off; an administrator who wants the person in disconnects them. The way in of an owner and of an administrator of
+ * the platform always stays open.
  */
-const mustUseProvider = (row) =>
-  Boolean(row.oidc_sub && row.strict && row.enabled && !row.owns) &&
-  (!row.linked_use_password || row.provider_refused_at !== null) &&
-  row.role !== 'super-admin';
+function mustUseProvider(row) {
+  if (!row.oidc_sub || !row.strict || row.owns || row.role === 'super-admin') return null;
+  if (!row.enabled) return row.provider_refused_at === null ? null : 'blocked_there';
+  return row.linked_use_password && row.provider_refused_at === null ? null : 'use_shared_sign_in';
+}
 
-/** Whether a right password is not enough for this account, new or in a session it opened before. */
+/** Why a right password is not enough for this account, new or in a session it opened before; or null. */
 async function passwordIsClosed(client, userId) {
   const { rows } = await client.query(
     `SELECT u.oidc_sub, u.role, u.provider_refused_at, c.strict, c.enabled, c.linked_use_password,
@@ -70,7 +72,7 @@ async function passwordIsClosed(client, userId) {
        FROM users u JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id WHERE u.id = $1`,
     [userId]
   );
-  return rows.length > 0 && mustUseProvider(rows[0]);
+  return rows.length > 0 ? mustUseProvider(rows[0]) : null;
 }
 
 /** Whether this session began at the provider of the account and has a yes from there of the last minute. */
@@ -91,7 +93,8 @@ async function confirm(sessionId, userId) {
   if (row.status !== 'active') return over('Account inactive or suspended');
   if (!row.id) {
     if (row.password_hash === 'SSO_MANAGED_ACCOUNT' && row.oidc_sub) return over('Fresh sign-in required');
-    if (mustUseProvider(row)) return over('Sign in with the shared sign-in', 'use_shared_sign_in');
+    const closed = mustUseProvider(row);
+    if (closed) return over('Sign in with the shared sign-in', closed);
     return YES;
   }
   if (row.ended_at) return over('Session expired or revoked', 'provider_session_over');
@@ -229,7 +232,7 @@ async function judge(row, config, idToken, askedAt) {
   } catch (err) {
     if (Oidc.TROUBLES.includes(err.code)) {
       await Oidc.noteTrouble(config, err.code);
-      return unanswered(row, err.message);
+      return unanswered(row, err.message, err.code);
     }
     if (!(err instanceof Oidc.OidcError)) throw err;
     return end(row, err.message, err.code);

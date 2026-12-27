@@ -461,6 +461,7 @@ async function list(organizationId, { seesHidden }) {
   const pool = getPgPool();
   const { rows: providers } = await pool.query(
     `SELECT id, kind, name, host, max_gib, everyone_may_ask, service_id, token_made_at, last_seen_at, gives_spaces,
+            CASE WHEN unknown_spaces <> '[]' THEN unknown_spaces END AS unknown,
             storage_said_at IS NOT NULL AS storage_alerts
        FROM space_providers WHERE organization_id = $1 ORDER BY LOWER(name), id`,
     [organizationId]
@@ -483,6 +484,7 @@ async function list(organizationId, { seesHidden }) {
   const at = (rows, id) => rows.filter((r) => r.provider_id === id);
   return providers.map((p) => ({
     ...p,
+    unknown: p.unknown ?? undefined,
     // One on a hidden device is not named to whoever does not see it, only that there is one.
     ...(p.service_id && !services.has(p.service_id) && { service_id: null, service_hidden: true }),
     rights: at(rights, p.id).map(({ provider_id, ...r }) => r),
@@ -618,6 +620,17 @@ async function report(provider, spaces) {
       WHERE s.provider_id = $1 AND s.status IN ('open', 'closing', 'closed')
         AND (s.missing_at IS NULL) <> EXISTS (SELECT 1 FROM jsonb_to_recordset($2::jsonb) AS r(number bigint, name text)
                                                WHERE r.number = s.number AND r.name = s.name)`,
+    [provider.id, JSON.stringify(spaces)]
+  );
+  // The other way round: after a restore of this database there are spaces that nobody here knows. Nobody closes them when
+  // their person goes, so an administrator is told. One that is being made is known, its answer is on the way.
+  await pool.query(
+    `WITH unknown AS (
+       SELECT COALESCE(jsonb_agg(jsonb_build_object('number', r.number, 'name', r.name) ORDER BY r.name, r.number), '[]') AS list
+         FROM jsonb_to_recordset($2::jsonb) AS r(number bigint, name text, open boolean)
+        WHERE r.open AND NOT EXISTS (SELECT 1 FROM spaces s WHERE s.provider_id = $1 AND s.name = r.name
+                AND (s.status = 'making' OR (s.number = r.number AND s.status IN ('open', 'closing', 'closed')))))
+     UPDATE space_providers p SET unknown_spaces = u.list FROM unknown u WHERE p.id = $1 AND p.unknown_spaces <> u.list`,
     [provider.id, JSON.stringify(spaces)]
   );
 }

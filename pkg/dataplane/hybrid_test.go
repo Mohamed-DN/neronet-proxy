@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/crypto"
+	"github.com/sovereign/proxy/v4/pkg/transport"
 	netstack "github.com/sovereign/proxy/v4/third_party/wireguard-netstack"
 	"golang.zx2c4.com/wireguard/conn"
 	stock "golang.zx2c4.com/wireguard/device"
@@ -457,5 +459,83 @@ func TestAStockWireGuardClientConnectsAndRoams(t *testing.T) {
 	}
 	if second := talk("after moving"); second == first {
 		t.Fatalf("the client moved and the server still answers %s", second)
+	}
+}
+
+// A phone that goes from Wi-Fi to 5G keeps its session. The WireGuard app opens a new socket and sends one keepalive
+// (wgBumpSockets), and takes the tunnel to be up. The gateway has to follow it there: a phone that hears nothing makes a
+// new handshake only after 15 seconds.
+func TestAGatewayFollowsAPhoneThatChangesNetwork(t *testing.T) {
+	for _, way := range []string{"download", "upload"} {
+		t.Run(way, func(t *testing.T) {
+			t.Parallel()
+			keys, err := crypto.GenerateKeypair()
+			if err != nil {
+				t.Fatal(err)
+			}
+			mux := transport.NewMux(transport.Config{PrivateKey: keys.PrivateKey}, []string{transport.UDP})
+			dev, err := New(Config{Mode: ModeNetstack, PrivateKey: keys.PrivateKey, TransportMux: mux,
+				Addresses: []netip.Prefix{netip.MustParsePrefix("100.64.0.1/10")}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = dev.Close() })
+			port, err := dev.ListenPort()
+			if err != nil {
+				t.Fatal(err)
+			}
+			gateway := &testNode{keys: keys, dev: dev, port: port}
+			phone, wg, stack := stockClient(t, gateway)
+			if err := dev.SetPeers([]Peer{{PublicKey: hex.EncodeToString(phone.PublicKey[:]), Profile: true,
+				AllowedIPs: []netip.Prefix{netip.MustParsePrefix("100.64.0.9/32")}}}); err != nil {
+				t.Fatal(err)
+			}
+			listener, err := dev.Listen("tcp", "100.64.0.1:9999")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = listener.Close() })
+			served := make(chan net.Conn, 1)
+			go func() {
+				if c, err := listener.Accept(); err == nil {
+					served <- c
+				}
+			}()
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			c, err := stack.DialContextTCPAddrPort(ctx, netip.MustParseAddrPort("100.64.0.1:9999"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			from, to := net.Conn(c), <-served
+			if way == "download" {
+				from, to = to, from
+			}
+			t.Cleanup(func() { _ = from.Close(); _ = to.Close() })
+			go func() {
+				block := make([]byte, 1000)
+				for {
+					if _, err := from.Write(block); err != nil {
+						return
+					}
+					time.Sleep(time.Millisecond)
+				}
+			}()
+			arrives := func(within time.Duration) time.Duration {
+				t.Helper()
+				began := time.Now()
+				_ = to.SetReadDeadline(began.Add(within))
+				if _, err := io.ReadFull(to, make([]byte, 200_000)); err != nil {
+					t.Fatalf("nothing more arrived in %v: %v", within, err)
+				}
+				return time.Since(began)
+			}
+			arrives(10 * time.Second)
+			if err := wg.IpcSet("listen_port=0\n"); err != nil { // a new socket, so a new address
+				t.Fatal(err)
+			}
+			wg.SendKeepalivesToPeersWithCurrentKeypair()
+			t.Logf("200 kB after the move: %v", arrives(5*time.Second))
+		})
 	}
 }

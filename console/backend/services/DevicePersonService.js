@@ -194,4 +194,16 @@ async function isMember(organizationId, userId, client = getPgPool()) {
   return rowCount === 1;
 }
 
-module.exports = { ACTIVE_MEMBER, assign, declare, describe, peopleOf, isMember, identitiesOf };
+/** Whether somebody else is the person of this device now. Whoever enrolled it may still see it, and change nothing. */
+const givenToAnother = (node, user) => Boolean(node.person_user_id) && node.person_user_id !== user.id;
+
+module.exports = {
+  givenToAnother,
+  ACTIVE_MEMBER,
+  assign,
+  declare,
+  describe,
+  peopleOf,
+  isMember,
+  identitiesOf
+};

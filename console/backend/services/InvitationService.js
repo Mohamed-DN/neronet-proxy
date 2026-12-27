@@ -123,7 +123,7 @@ function canInviteInto(rank, role) {
  */
 async function issuerRank(client, actorId, orgId) {
   const res = await client.query(
-    `SELECT u.role AS platform_role, m.role AS org_role,
+    `SELECT u.role AS platform_role, m.role AS org_role, runs_organisation(u.id, $2) AS runs,
             EXISTS (SELECT 1 FROM organizations o WHERE o.id = $2) AS org_exists
        FROM users u
        LEFT JOIN memberships m ON m.user_id = u.id AND m.organization_id = $2
@@ -134,7 +134,8 @@ async function issuerRank(client, actorId, orgId) {
   if (!row || !row.org_exists) throw new InvitationError(404, 'not_found', 'Organization not found');
   if (row.platform_role === 'super-admin') return PLATFORM_RANK;
   if (!row.org_role) throw new InvitationError(404, 'not_found', 'Organization not found');
-  if (!ISSUING_ROLES.includes(row.org_role)) {
+  // The database also says no for somebody the shared sign-in refuses (migration 146).
+  if (!ISSUING_ROLES.includes(row.org_role) || !row.runs) {
     throw new InvitationError(403, 'forbidden', 'Only an owner or an administrator can invite people');
   }
   return ROLE_RANK[row.org_role];

@@ -34,5 +34,9 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 UMask=0077
+# The address the records hold, for the runs in between. Gone after a restart of the machine.
+RuntimeDirectory=neronet-ddns
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 ReadOnlyPaths=/etc/neronet
 TimeoutStartSec=90

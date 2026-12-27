@@ -202,6 +202,8 @@ const ORG_WIDE_ROLES = new Set(['owner', 'admin', 'network_admin', 'auditor']);
  */
 function isVisibleTo(user, event) {
   if (!user) return false;
+  // A hidden device (ADR 0082) is unknown below the root tier, to its owner and the platform too.
+  if (event.hidden && user.compartment_access !== 'root') return false;
   if (user.role === 'super-admin') return true;
 
   const eventOrg = event.organization_id ?? event.node?.organization_id ?? null;

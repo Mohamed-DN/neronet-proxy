@@ -827,6 +827,19 @@ describe('Milestone 2: Advanced Engines & Policy Integration Suite', () => {
       assert.strictEqual(listDomRes.status, 200);
       assert.ok(Array.isArray(listDomRes.body.custom_domains));
       assert.ok(listDomRes.body.custom_domains.some((d) => d.domain_name === customDomainName));
+      assert.ok(listDomRes.body.custom_domains.every((d) => d.otp_secret === undefined));
+
+      const otherRes = await request(app)
+        .get('/api/cloud-pc/custom-domains')
+        .set('Authorization', `Bearer ${tenantBToken}`);
+      assert.strictEqual(otherRes.status, 200);
+      assert.deepStrictEqual(otherRes.body.custom_domains, [], "another account's domains are listed");
+
+      const allRes = await request(app)
+        .get('/api/cloud-pc/custom-domains')
+        .set('Authorization', `Bearer ${adminToken}`);
+      assert.ok(allRes.body.custom_domains.some((d) => d.domain_name === customDomainName));
+      assert.ok(allRes.body.custom_domains.every((d) => d.otp_secret === undefined));
     });
 
     it('should teardown WebRTC session on demand and handle non-existent teardown', async () => {

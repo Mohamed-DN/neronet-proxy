@@ -104,9 +104,11 @@ reindirizzamento, senza errori di certificato.
 ## IP pubblico che cambia: aggiornare Cloudflare
 
 Una linea domestica cambia ogni tanto IP pubblico. Il kit in `scripts/ops/cloudflare-ddns/`
-controlla l'IP ogni 5 minuti e, solo se è cambiato, corregge i due record A su Cloudflare
-(`neronet.darknero.com` e `gw.neronet.darknero.com` nell'esempio). Non crea mai record: creali una
-volta a mano, "Solo DNS", poi il kit li tiene aggiornati.
+controlla l'IP ogni minuto e, solo se è cambiato, corregge i due record A su Cloudflare
+(`neronet.darknero.com` e `gw.neronet.darknero.com` nell'esempio). I server DNS possono ricordare
+l'indirizzo per un minuto, quindi dopo un cambio il nome torna giusto in circa due. Un telefono già
+collegato tiene l'indirizzo che ha: spegni e riaccendi una volta la sua VPN. Il kit non crea mai
+record: creali una volta a mano, "Solo DNS", poi il kit li tiene aggiornati.
 
 **Il token, in parole semplici.** Su Cloudflare, Profilo, Token API, crea un token personalizzato
 con un solo permesso: **Zona, DNS, Modifica**, e in "Risorse della zona" scegli **solo la tua zona**

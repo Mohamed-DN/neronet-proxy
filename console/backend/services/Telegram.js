@@ -13,7 +13,7 @@ const MOST_BYTES = 2 * 1024 * 1024;
 /** Below every message, because one that asks for a password there would not be from this server. */
 const FOOT = { en: 'NeroNet never asks for a password here.', it: 'NeroNet non chiede mai una password qui.' };
 
-/** Telegram asked for a pause: until when, for each bot. */
+/** Telegram asked for a pause: until when, for each chat of a bot. One chat with too many texts holds up nobody else. */
 const pauses = new Map();
 
 async function read(res) {
@@ -50,8 +50,9 @@ async function call(token, method, body = {}, fetch = globalThis.fetch) {
 
 /** One text to one private chat: 'sent', 'gone' when the person no longer wants any, 'refused' with the token, or 'failed'. */
 async function write(token, chat, text, language, fetch) {
-  const bot = token.split(':')[0];
-  if (pauses.get(bot) > Date.now()) return 'failed';
+  const line = `${token.split(':')[0]}/${chat}`;
+  if (pauses.get(line) > Date.now()) return 'failed';
+  pauses.delete(line);
   const { result, refused, why, pause } = await call(
     token,
     'sendMessage',
@@ -59,7 +60,7 @@ async function write(token, chat, text, language, fetch) {
     fetch
   );
   if (result) return 'sent';
-  if (refused === 429) pauses.set(bot, Date.now() + Math.min(pause, 3600) * 1000);
+  if (refused === 429) pauses.set(line, Date.now() + Math.min(pause, 3600) * 1000);
   if (refused === 401) return 'refused';
   // Blocked by the person, or their account is gone.
   return refused === 403 || (refused === 400 && /chat not found/i.test(why)) ? 'gone' : 'failed';

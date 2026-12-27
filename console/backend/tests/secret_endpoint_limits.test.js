@@ -61,6 +61,14 @@ describe('Limits on the endpoints that verify a secret', () => {
       assert.ok(r.whole > 80 && r.whole <= 100, `the address ends at ${r.whole}`);
     });
 
+    it('counts who is signed in for themselves', { timeout: 2 * PROBE_TIMEOUT_MS }, () => {
+      const r = probe('ownAuthenticator');
+      assert.deepStrictEqual(r.setups, Array(12).fill(200), 'twelve people behind one address');
+      assert.ok(!r.codes.includes(429), String(r.codes));
+      assert.ok(!r.guesses.slice(0, 7).includes(429), String(r.guesses));
+      assert.strictEqual(r.guesses[7], 429, 'one of them has eight codes');
+    });
+
     it('counts who comes back from a provider by address, as at the start', { timeout: PROBE_TIMEOUT_MS }, () => {
       const { codes } = probe('providerReturn');
       assert.ok(!codes.slice(0, 30).includes(429), String(codes));

@@ -12,11 +12,11 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: netlab impair|serve|rpc|gap|tls [flags]")
+		fmt.Fprintln(os.Stderr, "usage: netlab impair|serve|rpc|gap|tls|phone [flags]")
 		os.Exit(2)
 	}
 	commands := map[string]func([]string) error{
-		"impair": impair, "serve": serve, "rpc": rpc, "gap": gap, "tls": tlsFront,
+		"impair": impair, "serve": serve, "rpc": rpc, "gap": gap, "tls": tlsFront, "phone": phone,
 	}
 	run, ok := commands[os.Args[1]]
 	if !ok {

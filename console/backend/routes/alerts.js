@@ -9,6 +9,7 @@ const Telegram = require('../services/Telegram');
 const TelegramBot = require('../services/TelegramBot');
 const WebPush = require('../services/WebPush');
 const { authenticateToken } = require('../middleware/auth');
+const { alertTrialLimiter } = require('../middleware/rateLimit');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
 const logger = require('../utils/logger');
@@ -98,7 +99,7 @@ router.delete('/browser/:id', async (req, res, next) => {
   }
 });
 
-router.post('/browser/:id/trial', requireTold, async (req, res, next) => {
+router.post('/browser/:id/trial', requireTold, alertTrialLimiter, async (req, res, next) => {
   try {
     const outcome = await AlertService.trial(req.user.id, req.params.id);
     if (!outcome) return res.status(404).json({ error: 'no such browser' });

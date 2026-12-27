@@ -1077,6 +1077,17 @@ func (i *Installer) Unsettled() bool {
 func (i *Installer) Settle(ctx context.Context) error {
 	if !i.Unsettled() {
 		if !i.closed() {
+			i.mu.Lock()
+			rec, busy := i.status.Record, i.busy
+			i.mu.Unlock()
+			if rec != nil && rec.Ready && !busy {
+				if err := i.waysBack(ctx); err != nil {
+					log.Printf("Nobody could look whether the ways for the devices start with this computer: %v", err)
+				}
+				if err := i.closedByCut(ctx, rec.Settings); err != nil {
+					log.Printf("Nobody could look whether the ways for the devices are there: %v", err)
+				}
+			}
 			return nil
 		}
 		// A cut can have come between the word and the deed.

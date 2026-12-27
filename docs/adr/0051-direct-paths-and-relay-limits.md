@@ -143,6 +143,41 @@ node that gets too little says so in its log. Nothing is ever lowered. The defau
 4 MiB gave 197 to 230 Mbit/s, but calls under load took 44 to 52 ms instead of 31 to 35. The node's second
 WireGuard port asked for no size either and now asks for 1 MiB.
 
+## Back after a cut
+
+A router that loses its own line says nothing to the devices behind it. Their connection to the relay looked open, and the
+kernel offers unanswered data again after 1, 2, 4 and more seconds, so after a minute without a line it could take another
+minute to notice that the line was back. Once the connection was given up, each try of the relay took ten seconds of silence
+and up to ten more of waiting. Devices with a direct path were not affected: they talk again at once.
+
+- A relay that says nothing for 3 s while it is written to is asked for an answer, and without one after 5 s it is dialled
+  anew. Nothing is asked on a connection that carries nothing.
+- While there is something to send, a relay that cannot be reached is tried again after at most 2 s, and one try to connect
+  to an address ends after 4 s. Finding the addresses of its name does not count, and a second address gets its turn after
+  0.3 s. With nothing to send the waits grow to 5 s instead of 10: a home server only waits for others, so it was the last
+  one back.
+- The first heartbeat after a cut often left a moment before the relay connection stood and said "no relay". The peers then
+  lost the way to this node just when it came back. The node now goes on naming the relays it was connected to for as long as no
+  heartbeat gets through, and for 90 s after the first that does.
+
+Two devices behind carrier routers, 10 ms on each line, a call every fifth of a second
+(`scripts/dev/net-bench.py cuts`). Seconds from the return to the first answer, median and worst, of three to six cuts each,
+and of 30 for the relays that were off for 20 s:
+
+| What was away | For | Before | After |
+|---|---|---|---|
+| the line of the server with the relays | 20 s | 10.4, 15.0 | 2.6, 3.1 |
+| | 45 s | 24.3, 30.5 | 1.1, 1.6 |
+| | 90 s | 37.1, 59.7 | 1.6, 2.6 |
+| the line of one device | 20 s | 11.8, 13.0 | 1.9, 2.6 |
+| | 45 s | 19.2, 24.0 | 1.1, 1.3 |
+| | 90 s | 23.3, 25.5 | 2.1, 2.6 |
+| the relays alone, switched off | 20 s | 4.4, 4.6 | 2.1, 4.1 |
+| | 90 s | not measured | 2.4, 4.4 |
+
+An idle device on the relay sent and received 154 packets a minute instead of 143, and 2 % more bytes: the question goes out
+with WireGuard's own keepalive. The throughput over the relay did not change. All of this is simulated; no real line was cut.
+
 ## Limits
 
 - The rotating pre-shared key changes every two minutes by the clock. Since patch 6 of the
@@ -153,4 +188,7 @@ WireGuard port asked for no size either and now asks for 1 MiB.
   line where a call takes 43 ms, they took about 120 ms, at worst 130 to 250, where the system allows receive buffers of 1.3 MB
   (`net.core.rmem_max`), and 100 to 250 ms, at worst 400 to 650, elsewhere. Losing packets instead of reading more
   slowly brought the usual call back to 43 ms, but one stream then got 30 to 66 Mbit/s of the 180.
+- On a very slow line that only sends, below about 200 kbit/s, the question to a quiet relay waits behind what is already on
+  its way for more than 5 s, and the connection is replaced again and again. TCP inside the tunnel hears answers and is not
+  affected. This is reasoned, not measured.
 - Battery use was not measured. The node wakes less while idle, which is not the same thing.

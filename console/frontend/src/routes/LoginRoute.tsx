@@ -125,7 +125,7 @@ export default function LoginRoute() {
         } catch (enrolErr) {
           setError(plainError(enrolErr, t('login.failed'), t));
         }
-      } else if (err instanceof ApiError && err.code === 'use_shared_sign_in') {
+      } else if (err instanceof ApiError && ['use_shared_sign_in', 'blocked_there'].includes(err.code ?? '')) {
         setProblem(err.code);
       } else {
         setError(plainError(err, t('login.failed'), t));

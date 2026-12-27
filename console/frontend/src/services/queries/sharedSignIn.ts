@@ -110,6 +110,7 @@ export type SharedConnection =
       trouble_since: string | null;
       people: number;
       people_without_password: number;
+      people_refused: number;
     };
 
 const CONNECTION = ['shared-sign-in', 'connection'] as const;

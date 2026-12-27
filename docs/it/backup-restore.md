@@ -22,6 +22,9 @@ Scrivete poi `NERONET_BACKUP=on` in `.env`. Solo così `stack.sh up` avvia anche
 [l'unità che riaccende lo stack dopo un riavvio](../../scripts/ops/HEALTH.md#start-the-stack-again-after-a-reboot) (in
 inglese): Podman rootless da solo non riaccende nulla. Con Docker il servizio torna anche insieme alla macchina.
 
+Un tentativo fallisce anche quando un file di chiave che il server ha già usato, `control_plane_x25519.key` o
+`audit_checkpoint_ed25519.pem`, manca dai suoi dati o è vuoto: il ripristino riporterebbe un altro server. Il log dice quale file.
+
 Un tentativo fallito si ripete ogni 15 minuti. Dei tentativi falliti resta solo l'ultimo set completo, così non
 riempiono il disco; le copie fatte prima restano finché una nuova non riesce. `sets` lo mostra come `FAILED`, o come
 `UNCHECKED` se la corrente è mancata prima del controllo. `latest` li salta entrambi e il secondo repository non riceve nulla da un ciclo fallito.
@@ -43,6 +46,11 @@ podman compose restart frontend
 Con `NERONET_RESTART=always` un backend fermato riparte insieme al motore dei contenitori, anche a metà di un
 ripristino: usa `rm --stop --force backend backup` al posto di `stop`, e `up -d backend` al posto di `start`.
 
+Da quando il ripristino sostituisce qualcosa fino al suo ultimo passo il server resta **chiuso**, anche se la corrente va via a
+metà e tutto riparte con la macchina: il backend allora risponde 503, non tocca il database e scrive nel suo log che un
+ripristino non è finito, e non si fa nessun backup. Ferma di nuovo `backend` e `backup` e ripeti il ripristino con
+`--replace`; il server si apre al prossimo avvio del backend.
+
 Un ripristino reale porta anche avanti i contatori di versione in `mesh_epochs`, così nessun nodo scambia
 le regole ripristinate per una versione che ha già.
 
@@ -51,14 +59,19 @@ poteva confermare la presenza, e uno già scaduto cancellerebbe il server ripris
 anche gli account con una data di eliminazione. Questi restano come sono, e quello con la data già passata viene
 eliminato all'avvio.
 
-Chiude inoltre tutte le [chiavi per altri programmi](admin-guide.md#chiavi-per-altri-programmi): una chiave chiusa dopo la
-copia funzionerebbe di nuovo. Creane di nuove nella console. Un'istantanea di tutta la macchina, rimessa al suo posto, non fa
-niente di tutto questo: guarda tu l'elenco delle chiavi, e chiudi quelle che non ci devono essere.
+Chiude inoltre tutte le [chiavi per altri programmi](admin-guide.md#chiavi-per-altri-programmi), tutti gli inviti aperti e
+tutte le [pre-auth key](admin-guide.md#iscrivere-un-nodo) ancora valide: ciò che è stato usato o chiuso dopo la copia
+funzionerebbe di nuovo. Creane di nuovi nella console. Ognuno accede di nuovo alla console. La chiave scritta nella
+configurazione del server (`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), i dispositivi e le app vanno avanti. Lo stesso succede quando si
+sposta un server su un'altra macchina, perché nessuno può sapere quanto è vecchia la copia. Un'istantanea di tutta la
+macchina, rimessa al suo posto, non fa niente di tutto questo: guarda tu le chiavi e gli inviti, e chiudi quelli che non ci devono essere.
 
 > **Ciò che era stato chiuso dopo il backup torna aperto.** Le persone bloccate o tolte da allora rientrano, e così i
-> dispositivi rimossi, le chiavi revocate e i vecchi token dei server di file. Il ripristino scrive l'ora dell'ultima cosa
+> dispositivi rimossi e i vecchi token dei server di file. Il ripristino scrive l'ora dell'ultima cosa
 > che il backup conosce, e i server di file con l'età dei loro token. Prima di far rientrare qualcuno, ripeti i blocchi, le rimozioni e
 > le sostituzioni fatti dopo quell'ora. Un server di file con un token sostituito da allora va collegato di nuovo.
+> Sul server di file ci sono anche gli spazi creati dopo il backup: in pochi minuti la pagina Servizi elenca quelli aperti lì e sconosciuti
+> qui, con il comando che chiude ciascuno. `sudo nerofs space list` sul server di file li mostra tutti.
 
 Il tempo dell'interruttore si può ridare anche a un server **rimasto spento più a lungo di quanto il suo interruttore permetta**. Se non volete che si
 cancelli, avviate solo il database e sistematelo prima del backend:
@@ -69,7 +82,7 @@ COMPOSE_PROJECT_NAME=IL_VOSTRO_STACK sh scripts/ops/restore.sh --settle
 podman compose up -d
 ```
 
-Se fallisce, lasciate gli scrittori fermi, controllate errore, repository, set e
+Se fallisce, il server resta chiuso. Lasciate gli scrittori fermi, controllate errore, repository, set e
 segreti dell'installazione; riprovate un set valido. Schema e dati devono coincidere
 prima del riavvio. Il dump PostgreSQL online è transazionalmente coerente; i file
 backend sono uno snapshot separato. Fermate scrittori e rotazione chiavi per un

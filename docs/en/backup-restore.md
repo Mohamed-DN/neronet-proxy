@@ -22,6 +22,9 @@ Then write `NERONET_BACKUP=on` in `.env`. Only with it does `stack.sh up` start 
 [the unit that starts the stack after a reboot](../../scripts/ops/HEALTH.md#start-the-stack-again-after-a-reboot):
 rootless Podman starts nothing by itself. With Docker the service also comes back with the machine.
 
+An attempt also fails when a key file that the server has already used, `control_plane_x25519.key` or
+`audit_checkpoint_ed25519.pem`, is missing from its data or empty: a restore would bring back another server. The log names the file.
+
 A failed attempt is repeated every 15 minutes. Of failed attempts only the newest complete set is kept, so they do not
 fill the disk; the copies made before stay as they are until a new one succeeds. `sets` shows it as `FAILED`, or as
 `UNCHECKED` where a power cut came before the check. `latest` passes over both, and the second repository gets nothing from a cycle that failed.
@@ -43,6 +46,11 @@ podman compose restart frontend
 With `NERONET_RESTART=always` a stopped backend starts again with the engine, in the middle of a restore too: use
 `rm --stop --force backend backup` instead of `stop`, and `up -d backend` instead of `start`.
 
+From the moment the restore replaces something until its last step the server stays **closed**, also when the power goes in
+the middle and everything starts again with the machine: the backend then answers 503, does not touch the database and says in
+its log that a restore was not finished, and no backup is taken. Stop `backend` and `backup` again and repeat the restore
+with `--replace`; the server opens at the next start of the backend.
+
 A live restore also moves the version counters in `mesh_epochs` ahead, so that no node mistakes the restored
 rules for a version it already holds.
 
@@ -51,15 +59,19 @@ meanwhile, and an overdue one would erase the restored server a minute after it 
 the platform tells is taken off, since this may be a copy beside the real server: set the switch again if it should stay. It prints the accounts with a
 date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
 
-And it ends every [key for another program](admin-guide.md#keys-for-other-programs): one that somebody ended after the backup
-was made would work again. Make new ones in the console. A snapshot of the whole machine that you put back does none of this:
-look at the list of keys yourself then, and end what should not be there.
+And it ends every [key for another program](admin-guide.md#keys-for-other-programs), every open invitation and every
+[pre-auth key](admin-guide.md#enrolling-a-node) that still works: one that was used or ended after the backup was made would
+work again. Make new ones in the console. Everybody signs in to the console again. The key in the server's own configuration
+(`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), the devices and the apps go on. Moving a server to another machine does the same, because
+nobody can tell how old the backup is. A snapshot of the whole machine that you put back does none of this:
+look at the list of keys and the invitations yourself then, and end what should not be there.
 
 > **Whatever was closed after the backup is open again.** People blocked or removed since then come back in, and so do
-> removed devices, revoked keys and the old tokens of file servers. The restore prints the time of the last thing the
+> removed devices and the old tokens of file servers. The restore prints the time of the last thing the
 > backup knows, and the file servers with the age of their tokens. Before you let anybody back in, go through what was
 > blocked, removed or replaced after that time and do it again. A file server whose token was replaced since then has to be connected
-> again.
+> again. A file server also has spaces that were made after the backup: within a few minutes the page Services lists the ones that are
+> open there and unknown here, with the command that closes each. `sudo nerofs space list` on the file server shows all.
 
 The time of the switch is given back also to a server that was **switched off for longer than its dead man's switch allows**. If you do not want it
 erased, start the database alone and settle it before the backend:
@@ -70,7 +82,7 @@ COMPOSE_PROJECT_NAME=YOUR_STACK sh scripts/ops/restore.sh --settle
 podman compose up -d
 ```
 
-On failure, leave writers stopped, check the error, repository, set and deployment
+On failure the server stays closed. Leave writers stopped, check the error, repository, set and deployment
 secrets, and retry a known good set. Schema/data must match before writers restart.
 Online PostgreSQL dumps are transactionally consistent; backend files are a separate
 snapshot. Freeze writers and key rotation for a coordinated recovery point. Cluster

@@ -1740,68 +1740,114 @@ func (i *Installer) forgetLater(ctx context.Context, l Leaving) error {
 
 // CloseAccess takes away what carries the devices, at once and also while an update runs: until the new version is open
 // nobody can take a device's access away, and this is the way to cut off a stolen phone.
+//
+// The containers go first and the word comes after them. A container that is gone does not start with the machine, with
+// either engine, so that a cut in the middle never brings back what was taken away. Settle then finds the word missing.
 func (i *Installer) CloseAccess(ctx context.Context) error {
 	rec := i.Status().Record
 	if rec == nil || !rec.Ready {
 		return &Problem{Code: "no_server"}
 	}
 	i.set(func(s *Status) { s.Closing, i.reshut = true, true })
-	i.restOfWays(ctx, "no")
-	if err := i.change(func(r *Record) { r.Closed = true }); err != nil {
-		i.restOfWays(ctx, restartAlways)
+	ctx = context.WithoutCancel(ctx) // whoever asked may have closed the page
+	// Without the word nobody could open again. So nothing is taken away where it cannot be written.
+	if err := i.change(func(*Record) {}); err != nil {
 		return err
 	}
-	return i.shutWays(context.WithoutCancel(ctx)) // whoever asked may have closed the page
+	removed := i.removeWays(ctx)
+	// It is written also after a fault: then the end of every task, and the next start of this program, go on with it.
+	if err := i.change(func(r *Record) { r.Closed = true }); err != nil {
+		return errors.Join(removed, err)
+	}
+	return i.shutWays(ctx) // a task may have started one before it could read the word
 }
 
-// restOfWays says whether what carries the devices starts with the machine: from the moment it is written that access is
-// closed it must not, also when the power goes before it is taken away. Nothing waits for it long, and with Podman, whose unit
-// starts everything there is, it does nothing.
-func (i *Installer) restOfWays(ctx context.Context, policy string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	if podman, err := i.Engine.Podman(ctx); err != nil || podman {
-		return
+// runningWays are the containers that carry devices now, of both projects. There are none with Podman, whose unit starts
+// everything there is.
+func (i *Installer) runningWays(ctx context.Context) ([]container, error) {
+	podman, err := i.Engine.Podman(ctx)
+	if err != nil || podman {
+		return nil, err
 	}
+	all, err := i.allWays(ctx)
+	return slices.DeleteFunc(all, func(c container) bool { return !c.State.Running }), err
+}
+
+// allWays are the containers that carry devices, of both projects, running or not.
+func (i *Installer) allWays(ctx context.Context) ([]container, error) {
+	var there []container
 	for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
 		all, err := i.containers(ctx, projectLabel+"="+project)
 		if err != nil {
-			return
+			return nil, err
 		}
 		for _, c := range all {
-			if c.State.Running && slices.Contains(ways, c.service()) {
-				_ = i.policy(ctx, policy, c.ID)
+			if slices.Contains(ways, c.service()) {
+				there = append(there, c)
 			}
 		}
 	}
+	return there, nil
 }
 
-// shutWays removes every container that carries devices, of both projects, and looks until none is left: something can be
-// starting them just now. Removed and not only stopped, because a stopped one can start again with the machine. It is also
-// what ends every task while access is closed.
+// closedByCut writes the word that a cut kept from being written: this server has ways for the devices, and all of them
+// were taken away. Only so does the page offer to open them again.
+func (i *Installer) closedByCut(ctx context.Context, s Settings) error {
+	if len(waysOf(s)) == 0 {
+		return nil
+	}
+	there, err := i.allWays(ctx)
+	if err != nil || len(there) > 0 {
+		return err
+	}
+	return i.change(func(r *Record) { r.Closed = true })
+}
+
+// waysBack repairs what a cut left while an earlier version of this program was closing: access is open, and after the next
+// start of the machine no device would get in.
+func (i *Installer) waysBack(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	there, err := i.runningWays(ctx)
+	for _, c := range there {
+		if policy := c.HostConfig.RestartPolicy.Name; policy == "no" || policy == "" {
+			err = errors.Join(err, i.policy(ctx, restartAlways, c.ID))
+		}
+	}
+	return err
+}
+
+// shutWays is what ends closing, and every task while access is closed.
 func (i *Installer) shutWays(ctx context.Context) error {
+	if err := i.removeWays(ctx); err != nil {
+		return err
+	}
+	i.set(func(s *Status) { s.Closing = false })
+	return nil
+}
+
+// removeWays removes every container that carries devices, of both projects, and looks until none is left: something can be
+// starting them just now. Removed and not only stopped, because a stopped one can start again with the machine.
+func (i *Installer) removeWays(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	for range 10 {
-		found := false
-		for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
-			all, err := i.containers(ctx, projectLabel+"="+project)
-			if err != nil {
-				return err
-			}
-			for _, c := range all {
-				if !slices.Contains(ways, c.service()) {
-					continue
-				}
-				found = true
-				if _, err := i.engine(ctx, "rm", "--force", c.ID); err != nil {
-					return err
-				}
+		there, err := i.allWays(ctx)
+		if err != nil {
+			return err
+		}
+		if len(there) == 0 {
+			return nil
+		}
+		// One that cannot be removed does not keep the others.
+		var failed error
+		for _, c := range there {
+			if _, err := i.engine(ctx, "rm", "--force", c.ID); err != nil {
+				failed = errors.Join(failed, err)
 			}
 		}
-		if !found {
-			i.set(func(s *Status) { s.Closing = false })
-			return nil
+		if failed != nil {
+			return failed
 		}
 	}
 	return &Problem{Code: "still_open"}

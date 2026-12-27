@@ -97,6 +97,8 @@ describe('the Bot API', () => {
       'failed',
       'not before the pause is over'
     );
+    const other = await Telegram.write(busy, '43', 'x', 'en', answer(200, { ok: true, result: {} }));
+    assert.strictEqual(other, 'sent', 'and nobody else waits for it');
   });
 });
 

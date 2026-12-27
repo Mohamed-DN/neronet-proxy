@@ -166,6 +166,13 @@ describe('FileServers', () => {
     await expectNoAxeViolations(sent.container);
   });
 
+  it('shows how to close what is open there and unknown here', async () => {
+    const { container } = renderWith([{ ...SERVER, unknown: [{ number: 1900000005, name: 'bruno' }] }]);
+    expect(await screen.findByText(/NeroNet does not know them/)).toBeInTheDocument();
+    expect(screen.getByText('sudo nerofs space close bruno --id 1900000005')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
   it('asks for the own password only when the place changes', async () => {
     const sent = renderWith([SERVER]);
     await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));

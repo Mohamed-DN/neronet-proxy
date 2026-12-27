@@ -45,7 +45,8 @@ const ALERTS = {
     device: ['A device is waiting for you', 'Approve it or refuse it in NeroNet.'],
     request: ['Somebody asks for access', 'Answer in NeroNet.'],
     trouble: ['Somebody cannot open a service', 'Open NeroNet to see what is wrong.'],
-    space: ['A request about a space for files', 'Answer in NeroNet.'],
+    space: ['A request for a space for files', 'Answer in NeroNet.'],
+    'space-command': ['A space for files needs you', 'NeroNet shows the command for the file server.'],
     silent: ['An important device is silent', 'It has not answered for 10 minutes. Is it on, and connected?'],
     'server-disk': ['The disk of your NeroNet server is filling up', 'Open NeroNet to see what to do before it stops.'],
     'server-silent': ['Your server does not answer', 'For about 5 minutes, seen from outside.'],
@@ -84,6 +85,7 @@ const ALERTS = {
       'If you did not ask for it, find out who did. Then choose a new one.'
     ],
     'own-device': ['A device can reach your other devices now', 'Was it not you? Open NeroNet and take it back.'],
+    connected: ['Your account now opens with NeroID', 'Was it not you? Open NeroNet and disconnect it.'],
     'keys-silent': [
       'NeroID does not say who still has a key',
       'Services stay open for a day after its last answer, then they close until it answers.'
@@ -97,6 +99,7 @@ const ALERTS = {
     request: ['Qualcuno chiede un accesso', 'Rispondi in NeroNet.'],
     trouble: ['Qualcuno non riesce ad aprire un servizio', 'Apri NeroNet per vedere che cosa non va.'],
     space: ['Una richiesta per uno spazio dei file', 'Rispondi in NeroNet.'],
+    'space-command': ['Uno spazio dei file ha bisogno di te', 'NeroNet mostra il comando per il server di file.'],
     silent: ['Un dispositivo importante non risponde', 'Non dà notizie da 10 minuti. È acceso e collegato?'],
     'server-disk': [
       'Il disco del tuo server NeroNet si sta riempiendo',
@@ -141,6 +144,7 @@ const ALERTS = {
       'Se non lo hai chiesto, scopri chi è stato. Poi scegline una nuova.'
     ],
     'own-device': ['Un dispositivo ora raggiunge gli altri tuoi', 'Non lo hai fatto tu? Apri NeroNet e toglilo.'],
+    connected: ['Il tuo account ora si apre con NeroID', 'Non lo hai fatto tu? Apri NeroNet e scollegalo.'],
     'keys-silent': [
       'NeroID non dice chi ha ancora una chiave',
       "I servizi restano aperti per un giorno dall'ultima risposta, poi si chiudono finché non risponde."
@@ -154,6 +158,7 @@ const PAGES = {
   device: '/nodes',
   request: '/services',
   space: '/services',
+  'space-command': '/services',
   trouble: '/services',
   silent: '/nodes',
   storage: '/',
@@ -175,6 +180,7 @@ const PAGES = {
   administrator: '/users',
   password: '/',
   'own-device': '/me',
+  connected: '/me',
   'keys-silent': '/settings'
 };
 

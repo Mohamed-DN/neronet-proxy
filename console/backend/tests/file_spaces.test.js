@@ -389,6 +389,30 @@ describe('file spaces', () => {
     assert.strictEqual((await ask('anna', 'anna').expect(201)).body.status, 'making');
   });
 
+  it('a space that is open there and unknown here is said, with its number', async () => {
+    const known = await made('admin', 'mohamed', 1900000001);
+    const line = (number, name, open = true) => ({ number, name, open, used_bytes: 0 });
+    const report = (...spaces) => call('server', 'put', '/provider/spaces', { spaces }).expect(204);
+    const unknown = async () => (await call('admin', 'get', '/').expect(200)).body.providers[0].unknown;
+    await report(line(1900000001, 'mohamed'), line(1900000003, 'old', false));
+    assert.strictEqual(await unknown(), undefined);
+    // Its answer is on the way.
+    await ask('admin', 'photos').expect(201);
+    await report(line(1900000001, 'mohamed'), line(1900000004, 'photos'));
+    assert.strictEqual(await unknown(), undefined);
+    // As after a restore: one was made since, and one has the name of another.
+    await report(line(1900000002, 'mohamed'), line(1900000005, 'bruno'));
+    assert.deepStrictEqual(await unknown(), [
+      { name: 'bruno', number: 1900000005 },
+      { name: 'mohamed', number: 1900000002 }
+    ]);
+    assert.strictEqual((await call('admin', 'get', '/mine')).body.providers[0].unknown, undefined);
+    assert.strictEqual((await space('mohamed')).id, known);
+    // Closed there, it is no news any more.
+    await report(line(1900000001, 'mohamed'), line(1900000005, 'bruno', false));
+    assert.strictEqual(await unknown(), undefined);
+  });
+
   it('a closing that the file server will never do is not ordered for ever, and an administrator is told', async () => {
     for (const refusal of ['not_ours', 'no_such_space']) {
       await allow('anna', { free_spaces: 9, free_gib: 90 });

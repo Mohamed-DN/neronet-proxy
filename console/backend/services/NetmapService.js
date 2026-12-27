@@ -635,7 +635,7 @@ async function compileNetmap(nodeId) {
         `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
                 device_kind, preshared_key, profile_gateway_endpoint, gateway_node_id, access_method, vless_uuid, role,
-                user_id, compartment_id, connection_order, connection_forced, connection_locked, connection_owner_set
+                user_id, person_user_id, compartment_id, connection_order, connection_forced, connection_locked, connection_owner_set
            FROM nodes
           WHERE id <> $1 AND is_quarantined = FALSE AND is_healthy = TRUE
             AND COALESCE(organization_id, 'org-default') = $2`,
@@ -643,7 +643,7 @@ async function compileNetmap(nodeId) {
         `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
                 'mesh' AS device_kind, NULL AS preshared_key, NULL AS profile_gateway_endpoint, NULL AS gateway_node_id, 'wireguard' AS access_method, NULL AS vless_uuid, role,
-                NULL AS user_id, NULL AS compartment_id, NULL AS connection_order, 0 AS connection_forced,
+                NULL AS user_id, NULL AS person_user_id, NULL AS compartment_id, NULL AS connection_order, 0 AS connection_forced,
                 0 AS connection_locked, 0 AS connection_owner_set
            FROM nodes
           WHERE id <> ? AND is_quarantined = 0 AND is_healthy = 1

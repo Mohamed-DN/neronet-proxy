@@ -19,6 +19,7 @@ const KNOWN = [
   'not_enabled',
   'refused_there',
   'use_shared_sign_in',
+  'blocked_there',
   'provider_session_over',
   'provider_unreachable',
   // Connecting an account.

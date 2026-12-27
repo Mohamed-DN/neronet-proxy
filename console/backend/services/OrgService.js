@@ -15,6 +15,44 @@ function requireKnownRole(role) {
   });
 }
 
+// Named one by one: the row also holds awg_params and vless_params, which no answer may carry.
+const ORG_COLUMNS = [
+  'id',
+  'name',
+  'slug',
+  'default_policy',
+  'max_netmap_staleness_seconds',
+  'created_at',
+  'updated_at',
+  'destroyed_at',
+  'profile',
+  'default_transport',
+  'default_stealth_config',
+  'default_daita_mode',
+  'allowed_transports',
+  'allowed_access_methods',
+  'connection_order',
+  'connection_forced',
+  'members_choose_connection',
+  'search_domain',
+  'search_domain_since',
+  'old_search_domain',
+  'old_search_domain_until',
+  'require_device_approval',
+  'device_key_lifetime_days',
+  'device_key_rotation_days',
+  'device_key_rotation_since',
+  'require_hybrid',
+  'own_devices',
+  'exit_self_service',
+  'drop_enabled',
+  'name_lists',
+  'name_exceptions',
+  'door_node_id',
+  'door_since'
+];
+const COLUMNS_SQL = ORG_COLUMNS.join(', ');
+
 /** For the sentence in the log: nobody knows a person by their id, which the entry holds as its target. */
 async function nameOf(userId) {
   const { rows } = await getPgPool().query('SELECT username FROM users WHERE id = $1', [userId]);
@@ -28,12 +66,13 @@ class OrgService {
   static async listOrganizations(userId, role) {
     const pool = getPgPool();
     if (role === 'super-admin') {
-      const res = await pool.query('SELECT * FROM organizations ORDER BY created_at ASC');
+      const res = await pool.query(`SELECT ${COLUMNS_SQL} FROM organizations ORDER BY created_at ASC`);
       return res.rows;
     }
 
+    const ofOrganization = ORG_COLUMNS.map((column) => 'o.' + column).join(', ');
     const res = await pool.query(
-      `SELECT o.*, m.role AS member_role
+      `SELECT ${ofOrganization}, m.role AS member_role
        FROM organizations o
        JOIN memberships m ON o.id = m.organization_id
        WHERE m.user_id = $1
@@ -48,7 +87,7 @@ class OrgService {
    */
   static async getOrganization(orgId) {
     const pool = getPgPool();
-    const res = await pool.query('SELECT * FROM organizations WHERE id = $1', [orgId]);
+    const res = await pool.query(`SELECT ${COLUMNS_SQL} FROM organizations WHERE id = $1`, [orgId]);
     return res.rows[0] || null;
   }
 
@@ -84,7 +123,7 @@ class OrgService {
           `INSERT INTO organizations (id, name, slug, default_policy, max_netmap_staleness_seconds, profile)
            VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT (slug) DO NOTHING
-           RETURNING *`,
+           RETURNING ${COLUMNS_SQL}`,
           [
             orgId,
             name,
@@ -281,7 +320,7 @@ class OrgService {
     params.push(orgId);
 
     const res = await pool.query(
-      `UPDATE organizations SET ${updates.join(', ')} WHERE id = $${idx} RETURNING *`,
+      `UPDATE organizations SET ${updates.join(', ')} WHERE id = $${idx} RETURNING ${COLUMNS_SQL}`,
       params
     );
     if (!res.rows.length) return null;

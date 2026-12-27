@@ -22,6 +22,7 @@ export PGHOST="$work" PGPORT=5546 PGDATABASE=postgres PGUSER=neronet
 psql -X -q -v ON_ERROR_STOP=1 -c "CREATE TABLE nodes AS SELECT i AS id,
   (SELECT string_agg(md5(random()::text || i || j), '') FROM generate_series(1, 32) j) AS padding
   FROM generate_series(1, 4000) i"
+psql -X -q -v ON_ERROR_STOP=1 -c 'CREATE TABLE node_credentials (id int); CREATE TABLE audit_checkpoints (id int)'
 
 mkdir "$work/data" "$work/bin" "$work/cache"
 echo key >"$work/data/key"
@@ -152,4 +153,31 @@ NERONET_BACKUP_PROJECT=drill "$command" restore-db --database restore_target --r
   fail 'a good dump was not restored over a database'
 [ "$(psql -X -At -d restore_target -c 'SELECT count(*) FROM nodes')" -eq 4000 ] || fail 'the restore is not whole'
 echo 'PASS: a restore over a database drops it only for a dump that can be read'
+
+# A set without the keys of the server brings back another server. A new one has none yet, and nothing to lose.
+rm "$work/data/key"
+sleep 1
+cycle || fail 'a new server got no backup'
+new=$("$command" resolve-set primary latest)
+echo 'PASS: a server that is new gets its first backup'
+for lost in 'node_credentials control_plane_x25519.key' 'audit_checkpoints audit_checkpoint_ed25519.pem'; do
+  table=${lost% *} file=${lost#* }
+  psql -X -q -v ON_ERROR_STOP=1 -c "INSERT INTO $table VALUES (1)"
+  for state in missing empty; do
+    [ "$state" = missing ] || : >"$work/data/$file"
+    sleep 1
+    cycle && fail "a set whose $file is $state was taken for a good one"
+    grep -q "$file" "$work/log" || fail "nobody says that $file is $state"
+    [ "$("$command" resolve-set primary latest)" = "$new" ] || fail "the latest set to restore is one whose $file is $state"
+  done
+  echo key >"$work/data/$file"
+  sleep 1
+  cycle || fail "a set with $file was refused"
+  new=$("$command" resolve-set primary latest)
+  echo "PASS: once it is used, a set without $file is refused"
+done
+rm "$work/data/control_plane_x25519.key"
+sleep 1
+SOVEREIGN_CONTROL_PLANE_KEY=in-the-settings cycle || fail 'a key that is in .env was looked for in the volume'
+echo 'PASS: a key that is kept in .env is not looked for in the volume'
 echo 'backup cycle checks passed'

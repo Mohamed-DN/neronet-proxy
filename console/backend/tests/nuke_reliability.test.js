@@ -317,7 +317,20 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     await pool.query(
       "UPDATE dead_man_switch SET updated_at = NOW() - INTERVAL '1 year' WHERE user_id = 'usr-dms-away'"
     );
-    const settle = () => pool.query(fs.readFileSync(SETTLE, { encoding: 'utf8' }));
+    const settle = (restored = 'yes') =>
+      pool.query(`SET LOCAL neronet.restored = '${restored}'; ${fs.readFileSync(SETTLE, { encoding: 'utf8' })}`);
+    // A server that was only off goes on with what it had begun: nobody takes that back from here.
+    await pool.query(
+      `UPDATE dead_man_switch SET next_deadline_at = NOW() - INTERVAL '1 hour', status = 'triggered', erase_started_at = NOW()
+        WHERE switch_tier = 'owner_global'`
+    );
+    const said = (await settle('no')).flatMap((result) => result.rows.map((row) => row['still being erased']));
+    assert.ok(
+      said.some((line) => /the whole platform/.test(line)),
+      String(said)
+    );
+    const { rows } = await pool.query("SELECT status FROM dead_man_switch WHERE switch_tier = 'owner_global'");
+    assert.strictEqual(rows[0].status, 'triggered');
     // Overdue in the backup, or caught by it while everything was being erased.
     for (const change of ["status = 'active'", "status = 'triggered', erase_started_at = NOW()"]) {
       await pool.query(

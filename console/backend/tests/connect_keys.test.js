@@ -1,7 +1,6 @@
 // Keys for other programs (ADR 0084): what a key opens and what it never opens, whose it is, and every way it ends.
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
-const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
@@ -10,6 +9,7 @@ const REGISTRATION_TOKEN = crypto.randomBytes(24).toString('hex');
 process.env.SOVEREIGN_REGISTRATION_TOKEN = REGISTRATION_TOKEN;
 const { setupTestDatabase } = require('./helpers/db');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
+const { settle } = require('./helpers/settle');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 const { closeValkey } = require('../db/valkey');
@@ -583,40 +583,46 @@ describe('keys for other programs', () => {
     assert.deepStrictEqual(await told(), []);
   });
 
+  it('ends when the shared sign-in says no to who made it, unless that is an owner', async () => {
+    await pool.query(
+      `INSERT INTO organization_oidc_configs (id, organization_id, issuer_url, client_id, client_secret, enabled, strict,
+         signing_keys, redirect_uri)
+       VALUES ('oidc-keys', $1, 'https://id.example', 'n', 'x', TRUE, TRUE, '[]', 'https://nn.example/oidc/callback')`,
+      [ORG]
+    );
+    const maker = people.admin.id;
+    const role = (to) =>
+      pool.query('UPDATE memberships SET role = $3 WHERE user_id = $1 AND organization_id = $2', [maker, ORG, to]);
+    const refused = async (to, value) => {
+      await role(to);
+      await pool.query('DELETE FROM connect_keys');
+      const { key } = (await make()).body.key;
+      await pool.query(
+        `UPDATE users SET oidc_idp_id = 'oidc-keys', oidc_sub = 'maker', provider_refused_at = ${value} WHERE id = $1`,
+        [maker]
+      );
+      const { status } = await ask(key, 'devices');
+      await pool.query(
+        'UPDATE users SET oidc_idp_id = NULL, oidc_sub = NULL, provider_refused_at = NULL WHERE id = $1',
+        [maker]
+      );
+      return [status, (await ask(key, 'devices')).status];
+    };
+    assert.deepStrictEqual(await refused('admin', 'NOW()'), [401, 401], 'and it stays ended');
+    assert.deepStrictEqual(await refused('admin', 'NULL'), [200, 200]);
+    assert.deepStrictEqual(await refused('owner', 'NOW()'), [200, 200]);
+  });
+
   it('does not come back with a backup', async (t) => {
     const { key } = (await make()).body.key;
-    const share = path.join(__dirname, '../../../docker/backup');
-    const { host, port, user, password, database } = pool.options.connectionString
-      ? Object.fromEntries(
-          Object.entries({ host: 'hostname', port: 'port', user: 'username', password: 'password' })
-            .map(([to, from]) => [to, decodeURIComponent(new URL(pool.options.connectionString)[from])])
-            .concat([['database', new URL(pool.options.connectionString).pathname.slice(1)]])
-        )
-      : pool.options;
-    const settle = (...args) =>
-      execFileSync('sh', [path.join(share, 'neronet-backup.sh'), 'settle-db', ...args], {
-        stdio: 'pipe',
-        env: {
-          PATH: process.env.PATH,
-          NERONET_BACKUP_SHARE: share,
-          PGHOST: host,
-          PGPORT: String(port),
-          PGUSER: user,
-          PGPASSWORD: password,
-          PGDATABASE: database
-        }
-      });
-    try {
-      settle();
-    } catch (err) {
-      if (/not found/.test(String(err.stderr))) return t.skip('no psql here');
-      throw err;
-    }
+    if (settle() === null) return t.skip('no psql here');
     assert.strictEqual((await ask(key, 'devices')).status, 200, 'a server that was only off keeps its keys');
     settle('--restored');
     assert.strictEqual((await ask(key, 'devices')).status, 401);
     const [shown] = await ConnectKeys.list(ORG, { seesHidden: false });
     assert.strictEqual(shown.ended_why, 'restore');
+    // The console sessions end too (restore_ends.test.js), and there is more to test.
+    as.admin = { Authorization: `Bearer ${await issueConsoleTestToken(people.admin)}` };
   });
 
   it('is in no log, whoever writes it there', async (t) => {

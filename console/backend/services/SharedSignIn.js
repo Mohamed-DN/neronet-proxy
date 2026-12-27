@@ -114,7 +114,8 @@ async function status() {
   if (!row) return { configured: false };
   const { rows } = await getPgPool().query(
     `SELECT COUNT(*)::int AS people,
-            COUNT(*) FILTER (WHERE password_hash = 'SSO_MANAGED_ACCOUNT')::int AS people_without_password
+            COUNT(*) FILTER (WHERE password_hash = 'SSO_MANAGED_ACCOUNT')::int AS people_without_password,
+            COUNT(*) FILTER (WHERE password_hash <> 'SSO_MANAGED_ACCOUNT' AND provider_refused_at IS NOT NULL)::int AS people_refused
        FROM users WHERE oidc_idp_id = $1 AND oidc_sub IS NOT NULL`,
     [row.id]
   );

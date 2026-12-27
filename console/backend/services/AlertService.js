@@ -101,13 +101,20 @@ const OPEN = `
     FROM service_checks c JOIN services s ON s.id = c.service_id JOIN nodes n ON n.id = s.node_id
    WHERE c.told_at IS NOT NULL AND ${visible}
   UNION ALL
-  -- Somebody asks for a file space, or for a new password of theirs, or a space has to be closed by hand (ADR 0071).
-  SELECT CASE s.status WHEN 'waiting' THEN 'space:' WHEN 'closing' THEN 'space-stuck:' ELSE 'space-password:' END || s.id, 'space', p.organization_id, NULL, NULL,
-         FALSE
+  -- Somebody asks for a file space; or for a new password of theirs, or a space has to be closed by hand (ADR 0071): these two
+  -- need a command on the file server.
+  SELECT CASE s.status WHEN 'waiting' THEN 'space:' WHEN 'closing' THEN 'space-stuck:' ELSE 'space-password:' END || s.id,
+         CASE s.status WHEN 'waiting' THEN 'space' ELSE 'space-command' END, p.organization_id, NULL, NULL, FALSE
     FROM spaces s JOIN space_providers p ON p.id = s.provider_id
          LEFT JOIN services v ON v.id = p.service_id LEFT JOIN nodes n ON n.id = v.node_id
    WHERE (s.status = 'waiting' OR (s.status = 'open' AND s.password_asked_at IS NOT NULL) OR ${FileSpaces.STUCK})
      AND (n.id IS NULL OR ${visible})
+  UNION ALL
+  -- So does a space that is open there and that nobody here knows, after a restore.
+  SELECT DISTINCT 'space-unknown:' || md5(concat_ws('/', p.id, u->>'number')), 'space-command', p.organization_id, NULL, NULL, FALSE
+    FROM space_providers p LEFT JOIN services v ON v.id = p.service_id LEFT JOIN nodes n ON n.id = v.node_id,
+         jsonb_array_elements(p.unknown_spaces) u
+   WHERE n.id IS NULL OR ${visible}
   UNION ALL
   SELECT 'silent:' || n.id, 'silent', COALESCE(n.organization_id, '${DEFAULT_ORG}'), NULL, NULL, FALSE
     FROM nodes n WHERE ${SILENT_DEVICE}
@@ -243,7 +250,13 @@ const OPEN = `
   SELECT 'own-device:' || o.node_id || ':' || (EXTRACT(EPOCH FROM o.confirmed_at) * 1000000)::bigint, 'own-device',
          COALESCE(n.organization_id, '${DEFAULT_ORG}'), 'own-devices-of:' || md5(o.user_id), o.user_id, FALSE
     FROM own_devices o JOIN nodes n ON n.id = o.node_id
-   WHERE o.confirmed_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
+   WHERE o.confirmed_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
+  UNION ALL
+  -- Their account can be entered from the shared sign-in now. A new password here does not end that.
+  SELECT 'connected:' || md5(u.id) || ':' || (EXTRACT(EPOCH FROM u.oidc_linked_at) * 1000000)::bigint, 'connected',
+         COALESCE(u.organization_id, '${DEFAULT_ORG}'), 'connected-of:' || md5(u.id), u.id, FALSE
+    FROM users u
+   WHERE u.status = 'active' AND u.oidc_sub IS NOT NULL AND u.oidc_linked_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
@@ -257,6 +270,9 @@ const MAY_HEAR = `u.status = 'active' AND u.role IN ('super-admin', 'admin')
 /** Of a new administrator every other one is told, also who runs an organisation and has no role on the platform. */
 const RUNS_IT = `(${MAY_HEAR}) OR (u.status = 'active' AND EXISTS (SELECT 1 FROM memberships m
   WHERE m.user_id = u.id AND m.organization_id = b.organization_id AND m.role IN ('owner', 'admin')))`;
+
+/** News for the one it is about, and for nobody else. */
+const TO_THEMSELVES = ['password', 'own-device', 'connected'];
 
 /** The server is back: what the watch said before is over. */
 const BACK = ['server-off', 'server-away'];
@@ -507,7 +523,7 @@ async function tellAll(fresh, server, { only = null, known }) {
     [only]
   );
   const concerns = (browser, f) => {
-    if (f.kind === 'password' || f.kind === 'own-device') return f.about === browser.user_id;
+    if (TO_THEMSELVES.includes(f.kind)) return f.about === browser.user_id;
     if (f.about === browser.user_id) return false;
     if (f.kind.startsWith('erase-') || f.kind.startsWith('server-')) return browser.on_platform;
     // Who runs the platform hears of every organisation's: in one of a single person nobody else could.

@@ -2,6 +2,7 @@ package meshnode
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,5 +134,37 @@ func TestVersionedPolicyNeedsThePeerToAllowTheTransport(t *testing.T) {
 	future.TransportPolicyVersion = "derp-v9"
 	if paths, _ := peerTransportPaths(derpOnly, &future); len(paths) != 0 {
 		t.Fatalf("unknown version produced paths %v", paths)
+	}
+}
+
+func TestTheRelaysOfANodeAreHeldWhileItConnectsAgain(t *testing.T) {
+	var h heldHomes
+	start := time.Now()
+	for _, step := range []struct {
+		after   time.Duration
+		homes   []string
+		allowed bool
+		through bool // the heartbeat with this report got through
+		want    []string
+	}{
+		{0, nil, true, true, nil},
+		{time.Second, []string{"one", "two"}, true, true, []string{"one", "two"}},
+		{2 * time.Second, []string{"two"}, true, true, []string{"two"}}, // the other one is really away
+		{3 * time.Second, nil, true, false, []string{"two"}},
+		{time.Hour, nil, true, true, []string{"two"}}, // however long the cut was
+		{time.Hour + homesHeldFor - time.Second, nil, true, true, []string{"two"}},
+		{time.Hour + homesHeldFor, nil, true, true, nil}, // the relay is gone
+		{2 * time.Hour, []string{"one"}, true, true, []string{"one"}},
+		{3 * time.Hour, nil, true, false, []string{"one"}}, // counted afresh
+		{3*time.Hour + time.Second, nil, false, true, nil}, // relays are no longer allowed
+		{3*time.Hour + 2*time.Second, nil, true, true, nil},
+	} {
+		at := start.Add(step.after)
+		if got := h.now(step.homes, step.allowed, at); !slices.Equal(got, step.want) {
+			t.Errorf("after %s with %v: %v, want %v", step.after, step.homes, got, step.want)
+		}
+		if step.through {
+			h.heartbeat(at)
+		}
 	}
 }

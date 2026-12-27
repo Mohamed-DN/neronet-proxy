@@ -7,6 +7,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { startIdentityProvider } = require('./helpers/identityProvider');
 const { refreshCookie } = require('./helpers/refreshCookie');
 const { OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
+const AlertService = require('../services/AlertService');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 
@@ -493,6 +494,8 @@ describe('the shared sign-in', () => {
     it('waits for an administrator when the key is a new one', async () => {
       const sub = person([MEMBER]);
       let session = await signIn(sub);
+      const second = person([MEMBER]);
+      const signInBefore = await signIn(second);
       const { kid } = idp.changeKey();
       const refused = await signIn(sub);
       assert.deepEqual([refused.status, refused.body.code], [401, 'new_key']);
@@ -501,6 +504,14 @@ describe('the shared sign-in', () => {
       const state = (await call('get', `${BASE}/connection`, boss.body.token)).body;
       assert.equal(state.trouble, 'new_key');
       assert.ok(!state.keys.some((k) => k.kid === kid));
+      // After it the person reads the reason, and not that NeroID could not be reached.
+      await query(
+        `UPDATE provider_sign_ins SET confirmed_at = NOW() - INTERVAL '16 minutes'
+          WHERE user_id = (SELECT id FROM users WHERE oidc_sub = $1) AND ended_at IS NULL`,
+        [second]
+      );
+      const ended = await refresh(signInBefore);
+      assert.deepEqual([ended.status, ended.body.code], [401, 'new_key']);
 
       const shown = await call('post', `${BASE}/connection/look`, boss.body.token, { issuer_url: idp.issuer });
       const accept = (keys) =>
@@ -554,7 +565,26 @@ describe('the shared sign-in', () => {
       await setting({ enabled: false });
       assert.equal((await local('carla')).status, 200);
       assert.equal((await refresh(again)).status, 401);
+
+      // A no from there outlasts the connection being off, and the page says whose it is.
+      const mark = (value) => query(`UPDATE users SET provider_refused_at = ${value} WHERE id = 'carla'`);
+      const inside = await localSignIn('carla');
+      await mark('NOW()');
+      const closed = await local('carla');
+      assert.deepEqual([closed.status, closed.body.code], [403, 'blocked_there']);
+      assert.equal((await refresh(inside)).body.code, 'blocked_there');
+      assert.equal((await call('get', `${BASE}/connection`, boss.body.token)).body.people_refused, 1);
+      await mark('NULL');
       await setting({ enabled: true });
+
+      // Only she is told that her account has a second way in now.
+      const told = (await query(AlertService.OPEN, [true, AlertService.EXIT_ROLES])).rows.filter(
+        (f) => f.kind === 'connected'
+      );
+      assert.deepEqual(
+        told.map((f) => f.about),
+        ['carla']
+      );
     });
 
     it('gives the role back when it is disconnected, and ends what came through', async () => {

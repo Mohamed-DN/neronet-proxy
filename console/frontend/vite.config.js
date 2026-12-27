@@ -80,6 +80,11 @@ export default defineConfig({
     // Two passes of terser send 9 kB gzip less than esbuild's minifier, for a build some seconds longer.
     minify: 'terser',
     terserOptions: { module: true, ecma: 2021, compress: { passes: 2 }, format: { comments: false } },
+    /*
+     * Fetches ahead of time what a page needs, for Firefox before 115 and Safari before 17. Without it they fetch the same
+     * files a moment later.
+     */
+    modulePreload: { polyfill: false },
     manifest: true,
     sourcemap: false,
     chunkSizeWarningLimit: 1500,

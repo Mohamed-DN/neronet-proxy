@@ -280,6 +280,39 @@ const scenarios = {
     return { backing: counterBacking(), household, oneAccount, beside, forged, whole };
   },
 
+  /** An authenticator set up by people who are signed in, twelve behind one address. */
+  async ownAuthenticator() {
+    const app = await freshApp();
+    const { issueConsoleTestToken } = require('./consoleSession');
+    const send = async (route, token, body) =>
+      (
+        await request(app)
+          .post(`/api/auth/mfa/${route}`)
+          .set('X-Forwarded-For', '198.51.100.6')
+          .set('Authorization', `Bearer ${token}`)
+          .send(body)
+      ).status;
+    const tokens = [];
+    for (let i = 0; i < 12; i++) {
+      const id = `own-${i}`;
+      await dbHelper.pool.query(
+        `INSERT INTO users (id, username, email, password_hash, role, status)
+         VALUES ($1::text, $1::text, $1::text || '@example.test', $2, 'user', 'active')`,
+        [id, OWN_PASSWORD_HASH]
+      );
+      tokens.push(await issueConsoleTestToken({ id, username: id, role: 'user' }));
+    }
+    const setups = [];
+    const codes = [];
+    for (const token of tokens) {
+      setups.push(await send('setup', token, { current_password: OWN_PASSWORD }));
+      codes.push(await send('verify', token, { code: 'guess!' }));
+    }
+    const guesses = [];
+    for (let i = 0; i < 8; i++) guesses.push(await send('verify', tokens[0], { code: 'guess!' }));
+    return { setups, codes, guesses };
+  },
+
   /** Coming back from an identity provider, with nothing to say who it is. */
   async providerReturn() {
     const app = await freshApp();
