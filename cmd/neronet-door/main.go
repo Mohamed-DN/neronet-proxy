@@ -69,7 +69,11 @@ func parse(args []string) (*options, error) {
 	if o.files.Own != "" && (o.files.Certificate != "" || o.files.Key != "") {
 		return nil, errors.New("-certificates takes the place of -certificate and -key")
 	}
+	if o.files.Services != "" {
+		o.files.Links = filepath.Join(filepath.Dir(o.files.Services), door.LinksFile)
+	}
 	if own := o.files.Own; own != "" {
+		o.config.Sessions = own
 		// Files somebody put there come first, whatever else is in it.
 		if _, err := os.Stat(filepath.Join(own, "fullchain.pem")); err == nil {
 			o.files.Own, o.files.Certificate, o.files.Key = "", filepath.Join(own, "fullchain.pem"), filepath.Join(own, "privkey.pem")

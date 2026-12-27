@@ -239,9 +239,13 @@ func (o *ownCertificate) nextKey() (*ecdsa.PrivateKey, error) {
 	return key, nil
 }
 
-// keep writes a file that nobody else reads, in one step.
 func (o *ownCertificate) keep(name string, content []byte) error {
-	made, err := os.CreateTemp(o.dir, ".new") // 0600
+	return keepFile(o.dir, name, content)
+}
+
+// keepFile writes a file that nobody else reads, in one step.
+func keepFile(dir, name string, content []byte) error {
+	made, err := os.CreateTemp(dir, ".new") // 0600
 	if err != nil {
 		return err
 	}
@@ -250,7 +254,7 @@ func (o *ownCertificate) keep(name string, content []byte) error {
 	if err = errors.Join(err, made.Sync(), made.Close()); err != nil {
 		return err
 	}
-	return durable.Rename(made.Name(), filepath.Join(o.dir, name))
+	return durable.Rename(made.Name(), filepath.Join(dir, name))
 }
 
 func pemOf(key *ecdsa.PrivateKey) ([]byte, error) {

@@ -91,11 +91,24 @@ func newPage(s Service, d *Door) *page {
 					delete(r.Out.Header, name)
 				}
 			}
+			if cookies := r.Out.Header["Cookie"]; len(cookies) > 0 {
+				kept := make([]string, 0, len(cookies))
+				for _, c := range cookies {
+					if c = withoutLink(c); c != "" {
+						kept = append(kept, c)
+					}
+				}
+				r.Out.Header["Cookie"] = kept
+			}
 			r.Out.Trailer = nil
 			r.Out.URL.Scheme, r.Out.URL.Host = target.Scheme, target.Host
 			r.Out.URL.RawQuery = r.In.URL.RawQuery
 			r.Out.Host = s.Name
-			r.Out.Header["X-Forwarded-For"] = []string{visit.From.String()}
+			from := visit.From.String()
+			if visit.Entrance {
+				from = outsider
+			}
+			r.Out.Header["X-Forwarded-For"] = []string{from}
 			r.Out.Header["X-Forwarded-Proto"] = []string{"https"}
 			r.Out.Header["X-Forwarded-Host"] = []string{s.Name}
 		},
@@ -111,10 +124,13 @@ func (p *page) answered(r *http.Response) error {
 	r.Header.Del("Alt-Svc")
 	// A browser clears the cookies of the whole domain with it, those of the neighbours too.
 	r.Header.Del("Clear-Site-Data")
-	if cookies := r.Header["Set-Cookie"]; len(cookies) > 0 {
+	if cookies := slices.DeleteFunc(r.Header["Set-Cookie"], isLinkCookie); len(cookies) > 0 {
+		r.Header["Set-Cookie"] = cookies
 		for i, c := range cookies {
 			cookies[i] = withoutDomain(c)
 		}
+	} else {
+		delete(r.Header, "Set-Cookie")
 	}
 	for _, name := range []string{"Location", "Content-Location"} {
 		to, err := url.Parse(r.Header.Get(name))

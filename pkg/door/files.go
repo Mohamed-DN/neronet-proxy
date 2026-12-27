@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"sync/atomic"
 	"time"
@@ -22,12 +23,14 @@ type Files struct {
 	// Own is a directory in which the door keeps a certificate for a key it made itself, in place of the first two. Offers
 	// is the file in which the node says for which name, and brings what was signed (Offer).
 	Own, Offers string
-	Logf        func(format string, args ...any)
+	// Links is the list of links (link.go).
+	Links string
+	Logf  func(format string, args ...any)
 
 	current atomic.Pointer[tls.Certificate]
 	request atomic.Pointer[Request]
 	own     *ownCertificate
-	seen    [3][]byte
+	seen    [4][]byte
 }
 
 // Load reads the files, and must work once before the door opens. Services that may not be served are said in the log and
@@ -53,6 +56,9 @@ func (f *Files) Load(d *Door) error {
 		f.Logf("no new certificate: %v", err)
 	}
 	_, err := f.loadServices(d)
+	if links := f.loadLinks(d); links != nil {
+		f.Logf("no link works: %v", links)
+	}
 	return err
 }
 
@@ -81,6 +87,8 @@ func (f *Files) Follow(ctx context.Context, d *Door, every time.Duration) {
 		}
 		renewed, first := f.loadCertificate()
 		changed, second := f.loadServices(d)
+		third := f.loadLinks(d)
+		d.endLinks()
 		if renewed {
 			f.Logf("the certificate was renewed and is good until %s", f.current.Load().Leaf.NotAfter.UTC().Format(time.DateOnly))
 		}
@@ -88,7 +96,7 @@ func (f *Files) Follow(ctx context.Context, d *Door, every time.Duration) {
 			f.Logf("the list of services changed")
 		}
 		now := ""
-		if err := errors.Join(first, second); err != nil {
+		if err := errors.Join(first, second, third); err != nil {
 			now = err.Error()
 		}
 		if now != "" && now != last {
@@ -150,6 +158,40 @@ func (f *Files) loadServices(d *Door) (bool, error) {
 		f.Logf("left out: %v", err)
 	}
 	return true, nil
+}
+
+// loadLinks is stricter than the rest: a list that cannot be read is an empty one. A door that went on with what it had
+// could let somebody in whose link was taken back.
+func (f *Files) loadLinks(d *Door) error {
+	if f.Links == "" {
+		return nil
+	}
+	list, err := read(f.Links)
+	if errors.Is(err, fs.ErrNotExist) {
+		list, err = []byte("[]"), nil // of a node from before links
+	}
+	if err == nil && f.seen[3] != nil && bytes.Equal(list, f.seen[3]) {
+		return nil
+	}
+	var links []Link
+	if err == nil {
+		strict := json.NewDecoder(bytes.NewReader(list))
+		strict.DisallowUnknownFields()
+		if err = strict.Decode(&links); err != nil {
+			err = fmt.Errorf("links %s: %w", f.Links, err)
+			links = nil
+		}
+	}
+	if err != nil {
+		f.seen[3] = nil
+		_ = d.SetLinks(nil)
+		return err
+	}
+	f.seen[3] = list
+	if err := d.SetLinks(links); err != nil {
+		f.Logf("left out: %v", err)
+	}
+	return nil
 }
 
 func read(path string) ([]byte, error) {
