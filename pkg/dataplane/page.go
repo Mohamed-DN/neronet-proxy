@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/waiter"
 
 	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
@@ -44,6 +45,9 @@ const (
 	maxPageFlowsFrom = 128
 	// maxEntranceFlows are for visitors from the internet, counted apart so that they cannot take the places of the devices.
 	maxEntranceFlows = 1024
+	// maxEntranceBegun are those of them that are still being set up. Such a one holds its place for minutes when the other end
+	// never answers, and the place would be one of all devices.
+	maxEntranceBegun = 256
 	// pageIdle is how long a silent connection is believed before the device is asked.
 	pageIdle = time.Minute
 )
@@ -199,6 +203,13 @@ func (d *Device) SetDoorway(way *Doorway) error {
 		return err
 	}
 	s.pages = &pageFlows{way: way, entrance: f.isEntrance, open: map[*pageFlow]struct{}{}}
+	outside, inside := tcp.NewForwarder(s.s, 0, maxEntranceBegun, s.handleTCP), tcp.NewForwarder(s.s, 0, egressMaxInFlight, s.handleTCP)
+	s.s.SetTransportProtocolHandler(tcp.ProtocolNumber, func(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
+		if from, ok := netip.AddrFromSlice(id.RemoteAddress.AsSlice()); ok && f.isEntrance(from) {
+			return outside.HandlePacket(id, pkt)
+		}
+		return inside.HandlePacket(id, pkt)
+	})
 	go func() {
 		<-f.done
 		s.pages.judge(nil)

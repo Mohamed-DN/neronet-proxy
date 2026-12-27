@@ -13,6 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/header"
+
 	"github.com/sovereign/proxy/v4/pkg/acl"
 )
 
@@ -236,6 +239,68 @@ func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
 	if !ended(as) {
 		t.Error("what it opened as an entrance went on when it was none any more")
 	}
+}
+
+// Who took an entrance over can begin connections and never answer. The devices of the network still get in.
+func TestAnEntranceThatNeverAnswersKeepsNobodyOut(t *testing.T) {
+	tr := newTriangle(t, devicePolicy(deviceAddr, []acl.CompiledFilterRule{rule(meshAddr, acl.ProtocolTCP, 2342, acl.ActionAccept)}, nil), true)
+	at, bad := netip.MustParseAddrPort(serviceAt+":443"), netip.MustParseAddr("100.64.0.77")
+	table := services(t, ServiceAddress{Proto: ProtoTCP, At: at, Node: netip.MustParseAddrPort(meshAddr + ":2342"), Page: "photos"})
+	there := tr.n.peerEntry()
+	there.AllowedIPs = append(there.AllowedIPs, prefix32(serviceAt))
+	phone := tr.d.peerEntry()
+	phone.PresharedKey, phone.Endpoint = testPSK, ""
+	if err := tr.g.dev.SetPeers([]Peer{there, phone}); err != nil {
+		t.Fatal(err)
+	}
+	tr.g.dev.SetServices(table(gwAddr))
+	if err := tr.n.dev.SetDoorway(&Doorway{
+		May: func(netip.Addr, ServiceAddress, bool) bool { return true },
+		Bring: func(context.Context, PageVisit) (net.Conn, error) {
+			ours, theirs := net.Pipe()
+			t.Cleanup(func() { _ = theirs.Close() })
+			return ours, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tr.n.dev.SetServices(table(meshAddr))
+	tr.n.dev.SetEntrances([]netip.Addr{bad})
+	pages := tr.n.dev.filter.pages.Load()
+	for port := range uint16(2 * egressMaxInFlight) {
+		pages.inject(firstPacket(bad, at, 1024+port))
+	}
+	dropped := pages.s.Stats().TCP.ForwardMaxInFlightDrop
+	for end := time.Now().Add(5 * time.Second); dropped.Value() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the entrance has as many beginnings as it likes")
+		}
+	}
+	for end := time.Now().Add(12 * time.Second); ; {
+		ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		c, err := tr.d.dev.DialContext(ctx, "tcp", at.String())
+		stop()
+		if err == nil {
+			_ = c.Close()
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("a device of the network: %v", err)
+		}
+	}
+}
+
+// firstPacket is a SYN over IPv4.
+func firstPacket(from netip.Addr, to netip.AddrPort, port uint16) []byte {
+	raw := make([]byte, header.IPv4MinimumSize+header.TCPMinimumSize)
+	src, dst := tcpip.AddrFromSlice(from.AsSlice()), tcpip.AddrFromSlice(to.Addr().AsSlice())
+	ip := header.IPv4(raw)
+	ip.Encode(&header.IPv4Fields{TotalLength: uint16(len(raw)), TTL: 64, Protocol: uint8(header.TCPProtocolNumber), SrcAddr: src, DstAddr: dst})
+	ip.SetChecksum(^ip.CalculateChecksum())
+	syn := header.TCP(raw[header.IPv4MinimumSize:])
+	syn.Encode(&header.TCPFields{SrcPort: port, DstPort: to.Port(), SeqNum: 1, DataOffset: header.TCPMinimumSize, Flags: header.TCPFlagSyn, WindowSize: 65535})
+	syn.SetChecksum(^syn.CalculateChecksum(header.PseudoHeaderChecksum(header.TCPProtocolNumber, src, dst, header.TCPMinimumSize)))
+	return raw
 }
 
 func TestVisitorsOfAnEntranceHavePlacesOfTheirOwn(t *testing.T) {
