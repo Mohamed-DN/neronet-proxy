@@ -2,11 +2,11 @@
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
-const { execFileSync } = require('child_process');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
+const { settle } = require('./helpers/settle');
 const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
@@ -31,23 +31,6 @@ const ADDRESS = {
 const idOf = (name) => `node-pass-${name}`;
 const key = () => crypto.randomBytes(32).toString('base64');
 const PORTS = [80, 443, 445, 9100];
-
-/** What a restore does to the database at its end (docker/backup). */
-function settleDatabase(pool, share, args) {
-  const url = new URL(pool.options.connectionString);
-  return execFileSync('sh', [`${share}/neronet-backup.sh`, 'settle-db', ...args], {
-    stdio: 'pipe',
-    env: {
-      PATH: process.env.PATH,
-      NERONET_BACKUP_SHARE: share,
-      PGHOST: url.hostname,
-      PGPORT: url.port || '5432',
-      PGUSER: decodeURIComponent(url.username),
-      PGPASSWORD: decodeURIComponent(url.password),
-      PGDATABASE: url.pathname.slice(1)
-    }
-  });
-}
 
 describe('a pass', () => {
   let db;
@@ -780,14 +763,7 @@ describe('a pass', () => {
 
   it('does not come back with a backup', async (t) => {
     const { pass } = await made([await service('Photos', 'nas', 443)]);
-    const share = require('path').join(__dirname, '../../../docker/backup');
-    const settle = (...args) => settleDatabase(pool, share, args);
-    try {
-      settle();
-    } catch (err) {
-      if (/not found/.test(String(err.stderr))) return t.skip('no psql here');
-      throw err;
-    }
+    if (settle() === null) return t.skip('no psql here');
     assert.strictEqual(await Passes.endExpired(), 0, 'a server that was only off keeps its passes');
     settle('--restored');
     assert.strictEqual(await Passes.endExpired(), 1);
