@@ -595,8 +595,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 
 	// online is what follows a registration, at the start or later: it adopts what the control plane assigned, begins the
-	// heartbeats, and returns the node's identifier. The data plane may be running already (takeOver).
-	online := func(regResp *control.RegisterResponse) string {
+	// heartbeats, and returns the node's identifier. When it came late the data plane is running already (takeOver).
+	online := func(regResp *control.RegisterResponse, late bool) string {
 		nodeID := nodeID
 		assigned.Store(regResp)
 		// Adopt the identifier the control plane assigned. Keeping the locally derived
@@ -645,6 +645,13 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
 			// And as soon as the control plane has something new (changes.go).
 			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, netmaps.heldVersion, defaultChangeTiming))
+			if late {
+				// Nothing is new for a node that already holds the netmap in force, so this asks for its first beat: until
+				// then the console shows it as away.
+				first := make(chan struct{}, 1)
+				first <- struct{}{}
+				beat = either(ctx, beat, first)
+			}
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch
@@ -847,7 +854,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 				}
 				if err == nil {
 					log.Printf("[SOVEREIGN-NODE] The control plane knows this node as it is: going on without a new start")
-					online(resp)
+					online(resp, true)
 				} else if ctx.Err() == nil {
 					log.Printf("[SOVEREIGN-NODE] Starting again: %v", err)
 					p.startOver(&registered{key: keypair.PublicKey, client: ctrlClient, resp: resp})
@@ -858,7 +865,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		if p.OnEnrolled != nil {
 			p.OnEnrolled()
 		}
-		dataplaneNodeID = online(regResp)
+		dataplaneNodeID = online(regResp, false)
 	}
 
 	// The WireGuard data plane. Off unless -dataplane names a mode, in which case the

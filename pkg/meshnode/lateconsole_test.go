@@ -39,6 +39,7 @@ type lateConsole struct {
 	registers string // the address it registers nodes with, when not the one of doc
 	enrols    int
 	beats     int
+	refused   int // how often somebody asked while it was away
 }
 
 func newLateConsole(t *testing.T) *lateConsole {
@@ -58,6 +59,7 @@ func (s *lateConsole) serve(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	answer := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	if s.doc == nil {
+		s.refused++
 		w.WriteHeader(503)
 		return
 	}
@@ -115,13 +117,14 @@ type lateNode struct {
 	port  uint16
 	proxy string // where it takes HTTP CONNECT
 	phone *crypto.Keypair
+	every time.Duration // between two beats
 }
 
 const phonePSK = "4242424242424242424242424242424242424242424242424242424242424242"
 
 func newLateNode(t *testing.T) *lateNode {
 	t.Helper()
-	n := &lateNode{dir: t.TempDir()}
+	n := &lateNode{dir: t.TempDir(), every: 20 * time.Millisecond}
 	var err error
 	if n.keys, err = loadOrCreateIdentity(filepath.Join(n.dir, "node.key")); err != nil {
 		t.Fatal(err)
@@ -165,7 +168,7 @@ func (n *lateNode) withoutPhone(version uint64) *control.NetmapResponse {
 func (n *lateNode) params(s *lateConsole) Params {
 	return Params{
 		ControlURL: s.URL, IdentityPath: filepath.Join(n.dir, "node.key"), WGListenPort: n.port, HTTPAddr: n.proxy,
-		DataplaneMode: string(dataplane.ModeNetstack), beatEvery: 20 * time.Millisecond,
+		DataplaneMode: string(dataplane.ModeNetstack), beatEvery: n.every,
 	}
 }
 
@@ -403,5 +406,33 @@ func TestWhatDiffersStartsTheNodeOver(t *testing.T) {
 				t.Fatalf("version %d, %d heartbeats: the node that is about to end was changed", m.Version(), s.beaten())
 			}
 		})
+	}
+}
+
+// Until its first beat the console shows the node as away. It holds the netmap in force, so no change asks for that beat.
+func TestALateConsoleHearsTheNodeAtOnce(t *testing.T) {
+	s, n := newLateConsole(t), newLateNode(t)
+	n.every = 4 * time.Second
+	n.run(t, s)
+	eventually(t, "the node to begin without a console", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.refused >= 2
+	})
+	s.serves(n.document(4, "100.64.0.2"))
+	since := time.Now()
+	for s.enrolled() == 0 {
+		if time.Since(since) > 30*time.Second {
+			t.Fatal("the node does not register")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for since = time.Now(); s.beaten() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Since(since) > 2*time.Second {
+			t.Fatal("registered, and not a beat in two seconds")
+		}
+	}
+	if s.enrolled() != 1 {
+		t.Fatal("the node started over")
 	}
 }
