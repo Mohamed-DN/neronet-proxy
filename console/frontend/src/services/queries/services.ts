@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { apiRequest } from '../apiClient';
+import type { Hours } from '../../i18n/hours';
 import { queryKeys } from './keys';
 import type { Trouble } from './serviceCheck';
 
@@ -34,6 +35,9 @@ export interface ServiceAccess {
   group_name?: string | null;
   /** Null when it has no end. */
   expires_at: string | null;
+  /** The days and hours it holds on, and whether it rests now because of them (ADR 0091). */
+  hours?: Hours | null;
+  outside_hours?: boolean;
   devices: number;
   devices_open: number;
   kept_out_by_rule: { id: string; description: string | null } | null;
@@ -194,6 +198,8 @@ export interface AccessToGive {
   id?: string;
   /** Null for an access without an end. */
   minutes: number | null;
+  hours?: Hours;
+  time_zone?: string;
 }
 
 /** A service as the person who may use it sees it. Where it is comes only with the access. */
@@ -224,6 +230,9 @@ export type MyService = {
       host: string;
       address: string;
       available: boolean;
+      /** `hours`: it is not open only because of the time. */
+      reason?: string;
+      hours?: Hours | null;
       needs_device: boolean;
       expires_at: string | null;
       /** It came with a space on these file servers, and is only the way there. */
@@ -287,7 +296,7 @@ export function useMyServices(): UseQueryResult<MyService[], Error> {
 }
 
 /** Every change to a service changes who reaches what, so the previews of the rules are read again too. */
-function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
+export function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
@@ -370,8 +379,16 @@ export const useWithdrawAccess = () =>
   );
 
 export const useAnswerRequest = () =>
-  useServiceMutation(({ request, approve }: { request: string; approve: boolean }) =>
-    apiRequest(`/services/requests/${encodeURIComponent(request)}/${approve ? 'approve' : 'deny'}`, { method: 'POST' })
+  useServiceMutation(
+    ({
+      request,
+      approve,
+      ...body
+    }: { request: string; approve: boolean } & Pick<AccessToGive, 'hours' | 'time_zone'>) =>
+      apiRequest(`/services/requests/${encodeURIComponent(request)}/${approve ? 'approve' : 'deny'}`, {
+        method: 'POST',
+        ...(body.hours ? { body } : {})
+      })
   );
 
 export const useAskForService = () =>

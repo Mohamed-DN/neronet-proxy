@@ -132,6 +132,23 @@ def main(lab):
     check('and the console forgets the server', until(lambda: lab.servers() == [], PATIENCE) is not None, lab.servers())
 
 
+def run(lab, test):
+    """Runs `test`, stops what it started, and ends with a failure if there was one."""
+    try:
+        test(lab)
+    except Exception as error:  # noqa: BLE001 - whatever stopped the run is a failure of it
+        check('the run came to its end', False, f'{type(error).__name__}: {error}')
+    finally:
+        for name in list(lab.processes):
+            lab.stop(name)
+        if joint.failures:
+            for log in sorted(lab.work.glob('*.log')):
+                print(f'--- {log.name}\n' + '\n'.join(log.read_text(errors='replace').splitlines()[-25:]))
+    if joint.failures:
+        sys.exit(f"{len(joint.failures)} failed: {'; '.join(joint.failures)}")
+    print('all passed')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--node', type=Path, required=True)
@@ -139,17 +156,4 @@ if __name__ == '__main__':
     options = parser.parse_args()
     options.node, options.nerofs_bin = options.node.resolve(), options.nerofs_bin.resolve()
     with tempfile.TemporaryDirectory(prefix='nerofs-alerts-') as folder:
-        lab = Lab(options, Path(folder))
-        try:
-            main(lab)
-        except Exception as error:  # noqa: BLE001 - whatever stopped the run is a failure of it
-            check('the run came to its end', False, f'{type(error).__name__}: {error}')
-        finally:
-            for name in list(lab.processes):
-                lab.stop(name)
-            if joint.failures:
-                for log in sorted(lab.work.glob('*.log')):
-                    print(f'--- {log.name}\n' + '\n'.join(log.read_text(errors='replace').splitlines()[-25:]))
-    if joint.failures:
-        sys.exit(f"{len(joint.failures)} failed: {'; '.join(joint.failures)}")
-    print('all passed')
+        run(Lab(options, Path(folder)), main)

@@ -1,12 +1,12 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../context/AuthContext';
 import { clearSession, readAccessToken } from '../services/authToken';
 import i18n from '../i18n';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import LoginRoute from './LoginRoute';
 import { LOGIN_PATH, ROUTES } from './paths';
 
@@ -24,23 +24,19 @@ const USER = { id: 'u1', username: 'admin', role: 'super-admin' };
 const L = (key: string) => i18n.t(key, { ns: 'chrome' });
 
 function renderLogin() {
-  const router = createMemoryRouter(
+  const router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       { path: ROUTES.overview, element: <h1>Overview</h1> }
     ],
-    { initialEntries: [LOGIN_PATH] }
+    LOGIN_PATH
   );
-  renderUI(
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>
-  );
+  renderUI(router.element((routed) => <AuthProvider>{routed}</AuthProvider>));
 }
 
 async function submitPassword() {
   const user = userEvent.setup();
-  await user.type(await screen.findByLabelText('Username or email'), 'admin');
+  await user.type(await screen.findByLabelText('Username or e-mail'), 'admin');
   await user.type(screen.getByLabelText('Password'), 'pw');
   await user.click(screen.getByRole('button', { name: L('login.submit') }));
   return user;
@@ -166,7 +162,7 @@ describe('sign-in with MFA', () => {
     expect(screen.getByText(L('login.mfa.discardWarning'))).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: L('login.mfa.discardConfirm') }));
-    expect(await screen.findByLabelText('Username or email')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Username or e-mail')).toBeInTheDocument();
     expect(screen.queryByText('bbbb-2222')).not.toBeInTheDocument();
   });
 
@@ -178,7 +174,7 @@ describe('sign-in with MFA', () => {
     await user.type(await screen.findByLabelText(L('login.mfa.codeLabel')), '000000');
     await user.click(screen.getByRole('button', { name: L('login.mfa.submit') }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('login.mfa.failed', { ns: 'chrome' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Code is wrong. Try again.');
     expect(screen.queryByText('Invalid TOTP code')).not.toBeInTheDocument();
     expect(screen.getByLabelText(L('login.mfa.codeLabel'))).toBeInTheDocument();
     expect(readAccessToken()).toBeNull();
@@ -207,7 +203,56 @@ describe('sign-in errors in plain words', () => {
     expect(user).toBeDefined();
   });
 
-  it('says sign-in failed, not the raw server text, for a wrong password', async () => {
+  it.each([
+    ['en', 900, 'Too many tries. Try again in 15 minutes.'],
+    ['it', 900, 'Troppi tentativi. Riprova tra 15 minuti.'],
+    ['it', 45, 'Troppi tentativi. Riprova tra 1 minuto.']
+  ])(
+    'says in %s how long to wait after too many tries (%s s), not that the password is wrong',
+    async (lng, seconds, words) => {
+      await i18n.changeLanguage(lng);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          if (url === '/api/auth/login') {
+            return json(
+              { error: 'too many sign-in attempts; wait before trying again', retry_after_seconds: seconds },
+              429
+            );
+          }
+          return json({ error: 'Missing token for refresh' }, 401);
+        }) as unknown as typeof fetch
+      );
+      renderLogin();
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText(L('login.username')), 'admin');
+      await user.type(screen.getByLabelText(L('login.password')), 'pw');
+      await user.click(screen.getByRole('button', { name: L('login.submit') }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(screen.getByRole('alert').textContent).toBe(words);
+      await i18n.changeLanguage('en');
+    }
+  );
+
+  it('says it for the codes of the second step too', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/auth/login') return json({ mfa_required: true, mfa_token: 'pending-8' });
+        if (url === '/api/auth/mfa/verify') {
+          return json({ error: 'too many second-factor attempts; sign in again', retry_after_seconds: 600 }, 429);
+        }
+        return json({ error: 'Missing token for refresh' }, 401);
+      }) as unknown as typeof fetch
+    );
+    renderLogin();
+    const user = await submitPassword();
+    await user.type(await screen.findByLabelText(L('login.mfa.codeLabel')), '000000');
+    await user.click(screen.getByRole('button', { name: L('login.mfa.submit') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Try again in 10 minutes.');
+  });
+
+  it('says the name or the password is wrong, not the raw server text', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -218,8 +263,29 @@ describe('sign-in errors in plain words', () => {
     renderLogin();
 
     await submitPassword();
-    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('login.failed', { ns: 'chrome' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Username or password is wrong. Try again.');
     expect(screen.queryByText('Invalid username or password')).not.toBeInTheDocument();
+  });
+});
+
+describe('a refusal that is not a wrong password', () => {
+  afterEach(() => {
+    clearSession();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not say that the password is wrong', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/auth/login'
+          ? json({ error: 'Account is suspended or revoked' }, 403)
+          : json({ error: 'Missing token for refresh' }, 401)
+      ) as unknown as typeof fetch
+    );
+    renderLogin();
+    await submitPassword();
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('login.failed', { ns: 'chrome' }));
   });
 });
 

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Troubles } from '../routes/pages/services/Troubles';
@@ -81,10 +82,21 @@ describe('why a service does not open', () => {
       {
         id: 'svc-1',
         name: 'Photos',
-        troubles: [{ ...FOUND, program: 'silent', username: 'anna', told_at: new Date().toISOString() }]
+        troubles: [
+          { ...FOUND, program: 'silent', user_id: 'usr-1', username: 'anna', told_at: new Date().toISOString() }
+        ]
       }
     ] as unknown as NetworkService[];
-    show(<Troubles services={services} mayDecide />, {});
+    show(
+      <MemoryRouter>
+        <Troubles services={services} mayDecide />
+      </MemoryRouter>,
+      {}
+    );
+    expect(screen.getByRole('link', { name: 'See on the map: anna, Photos' })).toHaveAttribute(
+      'href',
+      '/topology?person=usr-1&service=svc-1'
+    );
     expect(screen.getByText('anna cannot open Photos')).toBeInTheDocument();
     expect(screen.getByText('A device of anna is connected')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Photos is settled for anna' }));

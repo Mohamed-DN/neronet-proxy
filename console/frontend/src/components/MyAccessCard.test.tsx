@@ -75,7 +75,7 @@ describe('one’s own access', () => {
     expect(await screen.findByText(/The code is not right/)).toBeInTheDocument();
     expect(auth.refreshUser).not.toHaveBeenCalled();
     await press('Confirm');
-    expect(await screen.findByText(/The code app is connected/)).toBeInTheDocument();
+    expect(await screen.findByText(/The authenticator app is connected/)).toBeInTheDocument();
     expect(sent[3]).toEqual(['/auth/mfa/verify', { code: '123456' }]);
     expect(auth.refreshUser).toHaveBeenCalledTimes(1);
   });

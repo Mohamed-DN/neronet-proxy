@@ -11,19 +11,22 @@ const crypto = require('crypto');
 const router = express.Router();
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireAdministrator, administers } = require('../middleware/rbac');
+const { ownPasswordLimiter } = require('../middleware/rateLimit');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
-const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
-const { parseDeviceName, firstFreeName } = require('../utils/deviceName');
+const { parseDeviceName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
 const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain, covers } = require('../utils/meshNames');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
-const DeviceNameService = require('../services/DeviceNameService');
+const ProfileDevices = require('../services/ProfileDevices');
+const { isKey, wireguardKey } = ProfileDevices;
+const Passes = require('../services/Passes');
 const DevicePersonService = require('../services/DevicePersonService');
+const OwnDevices = require('../services/OwnDevices');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
 
@@ -31,21 +34,23 @@ router.use(authenticateToken);
 router.use(resolveUserOrg);
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
+
+// A pass is taken back or given another end (routes/passes.js), and nothing else about it changes. Here for all there is.
+router.use('/:id/:what', async (req, res, next) => {
+  try {
+    if (['GET', 'HEAD'].includes(req.method)) return next();
+    const { rows } = await getPgPool().query(
+      `SELECT user_id FROM nodes
+        WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND pass_ends_at IS NOT NULL`,
+      [req.params.id, orgOf(req)]
+    );
+    const theirs = rows.length > 0 && (administers(req.user) || rows[0].user_id === req.user.id);
+    return theirs ? res.status(409).json(Passes.IS_A_PASS) : next();
+  } catch (err) {
+    return next(err);
+  }
+});
 const OVERLAY = ['100.64.0.0/10'];
-
-function isKey(value) {
-  if (typeof value !== 'string') return false;
-  const raw = Buffer.from(value, 'base64');
-  return raw.length === 32 && raw.toString('base64') === value;
-}
-
-// A node enrolled over the control plane stores its key in hex; a WireGuard
-// configuration takes base64. The profile is built from this answer, so it carries the
-// form every WireGuard app reads.
-function wireguardKey(stored) {
-  const hex = normalisePublicKeyHex(stored);
-  return hex ? Buffer.from(hex, 'hex').toString('base64') : null;
-}
 
 // The strict-network tunnel (docker-compose.wss.yml, ADR 0032 draft method wg-wss). Its
 // path prefix is a per-installation secret: anyone who knows it can open the WebSocket,
@@ -143,13 +148,16 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
     }
     const node = (
       await getPgPool().query(
-        `SELECT id, name, public_key FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2
+        `SELECT id, name, public_key, profile_gateway_endpoint FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2
             AND device_kind = 'mesh'`,
         [node_id, org]
       )
     ).rows[0];
     if (!node) return res.status(404).json({ error: `no node ${node_id}` });
 
+    // The address stands in what each device was given: it goes on looking for the old one (ADR 0029).
+    const moved = node.profile_gateway_endpoint && node.profile_gateway_endpoint !== endpoint;
+    const left = moved ? (await ProfileGatewayService.devicesServed(org)).get(node.id) || 0 : 0;
     const isDefault = await assign(org, node.id, endpoint, wantDefault === true);
 
     await logAuditEvent({
@@ -160,12 +168,15 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: node.id,
       targetType: 'node',
-      message: `Node ${node.id} serves profile devices at ${endpoint}${isDefault ? ' (default)' : ''}`,
+      message: `Node ${node.id} serves profile devices at ${endpoint}${isDefault ? ' (default)' : ''}${
+        left > 0 ? `; ${left} device(s) still have the address before` : ''
+      }`,
       ipAddress: req.ip,
       metadata: { after: { node_id: node.id, endpoint, is_default: isDefault } }
     });
     return res.status(200).json({
-      gateway: gatewayView({ ...node, profile_gateway_endpoint: endpoint, is_default_profile_gateway: isDefault })
+      gateway: gatewayView({ ...node, profile_gateway_endpoint: endpoint, is_default_profile_gateway: isDefault }),
+      ...(left > 0 && { devices_with_old_address: left })
     });
   } catch (err) {
     next(err);
@@ -210,7 +221,7 @@ router.delete('/gateways/:id', requireAdministrator, async (req, res, next) => {
       return res.status(409).json({
         code: 'profile_gateway_serves_devices',
         devices,
-        error: `This gateway still serves ${devices} device(s). Move them to another gateway first.`
+        error: `This gateway still serves ${devices} device(s). Move them to another gateway first, and take back its passes.`
       });
     }
     if (all[0].id === gateway.id && all.length > 1) {
@@ -357,13 +368,14 @@ router.put('/:id/exit', async (req, res, next) => {
     const pool = getPgPool();
     const device = (
       await pool.query(
-        `SELECT id, user_id, exit_allow_lan FROM nodes
+        `SELECT id, user_id, person_user_id, exit_allow_lan FROM nodes
           WHERE id = $1 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $2`,
         [req.params.id, org]
       )
     ).rows[0];
     if (!device) return res.status(404).json({ error: `no device ${req.params.id}` });
-    if (!(await ExitService.mayChooseExit(req.user, org, { ownerId: device.user_id }))) {
+    const theirs = administers(req.user) || !DevicePersonService.givenToAnother(device, req.user);
+    if (!theirs || !(await ExitService.mayChooseExit(req.user, org, { ownerId: device.user_id }))) {
       return res.status(403).json({ error: 'exit_not_permitted', code: 'exit_not_permitted' });
     }
     // Reaching the exit's private networks is an administrator's decision only.
@@ -438,12 +450,43 @@ router.get('/profile/methods', async (req, res, next) => {
     return res.json({
       default: order[0] || 'wireguard',
       order_origin: origin,
+      // Without one no phone can be added: the page says so before the form, not after it.
+      gateway: Boolean(gateway),
       methods: order.map((id) => ({ id, label: AccessMethodService.LABELS[id] }))
     });
   } catch (err) {
     next(err);
   }
 });
+
+// Which of the caller's own devices reach the others (ADR 0088), and their word on one of them.
+const own = (handler) => async (req, res, next) => {
+  try {
+    await handler(req);
+    return res.json({ own_devices: await OwnDevices.mine(orgOf(req), req.user.id) });
+  } catch (err) {
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    next(err);
+  }
+};
+router.get(
+  '/own',
+  own(() => {})
+);
+router.put(
+  '/:id/own',
+  ownPasswordLimiter,
+  own((req) =>
+    OwnDevices.letIn(orgOf(req), req.params.id, req.user, {
+      proof: { code: req.body?.totp_code, recovery_code: req.body?.recovery_code },
+      ipAddress: req.ip
+    })
+  )
+);
+router.delete(
+  '/:id/own',
+  own((req) => OwnDevices.takeOut(orgOf(req), req.params.id, req.user, req.ip))
+);
 
 // "Only I use it": the person who added a device with a store app says that it is theirs, so that what is opened to them
 // by name opens on it too. Anybody may say it of a device they added, and of nobody but themselves. What an administrator
@@ -495,8 +538,9 @@ router.post('/profile', async (req, res, next) => {
   try {
     const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method, only_me, replaces } =
       req.body || {};
-    let label = parseDeviceName(name, { symbolsOnly: true });
-    if (!label) return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
+    const wanted = parseDeviceName(name, { symbolsOnly: true });
+    if (!wanted)
+      return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
     if (!isKey(public_key)) return res.status(400).json({ error: 'public_key must be a 32-byte base64 key' });
     if (!isKey(preshared_key)) return res.status(400).json({ error: 'preshared_key must be a 32-byte base64 key' });
     if (only_me !== undefined && typeof only_me !== 'boolean') {
@@ -508,7 +552,8 @@ router.post('/profile', async (req, res, next) => {
     if (!isAdministrator(req.user)) {
       const blocked = await getPgPool().query(
         `SELECT 1 FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-            AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
+            AND is_quarantined AND pass_ends_at IS NULL
+            AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
         [req.user.id, orgOf(req), NOT_A_JUDGEMENT]
       );
       if (blocked.rows.length > 0) {
@@ -528,6 +573,7 @@ router.post('/profile', async (req, res, next) => {
       (
         await getPgPool().query(
           `SELECT gateway_node_id, exit_node_id FROM nodes WHERE id = $1 AND user_id = $2 AND device_kind = 'profile'
+              AND COALESCE(person_user_id, user_id) = user_id
               AND COALESCE(organization_id, 'org-default') = $3`,
           [replaces, req.user.id, orgOf(req)]
         )
@@ -615,61 +661,36 @@ router.post('/profile', async (req, res, next) => {
       if (!exit) return res.status(404).json({ error: 'no_such_exit', code: 'no_such_exit' });
     }
 
-    const taken = await getPgPool().query('SELECT 1 FROM nodes WHERE public_key = ANY($1::text[])', [
-      publicKeyForms(public_key)
-    ]);
-    if (taken.rows.length > 0)
+    if (await ProfileDevices.keyInUse(public_key))
       return res.status(409).json({ error: 'public_key is already in use', code: 'public_key_in_use' });
 
-    const id = `dev-${crypto.randomBytes(6).toString('hex')}`;
     let organizationId;
-    let vips;
-    let searchDomain;
-    let storedDnsName;
-    await EnrollmentService.transaction(async (client) => {
+    const made = await EnrollmentService.transaction(async (client) => {
       const actor = await EnrollmentService.authorizeConsole(
         client,
         req.user,
         req.sessionAuthority.organizationIdAtIssue
       );
       organizationId = actor.organization_id;
-      const org = await client.query('SELECT search_domain, slug FROM organizations WHERE id = $1', [organizationId]);
-      searchDomain = effectiveSearchDomain(org.rows[0] && org.rows[0].search_domain, org.rows[0] && org.rows[0].slug);
-      label = await firstFreeName(client, { organizationId, name: label, exceptId: id });
-      vips = await allocateNextVip(client);
-      // The name other devices reach this one by (ADR 0034), unique in the organisation.
-      storedDnsName = await DeviceNameService.insertWithDnsName(
-        client,
-        { organizationId, name: label, searchDomain },
-        (dnsName) =>
-          client.query(
-            `INSERT INTO nodes (id, user_id, name, public_key, preshared_key, overlay_ipv4, overlay_ipv6, role,
-                              ip_class, is_healthy, is_quarantined, organization_id, device_kind, exit_node_id,
-                              gateway_node_id, dns_name, access_method, vless_uuid, person_user_id,
-                              person_source)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', 'UNKNOWN', TRUE, FALSE, $8, 'profile', $9, $10, $11, $12, $13, $14, $15)`,
-            [
-              id,
-              actor.id,
-              label,
-              public_key,
-              preshared_key,
-              vips.overlayIpv4,
-              vips.overlayIpv6,
-              organizationId,
-              exit ? exit.node_id : null,
-              gateway.id,
-              dnsName,
-              method,
-              vlessUuid,
-              // Whoever prepares a profile is not its person (migration 065) unless they say that nobody else uses it.
-              only_me === true ? actor.id : null,
-              only_me === true ? 'declared' : null
-            ]
-          )
-      );
+      const device = await ProfileDevices.insert(client, {
+        organizationId,
+        makerId: actor.id,
+        name: wanted,
+        publicKey: public_key,
+        gatewayId: gateway.id,
+        more: {
+          preshared_key,
+          exit_node_id: exit ? exit.node_id : null,
+          access_method: method,
+          vless_uuid: vlessUuid,
+          person_user_id: only_me === true ? actor.id : null,
+          person_source: only_me === true ? 'declared' : null
+        }
+      });
       await AclEngine.bumpNetmap(client);
+      return device;
     });
+    const { id, name: label } = made;
 
     await logAuditEvent({
       eventType: 'PROFILE_DEVICE_CREATED',
@@ -679,13 +700,13 @@ router.post('/profile', async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: id,
       targetType: 'node',
-      message: `Profile device ${id} (${label}) joined through gateway ${gateway.id} at ${vips.overlayIpv4}`,
+      message: `Profile device ${id} (${label}) joined through gateway ${gateway.id} at ${made.overlayIpv4}`,
       ipAddress: req.ip,
       metadata: {
         after: {
           id,
           name: label,
-          overlay_ipv4: vips.overlayIpv4,
+          overlay_ipv4: made.overlayIpv4,
           gateway: gateway.id,
           access_method: method,
           exit_node_id: exit ? exit.node_id : null,
@@ -698,8 +719,8 @@ router.post('/profile', async (req, res, next) => {
     return res.status(201).json({
       device_id: id,
       name: label,
-      overlay_ipv4: vips.overlayIpv4,
-      overlay_ipv6: vips.overlayIpv6,
+      overlay_ipv4: made.overlayIpv4,
+      overlay_ipv6: made.overlayIpv6,
       gateway: { public_key: wireguardKey(gateway.public_key), endpoint: gateway.profile_gateway_endpoint },
       allowed_ips: exit ? ExitService.FULL_TUNNEL : OVERLAY,
       // The gateway's resolver answers this address: mesh names from the netmap, and for a
@@ -707,10 +728,10 @@ router.post('/profile', async (req, res, next) => {
       // With the mesh resolver switched off only an exit profile has anything to ask.
       dns: exit || meshDnsEnabled() ? [MESH_DNS] : [],
       // Written after the address in the DNS line, so a stock app searches it: `phone` works.
-      search_domain: searchDomain,
+      search_domain: made.searchDomain,
       ...(exit ? { exit: { node_id: exit.node_id, name: exit.name, kind: exit.kind } } : {}),
       console_url: `https://${req.get('host')}/me`,
-      dns_name: storedDnsName,
+      dns_name: made.dnsName,
       strict_network: strictNetworkOf(req),
       access_method: method,
       only_me: only_me === true,
@@ -725,16 +746,8 @@ router.post('/profile', async (req, res, next) => {
         : {})
     });
   } catch (err) {
-    if (err && err.code === '23505') {
-      // Only the key is the person's to change; any other unique clash (an overlay address
-      // taken in a race) is ours, so say so instead of blaming their key.
-      if (String(err.constraint || '').includes('public_key')) {
-        return res.status(409).json({ error: 'public_key is already in use', code: 'public_key_in_use' });
-      }
-      return res
-        .status(503)
-        .json({ error: 'try_again', code: 'try_again', message: 'The device could not be added; try again.' });
-    }
+    const clash = ProfileDevices.clashOf(err);
+    if (clash) return res.status(clash.status).json(clash.body);
     next(err);
   }
 });

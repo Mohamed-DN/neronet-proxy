@@ -196,6 +196,7 @@ describe('why a service does not open', () => {
     assert.strictEqual((await call('anna', 'post', `/${service}/checks/${again.id}/tell`)).status, 200);
     assert.deepStrictEqual(await troubles(), [
       {
+        user_id: 'usr-chk-anna',
         username: 'chk-anna',
         device: 'connected',
         allowed: true,

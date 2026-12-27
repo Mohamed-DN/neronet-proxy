@@ -4,10 +4,15 @@
  */
 const express = require('express');
 const router = express.Router();
+const AlertLog = require('../services/AlertLog');
 const AlertService = require('../services/AlertService');
+const Telegram = require('../services/Telegram');
+const TelegramBot = require('../services/TelegramBot');
 const WebPush = require('../services/WebPush');
 const { authenticateToken } = require('../middleware/auth');
-const { resolveUserOrg } = require('../middleware/rbac');
+const { alertTrialLimiter } = require('../middleware/rateLimit');
+const { requireOwnPassword } = require('../middleware/ownPassword');
+const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
 const logger = require('../utils/logger');
 const { logAuditEvent } = require('../utils/audit');
 
@@ -35,11 +40,23 @@ const audit = (req, eventType, targetId, message) =>
 router.get('/', async (req, res, next) => {
   try {
     const told = isTold(req);
+    const heard = told && (await AlertService.anybodyHears(orgOf(req)));
     res.json({
       ...(await AlertService.overview(req.user.id)),
       may_turn_on: told,
-      ...(told && { anybody_hears: await AlertService.anybodyHears(orgOf(req)) })
+      ...(told && { telegram: await TelegramBot.view() }),
+      ...(heard && { anybody_hears: heard.anybody, phone_hears: heard.phone })
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/log', requireTold, async (req, res, next) => {
+  try {
+    const log = await AlertLog.read(req.user.id, orgOf(req));
+    if (!log) return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
+    res.set('Cache-Control', 'no-store').json(log);
   } catch (err) {
     next(err);
   }
@@ -93,7 +110,7 @@ router.delete('/browser/:id', async (req, res, next) => {
   }
 });
 
-router.post('/browser/:id/trial', requireTold, async (req, res, next) => {
+router.post('/browser/:id/trial', requireTold, alertTrialLimiter, async (req, res, next) => {
   try {
     const outcome = await AlertService.trial(req.user.id, req.params.id);
     if (!outcome) return res.status(404).json({ error: 'no such browser' });
@@ -102,5 +119,108 @@ router.post('/browser/:id/trial', requireTold, async (req, res, next) => {
     next(err);
   }
 });
+
+const route = (handler) => async (req, res, next) => {
+  try {
+    await handler(req, res);
+  } catch (err) {
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    next(err);
+  }
+};
+
+// Telegram (ADR 0086): the bot is the platform's, a chat is somebody's own. Without the bot nobody is told there, so a stolen
+// session can take it away as little as set it.
+const ownPasswordFor = (what) =>
+  requireOwnPassword({
+    field: 'current_password',
+    eventType: 'TELEGRAM_BOT_REJECTED',
+    what,
+    severity: 'warn',
+    freshSignIn: true
+  });
+
+router.put(
+  '/telegram',
+  requireSuperAdmin,
+  (req, res, next) =>
+    typeof req.body?.token === 'string' && Telegram.TOKEN.test(req.body.token)
+      ? next()
+      : res.status(400).json({ error: 'this is not a token of a bot', code: 'telegram_token_refused' }),
+  ownPasswordFor('Telegram bot not set'),
+  route(async (req, res) => {
+    await TelegramBot.set(req.body.token, orgOf(req), req.user, {
+      proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
+      ipAddress: req.ip
+    });
+    res.json({ telegram: await TelegramBot.view() });
+  })
+);
+
+router.delete(
+  '/telegram',
+  requireSuperAdmin,
+  ownPasswordFor('Telegram bot not removed'),
+  route(async (req, res) => {
+    await TelegramBot.remove(orgOf(req), req.user, req.ip);
+    res.json({ telegram: null });
+  })
+);
+
+router.post(
+  '/telegram/link',
+  requireTold,
+  route(async (req, res) => {
+    const { language, time_zone: timeZone } = req.body || {};
+    if (!AlertService.LANGUAGES.includes(language) || !Telegram.isTimeZone(timeZone)) {
+      return res.status(400).json({ error: 'language or time_zone is not known', code: 'invalid_request' });
+    }
+    if (!(await AlertService.mayHear(req.user.id, orgOf(req)))) {
+      return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
+    }
+    res.json(await TelegramBot.startLink(req.user.id, orgOf(req), { language, timeZone }));
+  })
+);
+
+router.get(
+  '/telegram/link',
+  requireTold,
+  route(async (req, res) => res.json(await TelegramBot.link(req.user.id)))
+);
+
+router.delete(
+  '/telegram/link',
+  requireTold,
+  route(async (req, res) => {
+    await TelegramBot.dropLink(req.user.id);
+    res.json({ state: 'none' });
+  })
+);
+
+router.post(
+  '/telegram/link/confirm',
+  requireTold,
+  route(async (req, res) => {
+    const { organizationId, language, subscription } = await TelegramBot.takeLink(req.user.id);
+    if (!(await AlertService.mayHear(req.user.id, organizationId))) {
+      return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
+    }
+    const added = await AlertService.addBrowser(req.user.id, organizationId, subscription, {
+      label: 'Telegram',
+      language,
+      way: 'telegram'
+    });
+    if (!added) return res.status(409).json({ error: 'too many browsers', code: 'too_many_browsers' });
+    await AlertService.keepOneChat(req.user.id, added.id);
+    await audit(req, 'ALERTS_TURNED_ON', added.id, `${req.user.username} turned on alerts on Telegram`);
+    const outcome = await AlertService.trial(req.user.id, added.id);
+    res.json({ id: added.id, outcome });
+    if (added.untold && outcome === 'sent') {
+      AlertService.catchUp(added.id, added.since).catch((err) =>
+        logger.warn(`[ALERTS] ${added.id} was not told what is open: ${err.message}`)
+      );
+    }
+  })
+);
 
 module.exports = router;

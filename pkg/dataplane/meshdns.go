@@ -33,6 +33,7 @@ import (
 //     from the netmap and an unknown mesh name is NXDOMAIN; neither is ever forwarded.
 //     A name the asking device's policy would not let it reach is NXDOMAIN too, the
 //     same bytes as an unknown name (ADR 0034 phase 3).
+//   - a pass (ADR 0090) gets no other name here: REFUSED, whatever exit it has. The rest is for the other devices.
 //   - a name outside the mesh meets MeshDNS.Filter (ADR 0072, name_filter.go): one that is blocked is answered here, and
 //     the filter of the home, where there is one, is asked instead of the resolvers below.
 //   - anything else from a device without an exit goes to MeshDNS.Upstream.
@@ -113,7 +114,7 @@ func (d *Device) SetMeshDNS(m *MeshDNS) error {
 			return fmt.Errorf("dataplane: userspace stack for mesh names: %w", err)
 		}
 		es.exitClient = f.exitVia
-		es.visibility, es.homeNames = f.nameVisibility, f.homeNames
+		es.visibility, es.homeNames, es.isPass = f.nameVisibility, f.homeNames, f.isPass
 		f.egressStack.Store(es)
 	}
 	es.mesh.Store(m)
@@ -139,6 +140,8 @@ func (f *filteredTUN) nameVisibility(src netip.Addr) dns.Visible {
 		return target == src || f.forward.Load().CanOpen(src, target) || f.lanTable().shows(src, target)
 	}
 }
+
+func (f *filteredTUN) isPass(src netip.Addr) bool { return f.forward.Load().IsPass(src) }
 
 // exitVia reports whether a client address has an exit selected, and which kind.
 func (f *filteredTUN) exitVia(a netip.Addr) (EgressVia, bool) {
@@ -174,7 +177,7 @@ func (f *filteredTUN) meshDNSWrite(raw []byte, pkt Packet) bool {
 	if es == nil {
 		return false
 	}
-	if t := f.egress.Load(); t != nil {
+	if t := f.egress.Load(); t != nil && !ft.IsPass(src) {
 		if c, ok := t.Client(src); ok {
 			return f.meshDNSExitWrite(raw, pkt, c, es)
 		}
@@ -351,9 +354,15 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	if m == nil {
 		return nil
 	}
+	if len(query) >= 12 && binary.BigEndian.Uint16(query[4:]) != 1 {
+		return malformed(query) // the filter looks at one question, a resolver outside could answer another
+	}
 	reply, forward := m.answerer(viaExit)(query, e.visibleTo(src))
 	if reply == nil || !forward {
 		return reply
+	}
+	if e.isPass != nil && e.isPass(src) {
+		return refusal(query)
 	}
 	var filter NameFilter
 	if m.Filter != nil {
@@ -436,6 +445,23 @@ func (e *egressStack) relay(network string, up netip.AddrPort, query []byte, wit
 		return nil, err
 	}
 	return buf[:n], nil
+}
+
+// malformed says that a query cannot be understood (FORMERR), as RFC 9619 asks for one without exactly one question.
+func malformed(query []byte) []byte {
+	return append([]byte{query[0], query[1], 0x80 | query[2]&0x79, 1}, make([]byte, 8)...)
+}
+
+// refusal says that this resolver does not answer such a name for the asker (REFUSED).
+func refusal(query []byte) []byte {
+	out := servfail(query)
+	if end, _ := dnsQuestion(query); end > 0 {
+		out = noRecords(query[:end])
+	}
+	if out != nil {
+		out[3] = 5
+	}
+	return out
 }
 
 // servfail turns a query into a SERVFAIL answer, or nil if it has no header.

@@ -1,7 +1,6 @@
 import { StrictMode } from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SharedAccountCard from '../components/SharedAccountCard';
@@ -10,8 +9,10 @@ import '../i18n';
 import { clearSession, readAccessToken } from '../services/authToken';
 import { askAgainNextTime, browser, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
+import EnterRoute from './EnterRoute';
 import LoginRoute from './LoginRoute';
-import { LOGIN_PATH, ROUTES } from './paths';
+import { ENTER_PATH, LOGIN_PATH, ROUTES } from './paths';
 import SharedReturnRoute from './SharedReturnRoute';
 
 const USER = { id: 'u1', username: 'anna', role: 'user', org_role: 'member' };
@@ -30,7 +31,7 @@ const ACCOUNT = {
 type Answer = { status?: number; body?: unknown };
 let answers: Record<string, Answer>;
 let sent: Array<{ path: string; body: Record<string, unknown> }>;
-let router: ReturnType<typeof createMemoryRouter>;
+let router: ReturnType<typeof testRouter>;
 const bodies = (path: string) => sent.filter((one) => one.path === path).map((one) => one.body);
 
 beforeEach(() => {
@@ -69,20 +70,21 @@ function Inside() {
 }
 
 function open(path: string) {
-  router = createMemoryRouter(
+  router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       { path: SHARED_RETURN_PATH, element: <SharedReturnRoute /> },
+      { path: ENTER_PATH, element: <EnterRoute /> },
       { path: ROUTES.me, element: <Inside /> },
       { path: '*', element: <h1>A page</h1> }
     ],
-    { initialEntries: [path] }
+    path
   );
   return renderUI(
     <StrictMode>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {router.element((routed) => (
+        <AuthProvider>{routed}</AuthProvider>
+      ))}
     </StrictMode>
   );
 }
@@ -94,6 +96,72 @@ const signedIn = () => {
 const left = (purpose: string, next: string) => sessionStorage.setItem(LEFT, JSON.stringify({ purpose, next }));
 const back = (code: string) => open(`${SHARED_RETURN_PATH}?code=${code}&state=s`);
 const neroId = () => screen.findByRole('button', { name: 'Sign in with NeroID' });
+
+describe('the link from NeroID', () => {
+  const where = () => `${router.location.pathname}${router.location.search}`;
+  const toLogin = (next: string) => `${LOGIN_PATH}?next=${encodeURIComponent(next)}`;
+
+  it.each([
+    ['me', ROUTES.me],
+    ['dispositivo', ROUTES.meAdd]
+  ])('leaves for NeroID by itself, once in a tab: %s', async (word, next) => {
+    const { unmount } = open(`${ENTER_PATH}?a=${word}`);
+    await waitFor(() => expect(browser.go).toHaveBeenCalledWith(NEROID));
+    expect(bodies('/shared-sign-in/start')).toEqual([{}]);
+    expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'sign_in', next });
+    // Back from there, from a page that the browser kept.
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await waitFor(() => expect(where()).toBe(toLogin(next)));
+    unmount();
+    open(`${ENTER_PATH}?a=${word}`);
+    await waitFor(() => expect(where()).toBe(toLogin(next)));
+    expect(bodies('/shared-sign-in/start')).toHaveLength(1);
+  });
+
+  it('keeps whoever is signed in, and only goes to the page', async () => {
+    signedIn();
+    open(`${ENTER_PATH}?a=dispositivo`);
+    await waitFor(() => expect(where()).toBe(ROUTES.meAdd));
+    expect(bodies('/shared-sign-in/start')).toEqual([]);
+  });
+
+  it.each(['', '?a=', '?a=users', '?a=//evil.example', '?a=/nuke', '?a=toString', '?next=%2Fnuke'])(
+    'is the ordinary sign-in page for anything else: %s',
+    async (search) => {
+      open(`${ENTER_PATH}${search}`);
+      await waitFor(() => expect(where()).toBe(LOGIN_PATH));
+      await neroId();
+      expect(bodies('/shared-sign-in/start')).toEqual([]);
+    }
+  );
+
+  it('shows the ordinary page when NeroID cannot be reached or is off', async () => {
+    answers['/shared-sign-in/start'] = { status: 404, body: { error: 'x', code: 'not_enabled' } };
+    open(`${ENTER_PATH}?a=me`);
+    await waitFor(() => expect(where()).toBe(toLogin(ROUTES.me)));
+    expect(browser.go).not.toHaveBeenCalled();
+  });
+
+  it('still asks who it is after "Not you?" when the first try does not go through', async () => {
+    askAgainNextTime();
+    answers['/shared-sign-in/start'] = { status: 503, body: { error: 'x', code: 'unreachable' } };
+    open(`${ENTER_PATH}?a=me`);
+    await waitFor(() => expect(where()).toBe(toLogin(ROUTES.me)));
+    await userEvent.click(await neroId());
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }, { fresh: true }]));
+    // NeroID asked and answered: the next sign-in is an ordinary one again.
+    cleanup();
+    left('sign_in', ROUTES.me);
+    back('asked-1');
+    await waitFor(() => expect(sessionStorage.getItem('neronet-shared-sign-in-again')).toBeNull());
+  });
+
+  it('asks NeroID who it is after "Not you?"', async () => {
+    askAgainNextTime();
+    open(`${ENTER_PATH}?a=me`);
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));
+  });
+});
 
 describe('the button on the sign-in page', () => {
   it('does not ask without end when something in front of the server refuses the question', async () => {
@@ -111,7 +179,7 @@ describe('the button on the sign-in page', () => {
     answers['/shared-sign-in'] = { body: { enabled: false } };
     open(LOGIN_PATH);
     await waitFor(() => expect(bodies('/shared-sign-in').length).toBeGreaterThan(0));
-    await screen.findByRole('button', { name: 'Sign in to the console' });
+    await screen.findByRole('button', { name: 'Sign in' });
     expect(screen.queryByRole('button', { name: 'Sign in with NeroID' })).toBeNull();
   });
 
@@ -125,7 +193,31 @@ describe('the button on the sign-in page', () => {
     expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'sign_in', next: '/drop?a=1#key' });
   });
 
-  it('has NeroID ask again after the server wanted a fresh sign-in, once', async () => {
+  it('asks who comes for the first time whether they have an account, before one is made', async () => {
+    answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
+    left('sign_in', '/drop');
+    const { container } = back('first-1');
+    expect(await screen.findByText(/^This is your first time here with NeroID/)).toHaveAttribute('role', 'status');
+    await expectNoAxeViolations(container);
+    await userEvent.click(await screen.findByRole('button', { name: 'Create a new account' }));
+    await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ is_new: true }]));
+    expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'sign_in', next: '/drop' });
+  });
+
+  it('leads who has an account to where it is connected', async () => {
+    answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
+    answers['/auth/login'] = { body: { token: 'session', user: USER } };
+    left('sign_in', '/drop');
+    back('first-2');
+    await screen.findByText(/^This is your first time/);
+    await userEvent.type(screen.getByLabelText(/name/i), 'anna');
+    await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'secret');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(router.location.pathname).toBe(ROUTES.me));
+    expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
+  });
+
+  it('has NeroID ask again after the server wanted a fresh sign-in, also after going back from there', async () => {
     askAgainNextTime();
     open(LOGIN_PATH);
     await userEvent.click(await neroId());
@@ -134,14 +226,14 @@ describe('the button on the sign-in page', () => {
     await waitFor(async () => expect(await neroId()).not.toHaveAttribute('aria-disabled'));
     await userEvent.click(await neroId());
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toHaveLength(2));
-    expect(bodies('/shared-sign-in/start')[1]).toEqual({});
+    expect(bodies('/shared-sign-in/start')[1]).toEqual({ fresh: true });
   });
 
   it('is pointed at when the password is right but no longer the way in', async () => {
     answers['/auth/login'] = { status: 403, body: { error: 'x', code: 'use_shared_sign_in' } };
     open(LOGIN_PATH);
     const button = await neroId();
-    await userEvent.type(screen.getByLabelText('Username or email'), 'anna');
+    await userEvent.type(screen.getByLabelText('Username or e-mail'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'right{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('your account signs in with NeroID only');
     expect(button).toHaveFocus();
@@ -154,10 +246,11 @@ describe('coming back from NeroID', () => {
     left('sign_in', '/nodes');
     back('one');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/nodes');
+    expect(router.location.pathname).toBe('/nodes');
     expect(bodies('/auth/oidc/callback')).toEqual([{ code: 'one', state: 's' }]);
     expect(readAccessToken()).toBe('session');
-    expect(strip.mock.calls[0]?.[2]).not.toContain('one');
+    // The router writes its own state first, without an address.
+    expect(strip.mock.calls.find(([, , url]) => url)?.[2]).not.toContain('one');
     expect(sessionStorage.getItem(LEFT)).toBeNull();
   });
 
@@ -166,10 +259,17 @@ describe('coming back from NeroID', () => {
     left('sign_in', '/drop?a=1#key');
     back('two');
     expect(await screen.findByRole('alert')).toHaveTextContent('you have no role in NeroNet yet');
-    const { search, hash } = router.state.location;
+    const { search, hash } = router.location;
     expect([new URLSearchParams(search).get('next'), hash]).toEqual(['/drop?a=1', '#key']);
     await userEvent.click(await neroId());
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));
+  });
+
+  it('says how long to wait after too many tries on the way back', async () => {
+    answers['/auth/oidc/callback'] = { status: 429, body: { error: 'x', retry_after_seconds: 300 } };
+    left('sign_in', '/nodes');
+    back('five');
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many tries. Try again in 5 minutes.');
   });
 
   it('shows its own words for an error in the address', async () => {

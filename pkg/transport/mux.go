@@ -371,6 +371,9 @@ func (m *Mux) Send(bufs [][]byte, e conn.Endpoint) error {
 	if !ok {
 		return conn.ErrWrongEndpointType
 	}
+	if ep.moved.Load() != nil {
+		m.follow(ep)
+	}
 
 	var rest [][]byte
 	var err error
@@ -422,6 +425,13 @@ func (m *Mux) sendConcrete(ep *endpoint, bufs [][]byte) error {
 		now := m.clockNow()
 		race := time.Since(ps.lastAuthenticated) > freshPath
 		ps.climb.heard(ep)
+		if ps.profile {
+			for _, b := range bufs {
+				if isResponse(b) && handshakeIsFor(b, ps.mac1) {
+					ps.gaveIndexLocked(senderIndex(b))
+				}
+			}
+		}
 		ps.mu.Unlock()
 		var err error
 		if race {
@@ -564,7 +574,7 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 				continue
 			}
 			at := addrPortOf(eps[i])
-			if last != nil && at.IsValid() && at == from {
+			if last != nil && at.IsValid() && at == from && !isResponse(packets[i][:sizes[i]]) {
 				c.rxPackets.Add(1)
 				c.rxBytes.Add(uint64(sizes[i]))
 				eps[i] = last
@@ -582,6 +592,17 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 					eps[i] = newConcrete(name, eps[i])
 					continue
 				}
+				// The same device with the session it has: data, whose index names it (roam.go).
+				if name == UDP {
+					if moved := m.movedProfile(packets[i][:sizes[i]]); moved != nil {
+						c.rxPackets.Add(1)
+						c.rxBytes.Add(uint64(sizes[i]))
+						ep := newConcrete(name, eps[i])
+						ep.moved.Store(moved)
+						eps[i] = ep
+						continue
+					}
+				}
 				// A node that cannot declare an address (ADR 0044) speaks first from wherever it is. WireGuard
 				// authenticates what reaches it; only what it authenticated can become a path (learned.go).
 				if name == UDP && m.admitUnknown(packets[i][:sizes[i]]) {
@@ -597,6 +618,11 @@ func (m *Mux) wrapReceive(name string, fn conn.ReceiveFunc) conn.ReceiveFunc {
 			pkt := packets[i][:sizes[i]]
 			c.rxPackets.Add(1)
 			c.rxBytes.Add(uint64(len(pkt)))
+			if isResponse(pkt) {
+				ps.mu.Lock()
+				ps.noteAnsweredLocked(pkt)
+				ps.mu.Unlock()
+			}
 
 			ep := newConcrete(name, eps[i])
 			ep.arrived = arrived

@@ -14,10 +14,11 @@ import {
 import { Button, Card, CardHeader } from '../../ui';
 import { Hint } from '../../ui/Hint';
 
-const whyNot = (t: TFunction<'settings'>, error: Error) => {
-  if (error.name === 'NotAllowedError') return t('alerts.refused');
-  if (error instanceof ApiError && error.code === 'not_a_member') return t('alerts.notMember');
-  return because(t('alerts.turnOnFailed'), error);
+/** Why alerts could not be turned on, in the words of the settings. */
+export const whyNot = (t: TFunction<['settings'] | ['overview', 'settings']>, error: Error) => {
+  if (error.name === 'NotAllowedError') return t('settings:alerts.refused');
+  if (error instanceof ApiError && error.code === 'not_a_member') return t('settings:alerts.notMember');
+  return because(t('settings:alerts.turnOnFailed'), error);
 };
 
 /**
@@ -25,7 +26,7 @@ const whyNot = (t: TFunction<'settings'>, error: Error) => {
  * `leftOver` it is there only for somebody who may hear nothing more and has a browser to remove.
  */
 export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
-  const { t, i18n } = useTranslation('settings');
+  const { t, i18n } = useTranslation(['settings']);
   const { data } = useAlerts();
   const turnOn = useTurnOnAlerts();
   const turnOff = useTurnOffAlerts();

@@ -25,7 +25,7 @@ async function look() {
       // The power often goes again before all is back. That is one time off, and told once.
       const { rowCount } = await client.query(
         `UPDATE server_stops SET back_at = NOW()
-          WHERE back_at BETWEEN $1::timestamptz - INTERVAL '${AlertService.SILENT_MINUTES} minutes' AND $1::timestamptz`,
+          WHERE seen_by IS NULL AND back_at BETWEEN $1::timestamptz - INTERVAL '${AlertService.SILENT_MINUTES} minutes' AND $1::timestamptz`,
         [rows[0].seen_at]
       );
       if (rowCount === 0) {
@@ -45,11 +45,11 @@ async function look() {
   }
 }
 
-/** The last time off of the past day, for whoever runs the platform; null when there was none. */
+/** The last time off of the past day, for whoever runs the platform; null when there was none. With `seen_by` it was on, and that device elsewhere could not reach it (ServerWatch.js). */
 async function last() {
   if (!isPostgres()) return null;
   const { rows } = await getPgPool().query(
-    `SELECT stopped_at, back_at FROM server_stops WHERE back_at > NOW() - INTERVAL '1 day' ORDER BY back_at DESC LIMIT 1`
+    `SELECT stopped_at, back_at, seen_by FROM server_stops WHERE back_at > NOW() - INTERVAL '1 day' ORDER BY back_at DESC LIMIT 1`
   );
   return rows[0] || null;
 }
@@ -63,4 +63,4 @@ function start() {
   once();
 }
 
-module.exports = { look, last, start };
+module.exports = { LONG_MINUTES, look, last, start };

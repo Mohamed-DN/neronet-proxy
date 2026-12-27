@@ -4,6 +4,7 @@ import { Navigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
 import { canSee, effectiveRole, landingPath, roleTier, type PageId, type RoleFeatures } from '../services/roles';
+import { PageHeader } from '../ui/PageHeader';
 import { ErrorState, NotImplementedState } from '../ui/States';
 import { PageFrame } from './PageFrame';
 
@@ -22,7 +23,7 @@ interface RequireRoleProps {
 export function RequireRole({ page, features, children }: RequireRoleProps) {
   const { user } = useAuth();
   const role = effectiveRole(user);
-  const { t } = useTranslation('ui');
+  const { t } = useTranslation(['ui', 'chrome']);
 
   if (canSee(page, role, features)) return <>{children}</>;
   if (roleTier(role) === 'self') return <Navigate to="/me" replace />;
@@ -31,7 +32,8 @@ export function RequireRole({ page, features, children }: RequireRoleProps) {
   if (features?.cloud_pc === false && canSee(page, role, { cloud_pc: true })) {
     return (
       <PageFrame>
-        <NotImplementedState title={t('featureOff.title')} body={t('featureOff.body')} />
+        <PageHeader title={t('chrome:nav.items.cloudpc')} />
+        <NotImplementedState className="mt-6" title={t('featureOff.title')} body={t('featureOff.body')} />
       </PageFrame>
     );
   }

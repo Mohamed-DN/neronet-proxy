@@ -9,7 +9,7 @@ configure)
 		systemd-sysusers /usr/lib/sysusers.d/neronet-gateway.conf || true
 	fi
 	# Without systemd-sysusers (or if it failed) create the same users by hand.
-	for spec in neronet-gw:/var/lib/neronet-gateway neronet-xray:/nonexistent neronet-router:/nonexistent neronet-relay:/nonexistent neronet-door:/nonexistent; do
+	for spec in neronet-gw:/var/lib/neronet-gateway neronet-xray:/nonexistent neronet-router:/nonexistent neronet-relay:/nonexistent neronet-door:/nonexistent neronet-entrance:/nonexistent; do
 		u=${spec%%:*}
 		home=${spec#*:}
 		if ! getent passwd "$u" >/dev/null 2>&1; then

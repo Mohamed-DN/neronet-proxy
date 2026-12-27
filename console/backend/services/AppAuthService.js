@@ -260,7 +260,8 @@ async function standing(client, userId, organizationId, authEpoch) {
   if (!isAdministrator({ role: actor.role, org_role: actor.org_role })) {
     const blocked = await client.query(
       `SELECT 1 FROM nodes WHERE user_id = $1 AND organization_id = $2
-         AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
+         AND is_quarantined AND pass_ends_at IS NULL
+         AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
       [u.id, organizationId, NOT_A_JUDGEMENT]
     );
     if (blocked.rows.length > 0)

@@ -135,7 +135,7 @@ describe('device page: location, response time and the connection test', () => {
 
   const clickTest = async () => {
     const page = await screen.findByTestId('device-page');
-    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
+    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test' }));
     return page;
   };
 
@@ -157,13 +157,13 @@ describe('device page: location, response time and the connection test', () => {
     const member = mount('member', plane());
     const page = await screen.findByTestId('device-page');
     await within(page).findByRole('heading', { level: 1, name: 'Maria phone' });
-    expect(within(page).queryByText('Save country')).not.toBeInTheDocument();
+    expect(within(page).queryByText('Save')).not.toBeInTheDocument();
     member.unmount();
 
     const p = plane();
     mount('admin', p);
     const adminPage = await screen.findByTestId('device-page');
-    const save = await within(adminPage).findByRole('button', { name: 'Save country' });
+    const save = await within(adminPage).findByRole('button', { name: 'Save: Location' });
     expect(save).toBeDisabled();
     const user = userEvent.setup();
     await user.click(within(adminPage).getByRole('combobox'));
@@ -237,7 +237,7 @@ describe('device page: location, response time and the connection test', () => {
     mount('member', plane({ probe: { first: { state: 'not_connected', last_contact_at: null }, reads: [] } }));
     const pages = await screen.findAllByTestId('device-page');
     page = pages[pages.length - 1]!;
-    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
+    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test' }));
     expect(await within(page).findByText(/never been in contact/)).toBeInTheDocument();
   });
 

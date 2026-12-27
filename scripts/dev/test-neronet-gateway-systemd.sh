@@ -193,6 +193,22 @@ step "xray cannot read the node's state; it holds only a private copy"
 if runuser -u neronet-xray -- cat /var/lib/neronet-gateway/xray/config.json >/dev/null 2>&1; then die "neronet-xray can read the node's file"; fi
 ls -l /run/neronet-gateway-xray/ 2>&1 | head -3
 [ "$(stat -c "%U %a" /run/neronet-gateway-xray/config.json)" = "neronet-xray 400" ] || die "the private copy is not neronet-xray 0400"
+cmp /var/lib/neronet-gateway/xray/config.json /run/neronet-gateway-xray/config.json || die "the private copy is another file"
+
+step "a link of the node to a file of root is not followed"
+echo of-root-only >/root/of-root && chmod 0600 /root/of-root
+systemctl stop neronet-gateway-xray.path neronet-gateway-xray.service
+mv /var/lib/neronet-gateway/xray/config.json /root/kept
+runuser -u neronet-gw -- ln -s /root/of-root /var/lib/neronet-gateway/xray/config.json
+[ -e /var/lib/neronet-gateway/xray/config.json ] || die "the link does not lead to the file"
+systemctl start neronet-gateway-xray.service 2>/dev/null && die "xray started with a file of root" || true
+grep -rqs of-root-only /run/neronet-gateway-xray && die "xray was given a file of root" || true
+systemctl stop neronet-gateway-xray.service
+mv -f /root/kept /var/lib/neronet-gateway/xray/config.json
+systemctl reset-failed neronet-gateway-xray.service
+systemctl start neronet-gateway-xray.path neronet-gateway-xray.service
+wait_until 15 "xray active again" active neronet-gateway-xray.service
+x1=$(pidof_unit neronet-gateway-xray.service)
 
 step "a changed file restarts Xray"
 put fedcba9876543210
@@ -279,12 +295,38 @@ done
 runuser -u neronet-door -- ls /var/lib/neronet-gateway >/dev/null 2>&1 && die "the door can read the state of the node" || true
 systemctl stop neronet-gateway-door.service
 
+step "the entrance: under its own user on 443, and closed to everybody without a page"
+rm -f /etc/systemd/system/neronet-gateway-node.service.d/door.conf
+ed=/run/neronet-gateway-entrance
+[ "$(stat -c '%U %G %a' $ed)" = "neronet-gw neronet-entrance 2750" ] || die "the directory of the entrance: $(stat -c '%U %G %a' $ed)"
+install -D -m 0644 /usr/share/neronet-gateway/node-entrance.conf /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf
+systemctl daemon-reload
+systemctl restart neronet-gateway-node.service
+systemctl start neronet-gateway-entrance.service
+wait_until 15 "the entrance on 443" sh -c "ss -Hltnp | grep neronet-entranc | grep -q ':443 '"
+sleep 3
+active neronet-gateway-node.service || die "the node does not stay up with an entrance"
+[ ! -e $ed/node.sock ] || die "the node takes visitors without a page"
+ep=$(pidof_unit neronet-gateway-entrance.service)
+[ "$(stat -c %U /proc/"$ep")" = neronet-entrance ] || die "the entrance does not run as neronet-entrance"
+grep -q '^CapBnd:[[:space:]]*0000000000000400' /proc/"$ep"/status || die "the entrance has more than the right to its port"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/"$ep"/status || die "the entrance: NoNewPrivileges not applied"
+answer=$(openssl s_client -connect 127.0.0.1:443 -servername photos.example.org </dev/null 2>&1 || true)
+case $answer in *"read 0 bytes"*) ;; *) die "a visitor got an answer: $answer" ;; esac
+runuser -u neronet-entrance -- touch $ed/x 2>/dev/null && die "the entrance can put files where the node makes its socket" || true
+for d in /var/lib/neronet-gateway /var/lib/neronet-gateway-door /run/neronet-gateway-door; do
+	runuser -u neronet-entrance -- ls $d >/dev/null 2>&1 && die "the entrance can look into $d" || true
+done
+systemctl stop neronet-gateway-entrance.service
+rm /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf
+
 step "NeroFS on this server: one command joins the two, and takes them apart"
 useradd --system --user-group --no-create-home nerofs
 # Stands in for the command of NeroFS: it writes down what it was asked, and tells the node like the server does.
 cat >/usr/local/bin/nerofs <<'FAKE'
 #!/bin/sh
 echo "$*" >>/tmp/nerofs-asked
+[ ! -e /tmp/nerofs-refuses ]
 FAKE
 chmod 0755 /usr/local/bin/nerofs
 neronet-nerofs on
@@ -297,6 +339,19 @@ runuser -u neronet-xray -- ls /run/neronet >/dev/null 2>&1 && die "others can lo
 np=$(pidof_unit neronet-gateway-node.service)
 grep -q "^Groups:.*\b$(getent group nerofs | cut -d: -f3)\b" /proc/"$np"/status && die "the node is in the group of NeroFS" || true
 neronet-nerofs status | grep -q '^on: ' || die "the status is not on"
+# A NeroFS that does not turn it off goes on telling the node, so the node goes on listening.
+touch /tmp/nerofs-refuses
+neronet-nerofs off 2>/dev/null && die "off went on although NeroFS refused" || true
+rm /tmp/nerofs-refuses
+[ "$(pidof_unit neronet-gateway-node.service)" = "$np" ] || die "the refused off restarted the node"
+neronet-nerofs status | grep -q '^on: ' || die "the refused off took something away"
+# The node passes on what it heard with its next word to the console, so it is not restarted before that.
+start=$(date +%s)
+neronet-nerofs off
+[ $(($(date +%s) - start)) -ge 15 ] || die "off restarted the node before it could tell the console"
+neronet-nerofs status | grep -q '^off' || die "the status is not off"
+[ ! -e /run/neronet/storage.sock ] || die "off left the socket"
+neronet-nerofs on
 # NeroFS is removed one day: the gateway has to start all the same.
 userdel nerofs; groupdel nerofs 2>/dev/null || true
 rm -rf /run/neronet
@@ -312,7 +367,7 @@ systemctl stop neronet-gateway-node.service
 active neronet-gateway-node.service && die "node still active" || true
 
 step "exposure scores (lower is better)"
-for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay neronet-gateway-door; do
+for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay neronet-gateway-door neronet-gateway-entrance; do
 	printf '%s: ' "$u"; systemd-analyze security --no-pager "$u.service" 2>/dev/null | tail -1
 done
 echo "SYSTEMD TEST PASSED"

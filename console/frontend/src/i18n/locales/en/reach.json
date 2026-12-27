@@ -1,0 +1,65 @@
+{
+  "person": "Person",
+  "service": "Service",
+  "choose": "Choose…",
+  "again": "Try again",
+  "failed": "The check failed.",
+  "way": "From {{who}} to {{name}}",
+  "stop": {
+    "device": "Device",
+    "access": "Access",
+    "computer": "Computer",
+    "program": "Service"
+  },
+  "state": {
+    "passed": "passes",
+    "end": "ends here",
+    "open": "not known yet",
+    "later": "not reached"
+  },
+  "from": {
+    "user": "Personal",
+    "group": "Group {{name}}",
+    "everyone": "Everyone",
+    "device": "Only {{name}}"
+  },
+  "none": "None",
+  "why": {
+    "noDevice": "No device is known to belong to {{who}}. Open one and choose its person.",
+    "isolated": "{{device}} is blocked.",
+    "waiting": "{{device}} waits for an administrator to approve it.",
+    "away": "{{device}} is not connected. Turn on NeroNet or the WireGuard app there.",
+    "noAccess": "{{who}} may not use {{name}}.",
+    "rule": "An access rule blocks it.",
+    "namedRule": "The rule “{{rule}}” blocks it.",
+    "subnet": "{{device}} and {{computer}} are in sub-networks that are not connected.",
+    "outdated": "Update NeroNet on {{devices}} first.",
+    "hours": "The service is outside its hours.",
+    "closed": "The access is closed. Check the rules.",
+    "held": "{{computer}} is blocked or waits for approval.",
+    "off": "{{computer}} is off or has no Internet.",
+    "asleep": "No answer. It may be in standby.",
+    "beside": "No answer. Check that it is on and connected to the home network.",
+    "silent": "No answer. Restart the program on {{computer}}.",
+    "asked": "{{computer}} is trying. This takes at most 25 seconds.",
+    "waking": "Waking up. This can take a minute.",
+    "partly": "Some rules close a part of this network.",
+    "unseen": "It cannot be seen from here whether it answers.",
+    "well": "Gets through"
+  },
+  "heard": "Last contact {{ago}}.",
+  "do": {
+    "devices": "Open devices",
+    "device": "Open the device",
+    "rules": "Open the rules",
+    "subnets": "Open sub-networks",
+    "services": "Open services",
+    "allow": "Allow",
+    "wake": "Wake"
+  },
+  "allow": {
+    "title": "Allow {{who}} to use {{name}}?",
+    "body": "The access lasts 1 week. It can be changed or removed in Services."
+  },
+  "wakeFailed": "Waking failed."
+}

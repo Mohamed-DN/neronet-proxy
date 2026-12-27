@@ -389,7 +389,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
     await station('Berlin Exit Bravo');
-    const search = screen.getByRole('combobox', { name: /Search by name, ID or network address/i });
+    const search = screen.getByRole('combobox', { name: /^Search devices$/i });
     await user.type(search, 'berl');
     expect(search).toHaveFocus();
     expect(screen.getByRole('option', { name: /Berlin Exit Bravo/ })).toHaveAttribute('aria-selected', 'true');
@@ -445,10 +445,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     await user.click(container.querySelector('[data-station-id="line:group-2"]')!);
     expect(stops(container)).toHaveLength(80);
     // A search reaches a device on a line that is not drawn.
-    await user.type(
-      screen.getByRole('combobox', { name: /Search by name, ID or network address/i }),
-      'Node 301{Enter}'
-    );
+    await user.type(screen.getByRole('combobox', { name: /^Search devices$/i }), 'Node 301{Enter}');
     expect(await station('Node 301')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -469,7 +466,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
       )
     );
     renderTopology();
-    expect(await screen.findByText('Only one device so far')).toBeInTheDocument();
+    expect(await screen.findByText('Only one device')).toBeInTheDocument();
     expect(screen.getByText('Connect another one to see how your devices reach each other.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect a device' })).toBeInTheDocument();
   });
@@ -515,7 +512,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     // Verify Page Title and Controls
     expect(await screen.findByRole('heading', { name: 'Map', level: 1 })).toBeInTheDocument();
     expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Show hidden groups' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hidden groups' })).toBeInTheDocument();
 
     // Switch to ^List$ view to verify DOM content easily
     const listBtn = screen.getByRole('button', { name: /^List$/i });
@@ -572,18 +569,18 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     renderTopology();
 
     // Click Unlock Ghost Vaults button
-    const unlockBtn = await screen.findByRole('button', { name: 'Show hidden groups' });
+    const unlockBtn = await screen.findByRole('button', { name: 'Hidden groups' });
     await user.click(unlockBtn);
 
     // Dialog appears
-    expect(screen.getByRole('heading', { name: 'Show hidden groups', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hidden groups', level: 2 })).toBeInTheDocument();
 
     // Enter master password
     const passwordInput = screen.getByPlaceholderText('Enter the unlock password');
     await user.type(passwordInput, 'ValidMasterVaultPassword!');
 
     // Click Authorize & Unlock
-    const confirmBtn = screen.getByRole('button', { name: 'Show hidden groups' });
+    const confirmBtn = screen.getByRole('button', { name: 'Show' });
     await user.click(confirmBtn);
 
     // Verify API called
@@ -637,13 +634,13 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     const user = userEvent.setup();
     renderTopology();
 
-    const unlockBtn = await screen.findByRole('button', { name: 'Show hidden groups' });
+    const unlockBtn = await screen.findByRole('button', { name: 'Hidden groups' });
     await user.click(unlockBtn);
 
     const passwordInput = screen.getByPlaceholderText('Enter the unlock password');
     await user.type(passwordInput, 'WrongPassword!');
 
-    const confirmBtn = screen.getByRole('button', { name: 'Show hidden groups' });
+    const confirmBtn = screen.getByRole('button', { name: 'Show' });
     await user.click(confirmBtn);
 
     // Error is displayed
@@ -700,7 +697,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     // Reverted back to Inactive
     await waitFor(() => {
       expect(screen.getAllByText('Hidden groups: not shown').length).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: 'Show hidden groups' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Hidden groups' })).toBeInTheDocument();
     });
   });
 
@@ -730,7 +727,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     await user.click(listBtn);
 
     // Type "Rome" in search
-    const searchInput = screen.getByPlaceholderText('Search by name, ID or network address…');
+    const searchInput = screen.getByPlaceholderText('Search devices');
     await user.type(searchInput, 'Rome');
 
     expect(screen.getByText('Rome Gateway Alpha')).toBeInTheDocument();
@@ -1081,8 +1078,8 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     const user = userEvent.setup();
     renderTopology();
 
-    await user.click(await screen.findByRole('button', { name: 'Show hidden groups' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Show hidden groups' });
+    await user.click(await screen.findByRole('button', { name: 'Hidden groups' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hidden groups' });
     expect(dialog.textContent).not.toMatch(/deniab|negabil|plausib/i);
   });
 

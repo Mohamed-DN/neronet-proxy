@@ -297,6 +297,7 @@ func (i *Installer) tryNext(ctx context.Context, rec Record, broken bool) error 
 	ctx, cancel := context.WithTimeout(ctx, awayAtMost)
 	defer cancel()
 	i.step("stop")
+	i.sayStopping(ctx, old["backend"], broken)
 	counted, err := i.stopForUpdate(ctx, old, next.Containers)
 	if err != nil {
 		return err
@@ -484,6 +485,17 @@ func (i *Installer) fits(ctx context.Context, old map[string]container, names ma
 		return nil, errors.Join(&Problem{Code: "update_own_place", Detail: name}, err)
 	}
 	return pairs, nil
+}
+
+// sayStopping lets the device that watches this server from elsewhere know (ADR 0085): an update is no power cut, and nobody has
+// to be woken for it. A server from before it existed cannot, and at worst an alert says that the server does not answer.
+func (i *Installer) sayStopping(ctx context.Context, backend container, broken bool) {
+	if broken {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	_, _ = i.engine(ctx, "exec", backend.ID, "node", "scripts/planned-stop.js")
 }
 
 // stopForUpdate stops the old server but for what carries the devices, and leaves it the one that starts with the machine.
@@ -1734,10 +1746,73 @@ func (i *Installer) CloseAccess(ctx context.Context) error {
 		return &Problem{Code: "no_server"}
 	}
 	i.set(func(s *Status) { s.Closing, i.reshut = true, true })
+	was := i.restWays(ctx)
 	if err := i.change(func(r *Record) { r.Closed = true }); err != nil {
+		short, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		for id, policy := range was {
+			err = errors.Join(err, i.policy(short, policy, id))
+		}
 		return err
 	}
 	return i.shutWays(context.WithoutCancel(ctx)) // whoever asked may have closed the page
+}
+
+// waysThere are the containers that carry devices, of both projects, running or not.
+func (i *Installer) waysThere(ctx context.Context) ([]container, error) {
+	var there []container
+	for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
+		all, err := i.containers(ctx, projectLabel+"="+project)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range all {
+			if slices.Contains(ways, c.service()) {
+				there = append(there, c)
+			}
+		}
+	}
+	return there, nil
+}
+
+// restWays keeps what carries the devices from starting with the machine: from the moment it is written that access is closed
+// it must not, also when the power goes before it is taken away. One that has stopped would start too. Nothing waits for it
+// long, and where it fails shutWays still takes everything away. It returns what each had before. With Podman there is
+// nothing to do: its unit starts everything there is, whatever the policy.
+func (i *Installer) restWays(ctx context.Context) map[string]string {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	was := map[string]string{}
+	if podman, err := i.Engine.Podman(ctx); err != nil || podman {
+		return was
+	}
+	there, _ := i.waysThere(ctx)
+	for _, c := range there {
+		if policy := c.HostConfig.RestartPolicy.Name; policy != "no" && policy != "" {
+			was[c.ID] = policy
+			if err := i.policy(ctx, "no", c.ID); err != nil {
+				log.Printf("A way in for the devices still starts with this computer, until it is taken away: %v", err)
+			}
+		}
+	}
+	return was
+}
+
+// waysBack repairs what a cut left between restWays and the word: access is open, and after the next start of the machine no
+// device would get in.
+func (i *Installer) waysBack(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if podman, err := i.Engine.Podman(ctx); err != nil || podman {
+		return err
+	}
+	there, err := i.waysThere(ctx)
+	for _, c := range there {
+		if policy := c.HostConfig.RestartPolicy.Name; c.State.Running && (policy == "no" || policy == "") {
+			err = errors.Join(err, i.policy(ctx, restartAlways, c.ID))
+		}
+	}
+	return err
 }
 
 // shutWays removes every container that carries devices, of both projects, and looks until none is left: something can be
@@ -1747,25 +1822,23 @@ func (i *Installer) shutWays(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	for range 10 {
-		found := false
-		for _, project := range []string{i.Engine.Project(), i.Engine.Project() + secondly} {
-			all, err := i.containers(ctx, projectLabel+"="+project)
-			if err != nil {
-				return err
-			}
-			for _, c := range all {
-				if !slices.Contains(ways, c.service()) {
-					continue
-				}
-				found = true
-				if _, err := i.engine(ctx, "rm", "--force", c.ID); err != nil {
-					return err
-				}
-			}
+		there, err := i.waysThere(ctx)
+		if err != nil {
+			return err
 		}
-		if !found {
+		if len(there) == 0 {
 			i.set(func(s *Status) { s.Closing = false })
 			return nil
+		}
+		// One that cannot be taken away does not keep the others.
+		var failed error
+		for _, c := range there {
+			if _, err := i.engine(ctx, "rm", "--force", c.ID); err != nil {
+				failed = errors.Join(failed, err)
+			}
+		}
+		if failed != nil {
+			return failed
 		}
 	}
 	return &Problem{Code: "still_open"}

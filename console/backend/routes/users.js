@@ -10,6 +10,7 @@ const { revokeUserSessions, revokeUserSessionsWithClient } = require('../service
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const AccountEmail = require('../services/AccountEmail');
+const AccountName = require('../services/AccountName');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
 const { requireOwnPassword } = require('../middleware/ownPassword');
@@ -86,8 +87,7 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
     const bypassAppsJson = JSON.stringify(Array.isArray(bypass_apps) ? bypass_apps : []);
 
     const pool = getPgPool();
-    const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
-    if (existing.rows.length > 0) {
+    if (await AccountName.isTaken(pool, username)) {
       return res.status(409).json({ error: 'Username already exists' });
     }
 
@@ -206,11 +206,16 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       params.push(newEmail);
     }
     if (req.body.status && req.user.role === 'super-admin') {
-      updates.push(`status = $${pIdx++}`);
-      // Any other status leaves the account without an organisation, which is still to be known when it is opened again.
+      // Whoever was removed from their only organisation stays so, and without a place to work: only the block is lifted.
       if (req.body.status === 'active') {
-        updates.push('removed_from_organization_id = NULL', 'suspended_before_removal = FALSE');
+        const waits = (then, otherwise) => `CASE WHEN ${AccountRemoval.REMOVED} THEN ${then} ELSE ${otherwise} END`;
+        updates.push(
+          `status = ${waits("'suspended'", `$${pIdx++}`)}`,
+          `removed_from_organization_id = ${waits('u.removed_from_organization_id', 'NULL')}`,
+          'suspended_before_removal = FALSE'
+        );
       } else {
+        updates.push(`status = $${pIdx++}`);
         // Whoever puts a removed person back does not lift this.
         updates.push('suspended_before_removal = (removed_from_organization_id IS NOT NULL)');
       }
@@ -250,7 +255,7 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           const written = [];
-          await client.query(`UPDATE users SET ${updates.join(', ')} WHERE id = $${pIdx}`, params);
+          await client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
           if (suspends) {

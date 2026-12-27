@@ -18,6 +18,7 @@ const { CryptoShreddingService } = require('./CryptoShreddingService');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
 const ProviderSessions = require('./ProviderSessions');
+const ProviderGroups = require('./ProviderGroups');
 const { ROLE_HIERARCHY } = Oidc;
 const { OidcError } = Protocol;
 
@@ -50,7 +51,7 @@ async function connection() {
 /** What the sign-in page needs to know, for anybody. */
 async function offer() {
   const row = await connection();
-  return row?.enabled ? { enabled: true, host: new URL(row.issuer_url).hostname } : { enabled: false };
+  return row?.enabled ? { enabled: true, host: new URL(row.issuer_url).host } : { enabled: false };
 }
 
 async function enabledConfig() {
@@ -59,13 +60,17 @@ async function enabledConfig() {
   return Oidc.openConfig(row);
 }
 
-/** Starts a sign-in. fresh: the person has to prove there again who they are, also when they are signed in. */
-async function start({ fresh = false } = {}) {
+/**
+ * Starts a sign-in. fresh: the person has to prove there again who they are, also when they are signed in. isNew: they have been
+ * asked, and have no account here yet.
+ */
+async function start({ fresh = false, isNew = false } = {}) {
   const row = await enabledConfig();
   return Protocol.begin(row, {
     redirectUri: row.redirect_uri,
     purpose: 'sign_in',
-    prompt: fresh ? 'login' : undefined
+    prompt: fresh ? 'login' : undefined,
+    isNew
   });
 }
 
@@ -109,7 +114,8 @@ async function status() {
   if (!row) return { configured: false };
   const { rows } = await getPgPool().query(
     `SELECT COUNT(*)::int AS people,
-            COUNT(*) FILTER (WHERE password_hash = 'SSO_MANAGED_ACCOUNT')::int AS people_without_password
+            COUNT(*) FILTER (WHERE password_hash = 'SSO_MANAGED_ACCOUNT')::int AS people_without_password,
+            COUNT(*) FILTER (WHERE password_hash <> 'SSO_MANAGED_ACCOUNT' AND provider_refused_at IS NOT NULL)::int AS people_refused
        FROM users WHERE oidc_idp_id = $1 AND oidc_sub IS NOT NULL`,
     [row.id]
   );
@@ -291,6 +297,21 @@ async function remove(actor, { ipAddress, leavePeople = false } = {}) {
   record(actor, 'SHARED_SIGN_IN_REMOVED', `${actor.username} removed the shared sign-in`, { ipAddress, row });
 }
 
+/** Fills a group of the organisation from one of NeroID, or with null no longer. */
+async function tieGroup(groupId, name, actor, { ipAddress } = {}) {
+  const row = await existingConnection();
+  const { group, before, after } = await ProviderGroups.tie(row.organization_id, groupId, name);
+  record(
+    actor,
+    'ACCESS_GROUP_TIED',
+    after
+      ? `${actor.username} let ${after} fill the group ${group.name}`
+      : `${actor.username} emptied the group ${group.name}, which ${before || 'nothing'} filled`,
+    { ipAddress, row, targetId: group.id, targetType: 'access_group' }
+  );
+  return { id: group.id, provider_group: after ?? null };
+}
+
 // ---------------------------------------------------------------------------
 // An account that is here already
 // ---------------------------------------------------------------------------
@@ -327,7 +348,7 @@ async function ofAccount(userId, sessionId) {
   const connected = isConnected(user) && user.strict;
   return {
     available: Boolean(row?.enabled) && (user.organization_id || 'org-default') === row.organization_id,
-    host: row ? new URL(row.issuer_url).hostname : null,
+    host: row ? new URL(row.issuer_url).host : null,
     connected,
     connected_at: connected ? user.oidc_linked_at : null,
     has_password: hasPassword(user),
@@ -414,13 +435,14 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
           });
           await require('./ConsoleSessionService').adoptProviderSignIn(client, user.id, sessionId, signInId);
         }
-        return { roleChange, adopted };
+        return { roleChange, adopted, heard: await ProviderGroups.hear(client, row, user, claims) };
       });
     } catch (err) {
       if (err.code === '23505') refuse(409, 'That sign-in is connected to another account here', 'connected_elsewhere');
       throw err;
     }
     Oidc.noteRoleChange(done.roleChange);
+    ProviderGroups.tell(row, done.heard);
     if (!done.adopted) Oidc.farewell(row, refreshToken);
     record(user, 'SHARED_SIGN_IN_CONNECTED', `${user.username} connected their account to the shared sign-in`, {
       ipAddress,
@@ -494,6 +516,7 @@ module.exports = {
   acceptKeys,
   change,
   remove,
+  tieGroup,
   isLocalSession,
   ofAccount,
   startConnecting,

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
+import { formatDateTime } from '../../i18n/format';
 import {
   useAuditCheckpoints,
   useAuditEvents,
@@ -31,12 +32,19 @@ import {
   type SelectOption,
   Skeleton,
   Stat,
+  Switch,
   Table,
   type TableColumn
 } from '../../ui';
 
 // The page's own buttons have long names in Italian: on a narrow phone they take two lines instead of being cut.
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
+
+/** How many entries the page shows at first and adds each time, and how many it looks through for a search. */
+const PAGE = 50;
+const SEARCHED = 250;
+/** The server sends no more. */
+const MOST = 1000;
 
 export default function AuditRoute() {
   const { t, i18n } = useTranslation(['audit', 'ui']);
@@ -46,8 +54,24 @@ export default function AuditRoute() {
   const auth = useContext(AuthContext);
   const isPlatformAdmin = auth?.user?.role === 'super-admin';
 
+  // Filters
+  const [searchTerm, setSearchTerm] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('ALL');
+  const [signIns, setSignIns] = useState(true);
+  const [shown, setShown] = useState(PAGE);
+  const filtering = searchTerm.trim() !== '' || severityFilter !== 'ALL';
+  const wanted = filtering ? Math.max(shown, SEARCHED) : shown;
+
   // Queries
-  const { data: events = [], isLoading, error, refetch } = useAuditEvents(250);
+  const {
+    data: events = [],
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    error,
+    refetch
+  } = useAuditEvents(wanted, signIns);
+  const mayHaveOlder = events.length >= wanted && wanted < MOST;
   const { data: verifyResult, isLoading: isVerifying, refetch: refetchVerify } = useVerifyAuditChain(isPlatformAdmin);
   const { data: checkpointData } = useAuditCheckpoints(isPlatformAdmin);
   const { data: siemDestinations = [] } = useSiemDestinations(isPlatformAdmin);
@@ -56,10 +80,6 @@ export default function AuditRoute() {
   const createCheckpoint = useCreateAuditCheckpoint();
   const createSiem = useCreateSiemDestination();
   const deleteSiem = useDeleteSiemDestination();
-
-  // Filters
-  const [searchTerm, setSearchTerm] = useState('');
-  const [severityFilter, setSeverityFilter] = useState('ALL');
 
   // Modals
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
@@ -92,8 +112,11 @@ export default function AuditRoute() {
           ? 'partial'
           : 'unknown';
 
-  // The event in words; its code stays in the details and in the exports.
-  const what = useCallback((code: string) => t([`events.${code}`, 'events.OTHER']), [t]);
+  // The event in words, or what kind of thing it is about; its code stays in the details and in the exports.
+  const what = useCallback(
+    (code: string) => t([`events.${code}`, `events.${code.split('_')[0]}_`, 'events.OTHER']),
+    [t]
+  );
 
   // Filtered events
   const filteredEvents = useMemo(() => {
@@ -107,7 +130,7 @@ export default function AuditRoute() {
         const type = (e.event_type || '').toLowerCase();
         const actor = (e.actor_username || '').toLowerCase();
         const ip = (e.ip_address || '').toLowerCase();
-        const target = (e.target_id || '').toLowerCase();
+        const target = `${e.target_name || ''} ${e.target_id || ''}`.toLowerCase();
         const seq = String(e.sequence_num ?? '');
         return (
           what(e.event_type).toLowerCase().includes(q) ||
@@ -123,34 +146,32 @@ export default function AuditRoute() {
     });
   }, [events, searchTerm, severityFilter, what]);
 
+  const numbered = events.some((e) => e.sequence_num != null);
+
   // Handle Export CSV
   const handleExportCsv = () => {
-    const headers = [
-      'sequence_num',
-      'created_at',
-      'event_type',
-      'severity',
-      'actor_username',
-      'target_id',
-      'message',
-      'entry_hash',
-      'prev_hash',
-      'ip_address'
-    ];
     // A spreadsheet takes a cell that begins like a formula for a formula.
     const text = (v?: string | null) => `"${(v || '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = filteredEvents.map((e) => [
-      e.sequence_num ?? '',
-      text(e.created_at),
-      text(e.event_type),
-      text(e.severity || 'info'),
-      text(e.actor_username),
-      text(e.target_id),
-      text(e.message),
-      text(e.entry_hash || e.chain_hash),
-      text(e.prev_hash),
-      text(e.ip_address)
-    ]);
+    const cells: [string, (e: AuditEvent) => string | number][] = [
+      ['created_at', (e) => text(e.created_at)],
+      ['event_type', (e) => text(e.event_type)],
+      ['severity', (e) => text(e.severity || 'info')],
+      ['actor_username', (e) => text(e.actor_username)],
+      ['target_id', (e) => text(e.target_id)],
+      ['message', (e) => text(e.message)],
+      ['ip_address', (e) => text(e.ip_address)]
+    ];
+    if (numbered) {
+      cells.unshift(['sequence_num', (e) => e.sequence_num ?? '']);
+      cells.splice(
+        7,
+        0,
+        ['entry_hash', (e) => text(e.entry_hash || e.chain_hash)],
+        ['prev_hash', (e) => text(e.prev_hash)]
+      );
+    }
+    const headers = cells.map(([name]) => name);
+    const rows = filteredEvents.map((e) => cells.map(([, cell]) => cell(e)));
 
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -166,6 +187,8 @@ export default function AuditRoute() {
   const handleExportJson = () => {
     const bundle = {
       export_timestamp: new Date().toISOString(),
+      // Only who has opened the hidden groups is told how many there are.
+      complete: verifyResult?.events_count === filteredEvents.length,
       chain_verification: verifyResult,
       total_events: filteredEvents.length,
       events: filteredEvents
@@ -225,14 +248,21 @@ export default function AuditRoute() {
   const nameOf = useCallback(
     (key: 'aria.inspect' | 'detailModal.title', e: AuditEvent) =>
       e.sequence_num == null
-        ? t(`${key}Unnumbered`, { type: what(e.event_type), time: new Date(e.created_at).toLocaleString() })
+        ? t(`${key}Unnumbered`, {
+            type: what(e.event_type),
+            time: formatDateTime(i18n.language, e.created_at, { seconds: true })
+          })
         : t(key, { seq: e.sequence_num }),
-    [t, what]
+    [t, what, i18n.language]
   );
-  const numbered = events.some((e) => e.sequence_num != null);
 
   // Table Columns
   const columns = useMemo(() => {
+    const severity = (e: AuditEvent) => {
+      const sev = (e.severity || 'info').toLowerCase();
+      const tone = sev === 'critical' || sev === 'error' ? 'danger' : sev === 'warn' ? 'warning' : 'info';
+      return <Badge tone={tone}>{t(`filters.severity${sev.charAt(0).toUpperCase()}${sev.slice(1)}`)}</Badge>;
+    };
     const all: Array<TableColumn<AuditEvent>> = [
       {
         id: 'sequence',
@@ -240,14 +270,15 @@ export default function AuditRoute() {
         cell: (e) => (
           <span className="font-mono font-bold text-accent">{e.sequence_num == null ? '—' : `#${e.sequence_num}`}</span>
         ),
+        wide: true,
         width: '80px'
       },
       {
         id: 'timestamp',
         header: t('columns.timestamp'),
         cell: (e) => (
-          <span className="font-mono text-caption text-muted tabular-nums whitespace-nowrap">
-            {new Date(e.created_at).toLocaleString()}
+          <span className="font-mono text-caption text-muted tabular-nums md:whitespace-nowrap">
+            {formatDateTime(i18n.language, e.created_at, { seconds: true })}
           </span>
         ),
         width: '180px'
@@ -255,15 +286,18 @@ export default function AuditRoute() {
       {
         id: 'event_type',
         header: t('columns.eventType'),
-        // The words say what kind of thing happened; which device or person, only the server's own sentence does. One
-        // without words of its own is told by that sentence alone.
+        // What happened, and to which device or person. The server's own sentence is English and stands in the details.
         cell: (e) => (
           <span className="flex flex-col">
-            {(i18n.exists(`audit:events.${e.event_type}`) || !e.message) && (
-              <span className="text-content">{what(e.event_type)}</span>
+            <span className="text-content">{what(e.event_type)}</span>
+            {/* Somebody who signs in is in the column "Who" already. */}
+            {e.target_name && e.target_name !== e.actor_username && (
+              <span className="[overflow-wrap:anywhere] text-caption text-muted">{e.target_name}</span>
             )}
-            <span lang="en" className="break-words text-caption text-muted">
-              {e.message}
+            {/* On a phone the columns of the person and of the severity are left out. */}
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted md:hidden">
+              {e.actor_username || t('system')}
+              {(e.severity || 'info').toLowerCase() !== 'info' && severity(e)}
             </span>
           </span>
         )
@@ -271,16 +305,14 @@ export default function AuditRoute() {
       {
         id: 'severity',
         header: t('columns.severity'),
-        cell: (e) => {
-          const sev = (e.severity || 'info').toLowerCase();
-          const tone = sev === 'critical' || sev === 'error' ? 'danger' : sev === 'warn' ? 'warning' : 'info';
-          return <Badge tone={tone}>{t(`filters.severity${sev.charAt(0).toUpperCase()}${sev.slice(1)}`)}</Badge>;
-        },
+        cell: severity,
+        wide: true,
         width: '100px'
       },
       {
         id: 'actor',
         header: t('columns.actor'),
+        wide: true,
         cell: (e) => (
           <span className="font-mono text-caption font-semibold text-content">{e.actor_username || t('system')}</span>
         )
@@ -293,6 +325,7 @@ export default function AuditRoute() {
           if (!hash) return <span className="text-muted text-caption">—</span>;
           return <CodeText>{`${hash.slice(0, 8)}...${hash.slice(-4)}`}</CodeText>;
         },
+        wide: true,
         width: '140px'
       },
       {
@@ -314,7 +347,7 @@ export default function AuditRoute() {
       }
     ];
     return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
-  }, [t, what, nameOf, numbered]);
+  }, [t, what, nameOf, numbered, i18n]);
 
   if (isLoading && events.length === 0) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -337,7 +370,7 @@ export default function AuditRoute() {
       {/* Header */}
       <PageHeader
         title={t('title')}
-        hint={t('description')}
+        hint={`${t('description')} ${t('hiddenKept')}`}
         actions={
           isPlatformAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -387,14 +420,18 @@ export default function AuditRoute() {
 
       {/* Stats Cards Grid */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-        <Stat label={t('stats.totalEvents')} value={events.length} hint={t('stats.eventsHint')} />
+        <Stat
+          label={t('stats.totalEvents')}
+          value={verifyResult?.events_count ?? (mayHaveOlder ? `${events.length}+` : events.length)}
+        />
         <Stat
           label={t('stats.chainStatus')}
+          alarm={verifyResult?.valid === false}
           value={
             !isPlatformAdmin || !verifyResult
               ? '—'
               : !verifyResult.valid
-                ? 'BROKEN'
+                ? t('stats.brokenStatus')
                 : t(`stats.${verificationCoverage}Status`)
           }
           hint={
@@ -404,7 +441,12 @@ export default function AuditRoute() {
                 ? t('stats.checkingHint')
                 : verifyResult.valid
                   ? t(`stats.${verificationCoverage}Badge`)
-                  : t('stats.brokenAtHint', { sequence: verifyResult.broken_at_sequence ?? '?' })
+                  : undefined
+          }
+          note={
+            isPlatformAdmin && verifyResult?.valid === false && verifyResult.broken_at_sequence != null
+              ? t('stats.brokenAtHint', { sequence: verifyResult.broken_at_sequence })
+              : undefined
           }
         />
         <Stat label={t('stats.checkpoints')} value={checkpoints.length} hint={t('stats.checkpointsHint')} />
@@ -423,7 +465,11 @@ export default function AuditRoute() {
             aria-label={t('aria.search')}
           />
         </div>
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <label className="flex cursor-pointer items-center gap-2 text-body text-content">
+            <span>{t('filters.signIns')}</span>
+            <Switch label={t('filters.signIns')} checked={signIns} onCheckedChange={setSignIns} />
+          </label>
           <div className="w-44">
             <Select
               value={severityFilter}
@@ -457,6 +503,18 @@ export default function AuditRoute() {
           )
         }
       />
+
+      {mayHaveOlder && (
+        <div className="flex justify-center">
+          <Button
+            variant="secondary"
+            loading={isFetching && isPlaceholderData}
+            onClick={() => setShown(Math.min(wanted + PAGE, MOST))}
+          >
+            {t('actions.older')}
+          </Button>
+        </div>
+      )}
 
       {/* 1. Chain Verification Modal */}
       <Dialog
@@ -503,12 +561,14 @@ export default function AuditRoute() {
               </div>
               <p className="text-caption text-muted leading-relaxed">{t(`verifyModal.${verificationCoverage}Desc`)}</p>
               <div className="pt-2 border-t border-border/50 text-caption font-mono text-muted space-y-1">
-                <div>{t('verifyModal.eventsCount', { count: verifyResult.events_count ?? events.length })}</div>
-                {verificationCoverage !== 'empty' && (
+                {verifyResult.events_count != null && (
+                  <div>{t('verifyModal.eventsCount', { count: verifyResult.events_count })}</div>
+                )}
+                {verificationCoverage !== 'empty' && verifyResult.last_sequence != null && (
                   <div>
                     {t('verifyModal.range', {
                       first: verifyResult.first_sequence ?? 1,
-                      last: verifyResult.last_sequence ?? events.length
+                      last: verifyResult.last_sequence
                     })}
                   </div>
                 )}
@@ -527,9 +587,10 @@ export default function AuditRoute() {
                 {verifyResult.unattributed_events != null && (
                   <div>{t('verifyModal.unattributedCount', { count: verifyResult.unattributed_events })}</div>
                 )}
-                {(verifyResult.organization_attributed_events == null || verifyResult.unattributed_events == null) && (
-                  <div>{t('verifyModal.attributionUnavailable')}</div>
-                )}
+                {verifyResult.events_count != null &&
+                  (verifyResult.organization_attributed_events == null || verifyResult.unattributed_events == null) && (
+                    <div>{t('verifyModal.attributionUnavailable')}</div>
+                  )}
               </div>
             </div>
           ) : (
@@ -540,7 +601,9 @@ export default function AuditRoute() {
               </div>
               <p className="text-caption text-muted leading-relaxed">{t('verifyModal.tamperedDesc')}</p>
               <div className="pt-2 border-t border-border/50 text-caption font-mono text-danger space-y-1">
-                <div>{t('verifyModal.brokenSeq', { seq: verifyResult?.broken_at_sequence ?? '?' })}</div>
+                {verifyResult?.broken_at_sequence != null && (
+                  <div>{t('verifyModal.brokenSeq', { seq: verifyResult.broken_at_sequence })}</div>
+                )}
                 <div>{t('verifyModal.reason', { reason: verifyResult?.reason ?? t('verifyModal.defaultReason') })}</div>
               </div>
             </div>
@@ -587,8 +650,10 @@ export default function AuditRoute() {
               {checkpoints.map((cp) => (
                 <div key={cp.id} className="space-y-1 border-t border-border-subtle py-3 text-body">
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-accent">#{cp.sequence_num}</span>
-                    <span className="text-muted tabular-nums">{new Date(cp.created_at).toLocaleString()}</span>
+                    {cp.last_sequence_num != null && (
+                      <span className="font-bold text-accent">#{cp.last_sequence_num}</span>
+                    )}
+                    <span className="text-muted tabular-nums">{formatDateTime(i18n.language, cp.created_at)}</span>
                   </div>
                   <div className="text-caption text-muted truncate">
                     {t('checkpointModal.signature')}: <CodeText>{cp.signature}</CodeText>
@@ -765,7 +830,7 @@ export default function AuditRoute() {
               <div>
                 <span className="text-muted block text-caption">{t('columns.timestamp')}</span>
                 <span className="text-content font-bold tabular-nums">
-                  {new Date(detailEvent.created_at).toLocaleString()}
+                  {formatDateTime(i18n.language, detailEvent.created_at, { seconds: true })}
                 </span>
               </div>
               <div>
@@ -777,7 +842,9 @@ export default function AuditRoute() {
 
             <div>
               <span className="text-muted block text-caption">{t('detailModal.technical')}</span>
-              <p className="mt-0.5 text-body text-ink">{detailEvent.message}</p>
+              <p lang="en" className="mt-0.5 [overflow-wrap:anywhere] text-body text-ink">
+                {detailEvent.message}
+              </p>
             </div>
 
             <div className="space-y-3 border-y border-border-subtle py-3">
@@ -807,22 +874,16 @@ export default function AuditRoute() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <span className="text-muted block text-caption">{t('detailModal.ipAddress')}</span>
-                <span className="text-content">{detailEvent.ip_address || '—'}</span>
-              </div>
-              <div>
-                <span className="text-muted block text-caption">{t('detailModal.userAgent')}</span>
-                <span className="text-content truncate block">{detailEvent.user_agent || '—'}</span>
-              </div>
+            <div>
+              <span className="text-muted block text-caption">{t('detailModal.ipAddress')}</span>
+              <span className="text-content">{detailEvent.ip_address || '—'}</span>
             </div>
 
-            {detailEvent.metadata_json && (
+            {Object.keys(detailEvent.details ?? {}).length > 0 && (
               <div>
                 <span className="text-muted block text-caption mb-1">{t('detailModal.metadata')}</span>
                 <pre className="overflow-x-auto rounded-control bg-surface-sunken p-3 font-mono text-caption text-ink">
-                  {JSON.stringify(detailEvent.metadata_json, null, 2)}
+                  {JSON.stringify(detailEvent.details, null, 2)}
                 </pre>
               </div>
             )}

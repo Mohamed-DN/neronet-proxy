@@ -30,6 +30,9 @@ async function startIdentityProvider() {
     clientSecret: CLIENT_SECRET,
     people: new Map(), // sub -> { groups, email, blocked }
     renewals: 0,
+    /** The questions who is still in, and what the answer says instead. */
+    asked: [],
+    tamperStill: null,
     revoked: [],
     down: false,
     slowMs: 0,
@@ -124,6 +127,18 @@ async function startIdentityProvider() {
     if (pathname === `${PATH}/public_key.jwk`) return answer(200, { keys: published });
     const basic = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString();
     if (basic !== `${CLIENT_ID}:${provider.clientSecret}`) return answer(401, { error: 'invalid_client' });
+    if (pathname === `${PATH}/still`) {
+      const { groups, subs } = JSON.parse(raw);
+      provider.asked.push({ groups, subs });
+      const fine = subs.filter((sub) => provider.people.has(sub) && !provider.people.get(sub).blocked);
+      const inside = (name) => fine.filter((sub) => provider.people.get(sub).groups.some((g) => group(g) === name));
+      return answer(200, {
+        at: Math.floor(Date.now() / 1000),
+        active: fine,
+        in: Object.fromEntries(groups.map((name) => [name, inside(name)])),
+        ...provider.tamperStill
+      });
+    }
     const form = new URLSearchParams(raw);
     if (pathname === '/oauth2/token') {
       const tokens = redeem(form);

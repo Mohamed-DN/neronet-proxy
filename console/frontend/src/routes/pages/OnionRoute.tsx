@@ -150,9 +150,11 @@ export default function OnionRoute() {
             </dd>
           </div>
           <div>
-            <dt className="text-caption text-muted">{t('stats.exits')}</dt>
+            <dt className="flex items-center gap-1 text-caption text-muted">
+              {t('stats.exits')}
+              <Hint about={t('stats.exits')}>{t('stats.exitsHint')}</Hint>
+            </dt>
             <dd className="text-heading font-semibold tabular-nums text-content">{exitCount}</dd>
-            <dd className="text-caption text-muted">{t('stats.exitsHint')}</dd>
           </div>
         </dl>
 

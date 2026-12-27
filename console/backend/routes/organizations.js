@@ -87,6 +87,13 @@ router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
     }
 
     const { leave_out: leaveOut, ...wanted } = req.body || {};
+    // Refused and not left out in silence: a page from before this would say that it was saved.
+    if (wanted.default_policy !== undefined) {
+      return res.status(400).json({
+        error: 'default_policy is changed with PUT /api/acl/default-policy, which tries the policy tests first',
+        code: 'default_policy_elsewhere'
+      });
+    }
     if (wanted.require_hybrid === true) {
       const { without, others, seen } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
       if ((without.length > 0 || others) && leaveOut !== seen) {
@@ -421,7 +428,8 @@ router.put('/:id/members/:userId', requireOrgRole('owner'), async (req, res, nex
       return res.status(404).json({ error: 'Member not found' });
     }
 
-    return res.status(200).json({ membership: updated });
+    const { ended_keys: endedKeys, ...membership } = updated;
+    return res.status(200).json({ membership, ended_keys: endedKeys });
   } catch (err) {
     if (err.message && err.message.includes('last owner')) {
       return res.status(400).json({ error: err.message });

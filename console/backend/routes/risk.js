@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const RiskEngine = require('../services/RiskEngine');
+const AuditReader = require('../services/AuditReader');
 const { authenticateToken } = require('../middleware/auth');
 const { getPgPool } = require('../db/index');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
@@ -140,7 +141,8 @@ async function recentRiskEvents(limit, tier, scope) {
   );
 
   return rows.map((r) => ({
-    id: r.id,
+    // It only tells the rows apart. The entry's own is a running number.
+    id: AuditReader.handleOf(r.id),
     event_type: r.event_type,
     node_id: r.target_id,
     actor: r.actor_username,

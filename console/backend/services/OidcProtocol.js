@@ -227,6 +227,16 @@ async function verifyIdToken(idToken, config, { nonce } = {}) {
   return claims;
 }
 
+const basicOf = ({ client_id: id, client_secret: secret }) =>
+  `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')}`;
+
+/** Asks NeroID which of these people are still in which of these groups (ADR 0089). No other provider knows the question. */
+function askStill(config, question) {
+  const url = assertProviderUrl(`${config.issuer_url.replace(/\/+$/, '')}/still`, 'question');
+  const headers = { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: basicOf(config) };
+  return httpJson(url, { method: 'POST', headers, body: JSON.stringify(question) });
+}
+
 /**
  * POST to one of the provider's endpoints with the client's credentials.
  * client_secret_basic unless the provider only advertises client_secret_post.
@@ -240,9 +250,7 @@ async function clientRequest(provider, endpoint, config, params) {
     body.set('client_id', config.client_id);
     body.set('client_secret', config.client_secret);
   } else {
-    const id = encodeURIComponent(config.client_id);
-    const secret = encodeURIComponent(config.client_secret);
-    headers.Authorization = `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`;
+    headers.Authorization = basicOf(config);
   }
 
   return httpJson(endpoint, { method: 'POST', headers, body: body.toString() });
@@ -332,6 +340,7 @@ module.exports = {
   keysToAccept,
   verifyIdToken,
   clientRequest,
+  askStill,
   refusedClient,
   begin,
   redeemCode,

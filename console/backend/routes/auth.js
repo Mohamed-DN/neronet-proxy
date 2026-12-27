@@ -8,9 +8,13 @@ const {
   loginLimiter,
   loginAddressLimiter,
   oidcStartLimiter,
+  oidcFinishLimiter,
   registerLimiter,
+  mfaAddressLimiter,
+  mfaAccountLimiter,
   mfaChallengeLimiter,
-  authenticatorSetupLimiter
+  authenticatorSetupLimiter,
+  authenticatorCodeLimiter
 } = require('../middleware/rateLimit');
 const router = express.Router();
 const { getPgPool } = require('../db/index');
@@ -34,6 +38,7 @@ const { setBrowserCookies, clearBrowserCookies, browserOperation } = require('..
 const { requireOwnPassword, auditRejection } = require('../middleware/ownPassword');
 const jwt = require('jsonwebtoken');
 const AccountEmail = require('../services/AccountEmail');
+const AccountName = require('../services/AccountName');
 const EnrollmentService = require('../services/EnrollmentService');
 
 // Pre-computed constant-time dummy bcrypt hash to prevent timing side-channel attacks on non-existent usernames
@@ -92,8 +97,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, 10);
 
     const pool = getPgPool();
-    const existing = await pool.query('SELECT id FROM users WHERE username = $1', [username]);
-    if (existing.rows.length > 0) {
+    if (await AccountName.isTaken(pool, username)) {
       return res.status(409).json({ error: 'Username already exists' });
     }
     // The account row is written outside the session transaction: refuse a stale
@@ -221,9 +225,8 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
     }
 
     // After the duress passwords, which have to work, and only for somebody who knew the password.
-    if (await ProviderSessions.passwordIsClosed(getPgPool(), user.id)) {
-      return res.status(403).json({ error: 'Sign in with the shared sign-in', code: 'use_shared_sign_in' });
-    }
+    const closed = await ProviderSessions.passwordIsClosed(getPgPool(), user.id);
+    if (closed) return res.status(403).json({ error: 'Sign in with the shared sign-in', code: closed });
 
     const session = await MfaSessionService.signIn({
       verifiedUser: user,
@@ -297,11 +300,11 @@ async function resolveMfaCaller(req) {
 // the new secret is held as pending; the one in use is untouched until /mfa/verify
 // confirms a code from the new one.
 async function identifyMfaCaller(req, res, next) {
+  // Whoever is nobody here counts as before a sign-in.
+  const refuse = (err) => mfaAccountLimiter(req, res, (limited) => next(limited || err));
   try {
     const caller = await resolveMfaCaller(req);
-    if (caller.error) {
-      return res.status(caller.error.status).json({ error: caller.error.message });
-    }
+    if (caller.error) return refuse(new SessionAuthorityError(caller.error.status, caller.error.message));
     req.mfaCaller = caller;
     if (!caller.passwordStepOnly) {
       req.user = req.user || caller.user;
@@ -309,12 +312,20 @@ async function identifyMfaCaller(req, res, next) {
     }
     return next();
   } catch (err) {
-    return next(err);
+    return refuse(err);
   }
 }
 
 const fromSession = (req) => !req.mfaCaller.passwordStepOnly;
-const limitSetup = (req, res, next) => (fromSession(req) ? authenticatorSetupLimiter(req, res, next) : next());
+// Who is signed in counts for themselves. A house or an office is behind one address, and with it as the count the third
+// person of a family who sets up an authenticator was sent away.
+const limit =
+  (inSession, ...atSignIn) =>
+  (req, res, next) =>
+    (fromSession(req) ? [inSession] : atSignIn).reduceRight(
+      (then, limiter) => (err) => (err ? next(err) : limiter(req, res, then)),
+      next
+    )();
 const confirmAuthenticator = requireOwnPassword({
   field: 'current_password',
   eventType: 'AUTH_MFA_SETUP_REJECTED',
@@ -323,7 +334,12 @@ const confirmAuthenticator = requireOwnPassword({
   when: fromSession
 });
 
-const startEnrolment = [loginLimiter, identifyMfaCaller, limitSetup, confirmAuthenticator];
+const startEnrolment = [
+  mfaAddressLimiter,
+  identifyMfaCaller,
+  limit(authenticatorSetupLimiter, mfaAccountLimiter),
+  confirmAuthenticator
+];
 router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
   try {
     const { setup, auditUser: user } = await MfaSessionService.setup(req.mfaCaller, req.body && req.body.current_code, {
@@ -361,12 +377,10 @@ router.post('/mfa/setup', startEnrolment, async (req, res, next) => {
 //   it and completes the sign-in.
 // - Full session: a code from the pending authenticator replaces the enrolled one.
 // The password-step token is spent when it completes a sign-in.
-router.post('/mfa/verify', loginLimiter, mfaChallengeLimiter, async (req, res, next) => {
+const limitCodes = limit(authenticatorCodeLimiter, mfaAccountLimiter, mfaChallengeLimiter);
+router.post('/mfa/verify', mfaAddressLimiter, identifyMfaCaller, limitCodes, async (req, res, next) => {
   try {
-    const caller = await resolveMfaCaller(req);
-    if (caller.error) {
-      return res.status(caller.error.status).json({ error: caller.error.message });
-    }
+    const caller = req.mfaCaller;
     const browser = browserOperation(req);
     const { session, confirmingPending } = await MfaSessionService.complete(
       caller,
@@ -411,6 +425,9 @@ router.post('/mfa/verify', loginLimiter, mfaChallengeLimiter, async (req, res, n
 // operation whose expected predecessor is that issuance. A lost response is never
 // repaired by replaying the consumed credential: the stale operation is refused at
 // admission before any token row is touched. No cookie is written on refusal.
+/** For how many seconds a token can be used: shorter while the identity provider does not answer. */
+const lastsOf = (token) => Math.max(0, jwt.decode(token).exp - Math.floor(Date.now() / 1000));
+
 async function refreshBrowser(req, res) {
   const credential = await Browser.selectedRefresh(req);
   const operationId = req.body && req.body.operation_id;
@@ -455,7 +472,7 @@ async function refreshBrowser(req, res) {
   setBrowserCookies(req, res, session);
   clearBrowserCookies(req, res, credential.issuanceId);
   res.set('Cache-Control', 'no-store');
-  return res.status(200).json({ selected: session.browser, user: session.user });
+  return res.status(200).json({ selected: session.browser, user: session.user, lasts: lastsOf(session.token) });
 }
 
 // 3. Refresh Token (With atomic single-use rotation, replay detection, role re-read from PG, and HttpOnly cookies)
@@ -516,7 +533,7 @@ router.post('/refresh', async (req, res, next) => {
       return res.status(401).json({ error: 'Revoked refresh token presented: entire session chain terminated' });
     }
     setAuthCookies(req, res, session);
-    return res.status(200).json({ token: session.token, user: session.user });
+    return res.status(200).json({ token: session.token, user: session.user, lasts: lastsOf(session.token) });
   } catch (err) {
     next(err);
   }
@@ -691,7 +708,7 @@ router.get('/oidc/authorize', oidcStartLimiter, async (req, res, next) => {
   }
 });
 
-router.post('/oidc/callback', loginLimiter, async (req, res, next) => {
+router.post('/oidc/callback', oidcFinishLimiter, async (req, res, next) => {
   // Whatever happens next, this attempt cannot be finished a second time.
   const pending = takeOidcCookie(req, res);
   try {

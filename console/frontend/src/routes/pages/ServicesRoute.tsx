@@ -1,9 +1,10 @@
 import { Suspense, lazy, useContext, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
 import { useNodes } from '../../services/queries';
+import { useLinks } from '../../services/queries/links';
 import { usePeople } from '../../services/queries/members';
 import {
   useDeleteService,
@@ -17,6 +18,7 @@ import { Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, Skeleton, us
 import { DoorCard } from './services/DoorCard';
 import { GiveAccessDialog } from './services/GiveAccessDialog';
 import { HomeNetworks } from './services/HomeNetworks';
+import { EntranceCard, NewLinkDialog, ServiceLinks } from './services/Links';
 import { NetworkDialog } from './services/NetworkDialog';
 import { Refusal } from './services/Refusal';
 import { ServiceCard, accessName } from './services/ServiceCard';
@@ -32,17 +34,19 @@ const SpaceRequests = lazy(() => import('./services/FileServers').then((m) => ({
 type Open =
   | { what: 'add' }
   | { what: 'network'; offer: Offer }
-  | { what: 'edit' | 'give' | 'remove'; service: NetworkService }
+  | { what: 'edit' | 'give' | 'link' | 'remove'; service: NetworkService }
   | { what: 'withdraw'; service: NetworkService; access: ServiceAccess };
 
 /** Services (ADR 0053): what runs on the devices, by name, and who may use each one until when. */
 export default function ServicesRoute() {
-  const { t } = useTranslation(['services', 'ui']);
+  // The last three are for the dialog of a link: asked for only there, the page would blink when it opens.
+  const { t } = useTranslation(['services', 'ui', 'links', 'nodes', 'portal']);
   const auth = useContext(AuthContext);
   const mayDecide = mayDecideAccess(auth?.user ?? null);
   const { notify } = useToast();
 
   const services = useServices();
+  const links = useLinks(mayDecide).data;
   const { data: nodes = [] } = useNodes();
   const people = usePeople(auth?.user);
   const remove = useDeleteService();
@@ -70,11 +74,15 @@ export default function ServicesRoute() {
     <>
       <HomeNetworks nodes={nodes} services={list} onOpen={(offer) => ask({ what: 'network', offer })} />
       <DoorCard />
+      <EntranceCard />
     </>
   );
   // A whole network has a form of its own.
   const home = open?.what === 'edit' && isHome(open.service) ? open.service : null;
   const leaving = open?.what === 'withdraw' ? { who: accessName(t, open.access), name: open.service.name } : null;
+
+  // One line above the list, not one in every card: the same devices are behind for every service.
+  const outdated = [...new Set(list.filter((s) => s.host).flatMap((s) => s.outdated ?? []))];
 
   return (
     <div className="space-y-6">
@@ -96,6 +104,12 @@ export default function ServicesRoute() {
         </div>
       ) : (
         <div className="space-y-4">
+          {outdated.length > 0 && (
+            <p className="flex max-w-prose items-start gap-2 text-body text-warning">
+              <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              {t('card.nameWaits', { devices: outdated.join(', ') })}
+            </p>
+          )}
           <WaitingRequests services={list} mayDecide={mayDecide} />
           <Troubles services={list} mayDecide={mayDecide} />
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
@@ -108,6 +122,8 @@ export default function ServicesRoute() {
                 onEdit={() => ask({ what: 'edit', service })}
                 onRemove={() => ask({ what: 'remove', service })}
                 onWithdraw={(access) => ask({ what: 'withdraw', service, access })}
+                onLink={links && (() => ask({ what: 'link', service }))}
+                links={links && <ServiceLinks service={service} links={links} />}
               />
             ))}
           </div>
@@ -143,6 +159,7 @@ export default function ServicesRoute() {
       {open?.what === 'give' && (
         <GiveAccessDialog service={open.service} people={people} nodes={nodes} onClose={close} />
       )}
+      {open?.what === 'link' && <NewLinkDialog service={open.service} onClose={close} />}
       <ConfirmDialog
         open={open?.what === 'remove'}
         onOpenChange={(next) => !next && !remove.isPending && close()}

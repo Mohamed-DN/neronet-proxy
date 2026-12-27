@@ -81,7 +81,7 @@ type wan struct {
 }
 
 // impair forwards every packet routed into its TUN device back out of it, after the delay, rate, loss and
-// size limit of the two sites it runs between. A site is the third byte of an address in 198.18.0.0/16.
+// size limit of the two sites it runs between. A site is the third byte of an address.
 //
 // It is driven by JSON lines on standard input: {"links": {"1": {...}}} replaces the settings of the sites
 // named, {"stats": true} prints the traffic counted since the last such request.
@@ -226,7 +226,7 @@ func fragments(p []byte, mtu int) [][]byte {
 
 // admit decides whether a packet survives and when it arrives. tooBig is the size limit it broke.
 func (w *wan) admit(p []byte, now time.Time) (at time.Time, tooBig int, ok bool) {
-	if len(p) < 20 || p[0]>>4 != 4 || p[12] != 198 || p[16] != 198 {
+	if len(p) < 20 || p[0]>>4 != 4 || p[12] != 11 || p[16] != 11 {
 		return now, 0, false
 	}
 	key := flowKey{p[14], p[18], p[9]}

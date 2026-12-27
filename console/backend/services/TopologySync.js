@@ -1,4 +1,4 @@
-const { publishTopologyEvent, subscribeTopologyEvents, TOPOLOGY_CHANNEL } = require('../db/valkey');
+const { publishTopologyEvent: publish, subscribeTopologyEvents, TOPOLOGY_CHANNEL } = require('../db/valkey');
 const logger = require('../utils/logger');
 
 let wsBroadcastHandler = null;
@@ -20,6 +20,35 @@ function initTopologySync() {
     }
   });
   logger.info(`TopologySync service active on channel '${TOPOLOGY_CHANNEL}'`);
+}
+
+/** Publish an event, marked when it names a device of a hidden compartment (ADR 0082). */
+async function publishTopologyEvent(event) {
+  await publish((await namesHidden(event)) ? { ...event, hidden: true } : event);
+}
+
+async function namesHidden({ node, node_id, payload, source_node_id, target_node_id }) {
+  const ids = [node?.id, node?.node_id, node_id, payload?.node_id, source_node_id, target_node_id]
+    .filter(Boolean)
+    .map(String);
+  if (ids.length === 0) return false;
+  // A deleted device has no row left: what the caller read before it went says where it was.
+  const wasIn = node?.compartment_id || (node?.organization_id ? `cmp-${node.organization_id}` : null);
+  try {
+    const { getPgPool } = require('../db/index');
+    const res = await getPgPool().query(
+      `WITH found AS (SELECT compartment_id, organization_id FROM nodes WHERE id = ANY($1::text[]))
+       SELECT 1 FROM compartments WHERE is_hidden AND id IN (
+         SELECT COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) FROM found
+         UNION ALL SELECT $2::text WHERE NOT EXISTS (SELECT 1 FROM found))`,
+      [ids, wasIn]
+    );
+    return res.rows.length > 0;
+  } catch (err) {
+    // Not known: said to fewer people rather than to more.
+    logger.warn(`Topology event kept to the root tier: ${err.message}`);
+    return true;
+  }
 }
 
 async function broadcastNodeEvent(eventType, nodeData, actorUser = null) {

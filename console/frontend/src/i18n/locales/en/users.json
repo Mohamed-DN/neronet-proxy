@@ -1,17 +1,16 @@
 {
   "moreActions": "More actions",
   "pickPerson": "Choose a person to see their details here.",
-  "description": "Who can sign in to the console and what each person's role lets them do.",
   "tabsLabel": "Parts of this page",
   "title": "People",
-  "tabDirectory": "All accounts",
+  "tabDirectory": "Accounts",
   "tabOrganizations": "Organizations",
-  "tabSso": "Sign-in with another service",
-  "btnProvision": "Add a person",
+  "tabSso": "External sign-in",
+  "btnProvision": "Create an account",
   "tableTitle": "Accounts",
-  "searchPlaceholder": "Search by name, email or role",
+  "searchPlaceholder": "Search by name, e-mail or role",
   "colUsername": "Name",
-  "colEmail": "Email",
+  "colEmail": "E-mail",
   "colRole": "Role",
   "colStatus": "Status",
   "colBypass": "Apps outside the VPN",
@@ -25,16 +24,16 @@
     "title": "New person",
     "desc": "Create the account with a role and a starting password.",
     "username": "Name",
-    "email": "Email address",
+    "email": "E-mail address",
     "password": "Starting password",
     "role": "Role",
-    "org": "Organisation",
+    "org": "Organization",
     "submit": "Create the account",
     "cancel": "Cancel",
     "usernamePlaceholder": "E.g. operator_alpha",
     "emailPlaceholder": "E.g. name@example.org",
     "passwordPlaceholder": "Choose a starting password",
-    "roleHint": "The role in the network, such as owner or viewer, is chosen afterwards under \"People in the network\"."
+    "roleHint": "The role in the network, such as owner or viewer, is chosen afterwards under \"In the network\"."
   },
   "splitDialog": {
     "title": "Apps excluded from the VPN",
@@ -59,6 +58,7 @@
   "deleteDialog": {
     "title": "Delete the account of {{name}}?",
     "desc": "The account and the keys of all its devices are deleted. This cannot be undone: their devices stop working. To stop somebody only for a while, use Block.",
+    "spaces": "Their file spaces are closed, but the files stay on the file server, under their name.",
     "switch": "If this administrator set the automatic erasure of the network, that goes with them.",
     "confirm": "Permanently delete the account",
     "failed": "The account was not deleted."
@@ -89,11 +89,11 @@
   "bypassCount": "{{count}} apps outside the VPN",
   "bypassNone": "All traffic goes through the VPN",
   "sso": {
-    "title": "Sign-in with another service (SSO)",
+    "title": "External sign-in",
     "body": "Company login systems (Keycloak, Okta, Microsoft Entra ID) check the password and pass the user's groups to the console.",
     "status": "Connection status",
-    "groupsTitle": "How company groups become roles",
-    "groupsBody": "Each organisation maps its groups to roles in its own settings. A company group cannot grant the platform administrator role."
+    "groupsTitle": "Groups and roles",
+    "groupsBody": "Each organization maps its groups to roles in its own settings. A company group cannot grant the platform administrator role."
   },
   "error": {
     "body": "The people could not be loaded."
@@ -102,11 +102,10 @@
   "accountStatus": {
     "active": "Active",
     "suspended": "Blocked",
-    "revoked": "Voided"
+    "revoked": "Removed"
   },
   "members": {
-    "title": "People in the network",
-    "description": "Who belongs to the network and what their role lets them do.",
+    "title": "In the network",
     "roleOf": "Role of {{name}}",
     "roleSaved": "{{name}} is now: {{role}}.",
     "remove": "Remove",
@@ -126,15 +125,15 @@
     "seeDevices": "See the devices",
     "goneKept_one": "{{count}} device that serves others passed to an owner.",
     "goneKept_other": "{{count}} devices that serve others passed to an owner.",
-    "goneSuspended": "Their account is stopped, because it belonged to no other organisation. You can put them back later too, from \"Removed people\" at the end of this page.",
+    "goneSuspended": "Their account is stopped, because it belonged to no other organization. You can put them back later too, from \"Removed people\" at the end of this page.",
     "goneBlocking": "They are out of these groups, which a rule blocks: {{groups}}. If they come back, put them in again.",
     "putBack": "Put back",
     "isBack": "{{name}} is back in the network. Their devices still wait for approval.",
     "failed": "Nothing was changed.",
     "lastOwner": "This is the only owner. Make somebody else an owner first.",
     "noActiveOwner": "Other devices depend on machines this person installed, and no active owner can take them. Add an owner first.",
-    "elsewhere": "This account is in use in another organisation: only a platform administrator can do this.",
-    "blockedElsewhere": "Another organisation blocked this account: a platform administrator has to unblock it first.",
+    "elsewhere": "This account is in use in another organization: only a platform administrator can do this.",
+    "blockedElsewhere": "Another organization blocked this account: a platform administrator has to unblock it first.",
     "loadFailed": "The list of people could not be loaded.",
     "roleTitle": "Change the role of {{name}}?",
     "roleBody": "From {{from}} to {{to}}. {{what}}",
@@ -168,10 +167,11 @@
     "byOwner": "An owner blocked them: only an owner can unblock them.",
     "lastAdministrator": "This is the only administrator of the platform who can come in.",
     "lostPhone": "Lost phone",
-    "lostPhoneLabel": "Lost phone: take away the code app of {{name}}",
+    "lostPhoneLabel": "Lost phone: take away the authenticator app of {{name}}",
     "removedTitle": "Removed people",
-    "removedBody": "They cannot come in. If you put them back, they return as members with their name and password, and their devices wait for your approval.",
-    "putBackLabel": "Put {{name}} back in the network"
+    "removedBody": "They cannot come in. If you put them back, they return in the role Person, with their name and password, and their devices wait for your approval.",
+    "putBackLabel": "Put {{name}} back in the network",
+    "keysEnded": "{{names}} stopped working: their key was made by {{name}}. Make new ones in Settings."
   },
   "createUser": {
     "failed": "The account was not created.",

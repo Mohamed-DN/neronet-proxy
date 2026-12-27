@@ -4,12 +4,13 @@ import { Navigate, useLocation, useSearchParams } from 'react-router';
 
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
-import { MfaChallenge, startMfaEnrolment, type MfaEnrolment } from '../services/session';
+import { causeOf, tooMany } from '../services/because';
+import { MfaChallenge, startMfaEnrolment, wasSignedIn, type MfaEnrolment } from '../services/session';
 import { readArrival, setArrival } from '../services/sharedSignIn';
 import { AuthenticatorSetup } from '../components/AuthenticatorSetup';
 import { Button, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
 import { LoginBrandMap } from './LoginBrandMap';
-import { NEXT_PARAM, safeNextPath } from './paths';
+import { NEXT_PARAM, ROUTES, safeNextPath } from './paths';
 import { ServerAway } from './RequireAuth';
 
 // The words of the shared sign-in are not needed to draw the page, so the form does not wait for them.
@@ -32,9 +33,15 @@ interface PlainError {
  */
 function plainError(err: unknown, fallback: string, t: (key: string) => string): PlainError {
   if (err instanceof ApiError && err.isUnreachable) return { message: t('login.unreachable'), detail: null };
+  // Not a wrong password: the server did not look at it.
+  if (causeOf(err) === 'many') return { message: tooMany(err), detail: null };
   if (err instanceof ApiError && err.status >= 500) return { message: fallback, detail: err.message };
   return { message: fallback, detail: null };
 }
+
+/** The server looked at what was typed and said no: only then is it "wrong". */
+const wrongPassword = (err: unknown) => err instanceof ApiError && err.status === 401;
+const wrongCode = (err: unknown) => wrongPassword(err) && /^Invalid (TOTP|recovery) code$/.test((err as Error).message);
 
 function PlainErrorAlert({ error }: { error: PlainError }) {
   return (
@@ -60,7 +67,7 @@ interface MfaStep {
  */
 export default function LoginRoute() {
   const { t } = useTranslation('chrome');
-  const { login, completeMfaSignIn, isAuthenticated, away } = useAuth();
+  const { login, completeMfaSignIn, isAuthenticated, loading, away } = useAuth();
   const [params] = useSearchParams();
   const location = useLocation();
   const [username, setUsername] = useState('');
@@ -80,7 +87,11 @@ export default function LoginRoute() {
   const usernameRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
 
-  const next = safeNextPath(params.get(NEXT_PARAM));
+  // Somebody who came from NeroID and has an account here connects the two next: that is done under My devices.
+  const [toConnect] = useState(
+    () => readArrival().toConnect || (problem as { code?: string } | undefined)?.code === 'first_time'
+  );
+  const next = readArrival().toConnect ? ROUTES.me : safeNextPath(params.get(NEXT_PARAM));
 
   useEffect(() => {
     usernameRef.current?.focus();
@@ -100,12 +111,16 @@ export default function LoginRoute() {
     return <Navigate to={`${next}${location.hash}`} replace />;
   }
 
+  // What NeroID says about a session that came from there takes the place of this line.
+  const sessionOver = !loading && !mfa && !error && !submitting && problem === undefined && wasSignedIn();
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
     setError(null);
     setProblem(undefined);
-    setArrival();
+    // The page is drawn anew when they are in, so it is kept there.
+    setArrival(toConnect ? { toConnect } : {});
     try {
       await login(username, password);
       // The redirect happens through isAuthenticated on the next render, so a
@@ -120,10 +135,10 @@ export default function LoginRoute() {
         } catch (enrolErr) {
           setError(plainError(enrolErr, t('login.failed'), t));
         }
-      } else if (err instanceof ApiError && err.code === 'use_shared_sign_in') {
+      } else if (err instanceof ApiError && ['use_shared_sign_in', 'blocked_there'].includes(err.code ?? '')) {
         setProblem(err.code);
       } else {
-        setError(plainError(err, t('login.failed'), t));
+        setError(plainError(err, t(wrongPassword(err) ? 'login.wrong' : 'login.failed'), t));
       }
     } finally {
       setSubmitting(false);
@@ -139,7 +154,7 @@ export default function LoginRoute() {
       const proof = useRecovery ? { recovery_code: code.trim() } : { code: code.replace(/\s+/g, '') };
       await completeMfaSignIn(mfa.token, proof);
     } catch (err) {
-      setError(plainError(err, t('login.mfa.failed'), t));
+      setError(plainError(err, t(wrongCode(err) ? 'login.mfa.wrong' : 'login.mfa.failed'), t));
     } finally {
       setSubmitting(false);
     }
@@ -179,6 +194,12 @@ export default function LoginRoute() {
         </div>
         <div className="my-auto w-full max-w-md space-y-7 self-center py-8">
           <h2 className="text-display font-extrabold text-ink">{t('login.subtitle')}</h2>
+
+          {sessionOver && (
+            <p role="status" className="rounded-control bg-surface-sunken p-3.5 text-body text-content">
+              {t('ui:why.session')}
+            </p>
+          )}
 
           {!mfa && problem !== undefined && (
             <Suspense fallback={null}>

@@ -63,7 +63,8 @@ export function Dialog({
    * onto the document body when it closes.
    */
   const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpen = useRef(open);
+  // False at first: most dialogs are drawn only once they are open, and theirs is that first render.
+  const wasOpen = useRef(false);
   if (open && !wasOpen.current) {
     openerRef.current = document.activeElement as HTMLElement | null;
   }
@@ -127,7 +128,7 @@ export function Dialog({
           {children && <div className="p-5 empty:p-0 max-md:flex-1">{children}</div>}
 
           {footer && (
-            <div className="flex justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
               {footer}
             </div>
           )}

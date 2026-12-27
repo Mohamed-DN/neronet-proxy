@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -56,6 +57,8 @@ type persistedNetmap struct {
 	// ConfirmedAtUnix is when the control plane last said that this is still the current document. Without it a
 	// network where nothing changes for a day would be thrown away at a restart.
 	ConfirmedAtUnix int64 `json:"confirmed_at_unix,omitempty"`
+	// KnownAtUnix is the latest time this node knew while the document was in force (passend.go).
+	KnownAtUnix int64 `json:"known_at_unix,omitempty"`
 	// Revoked are the keys withdrawn since the document came, with the version that withdrew them.
 	Revoked map[string]uint64 `json:"revoked,omitempty"`
 }
@@ -141,6 +144,10 @@ type netmapManager struct {
 	setServices func(*dataplane.ServiceTable)
 	// door is the https door of this computer (door.go), nil without one. judgePages closes what may no longer be open.
 	door *doorway
+	// entrances are the devices from which nobody opens a page here without a link (door.go). Guarded by applyMu.
+	entrances []netip.Addr
+	// entrance takes visitors from the internet on this computer (entrance.go), nil without one. Set once, as door.
+	entrance *gate
 	// filter holds what the names outside the mesh meet here (namefilter.go), nil on a node that cannot filter. Set once,
 	// as lan.
 	filter     *nameFilter
@@ -160,6 +167,8 @@ type netmapManager struct {
 	publicEndpoint netip.AddrPort
 	// publishedPort is Params.WGPublishedPort.
 	publishedPort uint16
+	// router keeps a port of the home router open; nil when it is not to be asked.
+	router *routerPort
 
 	// fallback, when non-nil, is the DERP relay fallback manager. It is updated
 	// with fresh relay URLs every time a netmap is applied.
@@ -225,6 +234,12 @@ type netmapManager struct {
 	// there, and every heartbeat tries again. Guarded by applyMu.
 	stored  *persistedNetmap
 	unsaved bool
+
+	// passes tells the time for the document in force, and ended is how many of its ends had come when it was last applied
+	// (passend.go). Guarded by applyMu. wall is time.Now, but in a test.
+	passes passClock
+	ended  int
+	wall   func() time.Time
 }
 
 // netmapHolder lets the heartbeat loop reach a manager that is constructed after it.
@@ -233,8 +248,9 @@ type netmapManager struct {
 // because it needs the overlay addresses that registration returned. Both touch the
 // manager, so the handover is guarded rather than assumed.
 type netmapHolder struct {
-	mu sync.RWMutex
-	m  *netmapManager
+	mu    sync.RWMutex
+	m     *netmapManager
+	homes heldHomes
 }
 
 func (h *netmapHolder) set(m *netmapManager) {
@@ -336,6 +352,58 @@ func (h *netmapHolder) onHeartbeat(ctx context.Context, nodeID string, resp *con
 			log.Printf("[SOVEREIGN-NODE] The control plane is answering again: peers restored")
 		}
 	}
+}
+
+// takeOver puts a data plane that started on the stored document on the control plane's current one, after a registration
+// that came late. An error means that the node must start over: something it was built with is another now, or not known.
+// Nothing has been changed then, except where the document itself could not be applied.
+func (h *netmapHolder) takeOver(ctx context.Context, nodeID string, reg *control.RegisterResponse) error {
+	m := h.get()
+	// Without a document in force there is no session to keep.
+	if m == nil || m.Version() == 0 || m.FailedClosed() {
+		return errors.New("the node runs on no stored netmap")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	netmap, err := m.client.Netmap(ctx, nodeID, 0)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	built := m.transportDocument.Self
+	m.mu.Unlock()
+	if err := sameDevice(built, netmap.Self, reg); err != nil {
+		return err
+	}
+	if err := m.Apply(netmap, time.Now()); err != nil {
+		return err
+	}
+	m.whois.confirm()
+	return nil
+}
+
+// sameDevice compares what startDataplane builds the device from and Apply cannot change: the overlay addresses, the MTU
+// and the WireGuard port. The registration must name the same addresses.
+func sameDevice(built, now control.NetmapSelf, reg *control.RegisterResponse) error {
+	same := func(a, b string) bool {
+		if a == b {
+			return true
+		}
+		x, errX := netip.ParseAddr(a)
+		y, errY := netip.ParseAddr(b)
+		return errX == nil && errY == nil && x == y
+	}
+	switch {
+	case now.OverlayIPv4 == "":
+		return errors.New("the control plane names no overlay address")
+	case !same(built.OverlayIPv4, now.OverlayIPv4), !same(built.OverlayIPv6, now.OverlayIPv6):
+		return fmt.Errorf("the overlay address is %s %s now, and was %s %s", now.OverlayIPv4, now.OverlayIPv6, built.OverlayIPv4, built.OverlayIPv6)
+	case !same(reg.OverlayIPv4, now.OverlayIPv4), !same(reg.OverlayIPv6, now.OverlayIPv6):
+		return fmt.Errorf("the registration and the netmap name different overlay addresses")
+	case built.MTU != now.MTU, built.ListenPort != now.ListenPort:
+		return fmt.Errorf("MTU %d and port %d now, and %d and %d before", now.MTU, now.ListenPort, built.MTU, built.ListenPort)
+	}
+	return nil
 }
 
 // netmapPathFor puts the stored document next to the identity key, which is the one
@@ -528,10 +596,13 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.applyMu.Lock()
 	defer m.applyMu.Unlock()
 
-	// From here on there is only the document the owner's list allows. The one that arrived is what is stored, so
-	// that a newer list can judge it again.
+	// From here on there is only the document the owner's list allows, without what has ended. The one that
+	// arrived is what is stored, so that a newer list and a later look at the clock can judge it again.
 	received := netmap
-	netmap = m.membership.admit(received)
+	passes := m.passClockFor(received)
+	now := m.passTime(passes)
+	ended, _ := passes.ended(now)
+	netmap = m.membership.admit(passes.withoutEnded(now))
 
 	listed := make(map[string]bool, len(netmap.RevokedKeys))
 	for _, key := range netmap.RevokedKeys {
@@ -560,6 +631,25 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		}
 	}
 
+	if err := m.install(netmap, revoked); err != nil {
+		return err
+	}
+	m.passes, m.ended = passes, ended
+	m.judgeLinks(m.passTime(passes))
+	m.Confirm(documentTime(netmap, fetchedAt))
+
+	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
+	if m.stored != nil && m.stored.Netmap == received {
+		// The one that was just read from the disk.
+		next.ConfirmedAtUnix, next.KnownAtUnix = m.stored.ConfirmedAtUnix, m.stored.KnownAtUnix
+	}
+	m.persist(next)
+
+	return nil
+}
+
+// install puts a document in force that has been judged. Callers hold applyMu.
+func (m *netmapManager) install(netmap *control.NetmapResponse, revoked map[string]uint64) error {
 	peers, dropped, err := netmapPeers(netmap.Peers, revoked, netmap)
 	if err != nil {
 		return err
@@ -593,6 +683,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
 	m.filter.set(netmap.Self.NameFilter)
+	m.router.want(netmap.Self.RouterPort)
 	m.lan.keep(netmap.Self.LANShares)
 
 	// The filter is what decides whether a packet passes; the peer set only decides
@@ -600,15 +691,14 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// still move nothing, because this is the policy the filter enforces.
 	m.netfilter.SetIPv6(owners)
 	m.netfilter.UpdatePolicy(netmap.ACL)
+	m.settleEntrances(netmap)
+	m.entrance.set(netmap.Self.EntrancePages)
 	m.lan.add(netmap.Self.LANShares)
 
 	m.mu.Lock()
 	m.version = netmap.Version
 	m.peers = netmap.Peers
 	m.transportDocument = netmap
-	if at := documentTime(netmap, fetchedAt); at.After(m.confirmedAt) {
-		m.confirmedLocked(at)
-	}
 	m.maxStaleness = netmap.MaxStalenessSeconds
 	m.failClosed = false
 	// The peer set just installed was built without every revoked key.
@@ -634,14 +724,6 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// Propagate the peers the device now has to the pre-shared key rotation manager
 	// so rotating pre-shared keys are continuously derived and installed.
 	m.syncPSKPeers(peers)
-
-	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
-	if m.stored != nil && m.stored.Netmap == received {
-		// The one that was just read from the disk.
-		next.ConfirmedAtUnix = m.stored.ConfirmedAtUnix
-	}
-	m.persist(next)
-
 	return nil
 }
 
@@ -674,10 +756,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 		return
 	}
 	failClosed := m.failClosed
-	revoked := make(map[string]uint64, len(m.revoked))
-	for k, v := range m.revoked {
-		revoked[k] = v
-	}
+	revoked := maps.Clone(m.revoked)
 	current := m.peers
 	doc := m.transportDocument
 	m.mu.Unlock()
@@ -723,6 +802,12 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	m.installMeshDNS(doc, peers)
 
 	log.Printf("[SOVEREIGN-NODE] %d peer key(s) revoked: %d peer(s) remain%s", newly, len(peers), droppedNote(dropped))
+}
+
+func (m *netmapManager) revokedKeys() map[string]uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.revoked)
 }
 
 func (m *netmapManager) markRevocationPending(pending bool) {
@@ -827,6 +912,8 @@ func forgetStoredNetmap(path string) {
 func (m *netmapManager) failClosedLocked() error {
 	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
 	m.lan.keep(nil)
+	m.router.want(false)
+	m.entrance.set(nil)
 	m.installLAN(nil, nil, nil)
 	m.installServices(nil, nil)
 	if err := m.setPeers(nil); err != nil {
@@ -864,7 +951,10 @@ func (m *netmapManager) stalenessLocked() time.Duration {
 	return time.Duration(m.maxStaleness) * time.Second
 }
 
-// WatchStaleness checks the applied document's age until the context ends.
+// WatchStaleness checks the applied document's age, and the ends in it, until the context ends.
+//
+// It looks at the clock at least once in every interval and never sleeps through to a distant end: a timer stands still
+// while the computer sleeps and does not notice a clock that is put right.
 //
 // A separate loop rather than a check on the heartbeat, because the case it exists for
 // is precisely the one where no heartbeat is coming back.
@@ -872,15 +962,17 @@ func (m *netmapManager) WatchStaleness(ctx context.Context, interval time.Durati
 	if interval <= 0 {
 		interval = 10 * time.Second
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	wait := func() time.Duration { return min(interval, max(m.EnforceEnds(), 10*time.Millisecond)) }
+	timer := time.NewTimer(wait())
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-ticker.C:
+		case now := <-timer.C:
 			m.EnforceStaleness(now)
+			timer.Reset(wait())
 		}
 	}
 }
@@ -984,7 +1076,7 @@ func (m *netmapManager) Endpoints() []control.EndpointDesc {
 	if m.mux == nil {
 		return append(m.statedEndpoint(), discoverEndpoints(m.port(), m.stunServer)...)
 	}
-	local := append(m.statedEndpoint(), discoverEndpoints(m.port(), "")...)
+	local := slices.Concat(m.statedEndpoint(), m.mappedEndpoint(), discoverEndpoints(m.port(), ""))
 	return append(local, m.outsideAddresses(local)...)
 }
 
@@ -1067,6 +1159,9 @@ func (m *netmapManager) installForwarding(doc []control.NetmapPeer, kept []datap
 				continue
 			}
 			table.AddDevice(prefix.Addr(), nf)
+			if p.EndsAt != "" {
+				table.SetPass(prefix.Addr())
+			}
 		}
 	}
 	m.profileFilters = filters
@@ -1356,9 +1451,11 @@ func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 	if m := h.get(); m != nil {
 		request.LANShares = m.lan.states()
 		request.NameFilter = m.filter.report()
+		request.RouterPort = m.router.report()
 		if m.door != nil {
 			request.DoorPages = m.door.states()
 			request.DoorRequest = m.door.request()
+			request.LinkUses = m.door.linkUses()
 		}
 	}
 }

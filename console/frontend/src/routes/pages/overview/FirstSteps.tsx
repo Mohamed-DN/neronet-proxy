@@ -7,6 +7,7 @@ import { useAclDefaultPolicy, useAclRules } from '../../../services/queries/acl'
 import { isProfileGateway, useNodes } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, Card, CardHeader, cn } from '../../../ui';
+import { settingsPath } from '../settings/cards';
 import { ROUTES } from '../../paths';
 import { useShell } from '../../shell';
 
@@ -75,7 +76,7 @@ export function FirstSteps() {
       </Button>
     ),
     gateway: (
-      <Link to={ROUTES.settings} className={linkClass}>
+      <Link to={settingsPath('gateway')} className={linkClass}>
         {t('firstSteps.gateway.action')}
       </Link>
     ),

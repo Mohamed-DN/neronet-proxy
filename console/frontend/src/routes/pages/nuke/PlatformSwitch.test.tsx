@@ -51,7 +51,7 @@ describe('the switch that erases the platform', () => {
     const dialog = await screen.findByRole('dialog');
     // What is lost is read without opening anything.
     expect(dialog).toHaveTextContent(
-      /people, devices, rules and log of every organisation are erased for good, also under a legal hold/
+      /people, devices, rules and log of every organization are erased for good, also under a legal hold/
     );
     await expectNoAxeViolations(container);
 
@@ -76,7 +76,7 @@ describe('the switch that erases the platform', () => {
   it('says until when, and is turned off with the own password', async () => {
     const user = userEvent.setup();
     const { sent, now } = show(ON);
-    expect(await screen.findByText(/everything is erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/everything is erased on .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByText(/No administrator gets alerts/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
@@ -104,7 +104,7 @@ describe('the switch that erases the platform', () => {
     const user = userEvent.setup();
     show({ ...ON, reminder_heard: false, webhook_url_configured: true });
     expect(await screen.findByText(/nobody is warned before the deadline/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Turn on alerts' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('link', { name: 'Turn on alerts' })).toHaveAttribute('href', '/alerts/where');
     await user.click(screen.getByRole('button', { name: 'Change' }));
     expect(await screen.findByText('The address of before does not stay: write it again.')).toBeInTheDocument();
     const dialog = screen.getByRole('dialog');

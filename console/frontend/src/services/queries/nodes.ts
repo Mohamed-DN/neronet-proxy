@@ -89,7 +89,8 @@ export function fleetCounts(nodes: MeshNode[] | undefined, now = Date.now()): Fl
   const list = nodes ?? [];
   return {
     total: list.length,
-    reachable: list.filter((n) => isReachable(n, now)).length,
+    // A device that is blocked or waits for approval still reports in, and reaches nobody.
+    reachable: list.filter((n) => isReachable(n, now) && !n.is_quarantined).length,
     quarantined: list.filter((n) => Boolean(n.is_quarantined) && !holdOf(n)).length,
     waiting: waitingDevices(list).length,
     highRisk: list.filter((n) => typeof n.risk_score === 'number' && n.risk_score > 75).length
@@ -195,6 +196,16 @@ export function useSetKeyExpiry() {
   });
 }
 
+export function useSetRouterPort() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) =>
+      apiPut<{ node: MeshNode }>(`/nodes/${encodeURIComponent(id)}/router-port`, { on }),
+    // Waited for, so that the switch does not jump back before the new state is there.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
+  });
+}
+
 /** Asks a device for a new key. `signAgain` accepts that the owner has to sign the list of devices again. */
 export function useRotateKey() {
   const queryClient = useQueryClient();
@@ -249,7 +260,8 @@ export function useDevicePerson(id: string) {
 export function useSetDevicePerson(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (userId: string | null) => apiPut(`/nodes/${encodeURIComponent(id)}/person`, { user_id: userId }),
+    mutationFn: (choice: { user_id: string | null; signed_in?: true }) =>
+      apiPut(`/nodes/${encodeURIComponent(id)}/person`, choice),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.nodePerson(id) })
   });
 }

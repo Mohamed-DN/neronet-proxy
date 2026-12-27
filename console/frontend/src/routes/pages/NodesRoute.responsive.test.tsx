@@ -101,7 +101,7 @@ describe('Devices page: master-detail on a tablet', () => {
 
     const pane = await screen.findByRole('complementary', { name: 'Rome Gateway Alpha' });
     expect(within(pane).getByRole('heading', { level: 2, name: 'Rome Gateway Alpha' })).toBeInTheDocument();
-    expect(within(pane).getByText('Device security checks')).toBeInTheDocument();
+    expect(within(pane).getByText('Security')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
     // The open device is marked in the list.
     expect(within(list).getByRole('button', { name: /Rome Gateway Alpha/ })).toHaveAttribute('aria-current', 'true');
@@ -117,7 +117,7 @@ describe('Devices page: master-detail on a tablet', () => {
 
     expect(screen.getByTestId('where')).toHaveTextContent('/nodes/n-berlin');
     const pane = await screen.findByRole('complementary', { name: 'Berlin Relay Bravo' });
-    expect(await within(pane).findByText('Device security checks')).toBeInTheDocument();
+    expect(await within(pane).findByText('Security')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Devices' })).toBeInTheDocument();
   });
 
@@ -156,7 +156,7 @@ describe('Devices page: rows then a full-screen detail on a phone', () => {
 
     expect(screen.getByTestId('where')).toHaveTextContent('/nodes/n-rome');
     const detail = await screen.findByRole('region', { name: 'Rome Gateway Alpha' });
-    expect(await within(detail).findByText('Device security checks')).toBeInTheDocument();
+    expect(await within(detail).findByText('Security')).toBeInTheDocument();
     // The list and the page header are replaced, not shown beside the detail.
     expect(screen.queryByRole('list', { name: 'Devices' })).toBeNull();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Rome Gateway Alpha');
@@ -178,7 +178,7 @@ describe('Devices page: rows then a full-screen detail on a phone', () => {
     await screen.findByRole('list', { name: 'Devices' });
     const bar = container.querySelector('[data-sticky-actions]') as HTMLElement;
     expect(bar).not.toBeNull();
-    expect(within(bar).getByRole('button', { name: 'Add device' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Add a device' })).toBeInTheDocument();
     expect(bar.className).toContain('fixed');
   });
 });

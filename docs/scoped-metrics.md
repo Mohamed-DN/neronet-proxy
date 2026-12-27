@@ -17,8 +17,8 @@ The standard compartment tier excludes hidden compartments, including nodes that
 inherit a hidden default compartment. The root compartment tier remains a separate
 password-authenticated session capability; it does not remove tenant boundaries.
 
-These rules cover `/api/stats`, `/overview`, `/geo`, `/geo-matrix`, `/timeseries`
-and `/bandwidth`, plus node list/detail reads. They do not certify the authorization of other administration,
+These rules cover `/api/stats`, `/overview`, `/geo`, `/geo-matrix`, `/timeseries`,
+`/bandwidth` and `/past` ([ADR 0094](adr/0094-the-map-of-yesterday.md)), plus node list/detail reads. They do not certify the authorization of other administration,
 audit, recovery or session endpoints.
 
 ## History and rates

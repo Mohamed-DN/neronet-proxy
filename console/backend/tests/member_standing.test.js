@@ -261,7 +261,7 @@ describe('Blocking a person and replacing a lost authenticator', () => {
 
       const res = await member('ms-blocked', 'block', admin.token);
       assert.strictEqual(res.status, 200, JSON.stringify(res.body));
-      assert.deepStrictEqual(res.body, { held: [laptop.id], kept: [exit.id] });
+      assert.deepStrictEqual(res.body, { held: [laptop.id], kept: [exit.id], ended_keys: [] });
       assert.strictEqual(await beat(laptop), 403);
       assert.strictEqual(await beat(exit), 200, 'the network does not stop with them');
       assert.strictEqual((await as(blocked.token, 'get', '/api/auth/me')).status, 401);
@@ -372,6 +372,17 @@ describe('Blocking a person and replacing a lost authenticator', () => {
       await as(platform.token, 'put', '/api/users/ms-moves', { status: 'active' });
       assert.strictEqual((await add()).status, 201);
       assert.strictEqual((await user('ms-moves')).status, 'active');
+    });
+
+    it('answers an administrator with nothing of another organisation', async () => {
+      await person('ms-left-over');
+      const [here, there] = [await device('ms-left-over'), await device('ms-left-over')];
+      await pool.query("UPDATE nodes SET organization_id = 'org-ms-2' WHERE id = $1", [there.id]);
+      const res = await member('ms-left-over', 'block', owner.token);
+      assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+      assert.deepStrictEqual(res.body.held, [here.id]);
+      assert.ok(!JSON.stringify(res.body).includes(there.id));
+      assert.strictEqual(await beat(there), 403, 'it is stopped all the same');
     });
 
     it('is written down for each organisation without the devices of another', async () => {

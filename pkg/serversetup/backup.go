@@ -217,7 +217,7 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 	}
 	set := sets[len(sets)-1]
 	for _, args := range [][]string{
-		{"restore-db", "--replace"}, {"restore-volume", "--replace"}, {"restore-gateway", "--replace"}, {"verify-db"}, {"verify-volume"},
+		{"restore-db", "--close", "--replace"}, {"restore-volume", "--replace"}, {"restore-gateway", "--replace"}, {"verify-db"}, {"verify-volume"},
 	} {
 		if _, err := tool(Pipes{}, append(append([]string{"backup-restore"}, args...), "--set", set)...); err != nil {
 			return err
@@ -225,8 +225,14 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 	}
 	// As scripts/ops/restore.sh does: devices know higher version numbers than the backup, and nobody could check in to a
 	// dead man's switch meanwhile.
-	if _, err := tool(Pipes{}, "backup-restore", "settle-db", "--restored"); err != nil {
+	settled, err := tool(Pipes{}, "backup-restore", "settle-db", "--restored")
+	if err != nil {
 		return err
+	}
+	// What was closed after the backup is open again, and nobody else says so.
+	if at, err := time.Parse("20060102T150405Z", set); err == nil {
+		log := shorten(hideSecrets(i.Dir, settled))
+		i.set(func(st *Status) { st.Note, st.Log = &Problem{Code: "restored", Detail: at.Format(time.RFC3339)}, log })
 	}
 	if err := i.start(ctx, s); err != nil {
 		return err

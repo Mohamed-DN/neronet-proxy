@@ -386,5 +386,58 @@ describe('WP-103: Node Identity and Authentication v2', () => {
       assert.strictEqual(hb3.status, 200);
       assert.strictEqual(hb3.body.acknowledged, true);
     });
+
+    it('stops renewing a credential whose node has not proved its key for a day, until it does', async () => {
+      const pak = await PreAuthKeyService.createPreAuthKey({ ownerId: adminUser.id, preApproved: true });
+      const kp = generateCurve25519Keypair();
+      const enrolled = await enrollNode(kp, pak.secret);
+      const nodeId = enrolled.regRes.body.assigned_node_id;
+      const beat = (credential) =>
+        request(app)
+          .post('/v4/control/heartbeat')
+          .set('Authorization', `Bearer ${credential}`)
+          .send({ node_id: nodeId });
+      // Hours pass for every credential of the node.
+      const pass = (hours) =>
+        dbHelper.pool.query(
+          `UPDATE node_credentials SET expires_at = expires_at - make_interval(hours => $2),
+             proved_at = proved_at - make_interval(hours => $2) WHERE node_id = $1`,
+          [nodeId, hours]
+        );
+      const live = async () => {
+        const { rows } = await dbHelper.pool.query(
+          `SELECT EXTRACT(EPOCH FROM expires_at - proved_at)::float8 / 3600 AS ends FROM node_credentials
+            WHERE node_id = $1 AND revoked_at IS NULL`,
+          [nodeId]
+        );
+        assert.strictEqual(rows.length, 1);
+        return rows[0].ends;
+      };
+
+      await pass(17);
+      const renewed = await beat(enrolled.regRes.body.credential);
+      const held = renewed.body.new_credential;
+      assert.ok(held);
+      const ends = await live();
+      assert.ok(ends >= 29.99 && ends <= 36.01, `ends ${ends} hours after the proof`);
+      assert.strictEqual((await beat(held)).body.new_credential, undefined, 'not again at the next heartbeat');
+
+      await pass(12);
+      const late = await beat(held);
+      assert.strictEqual(late.status, 200);
+      assert.strictEqual(late.body.new_credential, undefined, 'in anybody’s hands it buys no other');
+      await pass(8);
+      const ended = await beat(held);
+      assert.strictEqual(ended.status, 401);
+      assert.strictEqual(ended.body.code, undefined, 'not the answer to a node that is out of the mesh');
+
+      const again = await enrollNode(kp, '');
+      assert.strictEqual(again.regRes.status, 200);
+      assert.strictEqual(again.regRes.body.assigned_node_id, nodeId);
+      assert.strictEqual(again.regRes.body.overlay_ipv4, enrolled.regRes.body.overlay_ipv4);
+      assert.strictEqual((await beat(again.regRes.body.credential)).status, 200);
+      await pass(13);
+      assert.ok((await beat(again.regRes.body.credential)).body.new_credential, 'a new proof starts a new day');
+    });
   });
 });

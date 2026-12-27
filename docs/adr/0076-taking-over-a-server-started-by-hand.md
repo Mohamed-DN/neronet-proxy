@@ -28,6 +28,11 @@ People have servers at home, where the power goes. A change of this kind must no
      switched off, and switched on again when the old server comes back. The guide goes on showing their names.
 3. **Whatever fails gives the old server back**, with the restart policies and units it had. The same happens when the
    program is closed. After a cut the guide does it as soon as it is opened.
+   Nothing that people did is lost on that way: until the old server cannot start any more, the new one is on trial. It
+   answers its own gateway, which has to be seen working, tells everybody else to try again in a few minutes, and by
+   itself does no more than end access whose time is over. The word `trial` in the file `closed` of its data says so (the file of ADR 0078), and `checked`
+   opens it, without a new start. From then on a fault does not go back: the guide, opened again, goes on. A cut between
+   the last step and the opening leaves the gateway working and the site closed until the guide is opened.
 4. **The containers say how the server was started.** Settings can come from `.env`, the shell or a script, so they are
    read from the environment and the ports of the running containers, through the same Compose files that passed them in.
    Every way in stays: the ports, the proxy in front, AmneziaWG, the tunnel for strict networks. Compose files of the

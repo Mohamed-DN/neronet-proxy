@@ -20,7 +20,7 @@ const ADVANCED = ['add.strict.'];
 
 /**
  * The names of the three access methods are the words the owner chose (ADR 0036): they say
- * "VPN" and "porta 443" on purpose, because the person recognises the situation by them. Only
+ * "VPN" and "porta 443" on purpose, because the person recognizes the situation by them. Only
  * these titles; the sentence under each stays free of the words.
  */
 const NAMED_SITUATIONS = /^add\.method\.[a-z-]+\.title$/;

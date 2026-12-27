@@ -4,7 +4,7 @@ import type { Platform } from './platform';
 /** Where neronet-desk shows a screen in the browser. Another port is a remote desktop program of another kind. */
 export const SCREEN_PORT = 7610;
 
-type Granted = Extract<MyService, { granted: true }>;
+type Granted = Pick<Extract<MyService, { granted: true }>, 'kind' | 'host' | 'port' | 'folder' | 'at_home'>;
 
 /** The page a service opens in the browser, or null when it is not a page. */
 export function pageOf({ kind, host, port, at_home: atHome }: Granted): string | null {

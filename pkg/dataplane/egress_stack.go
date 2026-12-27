@@ -52,6 +52,8 @@ type egressStack struct {
 	exitClient func(netip.Addr) (EgressVia, bool)
 	// visibility returns, for a source device, the filter for the mesh names it may learn.
 	visibility func(src netip.Addr) dns.Visible
+	// isPass says whether a source device is a pass, which gets no names from outside.
+	isPass func(src netip.Addr) bool
 	// homeNames changes an answer from outside for a device that may open a service at a home address (ADR 0067).
 	homeNames func(query, answer []byte, src netip.Addr, ask func([]byte) ([]byte, error)) []byte
 

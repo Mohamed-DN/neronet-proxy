@@ -330,18 +330,29 @@ async function teardownSession(instanceId, actor) {
 }
 
 /**
- * Lists all registered custom domains.
+ * Lists the custom domains of the actor; the platform super-admin sees all of them.
  */
 async function listCustomDomains(actor) {
   let rows = [];
   if (isPostgres()) {
     const pool = getPgPool();
-    const res = await pool.query('SELECT * FROM custom_domains ORDER BY created_at ASC');
-    rows = res.rows;
+    if (actor && actor.role === 'super-admin') {
+      const res = await pool.query('SELECT * FROM custom_domains ORDER BY created_at ASC');
+      rows = res.rows;
+    } else if (actor) {
+      const res = await pool.query('SELECT * FROM custom_domains WHERE user_id = $1 ORDER BY created_at ASC', [
+        actor.id
+      ]);
+      rows = res.rows;
+    }
   } else {
     const db = getDatabase();
     ensureCloudPcSchema(db);
-    rows = db.prepare('SELECT * FROM custom_domains ORDER BY created_at ASC').all();
+    if (actor && actor.role === 'super-admin') {
+      rows = db.prepare('SELECT * FROM custom_domains ORDER BY created_at ASC').all();
+    } else if (actor) {
+      rows = db.prepare('SELECT * FROM custom_domains WHERE user_id = ? ORDER BY created_at ASC').all(actor.id);
+    }
   }
 
   return rows.map((r) => ({
@@ -351,7 +362,6 @@ async function listCustomDomains(actor) {
     cloud_pc_id: r.cloud_pc_id,
     user_id: r.user_id,
     sso_enabled: Boolean(r.sso_gateway_enabled),
-    otp_secret: r.otp_secret,
     created_at: r.created_at
   }));
 }

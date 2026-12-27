@@ -1,3 +1,4 @@
+// @vitest-environment-options { "url": "https://console.example.org/" }
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,6 +18,7 @@ const SPACE: ManagedSpace = {
   failure: null,
   used_bytes: 0,
   created_at: '2026-12-24T10:00:00Z',
+  number: 1900000000,
   user_id: 'usr-anna',
   username: 'anna',
   reason: ''
@@ -87,7 +89,7 @@ describe('FileServers', () => {
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Add a file server' }));
     expect(await screen.findByText(TOKEN)).toBeInTheDocument();
-    expect(screen.getByText(/nerofs-spaces connect http/)).toBeInTheDocument();
+    expect(screen.getByText('sudo nerofs-spaces connect https://console.example.org')).toBeInTheDocument();
     expect(sent()).toEqual([
       [
         'POST',
@@ -106,7 +108,7 @@ describe('FileServers', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.getByText(TOKEN)).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
-    await userEvent.click(screen.getByRole('button', { name: 'I have done it' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.queryByText(TOKEN)).toBeNull();
     await waitFor(() => expect(held()).toBe(0));
   });
@@ -124,7 +126,7 @@ describe('FileServers', () => {
     expect(await screen.findByText('anna waits for a new password for the space anna on Home')).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs-smb-bridge space-password anna')).toBeInTheDocument();
     await expectNoAxeViolations(sent.container);
-    await userEvent.click(screen.getByRole('button', { name: 'I have done it' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-1/new-password', null]]));
   });
 
@@ -132,9 +134,43 @@ describe('FileServers', () => {
     const closed: ManagedSpace = { ...SPACE, status: 'closed' };
     const failed: ManagedSpace = { ...SPACE, id: 'spc-2', name: 'ben', status: 'failed', failure: 'total_reached' };
     const sent = renderWith([{ ...SERVER, spaces: [closed, failed] }]);
-    expect(await screen.findByText(/^sudo nerofs space open anna && /)).toBeInTheDocument();
+    expect(await screen.findByText(/^sudo nerofs space open anna --id 1900000000 && /)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/spc-2/request', null]]));
+  });
+
+  it('says what is left to do by hand, and whose a space was', async () => {
+    const stuck: ManagedSpace = {
+      ...SPACE,
+      status: 'closing',
+      stuck: true,
+      refused: { kind: 'close', why: 'not_ours' }
+    };
+    const missing: ManagedSpace = {
+      ...SPACE,
+      id: 'spc-2',
+      name: 'old',
+      status: 'closed',
+      missing: true,
+      user_id: null
+    };
+    const sent = renderWith([{ ...SERVER, spaces: [stuck, missing] }]);
+    expect(await screen.findByText('sudo nerofs space close anna --id 1900000000')).toBeInTheDocument();
+    expect(screen.getByText(/NeroNet cannot close it/)).toBeInTheDocument();
+    expect(screen.getByText(/does not know it any more/)).toBeInTheDocument();
+    expect(screen.getByText(/anna, account deleted/)).toBeInTheDocument();
+    expect(screen.queryByText(/How to open it again/)).toBeNull();
+    const [first] = screen.getAllByRole('button', { name: 'Remove from the list' });
+    await userEvent.click(first!);
+    expect(sent()).toEqual([['DELETE', '/spc-1/request', null]]);
+    await expectNoAxeViolations(sent.container);
+  });
+
+  it('shows how to close what is open there and unknown here', async () => {
+    const { container } = renderWith([{ ...SERVER, unknown: [{ number: 1900000005, name: 'bruno' }] }]);
+    expect(await screen.findByText(/NeroNet does not know them/)).toBeInTheDocument();
+    expect(screen.getByText('sudo nerofs space close bruno --id 1900000005')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 
   it('asks for the own password only when the place changes', async () => {
@@ -176,6 +212,27 @@ describe('FileServers', () => {
     expect(await screen.findByText('anna: 1 space without a yes, up to 50 GB')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Take the right away from anna' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/providers/spp-1/people/usr-anna', null]]));
+  });
+
+  it('refuses a right of spaces without a size, or the other way round', async () => {
+    const sent = renderWith([SERVER]);
+    await userEvent.click(await screen.findByRole('button', { name: /^Add a person/ }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.click(dialog.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('option', { name: 'ben' }));
+    const [count, size] = [/^Spaces/, /^GB/].map((name) => dialog.getByRole('textbox', { name }));
+    const save = dialog.getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    await userEvent.clear(count!);
+    await userEvent.type(count!, '1');
+    expect(save).toBeDisabled();
+    expect(size).toHaveAccessibleDescription('Put 0 in both fields, or in neither.');
+    await userEvent.clear(size!);
+    await userEvent.type(size!, '20');
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(sent()).toEqual([['PUT', '/providers/spp-1/people/usr-ben', { free_spaces: 1, free_gib: 20 }]])
+    );
   });
 
   it('shows an auditor everything and no buttons', async () => {

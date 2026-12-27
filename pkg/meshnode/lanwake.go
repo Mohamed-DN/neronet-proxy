@@ -28,7 +28,13 @@ import (
 // LANWakeCapability tells the control plane that this node can wake a thing of its network.
 const LANWakeCapability = "lan-wake-v1"
 
+// LANWakeNowCapability tells the control plane that this node also wakes one when it is told to, with no visitor there.
+const LANWakeNowCapability = "lan-wake-now-v1"
+
 const (
+	// maxWakePorts bounds what one answer of the control plane can have this node wake.
+	maxWakePorts = 8
+
 	// lanWakeTime is how long a visitor waits for a computer to start. Starting from nothing takes about a minute.
 	lanWakeTime = 90 * time.Second
 	// lanWakeEvery is the time between two packets to one thing, lanWakeLook between two looks whether it is up.
@@ -158,6 +164,26 @@ func (w *lanWaker) up(ctx context.Context, host netip.Addr, dial func(context.Co
 		if err == nil || !sleepCtx(ctx, lanWakeLook) {
 			return c, err
 		}
+	}
+}
+
+// wakePorts wakes the things that these ports of the node lead to, when somebody told the control plane to. It wakes what a
+// visitor would, and does not hold up the heartbeat it came with.
+func (h *netmapHolder) wakePorts(ctx context.Context, ports []uint16) {
+	m := h.get()
+	if m == nil {
+		return
+	}
+	for _, port := range ports[:min(len(ports), maxWakePorts)] {
+		share, open, ok := m.lan.on(port)
+		if !ok || !open || !share.Wake {
+			continue
+		}
+		go func() {
+			if c, err := m.lan.visit(ctx, share); err == nil {
+				_ = c.Close()
+			}
+		}()
 	}
 }
 

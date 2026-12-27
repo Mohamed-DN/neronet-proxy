@@ -1,0 +1,504 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ClientTransport": {
+      "properties": {
+        "method": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "since_unix": {
+          "type": "integer",
+          "maximum": 9007199254740991,
+          "minimum": 0
+        },
+        "udp_failed_reason": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "exit_state": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "method",
+        "since_unix"
+      ]
+    },
+    "DoorPageState": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z_]+$"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{64})?$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "state"
+      ]
+    },
+    "DoorRequest": {
+      "properties": {
+        "public_key": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9+/]+=*$"
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9+/]+=*$"
+        },
+        "in_use": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^([0-9a-f]{64})?$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "public_key",
+        "signature"
+      ]
+    },
+    "EndpointDesc": {
+      "oneOf": [
+        {
+          "properties": {
+            "ip_address": {
+              "type": "string"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "protocol": {
+              "type": "string"
+            },
+            "is_stun_discovered": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "ip_address",
+            "port"
+          ]
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "LANShareState": {
+      "properties": {
+        "port": {
+          "type": "integer",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-z_]+$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "port",
+        "state"
+      ]
+    },
+    "NameFilterState": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "on",
+            "loading",
+            "old",
+            "failed",
+            "silent",
+            "refused"
+          ]
+        },
+        "entries": {
+          "type": "integer",
+          "maximum": 3000000,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "state"
+      ]
+    },
+    "NativeTelemetry": {
+      "properties": {
+        "version": {
+          "type": "integer"
+        },
+        "session_id": {
+          "type": "string"
+        },
+        "sequence": {
+          "type": "string"
+        },
+        "counter_epoch": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "traffic_available": {
+          "type": "boolean"
+        },
+        "rx_bytes": {
+          "type": "string"
+        },
+        "tx_bytes": {
+          "type": "string"
+        },
+        "memory_runtime_sys_bytes": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "session_id",
+        "sequence",
+        "counter_epoch",
+        "source",
+        "traffic_available",
+        "memory_runtime_sys_bytes"
+      ]
+    },
+    "PeerAttestation": {
+      "properties": {
+        "node_id": {
+          "type": "string"
+        },
+        "os_name": {
+          "type": "string"
+        },
+        "os_version": {
+          "type": "string"
+        },
+        "client_version": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string"
+        },
+        "asn": {
+          "type": "integer"
+        },
+        "disk_encrypted": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "firewall_active": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "is_rootless": {
+          "type": "boolean"
+        },
+        "timestamp_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "node_id",
+        "os_name",
+        "os_version",
+        "client_version",
+        "country_code",
+        "asn",
+        "disk_encrypted",
+        "firewall_active",
+        "is_rootless",
+        "timestamp_utc"
+      ]
+    },
+    "PeerPathObservation": {
+      "properties": {
+        "peer_id": {
+          "type": "string"
+        },
+        "transport": {
+          "type": "string"
+        },
+        "relay_id": {
+          "type": "string"
+        },
+        "last_handshake_unix": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wg_rx_bytes": {
+          "type": "string"
+        },
+        "wg_tx_bytes": {
+          "type": "string"
+        },
+        "observed_at_unix": {
+          "type": "integer"
+        },
+        "state": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rtt_ms": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rtt_observed_at_unix": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "peer_id",
+        "last_handshake_unix",
+        "wg_rx_bytes",
+        "wg_tx_bytes",
+        "observed_at_unix",
+        "state",
+        "rtt_ms"
+      ]
+    },
+    "RelayHome": {
+      "properties": {
+        "relay_id": {
+          "type": "string"
+        },
+        "observed_at_unix": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "relay_id",
+        "observed_at_unix"
+      ]
+    },
+    "StorageProblem": {
+      "properties": {
+        "code": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "severity": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "since": {
+          "type": "integer",
+          "maximum": 9007199254740991,
+          "minimum": 0
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "code",
+        "severity",
+        "since",
+        "subject"
+      ]
+    },
+    "StorageReport": {
+      "properties": {
+        "server": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "age_seconds": {
+          "type": "integer",
+          "maximum": 7200,
+          "minimum": 0
+        },
+        "open": {
+          "items": {
+            "$ref": "#/$defs/StorageProblem"
+          },
+          "type": "array",
+          "maxItems": 256
+        },
+        "ends": {
+          "type": "string",
+          "enum": [
+            "off",
+            "stopped"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "server",
+        "age_seconds",
+        "open"
+      ]
+    }
+  },
+  "$comment": "DO NOT EDIT. Generated by 'go run ./cmd/contractgen' from Go struct tags in pkg/control/types.go.",
+  "properties": {
+    "telemetry": {
+      "$ref": "#/$defs/NativeTelemetry"
+    },
+    "node_id": {
+      "type": "string"
+    },
+    "sequence_num": {
+      "type": "integer"
+    },
+    "endpoints": {
+      "items": {
+        "$ref": "#/$defs/EndpointDesc"
+      },
+      "type": "array"
+    },
+    "active_circuits": {
+      "type": "integer"
+    },
+    "tx_bytes_sec": {
+      "type": "integer"
+    },
+    "rx_bytes_sec": {
+      "type": "integer"
+    },
+    "cpu_usage_pct": {
+      "type": "integer"
+    },
+    "memory_usage_mb": {
+      "type": "integer"
+    },
+    "battery_level_pct": {
+      "type": "integer"
+    },
+    "on_battery_power": {
+      "type": "boolean"
+    },
+    "rtt_ms": {
+      "type": "integer"
+    },
+    "posture": {
+      "$ref": "#/$defs/PeerAttestation"
+    },
+    "transport_report_version": {
+      "type": "string"
+    },
+    "relay_homes": {
+      "items": {
+        "$ref": "#/$defs/RelayHome"
+      },
+      "type": "array"
+    },
+    "peer_paths": {
+      "items": {
+        "$ref": "#/$defs/PeerPathObservation"
+      },
+      "type": "array"
+    },
+    "client_transport": {
+      "$ref": "#/$defs/ClientTransport"
+    },
+    "lan_shares": {
+      "items": {
+        "$ref": "#/$defs/LANShareState"
+      },
+      "type": "array",
+      "maxItems": 64
+    },
+    "door_pages": {
+      "items": {
+        "$ref": "#/$defs/DoorPageState"
+      },
+      "type": "array",
+      "maxItems": 256
+    },
+    "door_request": {
+      "$ref": "#/$defs/DoorRequest"
+    },
+    "name_filter": {
+      "$ref": "#/$defs/NameFilterState"
+    },
+    "storage": {
+      "items": {
+        "$ref": "#/$defs/StorageReport"
+      },
+      "type": "array",
+      "maxItems": 4
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "node_id"
+  ]
+}

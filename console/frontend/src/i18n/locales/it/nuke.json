@@ -4,7 +4,7 @@
   "refresh": "Aggiorna",
   "tabs": {
     "label": "Sezioni",
-    "dualAuth": "Richieste da approvare",
+    "dualAuth": "Richieste",
     "legalHolds": "Blocchi legali",
     "deadManSwitch": "Conto alla rovescia"
   },
@@ -18,13 +18,11 @@
     "unknown": "Non noto",
     "legalHolds": "Blocchi legali attivi",
     "holdsBlocked": "Cancellazioni bloccate dalla legge",
-    "noHolds": "Nessun blocco attivo",
     "dualAuthGate": "Richieste in attesa",
     "pendingAuth": "In attesa del secondo amministratore",
-    "allClear": "Nessuna azione richiesta",
     "deadManSwitch": "Conto alla rovescia",
     "armed": "Attivo e in controllo",
-    "disarmed": "Inattivo"
+    "disarmed": "Spento"
   },
   "scope": {
     "organization": "Dati di una organizzazione",
@@ -38,10 +36,10 @@
     "releasedHolds": "Blocchi tolti"
   },
   "dualAuth": {
-    "bannerTitle": "Serve sempre un secondo amministratore",
+    "bannerTitle": "Due amministratori",
     "bannerText": "Ogni cancellazione richiede due amministratori diversi. Chi la propone non può approvarla. Un blocco legale attivo impedisce qualunque cancellazione.",
     "requestBtn": "Richiedi la cancellazione",
-    "searchPlaceholder": "Cerca per organizzazione, chi l'ha chiesta, stato...",
+    "searchPlaceholder": "Cerca richieste",
     "caption": "Richieste di cancellazione",
     "columns": {
       "target": "Cosa cancellare",
@@ -92,7 +90,7 @@
       "execute": "Cancella i dati per sempre"
     },
     "inspect": {
-      "title": "Dettagli della richiesta di cancellazione",
+      "title": "Richiesta",
       "id": "Numero della richiesta",
       "target": "Cosa cancellare",
       "initiator": "Richiesta da",
@@ -110,10 +108,10 @@
     "rejectDefaultReason": "Rifiutata da un amministratore dalla console."
   },
   "legalHolds": {
-    "bannerTitle": "Blocchi legali: i dati non si cancellano",
+    "bannerTitle": "Blocchi legali",
     "bannerText": "Un blocco legale impedisce a chi sta nell’organizzazione di cancellarne i dati. Lo toglie solo chi è autorizzato. Non ferma la cancellazione di tutto il server.",
     "imposeBtn": "Applica un blocco legale",
-    "searchPlaceholder": "Cerca per organizzazione, motivo, numero del blocco...",
+    "searchPlaceholder": "Cerca blocchi",
     "caption": "Blocchi legali",
     "columns": {
       "id": "Numero del blocco",
@@ -153,8 +151,8 @@
     }
   },
   "dms": {
-    "emergencyTitle": "Cancellazione immediata di tutta la rete",
-    "emergencyBtn": "Cancella tutti i dati ora",
+    "emergencyTitle": "Cancellazione immediata",
+    "emergencyBtn": "Cancella tutti i dati",
     "emergencyModal": {
       "title": "Cancellare tutti i dati della rete?",
       "warning": "I dati di tutte le organizzazioni verranno eliminati, anche quelli sotto blocco legale. Le copie di sicurezza già fatte restano. Non si può annullare.",
@@ -185,7 +183,7 @@
     "reasonRequired": "Inserisci il motivo legale o il numero dell'ordine."
   },
   "switch": {
-    "title": "Cancella tutto se nessuno conferma",
+    "title": "Cancellazione automatica",
     "hint": "Se nessun amministratore della piattaforma conferma in tempo di esserci, il server si svuota da solo. Il tempo in cui il server è spento non conta.",
     "off": "Spento",
     "on": "Attivo",
@@ -199,7 +197,7 @@
     "wrong": "La frase non è giusta.",
     "confirm": "Ci sono",
     "confirmed": "Fatto: il conto è ripartito.",
-    "turnOn": "Attiva",
+    "turnOn": "Accendi",
     "change": "Cambia",
     "turnOff": "Spegni",
     "every": "Conferma almeno ogni",

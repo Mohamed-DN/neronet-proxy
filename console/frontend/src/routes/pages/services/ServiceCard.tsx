@@ -1,8 +1,9 @@
-import { Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { Link2, Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from '../../../i18n/format';
+import { hoursWords } from '../../../i18n/hours';
 import type { NetworkService, ServiceAccess } from '../../../services/queries/services';
 import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../ui';
 import { HomeDetails } from './HomeDetails';
@@ -30,6 +31,7 @@ function troubleOf(t: TFunction<'services'>, access: ServiceAccess): string | nu
           : 'trouble.noOther'
     );
   }
+  if (access.outside_hours) return null;
   if (access.kept_out_by_rule) {
     return access.kept_out_by_rule.description
       ? t('trouble.namedRule', { rule: access.kept_out_by_rule.description })
@@ -46,11 +48,24 @@ export interface ServiceCardProps {
   onEdit: () => void;
   onRemove: () => void;
   onWithdraw: (access: ServiceAccess) => void;
+  /** Opens the page to somebody with a link; absent where that is not this person's, or not known to the server. */
+  onLink?: () => void;
+  /** The links that run (ADR 0092). */
+  links?: React.ReactNode;
 }
 
 /** One service: what it is, where it runs, and everybody who may use it. */
-export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWithdraw }: ServiceCardProps) {
-  const { t, i18n } = useTranslation('services');
+export function ServiceCard({
+  service,
+  mayDecide,
+  onGive,
+  onEdit,
+  onRemove,
+  onWithdraw,
+  onLink,
+  links
+}: ServiceCardProps) {
+  const { t, i18n } = useTranslation(['services', 'links']);
   return (
     <Card data-testid={`service-${service.id}`}>
       <CardHeader
@@ -109,12 +124,6 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
             {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
           </p>
         )}
-      {service.host && Boolean(service.outdated?.length) && (
-        <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {t('card.nameWaits', { devices: service.outdated?.join(', ') })}
-        </p>
-      )}
       {service.home_address && <SameAddress service={service} />}
       {service.home_address && Boolean(service.home_address_waits?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
@@ -157,6 +166,12 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
                         : t('card.noEnd')}
                     </span>
                   </p>
+                  {access.hours && (
+                    <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
+                      {hoursWords(i18n.language, access.hours)}
+                      {access.outside_hours && <Badge>{t('hours.closed')}</Badge>}
+                    </p>
+                  )}
                   {trouble && (
                     <p className="mt-0.5 flex items-start gap-1.5 text-caption text-warning">
                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -183,11 +198,20 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         </ul>
       )}
       {mayDecide && (
-        <Button className="mt-2" size="sm" icon={UserPlus} onClick={onGive}>
-          {t('access.give')}
-          <span className="sr-only">: {service.name}</span>
-        </Button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" icon={UserPlus} onClick={onGive}>
+            {t('access.give')}
+            <span className="sr-only">: {service.name}</span>
+          </Button>
+          {onLink && service.page?.open && (
+            <Button size="sm" icon={Link2} onClick={onLink}>
+              {t('make', { ns: 'links' })}
+              <span className="sr-only">: {service.name}</span>
+            </Button>
+          )}
+        </div>
       )}
+      {links}
     </Card>
   );
 }

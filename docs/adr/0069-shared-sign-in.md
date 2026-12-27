@@ -39,7 +39,9 @@ two devices of the same person spend each other's.
 7. **A connected person comes in through the shared sign-in only**, unless the administrator allows their password here as
    well: a block there would otherwise not close this way. An owner and an administrator of the platform always keep their
    password, so that NeroNet opens when the sign-in is away. This holds for sessions too: one that began with the password
-   gets no new token while the password is closed.
+   gets no new token while the password is closed. A no of the shared sign-in to one account holds on when the connection is
+   turned off: an administrator who wants that person in disconnects them. Removing the connection forgets every no, and the
+   page says how many people that lets back in with their password.
 8. **Disconnecting gives back the role from before**, if that was the lower one, and ends the sessions that came through it.
    Removing the whole connection does the same for everybody at once. An account that the shared sign-in made has no role
    from before: given a password and disconnected, it keeps the role it has at that moment. The administrator who does that
@@ -51,6 +53,21 @@ two devices of the same person spend each other's.
 10. **Fresh means that the provider says so.** Where somebody without a password here has to have signed in just now, the
     `auth_time` of the shared sign-in decides. Without that claim it is unknown when they were last asked, and unknown is
     not fresh: they are told to sign in again.
+
+11. **Whoever comes for the first time is asked first** (added on 26 December 2026). An account made at once would be a second, empty one for
+    somebody who has one here, and theirs could not be connected any more. So while anybody here has a password and is not connected,
+    nothing is made: the page says that it is the first time. They sign in with their password and connect the two, or say
+    that they are new. Somebody new is called as in NeroID (`preferred_username`), or by the first part of their
+    address, while that is free; a name differs from
+    another by more than capital letters.
+12. **An open page renews from the tenth minute**, again every minute while this server does not answer, and sooner when the server says that the last
+    yes is about to run out. A short restart of the provider does not end
+    the session of a page that is open.
+13. **A link from NeroID may start the sign-in by itself** (added on 26 December 2026): `/entra?a=me` opens **My devices**, `/entra?a=dispositivo`
+    the page that adds a device. These two words are all it understands; anything else is the ordinary sign-in page. The address names no
+    person and holds no code, so whoever comes in is whoever NeroID knows in that browser. With a session open it starts nothing and goes to
+    the page. It leaves for NeroID once in each tab, so that a refusal there cannot go round for ever. The pages that add a device
+    say whose it becomes; "Not you?" signs out here and makes NeroID ask who it is.
 
 ## Consequences
 

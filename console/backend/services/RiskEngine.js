@@ -13,8 +13,7 @@
 
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
-const { publishTopologyEvent } = require('../db/valkey');
-const { broadcastNodeEvent } = require('./TopologySync');
+const { broadcastNodeEvent, publishTopologyEvent } = require('./TopologySync');
 const { bumpNetmap } = require('./AclEngine');
 const RevocationEngine = require('./RevocationEngine');
 const logger = require('../utils/logger');

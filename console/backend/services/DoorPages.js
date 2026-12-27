@@ -139,6 +139,11 @@ async function chooseDoor(organizationId, nodeId, { seesHidden }) {
     if (!devices.some((d) => d.id === nodeId)) {
       throw refuse(409, 'not_a_door', 'this device does not run the program that opens pages over https');
     }
+    const { rowCount } = await getPgPool().query(
+      'SELECT 1 FROM organizations WHERE id = $1 AND entrance_node_id = $2',
+      [organizationId, nodeId]
+    );
+    if (rowCount > 0) throw refuse(409, 'same_machine', 'this device takes visitors from the Internet (ADR 0092)');
   }
   const { rows } = await getPgPool().query(
     `UPDATE organizations o SET door_node_id = $2::text,

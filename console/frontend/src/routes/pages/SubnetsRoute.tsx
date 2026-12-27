@@ -426,16 +426,11 @@ export function SubnetsRoute() {
                       <Button variant="secondary" size="sm" icon={UserPlus} onClick={() => openAdd(c)}>
                         {t('addDevices')}
                       </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={Link2}
-                        onClick={() => openConnect(c)}
-                        disabled={!canConnect}
-                      >
-                        {t('connectTo')}
-                      </Button>
-                      {!canConnect && <span className="self-center text-caption text-muted">{t('connectNone')}</span>}
+                      {canConnect && (
+                        <Button variant="secondary" size="sm" icon={Link2} onClick={() => openConnect(c)}>
+                          {t('connectTo')}
+                        </Button>
+                      )}
                       {!isDefault(c) && (
                         <Button variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(c)}>
                           {t('remove')}

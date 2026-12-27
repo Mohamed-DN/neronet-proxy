@@ -316,8 +316,17 @@ func (i *Installer) run(ctx context.Context, task string, do func(context.Contex
 }
 
 func (i *Installer) install(ctx context.Context, s Settings, a Account) error {
+	begun := i.Status().Record != nil
 	if err := i.prepare(ctx, s, nil); err != nil {
 		return err
+	}
+	if begun {
+		// Bringing a server here may have been cut in the middle. It would start closed (docker/backup/neronet-backup.sh).
+		i.step("start")
+		if _, err := i.compose(ctx, s, "--profile", "restore", "run", "--rm", "--no-deps", "--no-TTY", "--entrypoint", "sh", "backup-restore", "-c",
+			"! grep -qx restoring /source/backend_data/closed 2>/dev/null || { echo 'A backup was being restored here and that did not end. Bring the server here again with the backup.' >&2; exit 1; }"); err != nil {
+			return err
+		}
 	}
 	if err := i.start(ctx, s); err != nil {
 		return err

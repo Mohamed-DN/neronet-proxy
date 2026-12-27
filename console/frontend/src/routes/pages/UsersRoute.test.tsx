@@ -122,7 +122,7 @@ function renderUsers(initialEntries = ['/users'], orgRole = 'super-admin') {
     </AuthContext.Provider>
   );
   // The page opens on the people of the network; the accounts of the whole platform are the next step.
-  if (orgRole === 'super-admin') fireEvent.mouseDown(screen.getByRole('tab', { name: /All accounts/ }), { button: 0 });
+  if (orgRole === 'super-admin') fireEvent.mouseDown(screen.getByRole('tab', { name: /^Accounts/ }), { button: 0 });
   return view;
 }
 
@@ -209,6 +209,19 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
           return jsonResponse({ user: targetUser });
         }
 
+        if (url.endsWith('/api/spaces')) {
+          return jsonResponse({
+            providers: [
+              {
+                spaces: [
+                  { user_id: 'usr-compliance', status: 'closed' },
+                  { user_id: 'usr-node-ops', status: 'waiting' }
+                ]
+              }
+            ]
+          });
+        }
+
         // 7. GET /api/organizations
         if (url.includes('/api/organizations') && method === 'GET') {
           return jsonResponse({ organizations: orgsState });
@@ -267,7 +280,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
 
     // Click "Provision User" button
-    const provisionBtn = screen.getByRole('button', { name: /add a person/i });
+    const provisionBtn = screen.getByRole('button', { name: /create an account/i });
     await user.click(provisionBtn);
 
     // Dialog title should appear
@@ -311,7 +324,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
         })
       );
     });
-    await user.click(screen.getByRole('button', { name: /add a person/i }));
+    await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.type(await screen.findByPlaceholderText(/operator_alpha/i), 'second_admin');
     await user.type(
       screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
@@ -501,7 +514,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /add a person/i }));
+    await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.click(await screen.findByRole('combobox', { name: 'Role' }));
 
     const options = await screen.findAllByRole('option');
@@ -511,11 +524,11 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
   it('9. Only a platform administrator can add users, and an administrator reads why', async () => {
     renderUsers(['/users'], 'admin');
 
-    // The accounts of every organisation are refused to them, so the page opens on the people of their own.
-    expect(await screen.findByRole('tab', { name: 'People in the network' })).toHaveAttribute('aria-selected', 'true');
+    // The accounts of every organization are refused to them, so the page opens on the people of their own.
+    expect(await screen.findByRole('tab', { name: 'In the network' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: /all accounts/i })).not.toBeInTheDocument();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
-    expect(screen.queryByRole('button', { name: /add a person/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /create an account/i })).not.toBeInTheDocument();
     expect(screen.getByText('Only an administrator of the platform can create accounts.')).toBeInTheDocument();
   });
 
@@ -531,7 +544,21 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete the account of auditor_bob?')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('This cannot be undone');
+    await waitFor(() => expect(dialog).toHaveTextContent('the files stay on the file server'));
     expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('10b. Files that stay are named only where somebody has some', async () => {
+    const user = userEvent.setup();
+    renderUsers();
+    await waitFor(() => expect(screen.getByText('mesh_operator')).toBeInTheDocument());
+    await user.click(nth(screen.getAllByRole('button', { name: /delete the account/i }), 1));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('mesh_operator');
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/api/spaces'))).toBe(true)
+    );
+    expect(dialog).not.toHaveTextContent('the files stay on the file server');
   });
 
   it('11. A new account needs a starting password, so no default password is sent', async () => {
@@ -539,7 +566,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /add a person/i }));
+    await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.type(screen.getByPlaceholderText(/operator_alpha/i), 'new_field_operator');
 
     expect(screen.getByRole('button', { name: /create the account/i })).toBeDisabled();
@@ -555,9 +582,9 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('tab', { name: /another service/i }));
+    await user.click(screen.getByRole('tab', { name: /external sign-in/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Sign-in with another service (SSO)' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'External sign-in' })).toBeInTheDocument();
     expect(screen.queryByText(/neronet-ops/i)).not.toBeInTheDocument();
     expect(screen.queryByText('operator')).not.toBeInTheDocument();
     expect(screen.getAllByText(/not measured/i).length).toBeGreaterThan(0);

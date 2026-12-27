@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { settingsPath } from '../settings/cards';
 import { LockKeyhole } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -7,6 +8,7 @@ import { useChooseDoor, useDoor } from '../../../services/queries/services';
 import { Button, Card, CardHeader, FormField, OwnPasswordField, Select } from '../../../ui';
 import { CertificatePart } from './CertificatePart';
 import { Refusal, isAboutPassword } from './Refusal';
+import { DOOR_CARD } from './linkModel';
 import { Hint } from '../../../ui/Hint';
 
 /** Which device opens the pages of the network over https (ADR 0064), and what has to be there before one can. */
@@ -21,12 +23,12 @@ export function DoorCard() {
   const waits = !door.ending_public ? 'door.private' : door.devices.length === 0 && !door.node_id ? 'door.none' : null;
 
   return (
-    <Card data-testid="door">
+    <Card id={DOOR_CARD} tabIndex={-1} data-testid="door">
       <CardHeader as="h2" title={t('door.title')} hint={t('door.body')} />
       {door.node_id && (
         <p className="flex items-center gap-2 text-body text-content">
           <LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {t(door.ready ? 'door.open' : 'door.away', { device: door.name })}
+          {door.ready ? door.name : t('door.away', { device: door.name })}
         </p>
       )}
       {door.hidden && <p className="mb-4 text-body text-content">{t('door.hidden')}</p>}
@@ -35,7 +37,7 @@ export function DoorCard() {
           {t(waits, { ending: door.ending })}{' '}
           {!door.ending_public && <Hint about={door.ending}>{t('door.privateBody')}</Hint>}{' '}
           {!door.ending_public && (
-            <Link className="underline" to="/settings">
+            <Link className="underline" to={settingsPath('ending')}>
               {t('door.settings')}
             </Link>
           )}

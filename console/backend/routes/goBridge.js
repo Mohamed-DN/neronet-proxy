@@ -30,12 +30,16 @@ const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
+const Links = require('../services/Links');
 const DoorPages = require('../services/DoorPages');
 const NameFilter = require('../services/NameFilter');
+const RouterPort = require('../services/RouterPort');
+const ServerWatch = require('../services/ServerWatch');
 const NameLists = require('../services/NameLists');
 const DoorCertificates = require('../services/DoorCertificates');
 const StorageAlerts = require('../services/StorageAlerts');
 const ServiceCheck = require('../services/ServiceCheck');
+const ConnectWake = require('../services/ConnectWake');
 const DecoyService = require('../services/DecoyService');
 const AclEngine = require('../services/AclEngine');
 const { firstFreeName } = require('../utils/deviceName');
@@ -395,7 +399,7 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         organizationId = (ownerRes.rows[0] && ownerRes.rows[0].organization_id) || null;
       }
       organizationId = organizationId || 'org-default';
-      await EnrollmentService.authorizeOwner(client, ownerId, organizationId);
+      await EnrollmentService.authorizeOwner(client, ownerId, organizationId, { newDevice: existing.length === 0 });
 
       // The name the administrator gave the key, kept apart from the names already in use.
       // Like the role it is set at first enrolment only: the console renames after that.
@@ -407,7 +411,10 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
 
       // Who admits the device (ADR 0045). A held one is enrolled like any other and stays out of every netmap
       // until an administrator approves it.
-      const readmitted = existing.length > 0 && (await DeviceAdmission.onReturn(client, existing[0], consumedKey));
+      // Nor does a key admit it whose maker the shared sign-in refuses: it comes back as without one.
+      const admitting =
+        consumedKey && !(await EnrollmentService.refusedByProvider(client, ownerId)) ? consumedKey : null;
+      const readmitted = existing.length > 0 && (await DeviceAdmission.onReturn(client, existing[0], admitting));
       const admission =
         existing.length > 0 ? null : await DeviceAdmission.forNewDevice(client, organizationId, consumedKey);
 
@@ -691,7 +698,11 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       if (req.body.lan_shares) await HomeNetwork.record(nodeId, req.body.lan_shares);
       if (req.body.door_pages) await DoorPages.record(nodeId, req.body.door_pages);
       if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
+      if (req.body.link_uses) await Links.record(nodeId, req.body.link_uses);
       if (req.body.name_filter) await NameFilter.record(nodeId, req.body.name_filter);
+      if (req.body.router_port && (await RouterPort.record(nodeId, req.body.router_port))) {
+        NodeLive.notifyNodeUpdated(nodeId);
+      }
       if (req.body.storage) await StorageAlerts.record(nodeId, req.body.storage);
     }
 
@@ -822,6 +833,17 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (auth.node?.id === nodeId) {
       const checks = await ServiceCheck.askedOf(known[0]);
       if (checks.length > 0) responsePayload.service_checks = checks;
+      const watch = await ServerWatch.answer(known[0], req.body.server_watch);
+      if (watch) {
+        res.set('Cache-Control', 'no-store');
+        responsePayload.server_watch = watch;
+      }
+      // What fails here must not cost a gateway its heartbeat.
+      const wake = await ConnectWake.askedOf(known[0]).catch((err) => {
+        logger.error(`[WAKE] ${nodeId} is not asked: ${err.message}`);
+        return [];
+      });
+      if (wake.length > 0) responsePayload.wake_ports = wake;
     }
 
     if (rotatedCred) {

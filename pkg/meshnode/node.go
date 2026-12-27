@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -83,11 +84,18 @@ type Params struct {
 	// DoorSocket and DoorServices are the absolute paths of the socket of the https door on this computer and of the file
 	// with its pages (door.go). Both empty means there is none.
 	DoorSocket, DoorServices string
+	// EntranceSocket is the absolute path of a unix socket on which neronet-entrance on this computer brings visitors from
+	// the internet (entrance.go); empty means there is none. EntranceGroup is the group that may open it besides the node's
+	// own account.
+	EntranceSocket, EntranceGroup string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
 	// it can ask for.
-	NoEndpoints  bool
+	NoEndpoints bool
+	// PortMapping lets an administrator make the node ask its home router, with NAT-PMP or UPnP, to let packets for the
+	// WireGuard port in (ADR 0083). Devices on mobile networks can then reach it directly.
+	PortMapping  bool
 	MetricsAddr  string
 	DropListen   string
 	DropDir      string
@@ -153,7 +161,8 @@ type Params struct {
 
 	// rotator, set by Run, lets the node replace its own key when asked and start again with it.
 	rotator *identityRotator
-	// startOver, set by Run, starts the node again: it could not register when it started and could now.
+	// startOver, set by Run, starts the node again: it could not register when it started and could now, and what the
+	// control plane says does not fit the node that is running.
 	startOver func(*registered)
 	// registered is what a start uses instead of registering, once: the node has just done it.
 	registered *registered
@@ -179,14 +188,15 @@ type Options = Params
 
 // Handle is a running node.
 type Handle struct {
-	nodeID  *currentNodeID
-	regResp *control.RegisterResponse
-	netmaps *netmapHolder
-	control *control.Client
-	pin     *transportPin
-	proxies []interface{ Close() error }
-	closers []func()
-	once    sync.Once
+	nodeID *currentNodeID
+	// assigned is the last registration that began the heartbeats, nil before there is one.
+	assigned *atomic.Pointer[control.RegisterResponse]
+	netmaps  *netmapHolder
+	control  *control.Client
+	pin      *transportPin
+	proxies  []interface{ Close() error }
+	closers  []func()
+	once     sync.Once
 }
 
 // NodeID is the identifier the control plane assigned (it follows a re-enrolment); empty when the node
@@ -195,10 +205,11 @@ func (h *Handle) NodeID() string { return h.nodeID.Get() }
 
 // Overlay is the node's overlay addresses, empty when registration failed.
 func (h *Handle) Overlay() (v4, v6 string) {
-	if h.regResp == nil {
+	reg := h.assigned.Load()
+	if reg == nil {
 		return "", ""
 	}
-	return h.regResp.OverlayIPv4, h.regResp.OverlayIPv6
+	return reg.OverlayIPv4, reg.OverlayIPv6
 }
 
 // Ready is whether the node is registered and runs on a netmap: nothing before that is a connection.
@@ -260,7 +271,7 @@ type registered struct {
 }
 
 // runUntil keeps the node running until stop, starting it again whenever its key was replaced, or it registered after a
-// start that could not.
+// start that could not and cannot go on as it is.
 func runUntil(stop func() <-chan os.Signal, p Params) error {
 	again := make(chan *registered, 1) // nil when the key was replaced
 	p.startOver = func(reg *registered) {
@@ -299,6 +310,18 @@ func runUntil(stop func() <-chan os.Signal, p Params) error {
 			return nil
 		}
 	}
+}
+
+// sameIdentity reports an error when the key a start would use now is not the one this node runs with.
+func (p Params) sameIdentity(running *crypto.Keypair) error {
+	if p.Keypair != nil {
+		return nil
+	}
+	stored, err := readIdentity(p.IdentityPath)
+	if err == nil && stored.PublicKey != running.PublicKey {
+		err = errIdentityReplaced
+	}
+	return err
 }
 
 // startAgain starts a node that was already running, for as long as it takes: whatever is in the way (a control
@@ -534,15 +557,29 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		}
 	}
 	if mode != dataplane.ModeOff {
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability,
+			PassEndCapability, RuleEndCapability)
+		if p.PortMapping && !p.NoEndpoints && !p.PublicEndpoint.Addr().IsValid() {
+			declared.Capabilities = append(declared.Capabilities, RouterPortCapability)
+		}
 		if p.DoorSocket != "" {
-			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
+			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability, DoorLinksCapability)
+		} else if p.EntranceSocket != "" { // never both (UseEntrance)
+			declared.Capabilities = append(declared.Capabilities, WebEntranceCapability)
 		}
 	}
 	storage := p.listenForStorage(ctx)
 	declared = withStorage(declared, storage != nil)
+	// Not a phone: its connection goes and comes, and it is in the pocket of the person to be told.
+	var watch *serverWatch
+	if p.ExternalTUN == nil && p.IdentityPath != "" {
+		watch = newServerWatch(p.IdentityPath, ctrlClient.Answers)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServerWatchCapability, WatchTelegramCapability)
+		go watch.run(ctx)
+	}
 	declared = withDecoys(declared, mode != dataplane.ModeOff && p.ExternalTUN == nil)
 	dropNode := &currentNodeID{}
+	assigned := &atomic.Pointer[control.RegisterResponse]{}
 	attempts, stopOnRefusal := 6, false
 	if p.RequireRegistration {
 		// A refusal is an answer, not an outage: waiting half a minute for it to change helps nobody.
@@ -564,26 +601,11 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		return fail(&RegistrationError{Err: err})
 	}
 
-	if err != nil {
-		log.Printf("[SOVEREIGN-NODE] Warning: Initial control plane registration failed: %v (operating in local standalone mode)", err)
-		leaveIfExcluded(err, p.IdentityPath)
-		if p.startOver != nil {
-			go func() {
-				register := func() (*control.RegisterResponse, error) {
-					return registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, 1, true)
-				}
-				if resp := awaitRegistration(ctx, register, netmaps, p.rotator, cmp.Or(p.beatEvery, heartbeatInterval)); resp != nil {
-					if p.OnEnrolled != nil {
-						p.OnEnrolled()
-					}
-					p.startOver(&registered{key: keypair.PublicKey, client: ctrlClient, resp: resp})
-				}
-			}()
-		}
-	} else {
-		if p.OnEnrolled != nil {
-			p.OnEnrolled()
-		}
+	// online is what follows a registration, at the start or later: it adopts what the control plane assigned, begins the
+	// heartbeats, and returns the node's identifier. When it came late the data plane is running already (takeOver).
+	online := func(regResp *control.RegisterResponse, late bool) string {
+		nodeID := nodeID
+		assigned.Store(regResp)
 		// Adopt the identifier the control plane assigned. Keeping the locally derived
 		// one meant heartbeats were addressed to a node id the control plane had never
 		// stored, so every update matched zero rows while still returning success.
@@ -602,8 +624,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		}
 
 		// Initial ACL and Route Sync
-		policy, _, syncErr := ctrlClient.SyncACLs(ctx, nodeID, 0)
-		if syncErr == nil && policy != nil {
+		if _, applies := netmaps.policyEpoch(); applies {
+			// The policy in force came with the netmap, and another one could be older.
+		} else if policy, _, syncErr := ctrlClient.SyncACLs(ctx, nodeID, 0); syncErr == nil && policy != nil {
 			netfilter.UpdatePolicy(policy)
 			log.Printf("[SOVEREIGN-NODE] Zero Trust ACL policy loaded (epoch: %d, outbound rules: %d)", policy.Epoch, len(policy.OutboundRules))
 		}
@@ -617,7 +640,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		// reassign nodeID, and reading a variable another goroutine writes is a race
 		// whatever the value turns out to be; the loop passes its own current id to
 		// every later netmap fetch.
-		dataplaneNodeID = nodeID
+		firstID := nodeID
 		dropNode.Set(nodeID)
 
 		// Start periodic heartbeat and continuous posture attestation loop
@@ -629,6 +652,13 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
 			// And as soon as the control plane has something new (changes.go).
 			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, netmaps.heldVersion, defaultChangeTiming))
+			if late {
+				// Nothing is new for a node that already holds the netmap in force, so this asks for its first beat: until
+				// then the console shows it as away.
+				first := make(chan struct{}, 1)
+				first <- struct{}{}
+				beat = either(ctx, beat, first)
+			}
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch
@@ -656,10 +686,15 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 					const cpuPctUnmeasured = 0
 					const batteryPctUnmeasured = 0
 
+					var watched *control.WatchReport
+					reportWatch := func(request *control.HeartbeatRequest) {
+						watch.report(request)
+						watched = request.ServerWatch
+					}
 					hbStart := time.Now()
 					hbCtx, hbCancel := context.WithTimeout(ctx, 5*time.Second)
 					hbResp, hbErr := ctrlClient.SendHeartbeatWithPosture(
-						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, storage.report, clientReportDecorator(p.ClientReport),
+						hbCtx, nodeID, netmaps.endpoints(), 0, cpuPctUnmeasured, memoryMB, batteryPctUnmeasured, false, att, netmaps.transportReport, netmaps.lanReport, storage.report, clientReportDecorator(p.ClientReport), reportWatch,
 					)
 					hbCancel()
 					metrics.RecordHeartbeat(time.Since(hbStart), hbErr == nil, hbResp != nil && hbResp.IsQuarantined)
@@ -671,9 +706,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						// rather than beating into the void until someone restarts the
 						// process by hand.
 						//
-						// A refused credential is the same situation seen through the
-						// credential check: it expired while the node was cut off, or the
-						// control plane lost the registration it belonged to.
+						// A refused credential asks for the same: it ended because the key was
+						// last proved more than a day ago (ADR 0017), it expired while the node
+						// was cut off, or the control plane lost the registration it belonged to.
 						if errors.Is(hbErr, control.ErrNodeUnknown) || errors.Is(hbErr, control.ErrUnauthorized) {
 							newID, reErr := reregister(ctx, ctrlClient, enrolment, role, declared, netmaps.endpoints())
 							if p.rotator.recover(reErr) {
@@ -687,7 +722,11 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 								continue
 							}
 
-							log.Printf("[SOVEREIGN-NODE] Re-enrolled after the control plane lost this node: %s -> %s", nodeID, newID)
+							if newID == nodeID {
+								log.Printf("[SOVEREIGN-NODE] Proved this node's key to the control plane again")
+							} else {
+								log.Printf("[SOVEREIGN-NODE] Re-enrolled after the control plane lost this node: %s -> %s", nodeID, newID)
+							}
 							nodeID = newID
 							dropNode.Set(newID)
 
@@ -705,11 +744,14 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 						continue
 					}
 
+					netmaps.homes.heartbeat(time.Now())
 					if !hbResp.Acknowledged {
 						log.Printf("[SOVEREIGN-NODE] WARNING: control plane did not acknowledge heartbeat for %s", nodeID)
 					}
 
+					watch.answered(ctx, watched, hbResp.ServerWatch)
 					netmaps.checkServices(ctx, ctrlClient, hbResp.ServiceChecks)
+					netmaps.wakePorts(ctx, hbResp.WakePorts)
 
 					// Asked for a new key. On success the node starts again with it, so this loop ends; on
 					// failure it is asked again at the next beat.
@@ -793,6 +835,44 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 				}
 			}
 		}()
+		return firstID
+	}
+
+	if err != nil {
+		log.Printf("[SOVEREIGN-NODE] Warning: Initial control plane registration failed: %v (operating in local standalone mode)", err)
+		leaveIfExcluded(err, p.IdentityPath)
+		if p.startOver != nil {
+			go func() {
+				register := func() (*control.RegisterResponse, error) {
+					return registerWithRetryN(ctx, ctrlClient, enrolment, role, declared, 1, true)
+				}
+				resp := awaitRegistration(ctx, register, netmaps, p.rotator, cmp.Or(p.beatEvery, heartbeatInterval))
+				if resp == nil {
+					return
+				}
+				if p.OnEnrolled != nil {
+					p.OnEnrolled()
+				}
+				// A start over ends every session and every connection through this node, so it is only for a node that
+				// has to become another one.
+				err := p.sameIdentity(keypair)
+				if err == nil {
+					err = netmaps.takeOver(ctx, cmp.Or(resp.AssignedNodeID, nodeID), resp)
+				}
+				if err == nil {
+					log.Printf("[SOVEREIGN-NODE] The control plane knows this node as it is: going on without a new start")
+					online(resp, true)
+				} else if ctx.Err() == nil {
+					log.Printf("[SOVEREIGN-NODE] Starting again: %v", err)
+					p.startOver(&registered{key: keypair.PublicKey, client: ctrlClient, resp: resp})
+				}
+			}()
+		}
+	} else {
+		if p.OnEnrolled != nil {
+			p.OnEnrolled()
+		}
+		dataplaneNodeID = online(regResp, false)
 	}
 
 	// The WireGuard data plane. Off unless -dataplane names a mode, in which case the
@@ -833,7 +913,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		closers = append(closers, stopDrop)
 	}
 
-	return &Handle{nodeID: dropNode, regResp: regResp, netmaps: netmaps, control: ctrlClient, pin: pin, proxies: proxies, closers: closers}, nil
+	return &Handle{nodeID: dropNode, assigned: assigned, netmaps: netmaps, control: ctrlClient, pin: pin, proxies: proxies, closers: closers}, nil
 }
 
 // heartbeatInterval is how often the node tells the control plane it is alive.
@@ -1138,7 +1218,7 @@ func awaitRegistration(ctx context.Context, register func() (*control.RegisterRe
 		}
 		resp, err := register()
 		if err == nil {
-			log.Printf("[SOVEREIGN-NODE] Registered with the control plane: starting again")
+			log.Printf("[SOVEREIGN-NODE] Registered with the control plane")
 			return resp
 		}
 		if ctx.Err() != nil {
@@ -1244,9 +1324,12 @@ func (p Params) operatorOptions() dataplaneOptions {
 		WhoisSocket:     p.WhoisSocket,
 		DoorSocket:      p.DoorSocket,
 		DoorServices:    p.DoorServices,
+		EntranceSocket:  p.EntranceSocket,
+		EntranceGroup:   p.EntranceGroup,
 		WhoisGroup:      p.WhoisGroup,
 		WhoisUID:        p.WhoisUID,
 		NoEndpoints:     p.NoEndpoints,
+		PortMapping:     p.PortMapping,
 		IdentityPath:    p.IdentityPath,
 		Keypair:         p.Keypair,
 		ExitEnabled:     p.EnableExit,

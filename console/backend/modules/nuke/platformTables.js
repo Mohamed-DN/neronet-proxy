@@ -37,6 +37,7 @@ const ERASED = [
   'service_checks',
   'service_grants',
   'service_requests',
+  'service_links',
   'space_grants_refused',
   'space_grants',
   'space_rights',
@@ -54,6 +55,7 @@ const ERASED = [
   'invitations',
   'acl_policy_tests',
   'acl_rules',
+  'connect_keys',
   'access_group_members',
   'access_groups',
   'compartment_peerings',
@@ -78,6 +80,7 @@ const ERASED = [
   'internal_ca',
   'warrant_canaries',
   'system_metrics',
+  'server_watch',
   'server_stops'
 ];
 
@@ -93,8 +96,16 @@ const ERASED_LAST = [
   'removed_sign_ins',
   'resting_service_addresses',
   'resting_service_names',
+  'telegram_links',
+  'telegram_bot',
+  'watch_bot',
+  'watch_chats',
+  'own_devices',
+  'provider_group_people',
   'alert_browsers',
   'alerts_told',
+  'alert_log',
+  'hidden_gone',
   'push_identity',
   // What vouches for the entries goes with them, or the next ledger would be measured against the old one.
   'audit_checkpoints',

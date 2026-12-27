@@ -3,7 +3,7 @@
   "description": "The network as a map: every sub-network is a line, every device a stop.",
   "unreachable": "Cannot reach the network server. Try again shortly.",
   "staleWarning": "The traffic data may be out of date.",
-  "openMap": "Open the full map",
+  "openMap": "Open the map",
   "addDevice": "Add a device",
   "map": {
     "title": "Network map",
@@ -15,8 +15,8 @@
     "stationExit": "{{name}}, exit to the internet, {{status}}",
     "flowLegend": "Moving lines carried traffic in the last 60 seconds.",
     "collapsedNote": "There are many devices, so each sub-network is a single stop. The list below shows every one.",
-    "listToggle": "Show the devices as a list",
-    "legend": "How to read the map",
+    "listToggle": "List",
+    "legend": "Key",
     "gateway": "Gateway",
     "exit": "Exit",
     "emptyHint": "When you add the first device, it appears here as the first stop on the line.",
@@ -42,7 +42,7 @@
     "unmeasured_other": "{{count}} not measured",
     "noDevices": "No devices registered yet."
   },
-  "timeseriesTitle": "Network traffic over time",
+  "timeseriesTitle": "Traffic",
   "timeseriesDesc": "How much data enters and leaves the network, measured every minute.",
   "traffic_measured": "Complete data",
   "traffic_partial": "Partial data",
@@ -55,51 +55,62 @@
   "noSamplesDesc": "Traffic is measured every minute. Two readings are needed to calculate speed.",
   "inbound": "Received",
   "outbound": "Sent",
-  "trafficUnit": "MiB/s",
+  "trafficUnit": "MB/s",
   "lifetimeTransfer": "Total transferred",
   "firstSteps": {
-    "title": "Set up your network",
+    "title": "First steps",
     "progress": "{{done}} of {{total}} steps done",
     "hide": "Hide",
     "done": "done",
     "toDo": "to do",
     "server": {
-      "title": "Add the first server or always-on computer",
+      "title": "Add a server",
       "body": "For example a NAS. You get two commands to paste.",
       "action": "Add"
     },
     "gateway": {
-      "title": "Choose the gateway for phones",
+      "title": "Choose a gateway",
       "body": "Phones and computers with the WireGuard app enter the network through one of your servers.",
       "action": "Choose in Settings"
     },
     "phone": {
-      "title": "Connect your phone or computer",
+      "title": "Connect a phone",
       "body": "With the WireGuard app: scan a code and you are in.",
       "action": "Connect"
     },
     "names": {
-      "title": "Name your devices",
+      "title": "Give names",
       "body": "Some still have the name NeroNet gave them. A clear name helps everywhere, above all in the rules.",
       "action": "Open the devices"
     },
     "rules": {
-      "title": "Decide who may reach what",
+      "title": "Add a rule",
       "body": "Right now every device reaches every other. Start with \"Protect a device\".",
       "action": "Open the rules"
     }
   },
   "care": {
     "nobody": "Alerts reach nobody",
-    "nobodyBody": "Nobody would be told if a disk fills up or a gateway stops. Turn them on, on your phone or on this computer.",
-    "nobodyAction": "Turn on alerts",
+    "nobodyBody": "If the power fails, a disk fills up or a gateway stops, nobody hears of it.",
     "low": "Little room is left on the disk of this server",
     "full": "The disk of this server is full",
     "room": "{{free}} of {{total}} are free.",
     "diskBody": "When it is full, nobody can sign in, no device can join and no backup is made. Devices that are connected go on for a while. Free space on the computer NeroNet runs on, for example old downloads and old Docker images, or give it a larger disk. Never delete the volumes of NeroNet.",
     "wasOff": "The server was off: {{from}} to {{to}}.",
     "erases": "Everything on this server is erased on {{date}} unless somebody confirms that they are there",
-    "erasesAction": "Confirm that you are there"
+    "erasesAction": "Confirm that you are there",
+    "noPhone": "Alerts reach no phone",
+    "noPhoneBody": "They reach a computer only. If it is off, you see them when you turn it on.",
+    "onPhone": "Turn on by phone",
+    "phoneTitle": "Alerts on the phone",
+    "phoneCode": "Code that opens {{address}}",
+    "phoneScan": "Scan the code with the phone and sign in.",
+    "phoneApple": "On an iPhone only: tap Share, then Add to Home Screen, and open NeroNet from there.",
+    "phoneTurnOn": "In Settings tap Turn on alerts here.",
+    "wasAway": "{{name}} could not reach the server: {{from}} to {{to}}.",
+    "watchAction": "Be told while it is off, too",
+    "watchEnded": "No device watches the server from outside any more",
+    "watchAgain": "Choose a device again"
   },
   "storage": {
     "title": "Disks",
@@ -149,12 +160,20 @@
         "body": "Delete what you no longer need through the shared folder before it is full. Never delete anything inside the folders of NeroFS by hand."
       },
       "damage-found": {
-        "title": "Damaged data was found",
-        "body": "NeroFS could not repair it. Take the files from a backup."
+        "title": "A part of the data is damaged",
+        "body": "The check found data that is no longer on the disk as it was written, and NeroFS could not repair it. Do not delete older backups: they may hold the last good version. Then look at the disk."
+      },
+      "repair-stopped": {
+        "title": "Too much is damaged at once",
+        "body": "NeroFS has stopped repairing by itself. This is usually the disk, its cable or the memory, not single files. Check that you have a proven backup, keep the older ones too, and find the cause first."
+      },
+      "check-late": {
+        "title": "The data has not been checked for too long",
+        "body": "Data that goes bad on the disk would not be noticed. The check goes on by itself while the server runs: if you often switch it off, let it run for some days."
       },
       "damage-repaired": {
         "title": "Damaged data was repaired",
-        "body": "Nothing was lost. If it happens again, check the disk."
+        "body": "Nothing is lost. If it happens again, look at the disk. This notice goes away after 30 days."
       },
       "backup-late": {
         "title": "The backup is late",
@@ -172,13 +191,37 @@
         "title": "Snapshots have stopped",
         "body": "None could be made for a day. \"sudo nerofs status\" says why. Do not delete any before you have read it."
       },
+      "key-copy-failed": {
+        "title": "The keys of encrypted data have no copy",
+        "body": "Without that copy no new backup of that data is made. Connect the disk for the keys: \"sudo nerofs status\" says what is wrong."
+      },
       "store-unreachable": {
-        "title": "The remote store is not answering",
-        "body": "For an hour NeroFS has not reached the store or whoever keeps its keys. Check the connection."
+        "title": "The copy on S3 stands still",
+        "body": "The S3 store has not answered for an hour, or refuses: what is new is only on that server. Check its internet connection and the access keys. NeroFS tries again by itself."
       },
       "disk-worn": {
-        "title": "A disk says that it is failing",
-        "body": "Make a backup and replace it."
+        "title": "A disk may fail soon",
+        "body": "Everything still works. Check that you have a good backup and get a new disk ready."
+      },
+      "audit-broken": {
+        "title": "The log cannot be written",
+        "body": "NeroFS cannot note who changes what. Files work as usual: see whether the disk of the server is full or failing."
+      },
+      "audit-stops-changes": {
+        "title": "Reading works, writing does not: the log is missing",
+        "body": "NeroFS cannot note changes of files, so it makes none. See at once whether the disk of the server is full or failing."
+      },
+      "audit-damaged": {
+        "title": "A part of the log is damaged",
+        "body": "Your files are not affected. It can be a disk that is failing, or somebody who changed the log."
+      },
+      "audit-short": {
+        "title": "The log keeps fewer days than asked for",
+        "body": "It is full, and the oldest parts go sooner. Give it more room, or ask for fewer days."
+      },
+      "audit-crowded": {
+        "title": "Very much was deleted or replaced today",
+        "body": "So many files that the log counts a part of them without listing it. See who is doing this: if nobody wants it, stop that device."
       },
       "other": {
         "title": "NeroFS reports a problem",

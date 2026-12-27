@@ -109,22 +109,30 @@ async function resume(nodeId) {
   await getPgPool().query('UPDATE storage_servers SET resumed_at = NOW() WHERE node_id = $1', [nodeId]);
 }
 
-/** The storage servers and what is wrong with each, for the people who run the network. */
-async function list(organizationId, { seesHidden }) {
+/**
+ * The storage servers and what is wrong with each, for the people who run the network. `forProgram`: only what an alert
+ * would tell of (ADR 0084), so nothing of a device that is kept out, or beside a service on a hidden one.
+ */
+async function list(organizationId, { seesHidden, forProgram = false }) {
   const { rows } = await getPgPool().query(
     `SELECT s.node_id, n.name AS device_name, s.server, s.heard_at, ${STATE} AS state, s.open
        FROM storage_servers s JOIN nodes n ON n.id = s.node_id
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${REMEMBERED}
         AND ($2 OR NOT EXISTS (SELECT 1 FROM compartments c WHERE c.is_hidden
               AND c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))
+        AND NOT ($3 AND (n.is_quarantined OR n.admission_hold IS NOT NULL))
       ORDER BY LOWER(n.name), n.id, s.server`,
-    [organizationId, seesHidden]
+    [organizationId, seesHidden, forProgram]
   );
   const { rows: linked } = await getPgPool().query(
     `SELECT p.id AS provider_id, p.name AS device_name, s.server, s.heard_at, ${LINK_STATE} AS state, s.open
        FROM provider_storage s JOIN space_providers p ON p.id = s.provider_id
-      WHERE p.organization_id = $1 AND ${REMEMBERED} ORDER BY LOWER(p.name), p.id, s.server`,
-    [organizationId]
+      WHERE p.organization_id = $1 AND ${REMEMBERED}
+        AND NOT ($2 AND EXISTS (SELECT 1 FROM services v JOIN nodes n ON n.id = v.node_id JOIN compartments c
+              ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))
+              WHERE v.id = p.service_id AND c.is_hidden))
+      ORDER BY LOWER(p.name), p.id, s.server`,
+    [organizationId, forProgram]
   );
   return { servers: [...rows, ...linked] };
 }

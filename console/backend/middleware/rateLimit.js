@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 /**
  * Request rate limiting, backed by Valkey with an in-process fallback.
  *
@@ -200,10 +201,51 @@ const oidcStartLimiter = rateLimit({
   keyFn: clientIp
 });
 
+// Coming back from there. A household or an office is behind one address and gives no name here, and whoever comes back
+// has already been let in there: nothing can be guessed.
+const oidcFinishLimiter = rateLimit({
+  name: 'oidc-finish',
+  limit: 30,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// Second-factor steps of everybody behind one address, wide enough for a household or an office.
+const mfaAddressLimiter = rateLimit({
+  name: 'mfa-address',
+  limit: 100,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many second-factor attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// And of one account from one address, however many times the password step is done again. The account comes only from a
+// challenge that this server signed: a made-up one would start a new count each time. Without one the address counts.
+const mfaAccountLimiter = rateLimit({
+  name: 'mfa-account',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many second-factor attempts; wait before trying again',
+  keyFn: (req) => {
+    const ip = clientIp(req);
+    if (!ip) return null;
+    try {
+      const { type, sub } = jwt.verify(req.body?.mfa_token, config.JWT_SECRET, { algorithms: ['HS256'] });
+      return type === 'mfa_pending' && sub ? `${ip}|${sub}` : ip;
+    } catch {
+      return ip;
+    }
+  }
+});
+
 // Second-factor completion is metered per password-step challenge (its jti), not
 // per claimed username: the username in the body is ignored on this path, so the
 // login limiter alone let a password holder spray TOTP codes across fresh buckets.
-// A full-session caller has no challenge and is metered per address.
+// A full-session caller has no challenge: authenticatorCodeLimiter.
 const mfaChallengeLimiter = rateLimit({
   name: 'mfa-challenge',
   limit: 5,
@@ -233,6 +275,16 @@ const authenticatorSetupLimiter = rateLimit({
   windowMs: 15 * 60_000,
   failClosed: true,
   message: 'too many attempts to set up an authenticator; wait before trying again',
+  keyFn: (req) => `user:${req.mfaCaller.user.id}`
+});
+
+// The codes that confirm it, from a session.
+const authenticatorCodeLimiter = rateLimit({
+  name: 'authenticator-code',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many second-factor attempts; wait before trying again',
   keyFn: (req) => `user:${req.mfaCaller.user.id}`
 });
 
@@ -405,6 +457,15 @@ const vaultUnlockLimiter = rateLimit({
   keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
 });
 
+// A trial alert goes out at once. Many together make Telegram ask for a pause, and a real alert would wait for its end.
+const alertTrialLimiter = rateLimit({
+  name: 'alert-trial',
+  limit: 1,
+  windowMs: 10_000,
+  message: 'one trial in ten seconds; wait a moment',
+  keyFn: (req) => (req.user?.id ? `user:${req.user.id}:${String(req.params.id).slice(0, 80)}` : null)
+});
+
 const dmsUnlockLimiter = rateLimit({
   name: 'dms-unlock',
   limit: 5,
@@ -475,21 +536,49 @@ function gatewayDomain(req) {
     .slice(0, 253);
 }
 
-// Everything else, metered per authenticated user where possible.
+// Everything else, by address: this stands before the sign-in is read.
 const apiLimiter = rateLimit({
   name: 'api',
   limit: 600,
   windowMs: 60_000,
-  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : clientIp(req))
+  keyFn: clientIp
 });
 
-// Writes are the expensive half and get their own, tighter budget.
-const writeLimiter = rateLimit({
-  name: 'write',
-  limit: 120,
+// The same for a person who has signed in, however many addresses the requests come from (middleware/auth.js).
+const personLimiter = rateLimit({
+  name: 'api-person',
+  limit: 600,
   windowMs: 60_000,
-  message: 'too many write requests',
-  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : clientIp(req))
+  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
+});
+
+// A program with a key of its own (ADR 0084). By address before the key is looked for, so that wrong keys cost no database,
+// wide enough for a home with several programs; and then by key.
+const connectAddressLimiter = rateLimit({
+  name: 'connect-address',
+  limit: 300,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests from this address',
+  keyFn: clientIp
+});
+
+const connectKeyLimiter = rateLimit({
+  name: 'connect-key',
+  limit: 60,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests with this key',
+  keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
+});
+
+const connectWakeLimiter = rateLimit({
+  name: 'connect-wake',
+  limit: 6,
+  windowMs: 10 * 60_000,
+  failClosed: true,
+  message: 'too many wakings with this key',
+  keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
 });
 
 /**
@@ -518,8 +607,12 @@ module.exports = {
   loginLimiter,
   loginAddressLimiter,
   oidcStartLimiter,
+  oidcFinishLimiter,
+  mfaAddressLimiter,
+  mfaAccountLimiter,
   mfaChallengeLimiter,
   authenticatorSetupLimiter,
+  authenticatorCodeLimiter,
   registerLimiter,
   invitationAcceptLimiter,
   enrolmentLimiter,
@@ -529,11 +622,15 @@ module.exports = {
   appApproveLimiter,
   appRefreshLimiter,
   apiLimiter,
-  writeLimiter,
+  personLimiter,
+  connectAddressLimiter,
+  connectKeyLimiter,
+  connectWakeLimiter,
   dmsUnlockLimiter,
   ownPasswordLimiter,
   ownerCheckInLimiter,
   vaultUnlockLimiter,
+  alertTrialLimiter,
   gatewayAuthAddressLimiter,
   gatewayAuthDomainLimiter
 };

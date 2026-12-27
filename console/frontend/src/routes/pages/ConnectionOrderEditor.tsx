@@ -11,7 +11,7 @@ import type {
   DeviceRef,
   OrderChange
 } from '../../services/queries/connectionOrder';
-import { Button, ConfirmDialog, IconButton, Segmented, Switch, cn } from '../../ui';
+import { Button, ConfirmDialog, IconButton, Segmented, Switch, Unsaved, cn } from '../../ui';
 import { Hint } from '../../ui/Hint';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -322,10 +322,12 @@ export function ConnectionOrderEditor({
         </p>
       )}
 
+      <Unsaved when={mayEdit && dirty} what={t('org.title')} />
       {mayEdit ? (
         <div className="flex flex-wrap gap-2">
           <Button
             variant="primary"
+            aria-label={`${t('save')}: ${t('org.title')}`}
             disabled={!dirty || busy || (mode === 'custom' && order.length === 0)}
             loading={busy}
             onClick={() => void save()}

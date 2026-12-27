@@ -5,7 +5,7 @@ import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import { useUpdateOrganizationSettings } from '../../services/queries/users';
 import type { Organization } from '../../services/types';
-import { Button, Card, CardHeader, FormField, Input } from '../../ui';
+import { Button, Card, CardHeader, FormField, Input, Unsaved } from '../../ui';
 
 const REFUSALS = ['invalid_ending', 'whole_domain', 'public_ending', 'ending_covers_server'] as const;
 
@@ -53,8 +53,14 @@ export function EndingCard({ organization }: { organization: Organization }) {
             spellCheck={false}
           />
         </FormField>
+        <Unsaved when={written !== stored} what={t('ending.title')} />
         {written !== stored && <p className="text-body text-warning">{t('ending.change')}</p>}
-        <Button type="submit" loading={update.isPending} disabled={written === stored}>
+        <Button
+          type="submit"
+          aria-label={`${t('btnSave')}: ${t('ending.title')}`}
+          loading={update.isPending}
+          disabled={written === stored}
+        >
           {t('btnSave')}
         </Button>
         {update.isSuccess && (

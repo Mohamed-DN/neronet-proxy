@@ -48,7 +48,7 @@
     "confirm": "Togli l'app",
     "done": "Fatto. Alla prossima entrata {{name}} collega una nuova app.",
     "failed": "L'app non è stata tolta.",
-    "own_authenticator_needed": "Prima accendi l'app dei codici per te, in Impostazioni.",
+    "own_authenticator_needed": "Prima accendi l'app dei codici per te, in \"Il mio accesso\".",
     "is_an_owner": "Per un proprietario, o per chi lo era fino a ieri, si fa sul server, con il comando reset-authenticator della guida.",
     "no_authenticator": "Questa persona non ha un'app dei codici.",
     "belongs_elsewhere": "Questa persona fa parte anche di un'altra organizzazione: può farlo solo un amministratore della piattaforma."

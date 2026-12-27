@@ -27,7 +27,8 @@ describe('Audit tenant attribution through HTTP and PostgreSQL', () => {
 
   async function tokenFor(id) {
     const user = (await db.pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0];
-    return issueConsoleTestToken(user, { expiresIn: '1h' });
+    // The numbers of the chain are for who has opened the hidden groups (AuditReader).
+    return issueConsoleTestToken({ ...user, compartment_access: 'root' }, { expiresIn: '1h' });
   }
 
   before(async () => {

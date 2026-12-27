@@ -247,6 +247,7 @@ export function useUnlockGhostVaults() {
     mutationFn: (password: string) => changeVault('/compartments/unlock', 'unlock', { password }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
+      queryClient.invalidateQueries({ queryKey: queryKeys.statsPast });
       queryClient.invalidateQueries({ queryKey: queryKeys.compartments });
       queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
       queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
@@ -264,6 +265,7 @@ export function useLockGhostVaults() {
     mutationFn: () => changeVault('/compartments/lock', 'lock', {}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
+      queryClient.invalidateQueries({ queryKey: queryKeys.statsPast });
       queryClient.invalidateQueries({ queryKey: queryKeys.compartments });
       queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
       queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });

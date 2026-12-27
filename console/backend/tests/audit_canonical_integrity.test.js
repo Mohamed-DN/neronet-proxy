@@ -15,7 +15,7 @@ describe('Audit canonical content integrity through the real verification API', 
     app = createApp();
     const admin = (await db.pool.query("SELECT * FROM users WHERE id='usr-admin'")).rows[0];
     assert.equal(admin.role, 'super-admin');
-    token = await issueConsoleTestToken(admin, { expiresIn: '1h' });
+    token = await issueConsoleTestToken({ ...admin, compartment_access: 'root' }, { expiresIn: '1h' });
   });
   beforeEach(async () => {
     const databaseName = (await db.pool.query('SELECT current_database() AS name')).rows[0].name;

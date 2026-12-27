@@ -1,12 +1,14 @@
 {
   "or": "oppure",
   "button": "Entra con NeroID",
+  "buttonNew": "Crea un account nuovo",
   "leaving": "Apro NeroID",
   "returning": "Ti sto facendo entrare. Un momento.",
   "failed": "L'accesso con NeroID non è riuscito.",
   "problem": {
+    "first_time": "È la prima volta che entri da NeroID. Se hai già un account in NeroNet, entra con nome e password, poi collega NeroID in «I miei dispositivi».",
     "no_access": "NeroID ti conosce, ma non hai ancora un ruolo in NeroNet. Chiedilo a chi gestisce NeroID, poi riprova.",
-    "address_taken": "Qui c'è già un account con il tuo indirizzo email. Entra come sempre, con la password, e collega NeroID dalla pagina I miei dispositivi.",
+    "address_taken": "Qui c'è già un account con il tuo indirizzo e-mail. Entra come sempre, con la password, e collega NeroID dalla pagina I miei dispositivi.",
     "deleted": "Il tuo account in NeroNet è stato eliminato. Se pensi che sia un errore, chiedi a un amministratore.",
     "suspended": "Il tuo account in NeroNet è bloccato. Chiedi a un amministratore di sbloccarlo.",
     "removed": "Il collegamento tra il tuo account e NeroID è stato tolto. Entra con la password, o chiedi a un amministratore.",
@@ -18,6 +20,7 @@
     "not_enabled": "L'accesso con NeroID è spento. Entra con la password, o chiedi a un amministratore.",
     "refused_there": "NeroID ha interrotto l'accesso. Riprova. Se continua, avvisa chi gestisce NeroID.",
     "use_shared_sign_in": "La password è giusta, ma il tuo account entra solo con NeroID. Usa il pulsante qui sotto.",
+    "blocked_there": "NeroID ha tolto l'accesso a questo account. Chiedi a un amministratore.",
     "provider_session_over": "Il tuo accesso con NeroID è finito. Entra di nuovo.",
     "provider_unreachable": "NeroNet non riesce a raggiungere NeroID da 15 minuti, quindi ti ha fatto uscire. Riprova tra poco.",
     "local_sign_in_needed": "Per questo devi essere entrato con la password di NeroNet. Esci, entra con la password e riprova.",
@@ -46,7 +49,7 @@
     "goOn": "Continua su NeroID",
     "disconnect": "Scollega NeroID",
     "asksWho": "NeroID ti chiede di nuovo chi sei, poi torni qui.",
-    "onlyNeroId": "Da quel momento entri solo con NeroID, salvo che chi gestisce il server permetta anche la password.",
+    "onlyNeroId": "Da quel momento entri solo con NeroID, salvo che chi gestisce il server consenta anche la password.",
     "keepsPassword": "La tua password continua a funzionare, così entri anche se NeroID è spento. Attenzione: un blocco in NeroID non la chiude.",
     "roleFromThere": "Il tuo ruolo in NeroNet lo decide NeroID.",
     "disconnectRole": "Torni a entrare con la password di NeroNet. Se NeroID ti aveva dato un ruolo più alto, torna quello di prima.",
@@ -87,7 +90,7 @@
     "checkKeys": "Controlla la chiave",
     "turnOff": "Spegni",
     "turnOn": "Accendi",
-    "allow": "Permetti anche la password",
+    "allow": "Consenti anche la password",
     "forbid": "Solo NeroID, senza password",
     "secret": "Cambia il segreto",
     "remove": "Togli il collegamento"
@@ -109,6 +112,7 @@
     "mayUsePasswordHint": "Se lo lasci vuoto, un blocco in NeroID basta a chiudere la console a una persona.",
     "stranded_one": "So che {{count}} persona senza password non potrà più entrare",
     "stranded_other": "So che {{count}} persone senza password non potranno più entrare",
+    "refused": "Persone fermate da NeroID che potranno rientrare con la password: {{count}}. Se non devono, bloccale qui.",
     "strandedOff_one": "{{count}} persona non ha una password di NeroNet e intanto non può entrare.",
     "strandedOff_other": "{{count}} persone non hanno una password di NeroNet e intanto non possono entrare.",
     "failed": "Il collegamento non è cambiato.",
@@ -143,9 +147,9 @@
       "done": "Accesso con NeroID spento."
     },
     "allow": {
-      "title": "Permettere anche la password?",
+      "title": "Consentire anche la password?",
       "body": "Le persone collegate potranno entrare anche con la password di NeroNet. Un blocco in NeroID allora non basta più: vanno fermate anche qui.",
-      "go": "Permetti",
+      "go": "Consenti",
       "done": "Ora vale anche la password."
     },
     "forbid": {

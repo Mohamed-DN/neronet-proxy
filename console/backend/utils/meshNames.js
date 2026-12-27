@@ -1,3 +1,5 @@
+const { PRODUCTS } = require('./products');
+
 /**
  * Mesh names for profile devices (ADR 0034): the one place that knows the resolver's address,
  * which names a device may get, and whether the switch is on.
@@ -69,7 +71,7 @@ function parseEnding(value, { hosts = [], mayUsePublic = false } = {}) {
     });
   }
   if (hosts.some((h) => covers(ending, h))) {
-    throw refuse('ending_covers_server', `${ending} is needed to reach NeroNet itself`);
+    throw refuse('ending_covers_server', `${ending} is needed to reach ${PRODUCTS.NeroNet} itself`);
   }
   return ending;
 }

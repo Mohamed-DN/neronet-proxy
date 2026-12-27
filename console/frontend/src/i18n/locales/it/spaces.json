@@ -1,5 +1,5 @@
 {
-  "title": "Spazi per i file",
+  "title": "Spazi",
   "body": "Le persone chiedono un posto tutto loro su un server di file. Tu dici di sì e il server lo prepara da solo.",
   "cancel": "Annulla",
   "save": "Salva",
@@ -15,6 +15,10 @@
   "used": "{{used}} usati su {{size}}",
   "spacesOf": "Spazi su {{name}}",
   "refused": "Il server di file ha rifiutato l'ultima modifica. Il motivo è nel suo registro.",
+  "missing": "Il server di file non lo conosce più. Se lì non serve, quando è chiuso toglilo dall'elenco: il nome torna libero.",
+  "stuck": "NeroNet non può chiuderlo, e in casa forse si apre ancora. Chiudilo sul server di file, poi toglilo dall'elenco.",
+  "unknown": "Questi spazi si aprono ancora sul server di file, ma NeroNet non li conosce, per esempio dopo un ripristino. Nessuno li chiude quando la loro persona se ne va. Se non servono, chiudili lì:",
+  "personGone": "{{who}}, account eliminato",
   "status": {
     "making": "in preparazione",
     "closing": "in chiusura",
@@ -39,11 +43,11 @@
     "line": "{{host}}, fino a {{size}} per ogni spazio",
     "never": "Non ancora collegato.",
     "away": "Ultimo contatto {{when}}. Gli spazi nuovi aspettano che torni.",
-    "here": "Collegato.",
-    "removeTitle": "Rimuovere {{name}}?",
-    "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi e i file restano lì.",
-    "remove": "Rimuovi",
-    "alerts": "Ricevere avvisi su dischi e copie"
+    "here": "Collegato",
+    "removeTitle": "Togliere {{name}}?",
+    "removeBody": "NeroNet dimentica questo server di file e le sue richieste, e toglie l'accesso che aveva dato. Gli spazi restano lì, anche quelli aperti: da qui non si chiuderanno più.",
+    "remove": "Togli",
+    "alerts": "Avvisi su dischi e copie"
   },
   "token": {
     "title": "Collega il server di file",
@@ -53,7 +57,8 @@
     "done": "Fatto",
     "newTitle": "Nuovo codice per {{name}}",
     "newBody": "Quello vecchio smette subito di funzionare. Il server di file va collegato di nuovo.",
-    "new": "Crea un nuovo codice"
+    "new": "Crea un nuovo codice",
+    "https": "Il server di file non accetta un indirizzo http. Apri la console con il suo indirizzo https e crea un nuovo codice."
   },
   "right": {
     "title": "Chi può chiedere a {{name}}",
@@ -62,14 +67,15 @@
     "choose": "Scegli una persona",
     "count": "Spazi senza approvazione",
     "size": "GB senza approvazione, in tutto",
-    "everyone": "Tutti nella rete possono chiedere",
+    "everyone": "Su richiesta, per tutti",
     "list": "Persone con un permesso proprio",
     "asks": "{{who}} può chiedere",
     "free_one": "{{who}}: {{count}} spazio senza approvazione, fino a {{size}}",
     "free_other": "{{who}}: {{count}} spazi senza approvazione, fino a {{size}}",
     "take": "Togli il permesso a {{who}}",
-    "add": "Fai chiedere una persona",
-    "few": "Possono chiedere gli amministratori e le persone che scegli."
+    "add": "Aggiungi una persona",
+    "few": "Possono chiedere gli amministratori e le persone che scegli.",
+    "half": "Metti 0 in tutti e due i campi, o in nessuno."
   },
   "size": {
     "title": "Grandezza dello spazio {{name}}",
@@ -78,8 +84,8 @@
     "changeNamed": "Cambia grandezza dello spazio {{name}}"
   },
   "requests": {
-    "title_one": "{{count}} persona chiede uno spazio",
-    "title_other": "{{count}} persone chiedono uno spazio",
+    "title_one": "Richieste di spazio",
+    "title_other": "Richieste di spazio ({{count}})",
     "line": "{{who}} vorrebbe lo spazio {{name}} da {{size}} su {{server}}",
     "deny": "Rifiuta",
     "approve": "Approva",
@@ -87,17 +93,17 @@
     "approveNamed": "Approva lo spazio {{name}} di {{who}}"
   },
   "lost": {
-    "title": "Serve una nuova password",
+    "title": "Password da rifare",
     "body": "Creala sul server di file, dalla solo a chi la aspetta, poi premi Fatto.",
     "line": "{{who}} aspetta una nuova password per lo spazio {{name}} su {{server}}"
   },
   "mine": {
-    "title": "I tuoi spazi per i file",
+    "title": "Spazi",
     "ask": "Chiedi uno spazio",
     "none": "Non ne hai ancora.",
     "failed": "Impossibile caricare i tuoi spazi.",
     "askTitle": "Chiedi uno spazio",
-    "askBody": "Un posto per i tuoi file, che apri dal telefono e dal computer. Può servire prima il sì di un amministratore.",
+    "askBody": "Un posto per i tuoi file, che apri dal telefono e dal computer.",
     "atOnce": "Sei amministratore, quindi viene creato subito.",
     "send": "Chiedi",
     "sent": "Richiesta inviata. Deve rispondere un amministratore.",
@@ -106,7 +112,7 @@
     "name": "Nome",
     "nameHint": "Da 2 a 20 lettere minuscole, cifre e trattini, con una lettera all'inizio. È anche il nome con cui entri.",
     "sizeHint": "Fino a {{size}}.",
-    "reason": "A cosa serve? (facoltativo)",
+    "reason": "Motivo (facoltativo)",
     "takeBack": "Ritira",
     "open": "Apri",
     "status": {
@@ -118,13 +124,17 @@
     },
     "statusHint": {
       "waiting": "Un amministratore deve dire di sì. Poi qui trovi Apri.",
-      "closed": "I tuoi file sono ancora sul server."
-    }
+      "closed": "I tuoi file sono ancora sul server.",
+      "missing": "Il server di file non lo conosce più. Chiedi a un amministratore.",
+      "stuck": "Deve finire un amministratore, sul server di file."
+    },
+    "free": "Senza approvazione fino a {{size}}",
+    "notFree": "Serve l'approvazione di un amministratore."
   },
   "open": {
     "title": "Apri {{name}}",
     "saved": "L'ho salvata",
-    "device": "Quale dispositivo?",
+    "device": "Dispositivo",
     "address": "Indirizzo",
     "user": "Nome",
     "password": "Password",
@@ -168,7 +178,7 @@
   },
   "failure": {
     "away": "Il server di file non ha risposto per un giorno. Chiedi di nuovo quando torna.",
-    "name": "Questo nome è già usato sul server di file. Chiedi di nuovo con un altro.",
+    "name": "Il server di file non accetta questo nome, oppure è già usato. Chiedi di nuovo con un altro.",
     "full": "Il server di file non ha posto per un altro spazio. Dillo a un amministratore.",
     "other": "Il server di file non è riuscito a crearlo. Dillo a un amministratore."
   },

@@ -1,9 +1,9 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Link, Outlet, createMemoryRouter } from 'react-router';
+import { Link, Outlet } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
-import { AppRouter } from './AppRouter';
+import { testRouter } from '../test/router';
 
 // A layout that waits for something the first time it renders, the way a layout
 // that reads a lazily loaded translation namespace does. It has no Suspense
@@ -33,7 +33,7 @@ function Crash() {
 }
 
 function makeRouter() {
-  return createMemoryRouter(
+  return testRouter(
     [
       { path: '/', element: <Link to="/me/add">add a device</Link>, errorElement: <Crash /> },
       {
@@ -42,14 +42,14 @@ function makeRouter() {
         children: [{ path: '/me/add', element: <p>add device page</p> }]
       }
     ],
-    { initialEntries: ['/'] }
+    '/'
   );
 }
 
 describe('a layout that suspends during a click navigation', () => {
   it('waits instead of showing the error page, then shows the page', async () => {
     const user = userEvent.setup();
-    render(<AppRouter router={makeRouter()} />);
+    render(makeRouter().element());
 
     await user.click(screen.getByText('add a device'));
 

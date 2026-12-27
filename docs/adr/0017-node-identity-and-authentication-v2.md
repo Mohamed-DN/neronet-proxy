@@ -98,3 +98,17 @@ What the code does now:
 Nodes older than this change cannot register with a control plane that has it:
 upgrade the control plane and the nodes together.
 
+## Amendment, December 2026: a key is proved again every day or so
+
+Point 4 let a heartbeat renew the credential for as long as it was used, so the "up to 24 hours" of the consequences was
+not true: a copied credential, used before its device came back, went on without end.
+
+- Each credential carries the time of its node's last proof, which is its last registration. A heartbeat renews it only
+  up to 18 hours after that, and what it gives then ends 30 to 36 hours after the proof. The six hours between spread
+  nodes that came back together, so that they do not meet the limit on registrations.
+- The heartbeat after that is answered 401. The node registers in the same turn, with its proof alone, and keeps its id,
+  its addresses and its tunnels. Nodes do this since the amendment of September, so none needs an update. The 401 does not
+  say that the node is out of the mesh; that answer is a 403 with a code.
+- A copied credential works until its device registers, until an administrator blocks or removes the device, or until 36
+  hours after the last proof at the latest.
+- The credentials that are there at the update count from the update.

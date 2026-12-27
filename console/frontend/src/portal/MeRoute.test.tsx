@@ -219,7 +219,7 @@ describe('MeRoute', () => {
     );
   });
 
-  it('lists nothing of the organisation to a viewer who owns no device', async () => {
+  it('lists nothing of the organization to a viewer who owns no device', async () => {
     auth.user = { id: 'u9', username: 'root', role: 'super-admin', org_role: 'owner' };
     stubApi(() => json({ nodes: [ANNA_PHONE, LUCA_LAPTOP, ANNA_LAPTOP] }));
 
@@ -292,7 +292,7 @@ describe('MeRoute', () => {
 
     await renderMe();
 
-    expect(await screen.findByText('Your devices could not be loaded')).toBeInTheDocument();
+    expect(await screen.findByText('Devices not loaded')).toBeInTheDocument();
     expect(screen.getByText(/^The server has a fault/)).toBeInTheDocument();
     expect(screen.queryByText('No devices yet')).toBeNull();
   });

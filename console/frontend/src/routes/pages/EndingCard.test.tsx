@@ -29,12 +29,12 @@ describe('EndingCard', () => {
     const fetch = answer(200, { organization: {} });
     const { container } = show({ search_domain: null });
     expect(screen.getByText(/nerofs\.casa\.neronet/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save: Names in the network' })).toBeDisabled();
     await userEvent.type(field(), '.Casa.Example.com');
     expect(screen.getByText(/nerofs\.casa\.example\.com/)).toBeInTheDocument();
     expect(screen.getByText(/old names go on working for 30 days/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: Names in the network' }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({ search_domain: 'casa.example.com' });
   });
@@ -44,7 +44,7 @@ describe('EndingCard', () => {
     show({ search_domain: 'casa.internal' });
     await userEvent.clear(field());
     await userEvent.type(field(), 'example.com');
-    await userEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: Names in the network' }));
     expect(await screen.findByText(/Use a part of it, such as casa\.example\.com/)).toBeInTheDocument();
   });
 

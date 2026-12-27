@@ -57,6 +57,6 @@ together after that, if it is still so.
 ## Codes the console has words for
 
 `dataset-closed`, `dataset-read-only`, `dataset-newer-format`, `new-files-refused`, `disk-hangs`, `disk-errors`,
-`disk-full`, `disk-low`, `disk-worn`, `damage-found`, `damage-repaired`, `backup-late`, `backup-incomplete`,
-`backup-unknown`, `snapshots-stopped`, `store-unreachable`. For any other it says that there is a problem and gives the
-code. The words are in `console/frontend/src/i18n/locales/*/overview.json`, under `storage.codes`.
+`disk-full`, `disk-low`, `disk-worn`, `damage-found`, `repair-stopped`, `check-late`, `damage-repaired`,
+`backup-late`, `backup-incomplete`, `backup-unknown`, `snapshots-stopped`, `key-copy-failed`, `store-unreachable`, and for the log of who changes what `audit-broken`,
+`audit-stops-changes`, `audit-damaged`, `audit-short`, `audit-crowded`. For any other it says that there is a problem and gives the code. The words are in `console/frontend/src/i18n/locales/*/overview.json`, under `storage.codes`.

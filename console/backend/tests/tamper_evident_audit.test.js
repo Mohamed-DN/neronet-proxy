@@ -35,7 +35,7 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
     const admin = (await pool.query("SELECT id, username, role, organization_id FROM users WHERE id='usr-admin'"))
       .rows[0];
     assert.strictEqual(admin.role, 'super-admin');
-    superAdminToken = await issueConsoleTestToken(admin, { expiresIn: '1h' });
+    superAdminToken = await issueConsoleTestToken({ ...admin, compartment_access: 'root' }, { expiresIn: '1h' });
   });
 
   after(async () => {

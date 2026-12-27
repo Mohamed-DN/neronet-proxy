@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ROUTES, type RouteId } from '../routes/paths';
 import { cn } from '../ui';
+import { useScrollEdges } from '../ui/useScrollEdges';
 
 export interface StopLineProps {
   /** The pages, in the order of the line. */
@@ -22,7 +23,7 @@ export interface StopLineProps {
  */
 export function StopLine({ stops, hereId, label, counts = {}, alerts = {} }: StopLineProps) {
   const { t } = useTranslation('chrome');
-  const list = useRef<HTMLOListElement>(null);
+  const list = useScrollEdges<HTMLOListElement>();
 
   // On a narrow screen the line scrolls sideways. It stays at its start while the current stop's name
   // shows from there; otherwise it moves to the stop before, so that the first name shown is whole.
@@ -30,22 +31,26 @@ export function StopLine({ stops, hereId, label, counts = {}, alerts = {} }: Sto
     const scroller = list.current;
     const stop = scroller?.querySelector<HTMLElement>('[aria-current="page"]')?.parentElement;
     if (!scroller || !stop) return;
-    const room = scroller.clientWidth;
-    const before = stop.previousElementSibling as HTMLElement | null;
-    // A stop ends with 36 px of blank (pr-9); 32 px of an earlier one's are left in front, under the fade.
-    const end = stop.offsetLeft + stop.offsetWidth;
-    const first = before && end - before.offsetLeft <= room - 32 ? before : stop;
-    scroller.scrollLeft = end - 36 <= room ? 0 : first.offsetLeft - 32;
-  }, [hereId]);
+    const place = () => {
+      const room = scroller.clientWidth;
+      const before = stop.previousElementSibling as HTMLElement | null;
+      // A stop ends with 36 px of blank (pr-9); 32 px of an earlier one's are left in front, under the fade.
+      // At the far edge the fade covers 32 px too, unless this is the last stop.
+      const end = stop.offsetLeft + stop.offsetWidth;
+      const first = before && end - before.offsetLeft <= room - 32 ? before : stop;
+      scroller.scrollLeft = end - (stop.nextElementSibling ? 4 : 36) <= room ? 0 : first.offsetLeft - 32;
+    };
+    place();
+    // The counts and the letters arrive after the first drawing and make the names wider.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(place);
+    for (const item of scroller.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [hereId, list]);
 
   return (
     <nav aria-label={label} className="-mx-1 min-w-0">
-      <ol
-        ref={list}
-        // index.css fades the left edge while there is more line before it.
-        onScroll={(event) => event.currentTarget.toggleAttribute('data-cut', event.currentTarget.scrollLeft > 0)}
-        className="stop-line relative flex overflow-x-auto px-1"
-      >
+      <ol ref={list} className="relative flex overflow-x-auto px-1">
         {stops.map((id, index) => {
           const here = id === hereId;
           const count = counts[id];

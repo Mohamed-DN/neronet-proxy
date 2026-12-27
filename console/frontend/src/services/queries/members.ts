@@ -46,6 +46,8 @@ export interface Removal {
   account_suspended: boolean;
   /** Groups they left that a rule blocks: put back, they are in none of them. */
   left_blocking?: Array<{ id: string; name: string }>;
+  /** The names of their keys for other programs, which ended with them. */
+  ended_keys?: string[];
 }
 
 const path = (orgId: string, userId?: string) =>

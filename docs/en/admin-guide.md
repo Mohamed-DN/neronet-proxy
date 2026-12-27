@@ -21,6 +21,11 @@ super-admin and every organisation owner and admin sign in with a TOTP code. An 
 without an authenticator is taken through enrolment at its next sign-in, and shown its
 recovery codes once.
 
+**Settings** has five folders: *Joining the network*, *Connection*, *Sites and names*, *People and programs*, *Server*.
+Beside each entry stands how it is set now, and each has a page of its own, such as `/settings/gateway`. **Search**
+(Ctrl+K) finds them all, also by another word. What happens to traffic with no rule is decided in **Access rules**, and
+where alerts arrive in **Alerts**. A page with a change that is not saved says so and asks before you leave it.
+
 ## A server without a terminal
 
 `neronet-server` installs a server and looks after it ([ADR 0054](../adr/0054-a-server-without-a-terminal.md)).
@@ -45,7 +50,7 @@ Open the program again to:
 
 Two more buttons, both off until you press them ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md)):
 
-- **Go out to the Internet through this computer.** Then tick "Send all traffic through the network" when you add a
+- **Go out to the Internet through this computer.** Then tick "All traffic through the network" when you add a
   device. Everybody who does it appears on the Internet with the address of your line. Switched off, those devices have
   no Internet until they are added again.
 - **Networks that block VPNs** opens two more ways in, for offices, hotels and countries that stop VPNs. One goes over
@@ -126,7 +131,7 @@ from `100.64.0.0/10` and its own credential for everything after registration.
 
 ### Adding a Linux server from the console
 
-Devices, **Add device**, **Linux server or computer that is always on**. Give it a name
+Devices, **Add a device**, **Linux server or computer that is always on**. Give it a name
 and paste the two commands on the server: the first builds the node image, the second starts it with
 a key made for that server. The key works once, within 24 hours, and the window says when
 the server has joined. The server needs Docker and must be able to open the console's
@@ -148,7 +153,8 @@ characters of its key until it is renamed.
 An owner or administrator can say on the device's page which person it belongs to. Services
 on the network that ask their node, such as NeroFS, give the device that person's files
 ([Whose device is calling](../WHOIS.md)). A device on which somebody signed in with the
-app belongs to them without being told; a server or a shared device should belong to nobody.
+app belongs to them without being told. For a server or a shared device choose **Nobody**: then it belongs to
+nobody whoever signs in on it, and opens nothing that is given to a person.
 
 ### Approving devices, and keys that expire
 
@@ -164,6 +170,7 @@ it. Compare the fingerprint the device prints at start with the one the console 
 | Key valid while the device is used, and `n` days after | `PUT /api/nodes/{id}/key-expiry` `{"lifetime_days":n}` |
 | Key valid until a fixed date | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":"2027-01-31T18:00:00Z"}` |
 | Key never expires | `PUT /api/nodes/{id}/key-expiry` `{"expires_at":null}` |
+| Let a device ask its home router to open its WireGuard port ([ADR 0083](../adr/0083-a-port-at-the-home-router.md)) | `PUT /api/nodes/{id}/router-port` `{"on":true}` |
 | A pre-auth key whose devices need no approval | `POST /api/preauth-keys` `{"pre_approved":true}` |
 | Replace a device's key; id and address stay ([ADR 0046](../adr/0046-node-key-rotation.md)) | `POST /api/nodes/{id}/rotate-key` |
 | Replace keys older than `n` days (off by default) | `PUT /api/organizations/{id}` `{"device_key_rotation_days":n}` |
@@ -194,7 +201,7 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
 1. On your own computer open `neronet-sign`. A page opens in the browser and makes your key
    ([where to get the program](releasing.md)). Save a second copy on a USB stick. The key and its passphrase never go to the
    server.
-2. In the console open **Settings > Signed list of devices** and press **Sign on this computer**. The program shows every
+2. In the console open **Settings > Device signature** and press **Sign on this computer**. The program shows every
    change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
    do not know, and sign. The signed list goes back to the console by itself.
 3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
@@ -230,7 +237,7 @@ stack with real traffic.
 
 ### After removing a person or a device
 
-If you use hidden groups, choose **Show hidden groups** on the map before you remove a person: otherwise their hidden
+If you use hidden groups, choose **Hidden groups** on the map before you remove a person: otherwise their hidden
 devices stop or change owner too, but neither the console nor the record says so.
 
 A removal ends the account, its sessions and apps, and the keys of its devices, for good. What it cannot end is a secret
@@ -283,16 +290,21 @@ platform administrator turns it on, and NeroNet works the same without it.
    address the command printed beside `issuer`.
 3. Compare the fingerprint of the key with that of `neroid-product show neronet`. If it differs, stop.
 4. Copy the secret from `/etc/neroid/neronet.secret`, then delete that file.
-5. People who have an account here connect it on **My devices**, or in **Settings**, with their password.
+5. People who have an account here connect it on **My devices**, or on **My access** under their name at the top, with their password.
+   Whoever goes to the shared sign-in first is asked whether they have an account here, so nobody gets a second one by mistake.
 
 - **Who gets in.** People with one of the two NeroNet roles there: administrator of the organisation, or member. A change of
   role or a block reaches the console within 15 minutes.
 - **A block there does not remove devices.** To cut off a person's devices, suspend or remove them here too.
 - **Your own way in stays.** Owners and platform administrators can always use their password here, also when the shared
-  sign-in is down. Other connected people cannot, unless you allow it.
+  sign-in is down. Other connected people cannot, unless you allow it. So a block there does not keep out
+  owners and administrators: block them here too.
 - **One person.** Somebody who can no longer sign in there gets their password way back in **Access > People >
-  People in the network**: **Disconnect NeroID**. Whoever has no password here is given one in the same window.
+  In the network**: **Disconnect NeroID**. Whoever has no password here is given one in the same window.
+- **Removing NeroID forgets whom it stopped.** Whoever must stay out has to be blocked in NeroNet itself first.
 - **A new key.** When the shared sign-in gets a new signing key, nobody new comes in until you have compared and accepted it.
+- **A link for people.** `https://YOUR-NERONET/entra?a=me` opens their devices, `/entra?a=dispositivo` the page that adds one. Whoever is
+  signed in to NeroID gets there without pressing anything on the way. Good for a mail or a page of NeroID.
 - **Turning it off** ends the sessions that came through it. People without a password here need one from you.
 
 ### When the last administrator is locked
@@ -321,7 +333,7 @@ minutes is given back, because nobody could check in: whoever can keep the serve
 in, and five with the administrator's password. That password is also asked before another platform administrator is
 created or deleted, before somebody's password is changed and before the hidden passwords are set.
 
-What it erases, as does **Erase all data now**: every organisation with its people, devices, rules and log, also under a legal hold.
+What it erases, as does **Erase all data**: every organisation with its people, devices, rules and log, also under a legal hold.
 Backups, the settings file, the logs of the server and what is stored on devices and file servers stay. The server is then
 as new, and at its next start **the first password in its settings file is valid again**: put a new one there first.
 
@@ -377,6 +389,20 @@ What to know before writing a rule:
 A policy test (`/api/acl/tests`) records what must keep working; a change that would
 break one is refused.
 
+### Devices of the same person
+
+**Settings > Devices of the same person** lets everybody reach their own devices without a rule for each
+([ADR 0088](../adr/0088-devices-of-one-person.md)). It is off until you choose it. A rule that blocks always wins.
+
+- Before you save, tick the devices that one person uses alone. The page shows who will reach whom. If everything passes without a rule
+  now, you can close that in the same step. Do it before people from outside your home join.
+- A device added later stays out until its person confirms it under **My devices** with a code of the second step, or you say on the
+  page of the device whose it is. Choose "Open, an administrator confirms" if only you should. Somebody without a second step has to ask you.
+- The person gets an alert when a device of theirs was let in, and takes it back with one tap.
+- An exit, a gateway or a device that opens a home network can be reached, and does not reach the others by this. Whoever reaches a
+  device that carries a network gets the way to that network too.
+- It ends when the device changes hands, somebody else signs in on it, or it gets another key.
+
 ### Groups
 
 **Access > Groups** puts people and devices under one name, such as "Family"
@@ -395,6 +421,43 @@ is in there too, and whoever you take out is out at once.
 - A file server that gives spaces to people takes no groups: its spaces are given one by one.
 - Limits: 100 groups, 200 people and devices in each, 500 devices in all behind one group.
 
+#### A group filled from NeroID
+
+A platform administrator can let NeroID decide who is in a group ([ADR 0089](../adr/0089-groups-from-neroid.md)). First run
+`neroid-product reach photos on` on the server of NeroID, for the program that is called `photos` there. Then, on an empty group, choose **Fill from NeroID** and write the name of the key: `photos` for the group `nero_neronet_open_photos`. You sign in
+with your password here for this, not with NeroID.
+
+- Whoever has the key gets in when they sign in here, or within 15 minutes if they are signed in. They need the member role of NeroNet in
+  NeroID as well, and a device of their own.
+- Whoever loses the key is out within about five minutes, also with the console closed.
+- If NeroID does not answer for an hour, you get an alert. After a day the group closes until it answers again. **Never let your own way in,
+  or that to the server of NeroID, depend on such a group.**
+- Nobody can be put in or taken out by hand, it gives nobody a role, and it cannot be in a rule that blocks.
+- Turning the sign-in with NeroID off, or disconnecting a person, takes them out. They come back with their next sign-in.
+
+### Access for programs
+
+**Settings > Access for programs** lets another program, such as one for home automation, read a little of the network
+([ADR 0084](../adr/0084-keys-for-other-programs.md)). Tick what it may do, choose for how long, and copy the key into the
+program: it is shown once.
+
+| The program asks | It gets |
+|---|---|
+| `GET /api/connect/v1/devices` | `devices`: `id`, `name`, `kind`, `connected` |
+| `GET /api/connect/v1/services` | `services`: `id`, `name`, `answers` (`true`, `false`, or `null` where nobody looks) |
+| `GET /api/connect/v1/alerts` | `alerts`: `id`, `kind`, `since`, `about` |
+| `POST /api/connect/v1/wake` | `202` when the computer of the key will be woken, within about 15 seconds |
+
+- The key goes in the header `Authorization: Bearer nnk_...`, only over https, at most 60 times a minute.
+- New fields and new kinds may appear: the program must pass over what it does not know.
+- A key opens no device and changes nothing. What is in a hidden sub-network is told to no key.
+- Whoever has the key for devices and watches for long can tell who is at home. If a key is lost, press **End**.
+- Waking works for things of a home network with waking ticked in their service.
+- A key ends on its date, a year at most, and when the person who made it is blocked, removed or no longer runs the network.
+  An alert says so two weeks before the date.
+- Restoring a backup ends all keys. After you put back a snapshot of the whole machine, look at the list: a key you had ended
+  since then works again.
+
 ### Services
 
 **Access > Services** gives a name to something that runs on a device: photos, a shared
@@ -405,7 +468,7 @@ folder, a remote desktop. Choose the device, what it is, who may use it and unti
 - An access with an end is removed by itself within seconds.
 - A rule that blocks always wins. If somebody on the list still cannot get in, the page
   says why: a rule, another sub-network, a blocked device, or no device known to be theirs.
-- Tick "Everyone can see it exists and ask to use it" to receive requests. They wait at the
+- Tick "On request" to receive requests. Everybody in the organization then sees that it exists. The requests wait at the
   top of the page.
 
 People find what they may use under **My devices**, with a button that opens it. For a shared folder it shows the address
@@ -415,6 +478,9 @@ folder" of the service: the address then opens it at once.
 Under each service is **Does not open?**. Four lines say whether a device of theirs is connected, whether they may use it,
 whether the computer is on and whether the program answers ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). A button
 sends it to you: it waits at the top of **Services** until you press "Done".
+
+To look yourself, press **Gets through?** on the map and choose a person and a service. A line shows the way stop by stop, where
+it ends, and a button that repairs it ([ADR 0093](../adr/0093-can-it-be-reached.md)).
 
 **Every service has a name in the network**, such as `nerofs.casa.neronet`, that people open in
 place of an address: `smb://nerofs.casa.neronet` in the Files app of an iPhone, for example. It
@@ -433,6 +499,24 @@ is made from the name you give the service, and you can write another.
   NeroNet, a part of a domain of yours such as `casa.example.com`. Old names work for 30 days
   after a change. A web page opened by name still
   shows the browser's warning when its certificate is for another name, unless it opens over https as below.
+
+#### Hours of an access
+
+An access can hold only on chosen days and hours, for example the office computer from Monday to Friday, 9 to 17
+([ADR 0091](../adr/0091-hours-of-an-access.md)). When you give an access, or approve a request, choose **On days and hours**
+under **When**, then the **Days**, **From** and **To**. Choose nothing and it holds always.
+
+- The clock of the place where you are when you give it counts, also across the change to summer time.
+- A "To" before "From" goes over midnight and belongs to the day it began: Sunday 22:00 to 06:00 ends on Monday morning. When
+  both are the same, it is a whole day from that time.
+- The end date stays, and goes on counting.
+- Outside the hours nobody gets in by that access, also in an open network. Whoever has another access without hours still gets
+  in. The list shows **Closed now**.
+- The person reads in **My devices** when it is open, for example "Open Mon-Fri 9:00-17:00", and not that they have no access.
+- At the closing hour open connections stop too, within seconds.
+- **While the server is off**, devices still close at the right hour, by their own clock. Opening again needs the server. This
+  holds for devices updated to this version, including the gateway of phones with the WireGuard app: an older one keeps the
+  access open until it hears from the server again, or for a day at most.
 
 #### Web pages over https
 
@@ -490,6 +574,63 @@ signature is missing.
 A program that asks nobody for a password on its own computer may let in everybody you chose, because its visits come
 from there. Pages cannot change each other, but a script in one can still set a cookie for the whole domain: keep a page
 you do not trust under another domain.
+
+#### A link for somebody who installs nothing
+
+An aunt wants to see the photos of the party and installs nothing. A **link** opens one [page with https](#web-pages-over-https)
+in any browser, until the time you choose ([ADR 0092](../adr/0092-a-link-for-somebody-who-installs-nothing.md)). **It is off
+until you choose the entrance.** No port is opened at home: visitors come in at a rented server, which passes the data on and
+cannot read it.
+
+**What it takes.**
+
+- A device with pages with https and the certificate that NeroNet gets by itself, with **Get it by itself**. With a
+  certificate of your own there are no links.
+- In your domain, no CAA record that lets others get a certificate: they could read what passes. NeroNet looks once a day while a
+  link runs, and while there is one no link opens. The same holds when the name servers of the domain do not answer for three days.
+- A rented server with an address on the Internet, with TCP port 443 free and open. It is a node of the network. It cannot be the
+  computer with the pages, the one with the console or the one that phones go through.
+- On that server, `neronet-entrance`: it comes with the package `neronet-gateway`, installed and off. The package's guide, at the
+  part [about links](../../packaging/gateway/README.md#links-for-somebody-who-installs-nothing-optional-off-by-default), says
+  how to turn it on.
+- The device with the pages and the entrance updated to this version.
+
+**How.** An owner or an administrator does it.
+
+1. Under **Access > Services**, in the card **Entrance for links**, press **Choose the device** and confirm with your password.
+   While it is the entrance, that server does not reach the other devices and nobody reaches it with NeroNet: manage it another
+   way.
+2. In the service of the page press **Make a link**, choose until when (15 minutes to 30 days) and confirm with your password.
+   **The link is shown only once.** Send it, or let them scan the code.
+3. The first time for that page, add the record shown to your domain. Until it is there, the link does not open. The name becomes
+   visible to everybody on the Internet, and the record stays afterwards, until you remove it.
+
+**Whoever gets it** opens it in the browser and sees that page. No app and no NeroNet account are needed; if the program asks for
+its own sign-in, it asks them too. A link opens on **3 browsers** at most.
+
+**What the entrance sees, and what not.** It sees which name is asked for, from which address, when, and how much passes. It sees
+neither the content nor the link: the encryption ends at home. Whoever runs that server sees the same.
+
+**How it ends.** At its time. **Take back**, or **Remove** once somebody used it, closes it at once, also for whoever is looking. It also ends when you switch the page
+off, delete it or point it at another program, when whoever made it does not run the network any more, when you change the
+entrance or choose "None, no links", and when a backup is restored.
+The device that was the entrance is blocked then, until you unblock it under **Devices**.
+
+**While the server is off**, links hold until their end, which the device with the pages knows, but you cannot take them back.
+To close at once, stop `neronet-gateway-entrance` on the rented server.
+
+**The risks, in plain words.**
+
+- **Whoever has the link is in.** They can pass it on, and it opens everything that the page shows without a sign-in. Do not give a
+  link to a page that takes whoever arrives for somebody of the home.
+- Files, the console, the shared sign-in and pages that manage computers, the home, the network or accounts have no links. NeroNet knows them by kind,
+  name and port: that stops a mistake, but it does not know what each page does. Open it and look first.
+- **To the program every visitor has the same address.** If one of them types wrong passwords and the program blocks that address, it blocks
+  all the others who come with a link too.
+- The hours of an access do not hold for links: a link has only its end.
+- At most 20 links at a time, 5 for one page.
+- With the [signed device list](#a-device-list-the-server-cannot-change) there are no links.
+- It has not been tried with a real iPhone or Android phone yet.
 
 #### Printers and cameras at home
 
@@ -554,7 +695,7 @@ Five homes with the same addresses can be open at once.
    at home" in its guide. For another Linux server, tick the box when you add it under
    **Devices**. For one that is there already, start it again with `SOVEREIGN_LAN_NETWORKS=auto`
    and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.
-2. In **Access > Services**, under "Homes and offices, whole", press **Open the whole network**,
+2. In **Access > Services**, under "Whole networks", press **Open the whole network**,
    give the place a name and choose who may use it and until when.
 3. The card shows the addresses: `192.168.1.50` at home is, for example, `100.112.1.50` from
    outside. A phone with the WireGuard app needs no new code. A thing can also have a name.
@@ -584,6 +725,40 @@ write the network itself, at its real size: with a `/16` in place of a `/24` the
 the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
 server does all that for you.
 
+### A pass for a visitor
+
+A visitor wants to print, or to look at the photos of a party for a week. With a **pass** they need no account
+([ADR 0090](../adr/0090-a-pass-for-a-visitor.md)). An owner or an administrator makes it.
+
+1. Under **Devices** press **New pass**. Write a name, tick 1 to 20 services and choose the **Duration**: from 3 hours to a week, or
+   another date, from 15 minutes to 30 days.
+2. Press **Create**. **The code is shown only once.**
+3. The visitor installs the free app "WireGuard", presses +, chooses the entry for a QR code and points the camera at the first
+   code.
+4. They switch the connection on and open the service: its address is below and, for web pages, a second code.
+
+**What it reaches.** Only the chosen services, also in an open network. Nothing reaches the visitor's phone. A rule that blocks
+always wins: if one closes a chosen service, the pass is not made. A whole home network and the screen of a computer cannot be
+given.
+
+The visitor opens services by address, not by name: the pass does not change the DNS of their phone. The padlock of
+[pages with https](#web-pages-over-https) belongs to the names, so they do not get it.
+
+**How it ends.** At its time, by itself. Before that, open the pass under **Devices** and use **Change the end** or **Take back**, which reads **Remove** once the visitor came in.
+It also ends when whoever made it does not run the network any more, and restoring a backup ends all passes. Nothing else about
+it changes: for other services, take it back and make a new one.
+
+**While the server is off** the pass still ends: the gateway of the phones knows the end. So the computer that phones go through
+has to be updated to this version, or the console does not make the pass. Making, taking back or changing a pass needs the
+server.
+
+To know:
+
+- Whoever has the code, or the profile, has the pass. It can be passed on.
+- At most 20 passes at a time.
+- With the [signed device list](#a-device-list-the-server-cannot-change) there are no passes.
+- It has not been tried with a real iPhone or Android phone yet.
+
 ### Decoys
 
 **Security > Decoys** puts a fake door on a device: a shared folder, a remote desktop, a
@@ -603,7 +778,7 @@ Phones, and devices with an older NeroNet, cannot hold a decoy.
 
 ### Ads, trackers and dangerous sites
 
-**Settings > Ads, trackers and dangerous sites** lets a gateway refuse the addresses that serve ads, follow people or cheat
+**Settings > Site filter** lets a gateway refuse the addresses that serve ads, follow people or cheat
 them. It works for every app on a phone or computer that uses the WireGuard app, while it is connected, and for whoever
 reaches the Internet through a device of the network. Nothing changes on the devices. It is off until you choose, for each
 gateway or exit:
@@ -629,7 +804,7 @@ somebody chose by hand, or iCloud Private Relay. If a device goes out through an
 
 ### Alerts on your phone or computer
 
-**Settings > Alerts on this phone or computer** tells you, also while the console is closed,
+**Alerts > Where alerts arrive** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
 gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
 for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs
@@ -640,6 +815,9 @@ also tells you that somebody else became an owner or administrator or was given 
 that somebody else changed yours. Whoever runs the platform hears of new owners and administrators
 in every organisation. These come at most every ten minutes, with the number of people. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
+
+The page **Alerts**, after the overview, lists what waits now, since when, each with a button that leads to where it is
+dealt with, and what ended in the last 7 days.
 
 While nobody has alerts turned on, the **Overview** says so. Nothing is lost: what is still wrong is told to the
 first browser that turns them on, and an alert that reached nobody is tried again every hour.
@@ -656,9 +834,31 @@ first browser that turns them on, and an alert that reached nobody is tried agai
 - If you are no longer an administrator nothing arrives, and you find your browsers under
   **Privacy**, to turn them off.
 
+The same alerts can come to **Telegram**, with a bot that belongs to you alone ([ADR 0086](../adr/0086-alerts-on-telegram.md)). It is off until
+whoever runs the platform makes a bot with @BotFather and pastes its token under **Alerts > Where alerts arrive**. Then every
+administrator links their own chat there: open the bot with the code, tap Start, and confirm in NeroNet that the account is
+yours.
+
+- Telegram can read these alerts and see when they come; in the browser it cannot be read on the way. They carry no names and no addresses.
+- Whoever has the token can write as your bot. If it got out, write `/token` to @BotFather and connect the new one: the
+  chats stay linked.
+- The bot takes no orders, and it never asks for a password.
+- Another program may use the same bot to send. It must not read what is written to it at the moment you link a chat.
+
+A server without power cannot tell you. **Alerts > Where alerts arrive** lets one of your devices do it that
+is on in another place, for example a gateway on a small rented server ([ADR 0085](../adr/0085-told-from-outside.md)). It is off
+until whoever runs the platform chooses the device, with their password. After 5 minutes without an answer the alert comes, and
+when the server is back it says from when to when it was away. Send a trial after you chose it. A device in the same house is of no use:
+it goes off together with the server. An update announces itself and raises no alert. Before you stop the server by hand for longer,
+run `node scripts/planned-stop.js` in the container of the backend: it is quiet for 30 minutes.
+
+This alert can come to Telegram as well ([ADR 0087](../adr/0087-telegram-from-outside.md)). Press **Also on Telegram** there and connect a second bot,
+not the one of the server: that device has to hold its token. Then link your chat and send a trial. If the device is stolen, sold or no longer
+yours, write `/revoke` to @BotFather and choose that bot, and the old token is worth nothing.
+
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and
-administrators can change their own at any time under **Settings > Your password**. The other
+administrators can change their own at any time on **My access**, under their name at the top. The other
 sessions of the account end.
 
 ### How the NeroFS storage is
@@ -671,6 +871,9 @@ The link is off until whoever runs that computer turns it on. With the package `
 `sudo neronet-nerofs on`. Otherwise it is turned on on both sides: the node with `-storage-socket`, NeroFS with `nerofs alerts neronet on`
 ([What is wrong with the storage](../STORAGE_ALERTS.md)). It takes a NeroFS
 of 23 December 2026 or later.
+
+Works with: every change of NeroNet is tried together with the NeroFS of 26 December 2026 (`365f5da`): shared folders,
+file spaces and these alerts.
 
 ### When a device is not connected
 
@@ -693,9 +896,22 @@ things there:
   from where. The addresses of the open sessions are forgotten at once; those already in the
   log go when its entries reach their term.
 
+Entries that concern hidden groups are shown only to whoever has opened them: the page says so to everybody, always. The
+numbers and fingerprints of the chain, the count of the entries and a complete export need the hidden groups open too. The
+entries themselves, their check and the copies sent to a SIEM do not change.
+
 Nothing is deleted while an organisation has a legal hold, or when the old part of the log was
 altered: check it on the Log page first. Backups, downloaded logs and the copies sent to a SIEM
 are not touched.
+
+**Past**, on the map, shows owners, administrators, network administrators and auditors when each device was connected, minute by
+minute, for the last 7 days. In a family that tells when somebody was awake or at home. Everybody reads this on their Privacy page.
+If nobody should see it, turn **Past** off there, under **Map**: it goes away for everybody, you included. Turned on again, it shows only
+what comes after. The samples behind the charts are kept for 7 days either way.
+
+**Past alerts** are kept for 7 days: what it was, when it began and when it was over, without a name. Only those who are told of an alert
+can look back at it, and nothing is said of a device in a hidden group. With **Past** turned off, nobody can look back at when a device did not answer
+([ADR 0095](../adr/0095-alerts-that-are-over.md)).
 
 The web server's own log has no visitor addresses, and every service keeps about 30 MB of
 logs. nginx still writes the address of a client that causes an error.
@@ -705,7 +921,7 @@ logs. nginx still writes the address of a client that causes an error.
 The overlay is WireGuard (wireguard-go, userspace by default). The pre-shared key of
 each pair rotates every two minutes; that rotation is classical cryptography. The handshake
 between two nodes combines X25519 with post-quantum ML-KEM-768 when both can. **Settings >
-Protection from quantum computers** names the devices that cannot yet, and one switch there leaves them out until they are
+Quantum protection** names the devices that cannot yet, and one switch there leaves them out until they are
 updated. Phones that go through such a gateway lose the other devices with it. Over the API `require_hybrid: true` is
 refused with 409 and the list, until the `seen` of that answer comes with it as `leave_out`: a device that came since is
 asked about again. To hold a node to it whatever the console says, set `SOVEREIGN_POST_QUANTUM=required` on it: it then refuses tunnels

@@ -25,6 +25,7 @@ restart_node() {
 	systemctl daemon-reload
 	if systemctl is-active --quiet "$NODE"; then
 		echo "The gateway restarts: devices that come through it are away for a few seconds."
+		systemctl reset-failed "$NODE" # somebody who tries on and off a few times must not meet the limit for crashes
 		systemctl restart "$NODE"
 	fi
 }
@@ -62,10 +63,17 @@ CONF
 }
 
 off() {
+	# With a NeroFS that refuses, everything stays: it would go on telling a socket that is gone, and the console would say
+	# for days that it hears nothing. A NeroFS that was removed cannot answer.
 	if command -v nerofs >/dev/null; then
-		nerofs alerts neronet off || echo "NeroFS did not take it. Run later: nerofs alerts neronet off" >&2
+		nerofs alerts neronet off || die "nothing was changed on this side, because NeroFS has not turned it off yet.
+Start NeroFS, then run this again. If NeroFS is not to come back, remove it first."
 	fi
 	[ -e "$DROPIN" ] || [ -e "$TMPFILES" ] || return 0
+	if [ -S "$SOCKET" ] && systemctl is-active --quiet "$NODE"; then
+		echo "Letting the gateway tell the console: 20 seconds."
+		sleep 20 # it speaks to the console every 15 seconds, and what it heard from NeroFS is lost with a restart
+	fi
 	rm -f "$DROPIN" "$TMPFILES"
 	restart_node
 	rm -f "$SOCKET"

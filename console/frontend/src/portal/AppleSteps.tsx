@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { buildAppleProfile, wifiNames } from '../devices/appleProfile';
 import { configFileName } from '../devices/wgConfig';
+import products from '../products.json';
 import { Button } from '../ui/Button';
 import { FormField, useField } from '../ui/FormField';
 import type { AddResultData } from './AddResult';
@@ -41,7 +42,7 @@ export function AppleSteps({ result, platform }: { result: AddResultData; platfo
       buildAppleProfile({
         platform,
         deviceId: result.deviceId,
-        title: `NeroNet: ${result.name}`,
+        title: `${products.NeroNet}: ${result.name}`,
         tunnel: fileName.replace(/\.conf$/, ''),
         endpoint: result.endpoint,
         config: result.config,

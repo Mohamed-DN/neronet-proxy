@@ -80,6 +80,23 @@ function FormDialog({ title, hint, description, action, pending, ready, onSubmit
 /** What connects the program beside the file server. Shown once: the server keeps only its fingerprint. */
 function Connect({ token, onClose }: { token: string; onClose: () => void }) {
   const { t } = useTranslation('spaces');
+  if (window.location.protocol !== 'https:') {
+    // The program on the file server takes no other address, and its token would be of no use.
+    return (
+      <Dialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t('token.title')}
+        footer={
+          <Button variant="primary" onClick={onClose}>
+            {t('close')}
+          </Button>
+        }
+      >
+        <p className="rounded-control bg-warning-subtle p-3 text-body text-content">{t('token.https')}</p>
+      </Dialog>
+    );
+  }
   return (
     <Dialog
       open
@@ -246,7 +263,11 @@ export function RightDialog({
   const [size, setSize] = useState('0');
   const number = (text: string, max: number) => (text.trim() === '0' ? 0 : wholeGib(text, max));
   const right = { free_spaces: number(count, 1000), free_gib: number(size, MOST_GIB) };
-  const ready = Boolean(user) && right.free_spaces !== null && right.free_gib !== null;
+  // Spaces without a size, or a size without spaces, would be kept and let nobody through.
+  const half = (at: 'free_spaces' | 'free_gib', other: 'free_spaces' | 'free_gib') =>
+    right[at] === 0 && Boolean(right[other]) ? t('right.half') : null;
+  const [noCount, noSize] = [half('free_spaces', 'free_gib'), half('free_gib', 'free_spaces')];
+  const ready = Boolean(user) && right.free_spaces !== null && right.free_gib !== null && !noCount && !noSize;
   return (
     <FormDialog
       title={t('right.title', { name: server.name })}
@@ -273,10 +294,10 @@ export function RightDialog({
         />
       </FormField>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <FormField label={t('right.count')}>
+        <FormField label={t('right.count')} error={noCount}>
           <Input inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} maxLength={4} />
         </FormField>
-        <FormField label={t('right.size')}>
+        <FormField label={t('right.size')} error={noSize}>
           <Input inputMode="numeric" value={size} onChange={(e) => setSize(e.target.value)} maxLength={7} />
         </FormField>
       </div>

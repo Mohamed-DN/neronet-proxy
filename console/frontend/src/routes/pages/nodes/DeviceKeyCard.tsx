@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
+import { formatDate } from '../../../i18n/format';
 import { useRotateKey, useSetKeyExpiry } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select } from '../../../ui';
+import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select, Unsaved } from '../../../ui';
 import { Hint, WithHint } from '../../../ui/Hint';
 
 const LIFETIMES = [30, 90, 180, 365] as const;
@@ -28,9 +29,11 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
   const [picked, setPicked] = useState<string | null>(null);
   const value = picked ?? (current ? String(current) : device.key_expires_at ? '' : NEVER);
 
+  const changed = picked !== null && picked !== (current ? String(current) : NEVER);
+
   // While a device is held, the card above shows the fingerprint and the decision comes first.
   if (device.admission_hold !== null) return null;
-  const day = (at: string) => new Date(at).toLocaleDateString(i18n.language, { dateStyle: 'long' });
+  const day = (at: string) => formatDate(i18n.language, at) ?? '';
   const until = device.key_expires_at ? day(device.key_expires_at) : null;
   const days = [...new Set([...LIFETIMES, ...(current ? [current] : [])])].sort((a, b) => a - b);
   const signed = rotate.error instanceof ApiError && rotate.error.code === 'signed_list_in_use';
@@ -79,7 +82,8 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
               />
             </FormField>
             <Button
-              disabled={picked === null || picked === (current ? String(current) : NEVER)}
+              aria-label={`${t('key.save')}: ${t('key.title')}`}
+              disabled={!changed}
               loading={save.isPending}
               onClick={() =>
                 save.mutate(
@@ -92,6 +96,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
             </Button>
           </div>
         )}
+        <Unsaved when={mayChange && changed} what={t('key.lifetime')} />
         {save.isSuccess && (
           <p role="status" className="font-medium text-success">
             {t('key.saved')}

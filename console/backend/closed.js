@@ -3,6 +3,7 @@
 const http = require('node:http');
 const config = require('./config/env');
 const logger = require('./utils/logger');
+const { isRestoring } = require('./services/Closed');
 const { getPgPool, closeDatabase } = require('./db/index');
 const { runMigrations } = require('./db/migrator');
 
@@ -31,6 +32,12 @@ async function start() {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
+  if (isRestoring()) {
+    server.listen(config.PORT, config.HOST, () =>
+      logger.error('Closed: a restore was not finished. Stop this server, repeat the restore, then start it again.')
+    );
+    return;
+  }
   server.listen(config.PORT, config.HOST, () => logger.info('Closed until this version has been checked.'));
   try {
     config.assertProductionSecrets();
@@ -48,4 +55,4 @@ async function start() {
   setInterval(alive, 60_000).unref();
 }
 
-module.exports = { start };
+module.exports = { answer, start };

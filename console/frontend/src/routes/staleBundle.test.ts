@@ -16,7 +16,7 @@ function memoryStorage(): Storage {
 }
 
 describe('a page chunk that no longer exists after a deploy', () => {
-  it('recognises the errors browsers raise for a missing or non-JS module', () => {
+  it('recognizes the errors browsers raise for a missing or non-JS module', () => {
     expect(
       isStaleBundleError(new TypeError('Failed to fetch dynamically imported module: https://x/assets/a.js'))
     ).toBe(true);

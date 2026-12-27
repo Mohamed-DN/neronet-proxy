@@ -142,7 +142,7 @@ func withLAN(c control.CapabilityDesc, networks []netip.Prefix) control.Capabili
 	}
 	c.Capabilities = append(slices.Clone(c.Capabilities), LANCapability)
 	if canWakeLAN() {
-		c.Capabilities = append(c.Capabilities, LANWakeCapability)
+		c.Capabilities = append(c.Capabilities, LANWakeCapability, LANWakeNowCapability)
 	}
 	for _, n := range networks {
 		c.LANNetworks = append(c.LANNetworks, n.String())

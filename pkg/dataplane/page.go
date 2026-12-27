@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
+	"gvisor.dev/gvisor/pkg/tcpip/stack"
 	"gvisor.dev/gvisor/pkg/waiter"
 
 	"github.com/sovereign/proxy/v4/third_party/gvisor-tcp/gonet"
@@ -23,10 +24,18 @@ import (
 
 // Doorway is the way to the door.
 type Doorway struct {
-	// May says whether a device may open a page now.
-	May func(from netip.Addr, page ServiceAddress) bool
-	// Bring opens a connection to the door for a device. A plain one came without https.
-	Bring func(ctx context.Context, from netip.Addr, page string, plain bool) (net.Conn, error)
+	// May says whether a device may open a page now. One that is an entrance does it for somebody from the internet.
+	May func(from netip.Addr, page ServiceAddress, entrance bool) bool
+	// Bring opens a connection to the door for a visit.
+	Bring func(ctx context.Context, v PageVisit) (net.Conn, error)
+}
+
+// PageVisit is a device that comes for a page.
+type PageVisit struct {
+	From netip.Addr
+	Page string
+	// Plain came without https. Entrance came through an entrance (SetEntrances).
+	Plain, Entrance bool
 }
 
 const (
@@ -34,21 +43,29 @@ const (
 	// it asks for everything on a page over one.
 	maxPageFlows     = 4096
 	maxPageFlowsFrom = 128
+	// maxEntranceFlows are for visitors from the internet, counted apart so that they cannot take the places of the devices.
+	maxEntranceFlows = 1024
+	// maxEntranceBegun are those of them that are still being set up. Such a one holds its place for minutes when the other end
+	// never answers, and the place would be one of all devices.
+	maxEntranceBegun = 256
 	// pageIdle is how long a silent connection is believed before the device is asked.
 	pageIdle = time.Minute
 )
 
 type pageFlow struct {
-	from   netip.Addr
-	at     netip.AddrPort
-	page   string // another one can have the address later
-	ctx    context.Context
-	cancel context.CancelFunc
-	ends   []io.Closer // guarded by the lock of pageFlows
+	from netip.Addr
+	at   netip.AddrPort
+	page string // another one can have the address later
+	// entrance is what the device was when it came. One that becomes an entrance, or is none any more, comes again.
+	entrance bool
+	ctx      context.Context
+	cancel   context.CancelFunc
+	ends     []io.Closer // guarded by the lock of pageFlows
 }
 
 type pageFlows struct {
-	way *Doorway
+	way      *Doorway
+	entrance func(netip.Addr) bool
 
 	mu    sync.Mutex
 	table *ServiceTable
@@ -57,26 +74,31 @@ type pageFlows struct {
 
 func (l *pageFlows) mayLocked(from netip.Addr, at netip.AddrPort) (ServiceAddress, bool) {
 	s, ok := l.table.Address(at.Addr())
-	return s, ok && s.Page != "" && s.answersAt(at.Port()) && l.table.isHere(at.Addr()) && l.way.May(from, s)
+	entrance := l.entrance(from)
+	return s, ok && s.Page != "" && s.answersAt(at.Port()) && l.table.isHere(at.Addr()) && (!entrance || at.Port() == s.At.Port()) && l.way.May(from, s, entrance)
 }
 
 func (l *pageFlows) take(from netip.Addr, at netip.AddrPort) (*pageFlow, ServiceAddress) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	s, ok := l.mayLocked(from, at)
-	if !ok || len(l.open) >= maxPageFlows {
+	if !ok {
 		return nil, s
 	}
-	held := 0
+	entrance := l.entrance(from)
+	held, outside := 0, 0
 	for c := range l.open {
 		if c.from == from {
 			held++
 		}
+		if c.entrance {
+			outside++
+		}
 	}
-	if held >= maxPageFlowsFrom {
+	if entrance && outside >= maxEntranceFlows || !entrance && (held >= maxPageFlowsFrom || len(l.open)-outside >= maxPageFlows) {
 		return nil, s
 	}
-	c := &pageFlow{from: from, at: at, page: s.Page}
+	c := &pageFlow{from: from, at: at, page: s.Page, entrance: entrance}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	l.open[c] = struct{}{}
 	return c, s
@@ -115,7 +137,7 @@ func (l *pageFlows) judge(t *ServiceTable) {
 	defer l.mu.Unlock()
 	l.table = t
 	for c := range l.open {
-		if s, ok := l.mayLocked(c.from, c.at); !ok || s.Page != c.page {
+		if s, ok := l.mayLocked(c.from, c.at); !ok || s.Page != c.page || l.entrance(c.from) != c.entrance {
 			l.endLocked(c)
 		}
 	}
@@ -135,7 +157,7 @@ func (l *pageFlows) handleTCP(r *tcp.ForwarderRequest) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.ctx, egressDialTimeout)
-	door, err := l.way.Bring(ctx, c.from, page.Page, c.at.Port() != page.At.Port())
+	door, err := l.way.Bring(ctx, PageVisit{From: c.from, Page: page.Page, Plain: c.at.Port() != page.At.Port(), Entrance: c.entrance})
 	cancel()
 	if err != nil || !l.join(c, door) {
 		r.Complete(true)
@@ -180,7 +202,14 @@ func (d *Device) SetDoorway(way *Doorway) error {
 	if err != nil {
 		return err
 	}
-	s.pages = &pageFlows{way: way, open: map[*pageFlow]struct{}{}}
+	s.pages = &pageFlows{way: way, entrance: f.isEntrance, open: map[*pageFlow]struct{}{}}
+	outside, inside := tcp.NewForwarder(s.s, 0, maxEntranceBegun, s.handleTCP), tcp.NewForwarder(s.s, 0, egressMaxInFlight, s.handleTCP)
+	s.s.SetTransportProtocolHandler(tcp.ProtocolNumber, func(id stack.TransportEndpointID, pkt *stack.PacketBuffer) bool {
+		if from, ok := netip.AddrFromSlice(id.RemoteAddress.AsSlice()); ok && f.isEntrance(from) {
+			return outside.HandlePacket(id, pkt)
+		}
+		return inside.HandlePacket(id, pkt)
+	})
 	go func() {
 		<-f.done
 		s.pages.judge(nil)
@@ -195,6 +224,57 @@ func (d *Device) JudgePages() {
 	if s := d.filter.pages.Load(); s != nil {
 		s.pages.judge(d.filter.services.Load())
 	}
+}
+
+// SetEntrances names the devices that pass on visitors from the internet (ADR 0092). Nothing of this node is for them but
+// its pages, at their https port: not the program behind a page, which would answer without asking the door, whatever the
+// policy lets in.
+func (d *Device) SetEntrances(from []netip.Addr) {
+	is := make(map[netip.Addr]bool, len(from))
+	for _, a := range from {
+		is[a.Unmap()] = true
+	}
+	if len(is) == 0 {
+		d.filter.entrances.Store(nil)
+	} else {
+		d.filter.entrances.Store(&is)
+	}
+	d.JudgePages()
+}
+
+// entranceTable is the one of both wrappers of a gateway (awg.go), nil on a node that has no entrance.
+func (f *filteredTUN) entranceTable() map[netip.Addr]bool {
+	if r := f.route.Load(); r != nil {
+		f = r.main
+	}
+	if is := f.entrances.Load(); is != nil {
+		return *is
+	}
+	return nil
+}
+
+func (f *filteredTUN) isEntrance(from netip.Addr) bool { return f.entranceTable()[from.Unmap()] }
+
+// entranceWrite takes every packet of an entrance: to a page, to a decoy, or nowhere. False is for all others.
+func (f *filteredTUN) entranceWrite(raw []byte) bool {
+	entrances := f.entranceTable()
+	if entrances == nil {
+		return false
+	}
+	p, ok := ParsePacket(raw)
+	if !ok || !entrances[p.Src.Unmap()] {
+		return false
+	}
+	if t := f.serviceTable(); t != nil {
+		if s, is := t.Address(p.Dst); is && p.DstPort == s.At.Port() && f.pageWrite(raw, p, t) {
+			return true
+		}
+	}
+	if d := f.decoys.Load(); d != nil && f.decoyWrite(raw, d) {
+		return true
+	}
+	f.inboundDropped.Add(1)
+	return true
 }
 
 // pageWrite takes a packet to a page of this node, and drops it unless the policy lets it in. False is for all others.

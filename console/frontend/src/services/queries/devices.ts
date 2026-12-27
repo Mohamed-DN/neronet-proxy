@@ -3,7 +3,8 @@ import {
   useQuery,
   useQueryClient,
   type UseMutationResult,
-  type UseQueryResult
+  type UseQueryResult,
+  queryOptions
 } from '@tanstack/react-query';
 
 import { apiDelete, apiGet, apiPost, apiPut, type ApiError } from '../apiClient';
@@ -59,16 +60,21 @@ export interface ProfileMethod {
   label: string;
 }
 
+const profileMethods = queryOptions({
+  queryKey: ['devices', 'profile-methods'],
+  queryFn: ({ signal }) =>
+    apiGet<{ methods?: ProfileMethod[]; gateway?: boolean }>('/devices/profile/methods', { signal }),
+  staleTime: 30_000
+});
+
 /** The ways the caller can connect a new device: allowed by the organisation and offered by the gateway. */
-export function useProfileMethods(): UseQueryResult<ProfileMethod[], ApiError> {
-  return useQuery({
-    queryKey: ['devices', 'profile-methods'],
-    queryFn: async ({ signal }) => {
-      const answer = await apiGet<{ methods?: ProfileMethod[] }>('/devices/profile/methods', { signal });
-      return Array.isArray(answer?.methods) ? answer.methods : [];
-    },
-    staleTime: 30_000
-  });
+export function useProfileMethods() {
+  return useQuery({ ...profileMethods, select: (answer) => (Array.isArray(answer?.methods) ? answer.methods : []) });
+}
+
+/** True once the server has said that no gateway serves phones yet, so nothing can be added. An older one does not say. */
+export function useNoGateway(): boolean {
+  return useQuery({ ...profileMethods, select: (answer) => answer?.gateway === false }).data === true;
 }
 
 export interface RegistrationKey {

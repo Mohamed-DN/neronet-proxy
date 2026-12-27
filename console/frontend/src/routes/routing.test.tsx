@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter, matchRoutes, type RouteObject } from 'react-router';
+import { matchRoutes, type RouteObject } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { clearSession, storeSession } from '../services/authToken';
 import { resetConnectionState } from '../services/connection';
 import { createQueryClient } from '../services/queries';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import { PageFrame, resetPageFocusHistory } from './PageFrame';
 import { RequireAuth } from './RequireAuth';
 import { RootLayout } from './RootLayout';
@@ -137,14 +138,14 @@ function LoginStub() {
 }
 
 function renderAt(initialEntries: string[]) {
-  const router = createMemoryRouter(testRoutes, { initialEntries });
+  const router = testRouter(testRoutes, initialEntries[0]!);
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } });
   const result = renderUI(
     <QueryClientProvider client={client}>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {router.element((routed) => (
+        <AuthProvider>{routed}</AuthProvider>
+      ))}
     </QueryClientProvider>
   );
   return { router, ...result };
@@ -208,8 +209,8 @@ describe('the shell', () => {
     const { router } = renderAt([nodePath('svrn-node-abc')]);
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(LOGIN_PATH);
-    expect(router.state.location.search).toBe(`?next=${encodeURIComponent('/nodes/svrn-node-abc')}`);
+    expect(router.location.pathname).toBe(LOGIN_PATH);
+    expect(router.location.search).toBe(`?next=${encodeURIComponent('/nodes/svrn-node-abc')}`);
   });
 
   it('renders the page a deep link asks for, with the navigation above it', async () => {
@@ -226,7 +227,7 @@ describe('the shell', () => {
     renderAt([ROUTES.overview]);
 
     await screen.findByRole('heading', { name: label('nav.items.overview') });
-    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} - NeroNet`));
+    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} · NeroNet`));
   });
 
   it('leaves focus at the top of the document on the first page, where the skip link is', async () => {
@@ -236,7 +237,7 @@ describe('the shell', () => {
 
     // Moving focus into the content on load would put the whole top bar behind
     // the operator, with no skip link ahead of them to get back to it.
-    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} - NeroNet`));
+    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} · NeroNet`));
     expect(heading).not.toHaveFocus();
   });
 
@@ -256,7 +257,7 @@ describe('the shell', () => {
 
     const heading = await screen.findByRole('heading', { name: label('nav.items.nodes') });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(router.state.location.pathname).toBe(ROUTES.nodes);
+    expect(router.location.pathname).toBe(ROUTES.nodes);
   });
 
   it('follows the browser back button rather than leaving the console', async () => {
@@ -267,10 +268,10 @@ describe('the shell', () => {
     await userEvent.click(await screen.findByRole('link', { name: new RegExp(label('nav.items.nodes')) }));
     await screen.findByRole('heading', { name: label('nav.items.nodes') });
 
-    router.navigate(-1);
+    router.back();
 
     expect(await screen.findByRole('heading', { name: label('nav.items.overview') })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(ROUTES.overview);
+    expect(router.location.pathname).toBe(ROUTES.overview);
   });
 
   it('contains a page that throws, leaving the navigation usable', async () => {
@@ -281,7 +282,7 @@ describe('the shell', () => {
 
     const { router } = renderAt([ROUTES.audit]);
 
-    expect(await screen.findByRole('heading', { name: 'This page could not be drawn' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Page not opened' })).toBeInTheDocument();
     // An identifier, and nothing from the error itself.
     expect(screen.queryByText(/this page throws while rendering/)).not.toBeInTheDocument();
     expect(screen.getByText(/^[0-9A-F]{8}$/)).toBeInTheDocument();
@@ -292,7 +293,7 @@ describe('the shell', () => {
     await userEvent.click(link);
 
     expect(await screen.findByRole('heading', { name: label('nav.items.overview') })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(ROUTES.overview);
+    expect(router.location.pathname).toBe(ROUTES.overview);
     logged.mockRestore();
   });
 
@@ -344,14 +345,14 @@ function stubSignedInAs(user: Record<string, unknown>) {
 }
 
 function renderRealRoutes(initialEntries: string[]) {
-  const router = createMemoryRouter(routes, { initialEntries });
+  const router = testRouter(routes, initialEntries[0]!);
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } });
   renderUI(
     <QueryClientProvider client={client}>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {router.element((routed) => (
+        <AuthProvider>{routed}</AuthProvider>
+      ))}
     </QueryClientProvider>
   );
   return router;
@@ -370,11 +371,18 @@ describe('the real routes by role', () => {
     vi.unstubAllGlobals();
   });
 
+  it('names the tab of a page of the portal too', async () => {
+    stubSignedInAs({ id: 'u2', username: 'mina', role: 'user', org_role: 'member' });
+    renderRealRoutes([ROUTES.me]);
+
+    await waitFor(() => expect(document.title).toBe(`${label('nav.items.me')} · NeroNet`));
+  });
+
   it('a member opening /overview lands on /me', async () => {
     stubSignedInAs({ id: 'u2', username: 'mina', role: 'user', org_role: 'member' });
     const router = renderRealRoutes([ROUTES.overview]);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe(ROUTES.me));
+    await waitFor(() => expect(router.location.pathname).toBe(ROUTES.me));
   });
 
   it('/me renders without the console top bar', async () => {
@@ -392,6 +400,6 @@ describe('the real routes by role', () => {
     const router = renderRealRoutes([ROUTES.glossary]);
 
     expect(await screen.findByRole('heading', { name: /glossary/i }, { timeout: 3000 })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(ROUTES.glossary);
+    expect(router.location.pathname).toBe(ROUTES.glossary);
   });
 });

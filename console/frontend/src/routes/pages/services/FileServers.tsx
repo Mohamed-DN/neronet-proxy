@@ -181,6 +181,15 @@ function Server({
         </details>
       )}
 
+      {server.unknown && (
+        <div className="mt-3 space-y-1 text-caption text-warning">
+          <p>{t('unknown')}</p>
+          {server.unknown.map(({ name, number }) => (
+            <CodeText key={number} copyable>{`sudo nerofs space close ${name} --id ${number}`}</CodeText>
+          ))}
+        </div>
+      )}
+
       {made.length > 0 && (
         <ul className="mt-3 divide-y divide-border-subtle" aria-label={t('spacesOf', about)}>
           {made.map((space) => (
@@ -188,32 +197,43 @@ function Server({
               <div className="min-w-0">
                 <p className="break-words text-body text-content">
                   {space.name}
-                  {space.username && <span className="text-ink-muted"> · {space.username}</span>}
+                  {space.username && (
+                    <span className="text-ink-muted">
+                      {' · '}
+                      {space.user_id ? space.username : t('personGone', { who: space.username })}
+                    </span>
+                  )}
                 </p>
                 <p className="text-caption text-ink-muted">
                   {usedOf(t, i18n.language, space)}
                   {space.status !== 'open' && ` · ${t(`status.${space.status as 'closed'}`)}`}
                   {space.resizing && ` · ${t('status.resizing')}`}
                 </p>
-                {(space.status === 'failed' || space.refused) && (
+                {(space.status === 'failed' || space.refused || space.missing) && (
                   <p className="text-caption text-warning">
-                    {space.status === 'failed' ? failureText(t, space.failure) : t('refused')}
+                    {space.status === 'failed'
+                      ? failureText(t, space.failure)
+                      : t(space.stuck ? 'stuck' : space.missing ? 'missing' : 'refused')}
                   </p>
                 )}
-                {space.status === 'closed' && mayDecide && (
+                {space.stuck && (
+                  <CodeText copyable>{`sudo nerofs space close ${space.name} --id ${space.number}`}</CodeText>
+                )}
+                {space.status === 'closed' && !space.missing && mayDecide && (
                   <details className="text-caption text-ink-muted">
                     <summary className="cursor-pointer">{t('reopen')}</summary>
                     <CodeText copyable>
-                      {`sudo nerofs space open ${space.name} && sudo nerofs-smb-bridge space-password ${space.name}`}
+                      {`sudo nerofs space open ${space.name} --id ${space.number} && sudo nerofs-smb-bridge space-password ${space.name}`}
                     </CodeText>
                   </details>
                 )}
               </div>
-              {mayDecide && space.status === 'failed' && (
-                <Button size="sm" disabled={putAway.isPending} onClick={() => putAway.mutate(space.id)}>
-                  {t('putAway')}
-                </Button>
-              )}
+              {mayDecide &&
+                (space.status === 'failed' || space.stuck || (space.status === 'closed' && space.missing)) && (
+                  <Button size="sm" disabled={putAway.isPending} onClick={() => putAway.mutate(space.id)}>
+                    {t('putAway')}
+                  </Button>
+                )}
               {mayDecide && space.status === 'open' && (
                 <div className="flex gap-2">
                   <Button
@@ -269,6 +289,7 @@ function Server({
         {mayDecide && (
           <Button size="sm" onClick={() => onOpen({ what: 'right', server })}>
             {t('right.add')}
+            <span className="sr-only">: {server.name}</span>
           </Button>
         )}
         <Problem error={right.error} />

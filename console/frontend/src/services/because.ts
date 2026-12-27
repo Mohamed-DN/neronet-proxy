@@ -39,10 +39,19 @@ export const refusedSecret = (error: unknown): boolean =>
 /** Whether doing the same thing again can help: not when the answer would be the same. */
 export const worthRetrying = (error: unknown): boolean => !['forbidden', 'session'].includes(causeOf(error));
 
+/** "Too many tries" with the wait the server named (`retry_after_seconds`), in whole minutes. */
+export function tooMany(error: unknown): string {
+  const seconds = Number(
+    (error as { details?: { retry_after_seconds?: unknown } } | null | undefined)?.details?.retry_after_seconds
+  );
+  return seconds > 0 ? i18n.t('ui:why.manyFor', { count: Math.ceil(seconds / 60) }) : i18n.t('ui:why.many');
+}
+
 /**
  * A failure in words: `what` did not happen (a whole sentence in the page's language), why, and what to do
  * next. Refusals with a code of their own keep the sentence written for them; this is for all the others.
  */
 export function because(what: string, error: unknown): string {
-  return `${what} ${i18n.t(`ui:why.${causeOf(error)}`)}`.trim();
+  const cause = causeOf(error);
+  return `${what} ${cause === 'many' ? tooMany(error) : i18n.t(`ui:why.${cause}`)}`.trim();
 }

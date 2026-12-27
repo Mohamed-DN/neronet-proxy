@@ -41,7 +41,6 @@ export const GLOSSARY_TERM_IDS = [
   'riskScore',
   'connectionTest',
   'withoutAdminRights',
-  'acl',
   'zeroTrust',
   'packetTest',
   'compiledPolicy',
@@ -63,8 +62,7 @@ export const GLOSSARY_TERM_IDS = [
   'vcpu',
   'preAuthKey',
   'wireguardConfig',
-  'wireguard',
-  'mebibyte'
+  'wireguard'
 ] as const;
 
 export type GlossaryTermId = (typeof GLOSSARY_TERM_IDS)[number];

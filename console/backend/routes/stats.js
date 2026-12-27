@@ -12,6 +12,9 @@ const AclPolicyGuard = require('../services/AclPolicyGuard');
 const NetmapService = require('../services/NetmapService');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
+const PastStates = require('../services/PastStates');
+const AuditReader = require('../services/AuditReader');
+const PrivacyService = require('../services/PrivacyService');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
 const PeerPaths = require('../services/PeerPaths');
@@ -204,6 +207,24 @@ async function timeseriesHandler(req, res, next) {
 
 router.get('/bandwidth', timeseriesHandler);
 router.get('/timeseries', timeseriesHandler);
+
+// The map of yesterday (ADR 0094): the changes of state of each visible device between ?from and ?to.
+// Whoever runs the server can turn it off for everybody.
+router.get('/past', async (req, res, next) => {
+  try {
+    const { show_past: shown, past_since: since } = await PrivacyService.settings();
+    if (!shown) return res.status(403).json({ error: 'The past is turned off on this server', code: 'past_off' });
+    const window = PastStates.readWindow(req.query);
+    if (!window) {
+      return res.status(400).json({ error: `from and to must be times, at most ${PastStates.MAX_HOURS} hours apart` });
+    }
+    const scope = await resolveMetricsScope(req.user, req.query.org_id);
+    const tier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    return res.set('Cache-Control', 'no-store').json(await PastStates.read(tier, scope, window, since));
+  } catch (err) {
+    next(err);
+  }
+});
 
 // 3. Geographic Distribution
 //
@@ -669,39 +690,43 @@ router.post('/topology/link', async (req, res, next) => {
 });
 
 // 5. Audit Logs / Events
+const SIGN_INS = "'AUTH_LOGIN', 'AUTH_SSO_LOGIN_SUCCESS', 'AUTH_LOGOUT'";
+
 async function auditLogsHandler(req, res, next) {
   try {
     // Was a hardcoded 100 with the caller's ?limit ignored, so a console asking for
     // more silently got a truncated ledger and no indication it had been cut.
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 1000);
 
-    let rows = [];
-    const pool = getPgPool();
-    if (req.user.role === 'super-admin') {
-      const qRes = await pool.query('SELECT * FROM audit_events ORDER BY created_at DESC LIMIT $1', [limit]);
-      rows = qRes.rows;
-    } else {
-      const organizationWide = ['owner', 'admin', 'auditor'].includes(req.user.org_role);
-      const qRes = await pool.query(
-        `SELECT * FROM audit_events
-         WHERE canonical_version = 3 AND organization_id = $1
-           AND ($2::boolean OR actor_user_id = $3)
-         ORDER BY created_at DESC LIMIT $4`,
-        [req.user.organization_id || 'org-default', organizationWide, req.user.id, limit]
-      );
-      rows = qRes.rows;
-    }
+    // Who came and went: most of a quiet log.
+    const kinds = req.query.sign_ins === '0' ? `AND event_type NOT IN (${SIGN_INS})` : '';
+
+    const everywhere = req.user.role === 'super-admin';
+    const organizationId = req.user.organization_id || 'org-default';
+    const organizationWide = ['owner', 'admin', 'auditor'].includes(req.user.org_role);
+    const rows = await AuditReader.read(req.user, {
+      ...(everywhere
+        ? { where: `TRUE ${kinds}` }
+        : {
+            where: `canonical_version = 3 AND organization_id = $1 AND ($2::boolean OR actor_user_id = $3) ${kinds}`,
+            params: [organizationId, organizationWide, req.user.id]
+          }),
+      order: 'created_at DESC, id DESC',
+      limit
+    });
+    const names = await AuditReader.names(req.user, rows, { organizationId: everywhere ? undefined : organizationId });
 
     // The place in the chain and its fingerprint. Only for the platform's administrator: the
-    // numbering is shared, so it would tell one organisation how busy the others are.
+    // numbering is shared, so it would tell one organisation how busy the others are. And only with the hidden groups open:
+    // a number that is missing would tell of an entry that was left out.
     const chain = (r) =>
-      req.user.role === 'super-admin' && r.sequence_num !== null && r.sequence_num !== undefined
+      everywhere && AuditReader.seesAll(req.user) && r.sequence_num !== null && r.sequence_num !== undefined
         ? { sequence_num: Number(r.sequence_num), prev_hash: r.prev_hash, entry_hash: r.entry_hash }
         : {};
 
     const logs = rows.map((r) => ({
       ...chain(r),
-      id: `audit-${r.id.toString().padStart(4, '0')}`,
+      id: `audit-${AuditReader.seesAll(req.user) ? r.id.toString().padStart(4, '0') : AuditReader.handleOf(r.id)}`,
       timestamp: r.created_at,
       // The console reads created_at and actor_username, the column names. Both
       // were renamed on the way out and only the renamed forms were sent, so the
@@ -715,30 +740,20 @@ async function auditLogsHandler(req, res, next) {
       action: r.event_type,
       event_type: r.event_type,
       resource: r.target_id || r.target_type || 'system',
+      target_id: r.target_id,
+      target_type: r.target_type,
+      // Null when it has none, or when it is gone and nothing wrote its name down.
+      target_name: names.get(r.id) ?? null,
       severity: r.severity,
       status: r.severity === 'error' ? 'failed' : 'success',
       message: r.message,
       ip_address: r.ip_address,
-      // r.metadata does not exist; the column is metadata_json. Reading the wrong
-      // name first meant the fallback did the work and a JSON string was never
-      // parsed, so details arrived as text where an object was expected.
-      details: parseDetails(r.metadata_json)
+      details: AuditReader.details(req.user, r)
     }));
 
     return res.status(200).json({ audit_logs: logs, total: logs.length });
   } catch (err) {
     next(err);
-  }
-}
-
-function parseDetails(value) {
-  if (!value) return {};
-  if (typeof value === 'object') return value;
-  try {
-    return JSON.parse(value);
-  } catch (err) {
-    // Keep it rather than losing it: an audit record's metadata is evidence.
-    return { unparsed: String(value) };
   }
 }
 
@@ -750,15 +765,17 @@ router.get('/logs', auditLogsHandler);
 router.get('/verify', requireSuperAdmin, async (req, res, next) => {
   try {
     const { AuditChainService } = require('../services/AuditChainService');
-    const fromSeq = req.query.from ? Number(req.query.from) : 1;
-    const toSeq = req.query.to ? Number(req.query.to) : null;
+    // Parts of it are for who is told the numbers: whether a part is empty would tell how many entries there are.
+    const parts = AuditReader.seesAll(req.user);
+    const fromSeq = parts && req.query.from ? Number(req.query.from) : 1;
+    const toSeq = parts && req.query.to ? Number(req.query.to) : null;
 
     const report = await AuditChainService.verifyChain({
       fromSequence: fromSeq,
       toSequence: toSeq
     });
 
-    return res.status(200).json({ verification: report });
+    return res.status(200).json({ verification: AuditReader.outcome(req.user, report) });
   } catch (err) {
     next(err);
   }
@@ -769,7 +786,7 @@ router.post('/checkpoints', requireSuperAdmin, async (req, res, next) => {
   try {
     const { AuditChainService } = require('../services/AuditChainService');
     const checkpoint = await AuditChainService.createCheckpoint();
-    return res.status(201).json({ checkpoint });
+    return res.status(201).json({ checkpoint: AuditReader.checkpoint(req.user, checkpoint) });
   } catch (err) {
     next(err);
   }
@@ -781,7 +798,7 @@ router.get('/checkpoints', requireSuperAdmin, async (req, res, next) => {
     const pool = getPgPool();
     const qRes = await pool.query('SELECT * FROM audit_checkpoints ORDER BY created_at DESC LIMIT 50');
     return res.status(200).json({
-      checkpoints: qRes.rows,
+      checkpoints: qRes.rows.map((row) => AuditReader.checkpoint(req.user, row)),
       public_key: Buffer.from(AuditChainService.getPublicKey()).toString('base64')
     });
   } catch (err) {
@@ -893,53 +910,35 @@ const csvText = (value) =>
 router.get('/export', requireSuperAdmin, async (req, res, next) => {
   try {
     const { AuditChainService } = require('../services/AuditChainService');
-    const pool = getPgPool();
+    const complete = AuditReader.seesAll(req.user);
     const format = (req.query.format || 'json').toLowerCase();
-    const limit = req.query.limit ? Number(req.query.limit) : 1000;
+    const limit = Math.max(Math.trunc(Number(req.query.limit)) || 1000, 1);
 
-    const qRes = await pool.query('SELECT * FROM audit_events ORDER BY sequence_num ASC LIMIT $1', [limit]);
-    const events = qRes.rows;
-    const verification = await AuditChainService.verifyChain();
+    const rows = await AuditReader.read(req.user, { order: 'sequence_num ASC', limit });
+    const events = rows.map((entry) => AuditReader.exported(req.user, entry));
+    const verification = AuditReader.outcome(req.user, await AuditChainService.verifyChain());
 
     if (format === 'csv') {
-      const headers = [
-        'sequence_num',
-        'created_at',
-        'event_type',
-        'severity',
-        'actor_username',
-        'target_id',
-        'message',
-        'entry_hash',
-        'prev_hash',
-        'ip_address'
+      const number = complete ? ['sequence_num'] : [];
+      const texts = ['created_at', 'event_type', 'severity', 'actor_username', 'target_id', 'message'];
+      if (complete) texts.push('entry_hash', 'prev_hash');
+      texts.push('ip_address');
+      const lines = [
+        [...number, ...texts].join(','),
+        ...events.map((e) => [...number.map((key) => e[key]), ...texts.map((key) => csvText(e[key]))].join(','))
       ];
-      const lines = [headers.join(',')];
-      for (const e of events) {
-        lines.push(
-          [
-            e.sequence_num,
-            ...[
-              e.created_at,
-              e.event_type,
-              e.severity,
-              e.actor_username,
-              e.target_id,
-              e.message,
-              e.entry_hash,
-              e.prev_hash,
-              e.ip_address
-            ].map(csvText)
-          ].join(',')
-        );
-      }
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', `attachment; filename="neronet_audit_compliance_${Date.now()}.csv"`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="neronet_audit_${complete ? 'compliance' : 'not_complete'}_${Date.now()}.csv"`
+      );
       return res.status(200).send(lines.join('\n'));
     }
 
     return res.status(200).json({
       export_timestamp: new Date().toISOString(),
+      // Without the hidden groups open the file says always that it may lack something.
+      complete,
       chain_verification: verification,
       total_exported: events.length,
       events
@@ -955,7 +954,7 @@ router.get('/recovery-proof/latest', requireSuperAdmin, async (req, res, next) =
     const { BackupRecoveryProofService } = require('../services/BackupRecoveryProofService');
     const pool = getPgPool();
     const latest = await BackupRecoveryProofService.getLatestProof(pool);
-    return res.status(200).json({ proof: latest });
+    return res.status(200).json({ proof: AuditReader.recoveryProof(req.user, latest) });
   } catch (err) {
     next(err);
   }
@@ -989,7 +988,7 @@ router.post('/recovery-proof/verify', async (req, res, next) => {
         targetPool,
         actorUserId: req.user.id
       });
-      return res.status(201).json({ proof });
+      return res.status(201).json({ proof: AuditReader.recoveryProof(req.user, proof) });
     } finally {
       await targetPool.end().catch(() => {});
     }

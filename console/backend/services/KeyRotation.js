@@ -136,6 +136,12 @@ async function rotate(node, body, ip) {
         WHERE id = $1`,
       [node.id, newKey]
     );
+    // It has shown that it has both keys, so what was confirmed for it stays (ADR 0088).
+    await client.query('UPDATE own_devices SET public_key_hex = $2 WHERE node_id = $1 AND public_key_hex = $3', [
+      node.id,
+      newKey.toLowerCase(),
+      oldKey.toLowerCase()
+    ]);
     await client.query('INSERT INTO node_key_history (public_key_hex, node_id) VALUES ($1, $2)', [oldKey, node.id]);
     // Peers drop the old key when they hear of it, also those that fetch no new netmap.
     await client.query(

@@ -287,6 +287,29 @@ describe('ADR 0037: connection order through the API', () => {
       assert.equal((await get(`/devices/${id}`, otherAdmin)).status, 404);
     });
 
+    it('is only read by who enrolled it once it belongs to another person', async () => {
+      const id = await deviceIn(member);
+      await setOrg({ members_may_choose: true });
+      const choose = () => put(`/devices/${id}`, member, { order: [WSS, WG] });
+      assert.equal((await choose()).status, 200);
+      const profile = () => request(app).get(`/api/configs/wireguard/${id}`).set(auth(member));
+      assert.notEqual((await profile()).status, 403);
+      await pool.query("UPDATE nodes SET person_user_id = 'usr-co-stranger' WHERE id = $1", [id]);
+      const no = await choose();
+      assert.deepEqual([no.status, no.body.code], [403, 'not_permitted']);
+      assert.equal((await get(`/devices/${id}`, member)).body.can_edit, false);
+      assert.equal((await profile()).status, 403);
+      assert.equal((await put(`/devices/${id}`, admin, { order: [WG, WSS] })).status, 200);
+
+      // Nor does the order that they choose for all their devices reach it.
+      await put(`/devices/${id}`, admin, { order: null });
+      await put('/me', member, { order: [WSS, WG] });
+      assert.notEqual((await get(`/devices/${id}`, admin)).body.effective.origin.scope, 'person');
+      await pool.query('UPDATE nodes SET person_user_id = NULL WHERE id = $1', [id]);
+      assert.equal((await get(`/devices/${id}`, admin)).body.effective.origin.scope, 'person');
+      await put('/me', member, { order: null });
+    });
+
     it('lets the owner choose only when members may choose, and never lock', async () => {
       const id = await deviceIn(member);
       const off = await put(`/devices/${id}`, member, { order: [WSS, WG] });
@@ -383,6 +406,9 @@ describe('ADR 0037: connection order through the API', () => {
       const peer = await peerOf(gw, id);
       assert.deepEqual(peer.connection_order, [WSS, WG]);
       assert.equal(peer.connection_origin.scope, 'person');
+
+      await pool.query("UPDATE nodes SET person_user_id = 'usr-co-stranger' WHERE id = $1", [id]);
+      assert.equal((await peerOf(gw, id)).connection_origin.scope, 'default');
     });
 
     it('can force one method, and a method outside the order is not made', async () => {

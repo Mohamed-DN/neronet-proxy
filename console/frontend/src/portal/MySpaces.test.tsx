@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { MySpace, SpaceOffer } from '../services/queries/spaces';
-import { spaceAddress } from '../services/spaceWords';
+import { failureText, freeGib, nameFor, spaceAddress } from '../services/spaceWords';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import MySpaces from './MySpaces';
 
@@ -87,6 +87,36 @@ describe('MySpaces', () => {
     });
   });
 
+  it('says before the question how much needs no yes', async () => {
+    renderWith([{ ...HOME, free_spaces: 2, free_gib: 50 }], [ANNA]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for a space' }));
+    const size = within(screen.getByRole('dialog')).getByRole('textbox', { name: /^Size/ });
+    expect(size).toHaveValue('30');
+    expect(size).toHaveAccessibleDescription(/Without a yes up to 30 GB$/);
+  });
+
+  it('counts what is free as the server does', () => {
+    const offer = { ...HOME, free_spaces: 2, free_gib: 50 };
+    expect(freeGib(offer, [])).toBe(50);
+    expect(freeGib({ ...offer, max_gib: 40 }, [])).toBe(40);
+    expect(freeGib(offer, [{ ...ANNA, status: 'closed' }])).toBe(30);
+    expect(
+      freeGib(offer, [
+        { ...ANNA, status: 'waiting' },
+        { ...ANNA, status: 'failed' }
+      ])
+    ).toBe(50);
+    expect(freeGib(offer, [{ ...ANNA, provider_id: 'spp-2' }])).toBe(50);
+    expect(freeGib(offer, [ANNA, ANNA])).toBe(0);
+    expect(freeGib(offer, [{ ...ANNA, size_gib: 60 }])).toBe(0);
+    expect(freeGib(HOME, [])).toBe(0);
+  });
+
+  it('says of a name in use to choose another', () => {
+    const t = ((key: string) => key) as unknown as Parameters<typeof failureText>[0];
+    expect(failureText(t, 'space_exists')).toBe('failure.name');
+  });
+
   it('shows how to open a space, and its password once', async () => {
     const { sent } = renderWith([HOME], [ANNA], () => json({ name: 'anna', password: PASSWORD }));
     expect(await screen.findByText(/1(\.0)? GB of 20 GB used/)).toBeInTheDocument();
@@ -125,7 +155,7 @@ describe('MySpaces', () => {
     expect(await screen.findByText('Waiting')).toBeInTheDocument();
     expect(screen.getByText('Closed')).toBeInTheDocument();
     expect(screen.getByText(/An administrator has to say yes/)).toBeInTheDocument();
-    expect(screen.getByText(/This name is in use on the file server/)).toBeInTheDocument();
+    expect(screen.getByText(/does not take this name, or it is in use/)).toBeInTheDocument();
     expect(screen.getByText(/Your files are still on the server/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Take it back' })).toBeInTheDocument();
@@ -134,6 +164,28 @@ describe('MySpaces', () => {
       expect.stringContaining('/spaces/spc-2/request'),
       expect.objectContaining({ method: 'DELETE' })
     );
+  });
+
+  it('does not say that files are there when nobody knows', async () => {
+    renderWith(
+      [HOME],
+      [
+        { ...ANNA, status: 'closed', missing: true },
+        { ...ANNA, id: 'spc-2', name: 'photos', status: 'closing', stuck: true }
+      ]
+    );
+    expect(await screen.findByText(/does not know it any more/)).toBeInTheDocument();
+    expect(screen.getByText(/has to finish this on the file server/)).toBeInTheDocument();
+    expect(screen.queryByText(/Your files are still on the server/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove from the list' })).toBeNull();
+  });
+
+  it('proposes a name that a file server takes', () => {
+    expect([nameFor('anna'), nameFor('admin'), nameFor('a'.repeat(30))]).toEqual([
+      'anna',
+      'admin-files',
+      'a'.repeat(20)
+    ]);
   });
 
   it('lets somebody without the password ask for a new one, and take that back', async () => {

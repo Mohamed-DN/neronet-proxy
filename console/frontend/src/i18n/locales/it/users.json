@@ -1,17 +1,16 @@
 {
   "moreActions": "Altre azioni",
   "pickPerson": "Scegli una persona per vederne qui i dettagli.",
-  "description": "Chi può accedere alla console e cosa permette di fare il ruolo di ciascuno.",
   "tabsLabel": "Parti di questa pagina",
   "title": "Persone",
-  "tabDirectory": "Tutti gli account",
+  "tabDirectory": "Account",
   "tabOrganizations": "Organizzazioni",
-  "tabSso": "Accesso con un altro servizio",
-  "btnProvision": "Aggiungi una persona",
+  "tabSso": "Accesso esterno",
+  "btnProvision": "Crea un account",
   "tableTitle": "Account",
-  "searchPlaceholder": "Cerca per nome, email o ruolo",
+  "searchPlaceholder": "Cerca per nome, e-mail o ruolo",
   "colUsername": "Nome",
-  "colEmail": "Email",
+  "colEmail": "E-mail",
   "colRole": "Ruolo",
   "colStatus": "Stato",
   "colBypass": "App fuori dalla VPN",
@@ -25,7 +24,7 @@
     "title": "Nuova persona",
     "desc": "Crea l'account con un ruolo e una password di partenza.",
     "username": "Nome",
-    "email": "Indirizzo email",
+    "email": "Indirizzo e-mail",
     "password": "Password di partenza",
     "role": "Ruolo",
     "org": "Organizzazione",
@@ -34,7 +33,7 @@
     "usernamePlaceholder": "Es. operatore_alfa",
     "emailPlaceholder": "Es. nome@esempio.org",
     "passwordPlaceholder": "Scegli una password di partenza",
-    "roleHint": "Il ruolo nella rete, come proprietario o osservatore, si sceglie poi in \"Persone della rete\"."
+    "roleHint": "Il ruolo nella rete, come proprietario o osservatore, si sceglie poi in \"Nella rete\"."
   },
   "splitDialog": {
     "title": "App escluse dalla VPN",
@@ -47,7 +46,7 @@
     "save": "Salva le esclusioni",
     "cancel": "Annulla",
     "saving": "Salvataggio...",
-    "removeApp": "Rimuovi {{app}}",
+    "removeApp": "Togli {{app}}",
     "noApps": "Nessuna app esclusa al momento. Tutto il traffico delle app passa dal tunnel della rete."
   },
   "revokeDialog": {
@@ -59,6 +58,7 @@
   "deleteDialog": {
     "title": "Eliminare l'account di {{name}}?",
     "desc": "L'account e le chiavi di tutti i suoi dispositivi vengono cancellati. Non si annulla: i suoi dispositivi smettono di funzionare. Per fermare una persona solo per un po' usa Blocca.",
+    "spaces": "I suoi spazi vengono chiusi, ma i file restano sul server di file, con il suo nome.",
     "switch": "Se è stato questo amministratore a impostare la cancellazione automatica della rete, sparisce anche quella.",
     "confirm": "Elimina definitivamente l'account",
     "failed": "L'account non è stato eliminato."
@@ -70,7 +70,7 @@
     "colName": "Nome",
     "colSlug": "Identificatore",
     "colPolicy": "Traffico senza una regola",
-    "policyOpen": "Permesso",
+    "policyOpen": "Consentito",
     "policyDeny": "Bloccato",
     "createDialog": {
       "title": "Crea un'organizzazione",
@@ -89,10 +89,10 @@
   "bypassCount": "{{count}} app fuori dalla VPN",
   "bypassNone": "Tutto il traffico passa dalla VPN",
   "sso": {
-    "title": "Accesso con un altro servizio (SSO)",
+    "title": "Accesso esterno",
     "body": "I servizi di login (Keycloak, Okta, Microsoft Entra ID) verificano la password e passano alla console i gruppi dell'utente.",
     "status": "Stato del collegamento",
-    "groupsTitle": "Come i gruppi diventano ruoli",
+    "groupsTitle": "Gruppi e ruoli",
     "groupsBody": "Ogni organizzazione collega i propri gruppi ai ruoli nelle proprie impostazioni. Un gruppo non può dare il ruolo di amministratore della piattaforma."
   },
   "error": {
@@ -102,11 +102,10 @@
   "accountStatus": {
     "active": "Attivo",
     "suspended": "Bloccato",
-    "revoked": "Annullato"
+    "revoked": "Tolto"
   },
   "members": {
-    "title": "Persone della rete",
-    "description": "Chi fa parte della rete e che cosa permette il ruolo di ciascuno.",
+    "title": "Nella rete",
     "roleOf": "Ruolo di {{name}}",
     "roleSaved": "Il ruolo di {{name}} ora è: {{role}}.",
     "remove": "Togli",
@@ -170,8 +169,9 @@
     "lostPhone": "Telefono perso",
     "lostPhoneLabel": "Telefono perso: togli l'app dei codici di {{name}}",
     "removedTitle": "Persone tolte",
-    "removedBody": "Non possono entrare. Se le rimetti, tornano come membri con il loro nome e la loro password, e i loro dispositivi aspettano la tua approvazione.",
-    "putBackLabel": "Rimetti {{name}} nella rete"
+    "removedBody": "Non possono entrare. Se le rimetti, tornano con il ruolo Persona, il loro nome e la loro password, e i loro dispositivi aspettano la tua approvazione.",
+    "putBackLabel": "Rimetti {{name}} nella rete",
+    "keysEnded": "Si sono fermati: {{names}}. La loro chiave era di {{name}}. Creane di nuove in Impostazioni."
   },
   "createUser": {
     "failed": "L'account non è stato creato.",

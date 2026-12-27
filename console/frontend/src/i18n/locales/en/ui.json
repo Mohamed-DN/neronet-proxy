@@ -21,11 +21,10 @@
     "notMeasured": "Not measured"
   },
   "empty": {
-    "title": "Nothing to show",
-    "body": "There is no data for this view yet."
+    "title": "No data"
   },
   "error": {
-    "title": "Could not load this view",
+    "title": "Data not loaded",
     "retry": "Try again",
     "forbiddenTitle": "Your role cannot open this"
   },
@@ -75,7 +74,7 @@
     "label": "Theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "System"
+    "system": "Like the device"
   },
   "language": {
     "label": "Language",
@@ -137,14 +136,23 @@
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",
-    "session": "Your session has ended. Sign in again.",
+    "session": "Session over. Sign in again.",
     "forbidden": "Your role does not allow it. Ask an administrator, or whoever runs the server.",
     "gone": "It is not there any more, or your role does not show it to you. Reload the page.",
     "changed": "Something has changed in the meantime. Reload the page and check before you do it again.",
     "refused": "The server did not accept this request. Check what you entered.",
-    "many": "There were too many attempts. Wait a few minutes, then try again.",
+    "many": "Too many tries. Try again in a few minutes.",
+    "manyFor_one": "Too many tries. Try again in {{count}} minute.",
+    "manyFor_other": "Too many tries. Try again in {{count}} minutes.",
     "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
     "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
   },
-  "acceptNoSignIn": "Your account is created, but I could not sign you in."
+  "acceptNoSignIn": "Your account is created, but I could not sign you in.",
+  "unsaved": {
+    "what": "To save: {{what}}",
+    "title": "Leave this page?",
+    "change": "Your changes are not saved.",
+    "running": "An operation is running: it stops if you leave this page.",
+    "leave": "Leave the page"
+  }
 }

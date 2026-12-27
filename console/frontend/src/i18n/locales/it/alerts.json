@@ -1,0 +1,51 @@
+{
+  "title": "Avvisi",
+  "now": "Da vedere",
+  "past": "Ultimi 7 giorni",
+  "none": {
+    "now": "Niente da fare",
+    "past": "Nessuno",
+    "here": "Nessun avviso in questa organizzazione"
+  },
+  "where": "Dove arrivano",
+  "since": "Dal {{date}}",
+  "pastOff": "Il passato è spento in Privacy: i dispositivi che non hanno risposto non compaiono.",
+  "failed": "Avvisi non letti",
+  "help": {
+    "look": "Guarda",
+    "answer": "Rispondi",
+    "decide": "Approva o rifiuta"
+  },
+  "kinds": {
+    "decoy": "Trappola toccata",
+    "device": "Dispositivo in attesa",
+    "request": "Richiesta di accesso",
+    "trouble": "Servizio che non si apre",
+    "space": "Richiesta di spazio per i file",
+    "space-command": "Spazio per i file da completare",
+    "silent": "Dispositivo senza risposta",
+    "server-disk": "Disco del server quasi pieno",
+    "server-silent": "Server senza risposta",
+    "server-away": "Server non raggiungibile",
+    "server-off": "Server spento",
+    "erase-soon": "Cancellazione di tutto vicina",
+    "erase-set": "Cancellazione di tutto impostata",
+    "erase-off": "Cancellazione automatica spenta",
+    "storage": "Problema dell’archivio",
+    "silent-storage": "Archivio senza risposta",
+    "silent-files": "Server dei file senza notizie",
+    "certificate": "Certificato non rinnovato",
+    "page": "Pagina web chiusa",
+    "certificate-found": "Certificato chiesto da altri",
+    "key-ends": "Accesso di un programma in scadenza",
+    "link-used": "Link aperto per la prima volta",
+    "lists-silent": "Elenchi dei certificati non letti",
+    "administrator": "Nuovo amministratore o nuova password",
+    "password": "La tua password, cambiata da altri",
+    "own-device": "Dispositivo che raggiunge i tuoi altri",
+    "connected": "Account collegato a NeroID",
+    "keys-silent": "NeroID senza risposta sulle chiavi",
+    "other": "Altro avviso"
+  },
+  "whereTitle": "Dove arrivano gli avvisi"
+}

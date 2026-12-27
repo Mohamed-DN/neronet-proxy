@@ -84,6 +84,30 @@ export interface MfaEnrolment {
   recoveryCodes: string[];
 }
 
+/*
+ * That somebody signed in here and did not press the button to sign out: nothing secret, only what lets the sign-in
+ * page say that the session ended by itself, also after the page is loaded anew.
+ */
+const SIGNED_IN = 'neronet-signed-in';
+
+function signedIn(yes: boolean): void {
+  try {
+    if (yes) localStorage.setItem(SIGNED_IN, '1');
+    else localStorage.removeItem(SIGNED_IN);
+  } catch {
+    // Without storage the sign-in page just does not say it.
+  }
+}
+
+/** Asked by the sign-in page, where it means that the session which was here is over. */
+export function wasSignedIn(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN) !== null;
+  } catch {
+    return false;
+  }
+}
+
 function adoptSession(body: LoginResponse | undefined): ConsoleUser {
   if (!body?.token || !body.user) {
     throw new Error(body?.error || 'The control plane did not return a session');
@@ -91,6 +115,7 @@ function adoptSession(body: LoginResponse | undefined): ConsoleUser {
   // The refresh token in the body is for API clients; the console relies on the
   // HttpOnly cookie set with the same response and keeps nothing else.
   storeSession({ token: body.token, role: body.user.role ?? 'user' });
+  signedIn(true);
   return body.user;
 }
 
@@ -127,6 +152,7 @@ async function adoptCandidate(
     throw new DOMException('A newer sign-in replaced this one', 'AbortError');
   const selected = await selectCandidate(operation);
   storeSession({ token: selected.issuance_id, role: body.user.role ?? 'user' });
+  signedIn(true);
   return body.user;
 }
 
@@ -227,6 +253,7 @@ export async function confirmAuthenticator(code: string): Promise<void> {
 
 export async function fetchCurrentUser(): Promise<ConsoleUser | null> {
   const body = await apiRequest<{ user?: ConsoleUser }>('/auth/me');
+  if (body?.user?.id) signedIn(true);
   return body?.user ?? null;
 }
 
@@ -244,6 +271,8 @@ async function endAlertsHere(): Promise<{ alert_browser?: string }> {
 }
 
 export async function signOut(): Promise<void> {
+  // First: the session ends below, and whoever reads that must already know that it was asked for.
+  signedIn(false);
   if (BROWSER_PROTOCOL) {
     // After a reload nothing is held in memory yet; the adopted selection still names it.
     const family = adoptedSelection();

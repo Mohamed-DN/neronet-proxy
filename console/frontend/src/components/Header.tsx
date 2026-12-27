@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { ChevronDown, EyeOff, HelpCircle, LogOut, Send, Smartphone } from 'lucide-react';
+import { ChevronDown, EyeOff, HelpCircle, KeyRound, LogOut, Send, Smartphone } from 'lucide-react';
 
 import CommandMenu from '../command/CommandMenu';
 import { useAuth } from '../context/AuthContext';
+import { dropWorks, useDropConfig } from '../drop/config';
 import { ROUTES } from '../routes/paths';
 import { canSeeRoute } from '../routes/navModel';
 import { effectiveRole } from '../services/roles';
@@ -24,6 +25,7 @@ function AccountMenu() {
   const { user, logout } = useAuth();
 
   const role = effectiveRole(user);
+  const sends = dropWorks(useDropConfig().data);
   const name = user?.username ?? '';
 
   return (
@@ -62,6 +64,10 @@ function AccountMenu() {
         <ThemeToggle />
       </div>
       <hr className="my-1 border-rule" />
+      <Link to={ROUTES.account} className={MENU_ITEM}>
+        <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+        {t('nav.items.account')}
+      </Link>
       {/* The member's own space: every role has one, and it is where a phone is
           connected. */}
       {canSeeRoute('me', role) && (
@@ -70,7 +76,7 @@ function AccountMenu() {
           {t('nav.items.me')}
         </Link>
       )}
-      {canSeeRoute('drop', role) && (
+      {canSeeRoute('drop', role) && sends && (
         <Link to={ROUTES.drop} className={MENU_ITEM}>
           <Send aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
           {t('nav.items.drop')}

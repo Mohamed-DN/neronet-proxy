@@ -136,7 +136,7 @@ paths:
 
   /shared-sign-in/start:
     post:
-      summary: Start a sign-in there, finished at /auth/oidc/callback. fresh asks the person again who they are. Public
+      summary: Start a sign-in there, finished at /auth/oidc/callback. fresh asks the person again who they are, is_new says that they have no account here yet. Public
       responses:
         "200":
           description: authUrl
@@ -212,6 +212,21 @@ paths:
       responses:
         "200":
           description: As GET /shared-sign-in/connection
+
+  /shared-sign-in/groups/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      summary: Let NeroID fill a group (name, or null for no longer; current_password). Platform administrators, signed in here
+      responses:
+        "200":
+          description: id and provider_group, the full name there
+        "409":
+          description: group_from_provider, group_not_empty, provider_group_blocks, provider_group_taken or not_enabled
 
   /shared-sign-in/people/{userId}/disconnect:
     parameters:
@@ -460,6 +475,235 @@ paths:
         "200":
           description: The pairs of devices that lose or gain ports, and how many stay as they are
 
+  /acl/own-devices:
+    get:
+      summary: Whether the devices of one person reach each other, and which take part (ADR 0088)
+      responses:
+        "200":
+          description: The switch and the devices that have a person
+    put:
+      summary: Set the switch and the devices that take part
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["off", person, admin] }
+                devices:
+                  type: array
+                  description: Those that take part; the others are out until somebody confirms them
+                  items: { type: string }
+                default_policy: { type: string, enum: [open, deny], description: Set in the same step }
+      responses:
+        "200":
+          description: The switch and the devices
+        "400":
+          description: A device is not there or has no person
+        "409":
+          description: A policy test would fail
+  /acl/own-devices/impact:
+    post:
+      summary: Which devices that would cut off or connect; writes nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { type: string, enum: ["off", person, admin] }
+                devices:
+                  type: array
+                  description: Those that take part; the others are out until somebody confirms them
+                  items: { type: string }
+                default_policy: { type: string, enum: [open, deny], description: Set in the same step }
+      responses:
+        "200":
+          description: As /acl/impact
+  /devices/own:
+    get:
+      summary: The caller's devices and which reach the others; null while the switch is off
+      responses:
+        "200":
+          description: The devices, and whether the caller may confirm one
+  /devices/{id}/own:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Let one of the caller's own devices reach the others
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of the two
+              properties:
+                totp_code: { type: string }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: The caller's devices
+        "400":
+          description: The code is missing, wrong or was used before
+        "403":
+          description: An administrator has to do it
+        "404":
+          description: No such device of the caller
+    delete:
+      summary: Take it back; needs no code
+      responses:
+        "200":
+          description: The caller's devices
+  /passes:
+    get:
+      summary: The running passes for visitors, and whether one can be made (ADR 0090); administrators
+      responses:
+        "200":
+          description: The passes with their services, can_make, and the reason (no_gateway, gateway_too_old or signed_list) when it is false
+    post:
+      summary: Let a visitor's device reach a few services until a time, and nothing else
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, public_key, preshared_key, service_ids, minutes]
+              properties:
+                name: { type: string }
+                public_key: { type: string, description: WireGuard key in base64; the private one stays with the caller }
+                preshared_key: { type: string }
+                service_ids: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+                gateway_node_id: { type: string, description: The default gateway without it }
+      responses:
+        "201":
+          description: The pass, what its WireGuard profile needs, and the addresses it opens
+        "400":
+          description: A field is not right (invalid_name, invalid_key, invalid_minutes), or a service cannot be given (not_for_a_pass)
+        "404":
+          description: No such service
+        "409":
+          description: >-
+            public_key_in_use, no_profile_gateway, gateway_too_old (it would not end a pass by itself), too_many_passes,
+            signed_list, service_closed with the service (id and name) that a rule or another subnet closes to the pass, or a
+            policy test would fail
+  /passes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Take a pass back at once
+      responses:
+        "204":
+          description: It is gone, and its key is refused
+        "404":
+          description: No such pass
+  /passes/{id}/end:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Give a pass that still runs another end, counted from now
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+      responses:
+        "200":
+          description: The pass
+        "400":
+          description: invalid_minutes
+        "404":
+          description: No such pass, or its time is over
+  /links:
+    get:
+      summary: >-
+        The running links that open a page to somebody who installs nothing, and the device that takes such visitors (ADR 0092);
+        administrators
+      responses:
+        "200":
+          description: >-
+            The links, the entrance and the devices that could be it; can_make, and the reason when it is false: signed_list,
+            no_door, no_entrance, same_machine, old_program, foreign_certificates, records_unread or no_certificate. Of the entrance
+            same_as_door and same_as_console are true when both are seen at one public address, null when that cannot be told,
+            and false otherwise, which is no proof for a console behind a proxy of somebody else. Of a link, open says whether
+            it lets somebody in now, and managing is always "unknown": what a page manages is for whoever shares it to know.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Links" }
+    post:
+      summary: Open one page to whoever has a link, until a time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_id, secret_sha256, minutes, password]
+              properties:
+                service_id: { type: string }
+                secret_sha256:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                  description: Of the 32 bytes of the secret, which stays with the caller. It is not told again.
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+                password: { type: string, description: The caller's own }
+      responses:
+        "201":
+          description: The link, and the DNS record that its name needs; value is null while no public address is known
+        "400":
+          description: >-
+            invalid_minutes, invalid_secret, own_password_needed, own_password_wrong, or a page that never has a link
+            (not_for_a_link, with why: files, console, sign_in, manages or kind)
+        "404":
+          description: No such service
+        "409":
+          description: >-
+            A reason as above, not_a_page, too_many_links (20), too_many_links_for_service (5), secret_in_use, dns_silent, or a
+            policy test would fail
+  /links/entrance:
+    put:
+      summary: Choose the device that takes visitors with a link, or none. The links that run end with every change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, password]
+              properties:
+                node_id: { type: [string, "null"] }
+                password: { type: string, description: The caller's own }
+      responses:
+        "200":
+          description: As GET /links
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Links" }
+        "400":
+          description: own_password_needed or own_password_wrong
+        "409":
+          description: not_an_entrance, same_machine, or a policy test would fail
+  /links/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Take a link back at once
+      responses:
+        "204":
+          description: It opens nothing any more
+        "404":
+          description: No such link
+
   # ----------------------------------------------------------------------------
   # Services: what runs on the devices, and who may use it (ADR 0053)
   # ----------------------------------------------------------------------------
@@ -493,6 +737,8 @@ paths:
       responses:
         "201":
           description: The service
+        "400":
+          description: Something in it is not valid, invalid_hours for the hours of an access
         "409":
           description: The port already has a service, or a stored policy test would break; nothing was written
   /services/mine:
@@ -500,7 +746,9 @@ paths:
       summary: What the signed-in person may use, with its address, and what they may ask for
       responses:
         "200":
-          description: The services of this person
+          description: >-
+            The services of this person. One with hours says so in `hours`; one that only its hours close has `available`
+            false and `reason` hours.
   /services/{id}:
     put:
       summary: Change a service; its device stays the same
@@ -524,6 +772,8 @@ paths:
       responses:
         "201":
           description: The access
+        "400":
+          description: Something in it is not valid, invalid_hours for its hours
   /services/{id}/access/{accessId}:
     delete:
       summary: Withdraw an access
@@ -538,7 +788,16 @@ paths:
           description: The request
   /services/requests/{requestId}/approve:
     post:
-      summary: Let the person in, for the time asked or for the minutes stated
+      summary: Let the person in, for the time asked or for the minutes stated, at the hours stated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
+                hours: { $ref: "#/components/schemas/AccessHours" }
+                time_zone: { type: string, example: Europe/Rome, description: IANA name; required with hours }
       responses:
         "200":
           description: Approved
@@ -612,6 +871,85 @@ paths:
   # ----------------------------------------------------------------------------
   # Alerts outside the console, in an administrator's own browsers (ADR 0056)
   # ----------------------------------------------------------------------------
+  /connect-keys:
+    get:
+      summary: The keys for other programs and those that ended lately, never the keys themselves (ADR 0084)
+      responses:
+        "200":
+          description: id, name, can, expires_at, last_used_on, made_by, wakes, ended_at, ended_why
+    post:
+      summary: Make a key for another program
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, can, current_password]
+              properties:
+                name: { type: string, maxLength: 64 }
+                can:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [devices, services, alerts, wake] }
+                days: { type: integer, minimum: 1, maximum: 365, default: 90 }
+                wake_service_id: { type: string, description: With "wake" only - the thing of a home network it may wake }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "201":
+          description: The key, shown this one time
+
+  /connect-keys/{id}:
+    delete:
+      summary: End a key
+      responses:
+        "200":
+          description: The program that uses it stops at once
+
+  /connect/v1/devices:
+    get:
+      summary: For another program - the devices and which are connected
+      security: [{ connectKey: [] }]
+      responses:
+        "200":
+          description: devices, each with id, name, kind (device, exit, relay, profile) and connected
+        "401":
+          description: The key does not work, for whatever reason
+
+  /connect/v1/services:
+    get:
+      summary: For another program - the services and which answer
+      security: [{ connectKey: [] }]
+      responses:
+        "200":
+          description: services, each with id, name and answers (null where nobody looks)
+        "401":
+          description: The key does not work, for whatever reason
+
+  /connect/v1/alerts:
+    get:
+      summary: For another program - the open alerts
+      security: [{ connectKey: [] }]
+      responses:
+        "200":
+          description: alerts, each with id, kind (devices, services, disks, backups), since and about
+        "401":
+          description: The key does not work, for whatever reason
+
+  /connect/v1/wake:
+    post:
+      summary: For another program - wake the computer of the key
+      security: [{ connectKey: [] }]
+      responses:
+        "202":
+          description: The device beside it is told with its next heartbeat
+        "404":
+          description: There is no such computer for this key
+        "409":
+          description: The device beside it is away or cannot wake it now
+
   /alerts:
     get:
       summary: The key a browser subscribes with, and your own browsers that are told
@@ -620,6 +958,24 @@ paths:
           description: >-
             `public_key` and `browsers`; `endpoint_hash` is the SHA-256 of a subscription's endpoint, by which
             a browser finds itself, and `failed_at` is set while its last alert did not get through
+  /alerts/log:
+    get:
+      summary: What needs a hand now, and what was over in the last 7 days (ADR 0095). For whoever may be told of it
+      responses:
+        "200":
+          description: >-
+            `now` holds for each kind and target the `count`, and `since`, when this server first saw it. `past` holds at most 200, the
+            latest first, with `ended_at`. `name` and `target` are there only for what still exists and is not hidden. While the
+            past of the devices is turned off, `past` leaves out which device was silent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  now: { type: array, items: { $ref: "#/components/schemas/LoggedAlert" } }
+                  past: { type: array, items: { $ref: "#/components/schemas/LoggedAlert" } }
+        "403":
+          description: "`not_a_member`, or no administrator"
   /alerts/browser:
     put:
       summary: Tell this browser from now on
@@ -656,6 +1012,209 @@ paths:
         "200":
           description: "`outcome`: `sent`, `failed`, or `gone` when the browser no longer wants any"
 
+  /alerts/telegram:
+    put:
+      summary: Give the server its own bot on Telegram, or a new token for it (ADR 0086). Only whoever runs the platform
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, current_password]
+              properties:
+                token: { type: string, description: What BotFather gave. It is sealed and never shown again }
+                current_password: { type: string }
+                totp_code: { type: string }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`telegram` with the name of the bot"
+        "400":
+          description: "`telegram_token_refused`, or a wrong password or code"
+        "409":
+          description: "`telegram_bot_in_use`: another program reads what is written to this bot"
+        "502":
+          description: "`telegram_no_answer`"
+    delete:
+      summary: Forget the bot and every chat linked with it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+      responses:
+        "200":
+          description: Forgotten
+  /alerts/telegram/link:
+    post:
+      summary: Begin to link your own private chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, time_zone]
+              properties:
+                language: { type: string, enum: [en, it] }
+                time_zone: { type: string, description: For the times in an alert, example: Europe/Rome }
+      responses:
+        "200":
+          description: "`url` that opens the bot with a code, good once and for ten minutes"
+    get:
+      summary: How far that is. The bot listens only when this is asked
+      responses:
+        "200":
+          description: "`state` (`none`, `waiting`, `came`), the `name` that who came chose and their `username` or null, and `trouble` when Telegram cannot be read"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: Given up
+  /alerts/telegram/link/confirm:
+    post:
+      summary: It is you who came. From now on that chat is told, and gets a trial at once
+      responses:
+        "200":
+          description: "`id` of the chat, which is turned off and tried like a browser, and the `outcome` of the trial"
+        "409":
+          description: "`no_telegram_link` when nobody came or the time is over"
+
+  /server-watch:
+    get:
+      summary: The device elsewhere that tells the platform's administrators when this server does not answer (ADR 0085)
+      responses:
+        "200":
+          description: watch (name, state, can_write, trial) or null, devices that can be it with those that share their way out, telegram or null, anybody_hears
+    put:
+      summary: Choose the device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id]
+              properties:
+                node_id: { type: string }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`cannot_watch`: blocked, or its NeroNet is too old"
+    delete:
+      summary: Turn it off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+      responses:
+        "200":
+          description: As GET
+
+  /server-watch/trial:
+    post:
+      summary: Have the device send a trial to the browsers of who asks
+      responses:
+        "200":
+          description: As GET. `trial` says later how many messages were taken
+        "409":
+          description: "`nobody_to_tell` without a browser of one's own, `no_trial_now` without a device or right after another"
+
+  /server-watch/telegram:
+    put:
+      summary: Give the device outside a bot on Telegram of its own, or a new token for it (ADR 0087)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, description: What BotFather gave. The device gets it. Never shown again }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "As GET /server-watch, with `telegram`: username, refused, in_use, linked"
+        "400":
+          description: "`telegram_token_refused`"
+        "409":
+          description: >-
+            `telegram_same_bot` for the bot of the server, `telegram_bot_in_use`, `watch_cannot_write` without a device
+            that is up to date
+    delete:
+      summary: Forget the bot and the chats linked with it. Asks for the caller's own password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+      responses:
+        "200":
+          description: As GET /server-watch
+
+  /server-watch/telegram/link:
+    post:
+      summary: Begin to link the caller's own chat with that bot, as /alerts/telegram/link does
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, time_zone]
+              properties:
+                language: { type: string, enum: [en, it] }
+                time_zone: { type: string }
+      responses:
+        "200":
+          description: url, good once and for ten minutes
+    get:
+      summary: How far it is. The server listens for the bot while this asks, the device never does
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), name, username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /server-watch/telegram/link/confirm:
+    post:
+      summary: The one who came is the caller
+      responses:
+        "200":
+          description: As GET /server-watch
+        "409":
+          description: "`no_telegram_link`"
+
+  /server-watch/telegram/chat:
+    delete:
+      summary: Unlink the caller's own chat from that bot
+      responses:
+        "200":
+          description: As GET /server-watch
+        "404":
+          description: "`no_telegram_chat`"
+
   # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
   # ----------------------------------------------------------------------------
@@ -666,7 +1225,7 @@ paths:
         "200":
           description: The terms; how much history there is only for the person who runs the server
     put:
-      summary: Set how long the history is kept and whether it holds addresses (super-admin)
+      summary: Set how long the history is kept, whether it holds addresses and whether the map shows the past (super-admin)
       requestBody:
         required: true
         content:
@@ -681,6 +1240,11 @@ paths:
                   enum: [30, 90, 365, null]
                   description: Null keeps it for good. What is older is removed at once
                 record_addresses: { type: boolean }
+                show_past:
+                  type: boolean
+                  description: >-
+                    False refuses GET /stats/past with `past_off`. True again shows only what comes after.
+                    Left out, it stays as it is
       responses:
         "200":
           description: >-
@@ -696,9 +1260,14 @@ paths:
       parameters:
         - name: limit
           in: query
-          schema: { type: integer, default: 50 }
+          schema: { type: integer, default: 100, maximum: 1000 }
+        - name: sign_ins
+          in: query
+          description: 0 leaves out who signed in and out
+          schema: { type: string, enum: ["0"] }
       responses:
         "200":
+          description: Newest first. `target_name` is the name of what an entry is about, or null. Entries that concern hidden groups come only to a session that has opened them, and so do the numbers of the chain
           content:
             application/json:
               schema:
@@ -918,8 +1487,70 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    connectKey:
+      type: http
+      scheme: bearer
+      description: A key for another program (ADR 0084). It opens /connect/v1 and nothing else.
 
   schemas:
+    LoggedAlert:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string }
+        since: { type: string, format: date-time, description: "Missing in `now` for a silent device while the past of the devices is turned off" }
+        ended_at: { type: string, format: date-time }
+        count: { type: integer }
+        name: { type: string }
+        target:
+          type: object
+          properties:
+            type: { type: string, enum: [device, service, person] }
+            id: { type: string }
+    Links:
+      type: object
+      required: [entrance, can_be_entrance, links, can_make]
+      properties:
+        entrance:
+          type: [object, "null"]
+          properties:
+            node_id: { type: [string, "null"] }
+            name: { type: [string, "null"] }
+            online: { type: [boolean, "null"] }
+            hidden: { type: boolean, description: A device that the caller may not know of has this task; the rest is null }
+            same_as_door: { type: [boolean, "null"] }
+            same_as_console: { type: [boolean, "null"] }
+        can_be_entrance:
+          type: array
+          items:
+            type: object
+            properties:
+              node_id: { type: string }
+              name: { type: string }
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              service:
+                type: object
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+              name: { type: string, description: The name of the page, as in the DNS }
+              ends_at: { type: string, format: date-time }
+              created_by:
+                type: [object, "null"]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+              created_at: { type: string, format: date-time }
+              last_used_at: { type: [string, "null"], format: date-time, description: By the minute }
+              open: { type: boolean }
+              managing: { type: string, enum: [unknown] }
+        can_make: { type: boolean }
+        reason: { type: string }
     Invitation:
       type: object
       properties:
@@ -999,6 +1630,20 @@ components:
         subject: { type: string, enum: [user, device, everyone] }
         id: { type: string, description: The person or the device; not for everyone }
         minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
+        hours: { $ref: "#/components/schemas/AccessHours" }
+        time_zone: { type: string, example: Europe/Rome, description: IANA name; required with hours }
+
+    AccessHours:
+      type: [object, "null"]
+      description: >-
+        When an access holds, by the clock of its time_zone (ADR 0091); null or left out is always. A `to` before `from`
+        is on the next day, and the hours belong to the day they began; equal is 24 hours. Lists answer with these fields
+        and time_zone in `hours`, and with `outside_hours`, whether it is closed now.
+      required: [days, from, to]
+      properties:
+        days: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 is Monday }
+        from: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        to: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
 
     AclRule:
       type: object
@@ -1026,6 +1671,9 @@ components:
         sequence_num: { type: integer }
         event_type: { type: string }
         actor_username: { type: string }
+        target_type: { type: string, nullable: true }
+        target_id: { type: string, nullable: true }
+        target_name: { type: string, nullable: true }
         message: { type: string }
         created_at: { type: string }
         chain_hash: { type: string }

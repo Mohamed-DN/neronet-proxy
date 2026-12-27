@@ -45,6 +45,7 @@ async function transaction(work) {
 }
 
 const moveVersion = (client) => require('./AclEngine').bumpEpoch('acl', client);
+const { shown } = require('../utils/products');
 
 /** The decoy ports for the network map of a node, or none for one that cannot hold them. */
 async function portsOf(node) {
@@ -97,7 +98,11 @@ async function create(organizationId, { node_id: nodeId, kind, port }, { actorId
     );
     if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
     if (!(rows[0].node_capabilities || []).includes(CAPABILITY)) {
-      throw refuse(409, 'device_cannot', 'this device cannot hold a decoy: it is a phone, or its NeroNet is too old');
+      throw refuse(
+        409,
+        'device_cannot',
+        shown('this device cannot hold a decoy: it is a phone, or its NeroNet is too old')
+      );
     }
     const service = await client.query("SELECT 1 FROM services WHERE node_id = $1 AND port = $2 AND protocol = 'TCP'", [
       nodeId,
@@ -310,7 +315,7 @@ async function list(organizationId, { seesHidden }) {
 async function review(organizationId, touchId, { expected }, { actorId, seesHidden }) {
   return transaction(async (client) => {
     const { rows } = await client.query(
-      `SELECT t.*, d.port, n.name AS device_name FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
+      `SELECT t.*, d.port, n.id AS device_id, n.name AS device_name FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
          LEFT JOIN nodes s ON s.id = t.source_node_id
         WHERE t.id = $1 AND d.organization_id = $2 AND t.reviewed_at IS NULL
           AND ($3 OR (${visible('n')} AND (s.id IS NULL OR ${visible('s')}))) FOR UPDATE OF t`,

@@ -12,6 +12,7 @@ import { Button } from '../ui/Button';
 import { FormField } from '../ui/FormField';
 import { Input } from '../ui/Input';
 import { PageHeader } from '../ui/PageHeader';
+import { WhoseDevice } from './WhoseDevice';
 
 /** The shape the server prints: eight letters and numbers, in two groups of four. */
 const CODE_PATTERN = /^[0-9A-Za-z]{4}[ -]?[0-9A-Za-z]{4}$/;
@@ -119,7 +120,7 @@ export default function AppConnectRoute() {
   // A code that arrives in the address fragment is read once and taken out of it, so it does not
   // linger in the history or on a shared screen.
   useEffect(() => {
-    document.title = t('title');
+    document.title = t('chrome:page.title', { page: t('title') });
     const fromLink = new URLSearchParams(location.hash.replace(/^#/, '')).get('code');
     if (location.hash) navigate({ pathname: APP_CONNECT_PATH, search: location.search }, { replace: true });
     if (fromLink) void look(fromLink);
@@ -241,6 +242,7 @@ export default function AppConnectRoute() {
             ))}
           </ul>
         </div>
+        <WhoseDevice />
         <p className="text-body text-muted">{t('review.warning')}</p>
         <FormField label={t('review.confirmCode')} note={t('review.confirmCodeHint')} required>
           <Input

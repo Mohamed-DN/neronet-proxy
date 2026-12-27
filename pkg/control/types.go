@@ -220,8 +220,18 @@ type HeartbeatRequest struct {
 	// DoorRequest is what the door on this computer asks its certificate with (ADR 0066). Absent when it asks for none.
 	DoorRequest *DoorRequest `json:"door_request,omitempty"`
 
+	// LinkUses says when each link of the door on this computer was last used (ADR 0092). Absent when none was.
+	LinkUses []LinkUse `json:"link_uses,omitempty" jsonschema:"maxItems=256"`
+
 	// NameFilter says how the filter for names is doing (ADR 0072), and nothing of what was asked. Absent without one.
 	NameFilter *NameFilterState `json:"name_filter,omitempty"`
+
+	// RouterPort says what became of NetmapSelf.RouterPort. Absent while that is off.
+	RouterPort *RouterPortState `json:"router_port,omitempty"`
+
+	// ServerWatch goes with every heartbeat of a node that can tell the administrators when the server does not answer
+	// (ADR 0085), whether it was chosen for it or not.
+	ServerWatch *WatchReport `json:"server_watch,omitempty"`
 
 	// Storage is what the storage servers on this computer last said is wrong (ADR 0059). A server that has not spoken
 	// for five minutes, or two hours after it said that it ends, is left out, and absent is not the same as an empty list.
@@ -360,6 +370,8 @@ type LANClient struct {
 	NodeID    string         `json:"node_id"`
 	Addresses []string       `json:"addresses"`
 	Rules     []InternetRule `json:"rules,omitempty"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // LANAccess is a home network behind another node that a device may use.
@@ -367,6 +379,8 @@ type LANAccess struct {
 	Mapped string         `json:"mapped" jsonschema:"maxLength=18"`
 	Rules  []InternetRule `json:"rules,omitempty"`
 	Names  []LANName      `json:"names,omitempty"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // LANName is the full mesh name of a thing in a home network, and its address in the mapped range.
@@ -448,6 +462,75 @@ type HeartbeatResponse struct {
 
 	// ServiceChecks asks the node to look whether these ports answer (ADR 0079).
 	ServiceChecks []ServiceCheck `json:"service_checks,omitempty" jsonschema:"maxItems=8"`
+
+	// ServerWatch is there for the one device that tells the administrators when this server does not answer (ADR 0085). A
+	// device that gets none forgets what it had.
+	ServerWatch *WatchOrder `json:"server_watch,omitempty"`
+	// WakePorts asks the node to wake the things of its home network that these ports lead to (ADR 0084). Only one that
+	// announced lan-wake-now-v1 is asked, and it wakes nothing that its network map does not allow to be woken.
+	WakePorts []uint16 `json:"wake_ports,omitempty" jsonschema:"maxItems=8"`
+}
+
+// WatchReport is what a node holds of a WatchOrder and what it did.
+type WatchReport struct {
+	Version string `json:"version,omitempty" jsonschema:"maxLength=128,pattern=^[A-Za-z0-9_-]*$"`
+	// Ready says that it has messages and knows the addresses of all their push services.
+	Ready bool `json:"ready,omitempty"`
+	// Told says that the server did not answer for minutes and that at least one message got out. Reported once.
+	Told  bool              `json:"told,omitempty"`
+	Trial *WatchTrialResult `json:"trial,omitempty"`
+}
+
+// WatchTrialResult is how many messages of a trial the push services took.
+type WatchTrialResult struct {
+	ID   string `json:"id" jsonschema:"maxLength=128,pattern=^[A-Za-z0-9_-]+$"`
+	Sent int    `json:"sent" jsonschema:"minimum=0,maximum=20"`
+	Of   int    `json:"of" jsonschema:"minimum=0,maximum=20"`
+}
+
+// WatchOrder is what the watch sends when the server does not answer. Messages and chats are at most 20 together.
+type WatchOrder struct {
+	Version string `json:"version"`
+	// ToldHeard says that the report of having told is written down. Until then the node repeats it.
+	ToldHeard bool `json:"told_heard,omitempty"`
+	// Messages are there only when the node reported another version.
+	Messages *[]WatchMessage `json:"messages,omitempty" jsonschema:"maxItems=20"`
+	// Telegram comes and goes with Messages. Only a node that announced server-watch-telegram-v1 is given one.
+	Telegram *WatchTelegram `json:"telegram,omitempty"`
+	// QuietSeconds says that the server is about to stop on purpose, and for how long that is no news.
+	QuietSeconds int         `json:"quiet_seconds,omitempty" jsonschema:"minimum=0,maximum=1800"`
+	Trial        *WatchTrial `json:"trial,omitempty"`
+}
+
+// WatchTrial is sent at once, to see that it arrives.
+type WatchTrial struct {
+	ID       string         `json:"id"`
+	Messages []WatchMessage `json:"messages" jsonschema:"maxItems=20"`
+	Telegram *WatchTelegram `json:"telegram,omitempty"`
+}
+
+// WatchTelegram is what the watch says with a bot that is for the watch alone (ADR 0087). Telegram takes nothing made ready
+// beforehand, so this holds the token of the bot, which is a secret.
+type WatchTelegram struct {
+	Token string             `json:"token" jsonschema:"maxLength=90"`
+	Chats []WatchChatMessage `json:"chats" jsonschema:"maxItems=10"`
+}
+
+// WatchChatMessage is one text for one private chat.
+type WatchChatMessage struct {
+	Chat int64  `json:"chat" jsonschema:"minimum=1,maximum=9007199254740991"`
+	Text string `json:"text" jsonschema:"maxLength=500"`
+}
+
+// WatchMessage is one message to one browser, encrypted to it (RFC 8291) and signed by the server (RFC 8292). The node makes
+// the request from these fields and never sends a header that it was given.
+type WatchMessage struct {
+	Address string `json:"address"`
+	Token   string `json:"token"`
+	Key     string `json:"key"`
+	Body    string `json:"body"`
+	Topic   string `json:"topic"`
+	TTL     int    `json:"ttl"`
 }
 
 // ServiceCheck is a port of the node behind which somebody expects a service. The answer goes to
@@ -704,6 +787,30 @@ type DoorCertificate struct {
 	Chain string `json:"chain,omitempty" jsonschema:"maxLength=65536"`
 }
 
+// EntrancePage is a page that visitors from the internet may ask for at an entrance (ADR 0092), and the address of the
+// service it has in the mesh.
+type EntrancePage struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Port    uint16 `json:"port"`
+}
+
+// DoorLink lets whoever has its secret open one page through an entrance until EndsAt (RFC 3339). ServiceID and Name are
+// those of the DoorPage. The control plane has the SHA-256 of the secret, never the secret.
+type DoorLink struct {
+	ID           string `json:"id"`
+	ServiceID    string `json:"service_id"`
+	Name         string `json:"name"`
+	SecretSHA256 string `json:"secret_sha256"`
+	EndsAt       string `json:"ends_at"`
+}
+
+// LinkUse is when a link was last used, in RFC 3339 and UTC and rounded down to the minute.
+type LinkUse struct {
+	ID string `json:"id" jsonschema:"minLength=1,maxLength=64"`
+	At string `json:"at" jsonschema:"maxLength=20,pattern=^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$"`
+}
+
 // NetmapSelf is how this node is addressed inside the overlay.
 type NetmapSelf struct {
 	OverlayIPv4 string `json:"overlay_ipv4"`
@@ -756,9 +863,21 @@ type NetmapSelf struct {
 	// DoorCertificate is set while the control plane gets the certificate of the door (ADR 0066).
 	DoorCertificate *DoorCertificate `json:"door_certificate,omitempty"`
 
+	// EntrancePages are the pages this node passes visitors from the internet on to (ADR 0092). Sent only to the node
+	// chosen as the entrance, which reported web-entrance-v1.
+	EntrancePages []EntrancePage `json:"entrance_pages,omitempty" jsonschema:"maxItems=256"`
+	// DoorEntrances are the addresses in the mesh from which nobody opens a page here without a link, and DoorLinks the
+	// links there are. Sent only to a node that reported door-links-v1.
+	DoorEntrances []string   `json:"door_entrances,omitempty"`
+	DoorLinks     []DoorLink `json:"door_links,omitempty" jsonschema:"maxItems=256"`
+
 	// NameFilter is what this node filters the names outside the mesh with, for those who resolve here (ADR 0072). Sent
 	// only to a node that reported name-filter-v1; absent, it filters nothing.
 	NameFilter *NameFilter `json:"name_filter,omitempty"`
+
+	// RouterPort says that an administrator wants this node to ask its home router to let packets for the WireGuard port
+	// in (ADR 0083). Sent only to a node that reported router-port-v1.
+	RouterPort bool `json:"router_port,omitempty"`
 
 	// DNSName is the primary in-mesh FQDN of this node (e.g. "laptop.corp.neronet").
 	DNSName string `json:"dns_name,omitempty"`
@@ -786,6 +905,17 @@ type NameFilterState struct {
 	Entries int `json:"entries,omitempty" jsonschema:"minimum=0,maximum=3000000"`
 }
 
+// RouterPortState is what a node's home router answered: "asking" before the first answer, "open", "none" when no router
+// answers, "refused", or "inside" when its address is not one at which others reach it, as behind a second router.
+type RouterPortState struct {
+	State string `json:"state" jsonschema:"enum=asking,enum=open,enum=none,enum=refused,enum=inside"`
+	// Port is the open UDP port of the router.
+	Port uint16 `json:"port,omitempty" jsonschema:"minimum=1,maximum=65535"`
+	// With is how the router was asked, and Code its reason for a refusal, as the protocol numbers it.
+	With string `json:"with,omitempty" jsonschema:"enum=NAT-PMP,enum=UPnP"`
+	Code uint16 `json:"code,omitempty" jsonschema:"minimum=0,maximum=65535"`
+}
+
 // SharedScreen says who may ask to see and use the screen of a node. The person in front of it still decides.
 type SharedScreen struct {
 	// Name is the mesh name under which the console links to the screen, "" when it has none.
@@ -799,6 +929,8 @@ type SharedScreen struct {
 type ScreenGuest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // ConnectionOrigin is the scope a connection order was set at (ADR 0037): "default",
@@ -890,6 +1022,10 @@ type NetmapPeer struct {
 	// static PSK, listed only in its organisation gateway's netmap. The gateway keeps
 	// it out of the epoch PSK rotation and accepts it from any authenticated source.
 	Profile bool `json:"profile,omitempty"`
+
+	// EndsAt is when a pass ends (ADR 0090), RFC 3339 in UTC. From then on the gateway takes the peer for absent, also
+	// when it cannot ask the control plane. Sent only to a gateway that reported pass-end-v1.
+	EndsAt string `json:"ends_at,omitempty" jsonschema:"format=date-time"`
 
 	// HybridHandshake says that this node and the peer both announced "hybrid-kex-v1", so
 	// their handshakes combine X25519 with ML-KEM-768 (ADR 0050). A node that does not know

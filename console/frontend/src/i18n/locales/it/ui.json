@@ -21,11 +21,10 @@
     "notMeasured": "Non misurato"
   },
   "empty": {
-    "title": "Niente da mostrare",
-    "body": "Per questa vista non ci sono ancora dati."
+    "title": "Nessun dato"
   },
   "error": {
-    "title": "Impossibile caricare questa vista",
+    "title": "Dati non caricati",
     "retry": "Riprova",
     "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
   },
@@ -75,7 +74,7 @@
     "label": "Tema",
     "light": "Chiaro",
     "dark": "Scuro",
-    "system": "Sistema"
+    "system": "Come il dispositivo"
   },
   "language": {
     "label": "Lingua",
@@ -137,14 +136,23 @@
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
-    "session": "La tua sessione è finita. Entra di nuovo.",
+    "session": "Sessione finita. Entra di nuovo.",
     "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
     "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
     "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",
     "refused": "Il server non ha accettato la richiesta. Controlla quello che hai inserito.",
-    "many": "Ci sono stati troppi tentativi. Aspetta qualche minuto, poi riprova.",
+    "many": "Troppi tentativi. Riprova tra qualche minuto.",
+    "manyFor_one": "Troppi tentativi. Riprova tra {{count}} minuto.",
+    "manyFor_other": "Troppi tentativi. Riprova tra {{count}} minuti.",
     "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
     "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
   },
-  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare."
+  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare.",
+  "unsaved": {
+    "what": "Da salvare: {{what}}",
+    "title": "Lasciare la pagina?",
+    "change": "Le modifiche non sono salvate.",
+    "running": "C’è un’operazione in corso: se lasci la pagina si ferma.",
+    "leave": "Lascia la pagina"
+  }
 }

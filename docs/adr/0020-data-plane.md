@@ -131,7 +131,10 @@ change:
   from the last heartbeat that called it current, stored at most 24 times in one bound, and
   not from the last change: a network where nothing changed for a day is as good as any.
   Keys withdrawn since are stored with it. The node goes on asking for a registration about
-  every 15 seconds and, once it has one, starts again with it. The
+  every 15 seconds. Once it has one it fetches the netmap and goes on with the data plane that is
+  running, so no session and no connection ends. It starts again only when that cannot be: the key,
+  an overlay address, the MTU or the WireGuard port is another one, there is no stored netmap in
+  force, or the netmap could not be had. The
   desktop and phone apps do not do this yet: they need an answer to connect.
 
 #### 4.1 The contract, as built

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { because } from '../../services/because';
 import { useUpdateOrganizationSettings } from '../../services/queries/users';
 import type { Organization } from '../../services/types';
-import { Button, Card, CardHeader, FormField, Select, Switch } from '../../ui';
+import { Button, Card, CardHeader, FormField, Select, Switch, Unsaved } from '../../ui';
 
 const LIFETIMES = [30, 90, 180, 365];
 const NEVER = 'never';
@@ -28,6 +28,12 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
       .map((d) => ({ value: String(d), label: t('admission.days', { count: d }) })),
     { value: NEVER, label: t('admission.never') }
   ];
+
+  const changed = [
+    approval !== organization.require_device_approval && t('admission.approval'),
+    lifetime !== (stored ? String(stored) : NEVER) && t('admission.lifetime'),
+    rotation !== (storedRotation ? String(storedRotation) : NEVER) && t('admission.rotation')
+  ].filter(Boolean);
 
   return (
     <Card>
@@ -80,7 +86,13 @@ export function DeviceAdmissionCard({ organization }: { organization: Organizati
             />
           </FormField>
         )}
-        <Button type="submit" loading={update.isPending}>
+        <Unsaved when={changed.length > 0} what={changed.join(', ')} />
+        <Button
+          type="submit"
+          aria-label={`${t('btnSave')}: ${t('admission.title')}`}
+          disabled={changed.length === 0}
+          loading={update.isPending}
+        >
           {t('btnSave')}
         </Button>
         {update.isSuccess && (

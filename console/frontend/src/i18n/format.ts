@@ -42,6 +42,12 @@ export function formatNumber(
   return numberFormat(locale, options).format(value);
 }
 
+/** A reading with up to so many decimals, none when it is whole, with the language's comma. */
+export function formatReading(locale: string, value: number, decimals: number): string {
+  const places = Number.isInteger(value) ? 0 : decimals;
+  return numberFormat(locale, { minimumFractionDigits: places, maximumFractionDigits: places }).format(value);
+}
+
 export function formatPercent(locale: string, value: number | null | undefined, fractionDigits = 0): string | null {
   if (missing(value)) return null;
   return numberFormat(locale, {
@@ -54,16 +60,16 @@ export function formatPercent(locale: string, value: number | null | undefined, 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const;
 
 /**
- * Binary multiples, which is what an operator reading a disk or a transfer
- * figure expects, with the unit named by Intl so it is translated.
+ * Powers of ten, as on the box of a disk and as in NeroFS and NeroID, with the unit
+ * named by Intl so it is translated.
  */
 export function formatBytes(locale: string, value: number | null | undefined, fractionDigits = 1): string | null {
   if (missing(value)) return null;
   const sign = value < 0 ? -1 : 1;
   let amount = Math.abs(value);
   let unit = 0;
-  while (amount >= 1024 && unit < BYTE_UNITS.length - 1) {
-    amount /= 1024;
+  while (amount >= 1000 && unit < BYTE_UNITS.length - 1) {
+    amount /= 1000;
     unit += 1;
   }
   const digits = unit === 0 ? 0 : fractionDigits;
@@ -76,18 +82,33 @@ export function formatBytes(locale: string, value: number | null | undefined, fr
   }).format(sign * amount);
 }
 
-export function formatDateTime(locale: string, value: Date | string | number | null | undefined): string | null {
+type When = Date | string | number | null | undefined;
+
+/** A day in the reader's language. The year is said only when it is not this year. */
+function dayOf(locale: string, value: When, now: Date, clock: Intl.DateTimeFormatOptions): string | null {
   if (value === null || value === undefined) return null;
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return dateFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  const year = date.getFullYear() === now.getFullYear() ? {} : ({ year: 'numeric' } as const);
+  return dateFormat(locale, { day: 'numeric', month: 'short', ...year, ...clock }).format(date);
 }
 
-export function formatDate(locale: string, value: Date | string | number | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return dateFormat(locale, { dateStyle: 'medium' }).format(date);
+/** Day and time, on a clock of 24 hours in every language. `seconds` for the lines of a log. */
+export function formatDateTime(
+  locale: string,
+  value: When,
+  { seconds = false, now = new Date() }: { seconds?: boolean; now?: Date } = {}
+): string | null {
+  return dayOf(locale, value, now, {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
+    hourCycle: 'h23'
+  });
+}
+
+export function formatDate(locale: string, value: When, now: Date = new Date()): string | null {
+  return dayOf(locale, value, now, {});
 }
 
 const RELATIVE_STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
@@ -123,6 +144,9 @@ export function formatRelativeTime(
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.round(delta), unit);
 }
 
+/** The server measures traffic in MiB a second (`*_mb_s`, and `rx`/`tx` of the series): shown in MB, as every size is. */
+export const mibToMb = (mib: number): number => Math.round(mib * 1.048576 * 1000) / 1000;
+
 /** Throughput in bits per second, the unit a network operator reads. */
 export function formatBitsPerSecond(locale: string, value: number | null | undefined): string | null {
   if (missing(value)) return null;
@@ -141,7 +165,11 @@ export function formatBitsPerSecond(locale: string, value: number | null | undef
 }
 
 /** Seconds as a duration an operator can read at a glance. */
-export function formatDuration(locale: string, seconds: number | null | undefined): string | null {
+export function formatDuration(
+  locale: string,
+  seconds: number | null | undefined,
+  unitDisplay: 'narrow' | 'long' = 'narrow'
+): string | null {
   if (missing(seconds)) return null;
   const total = Math.floor(Math.abs(seconds));
   const days = Math.floor(total / 86400);
@@ -149,7 +177,7 @@ export function formatDuration(locale: string, seconds: number | null | undefine
   const minutes = Math.floor((total % 3600) / 60);
   const parts: string[] = [];
   const unit = (value: number, name: Intl.NumberFormatOptions['unit']) =>
-    numberFormat(locale, { style: 'unit', unit: name, unitDisplay: 'narrow' }).format(value);
+    numberFormat(locale, { style: 'unit', unit: name, unitDisplay }).format(value);
   if (days) parts.push(unit(days, 'day'));
   if (hours) parts.push(unit(hours, 'hour'));
   if (minutes || parts.length === 0) parts.push(unit(minutes, 'minute'));

@@ -40,6 +40,8 @@ export interface MeshNode {
   /** Null once admitted; absent from a control plane that has no admission. */
   admission_hold?: AdmissionHold | null;
   key_expires_at?: string | null;
+  /** Set for the pass of a visitor, which ends by itself (ADR 0090). */
+  pass_ends_at?: string | null;
   /** True when being heard from moves the expiry forward. */
   key_auto_renew?: boolean;
   key_lifetime_days?: number | null;
@@ -80,6 +82,14 @@ export interface MeshNode {
   /** It can wake a computer of those networks (ADR 0073). */
   /** Its tunnels can combine X25519 with ML-KEM (ADR 0050). */
   hybrid_handshake?: boolean;
+  /** The port its home router opens for it (ADR 0083); null for a device that cannot ask. */
+  router_port?: {
+    on: boolean;
+    state: 'asking' | 'open' | 'none' | 'refused' | 'inside' | null;
+    port?: number;
+    with?: string;
+    code?: number;
+  } | null;
   lan_wakes?: boolean;
   device_kind?: 'mesh' | 'profile';
   /** On the caller's own store-app devices: whether they said that nobody else uses it. Null when an administrator said who uses it. */
@@ -267,6 +277,13 @@ export type AclChange =
   | { remove: string }
   | { default_policy: 'open' | 'deny' };
 
+/** Whether the devices of one person reach each other, and which of them (ADR 0088). */
+export interface OwnDevicesChange {
+  mode: 'off' | 'person' | 'admin';
+  devices: string[];
+  default_policy?: 'deny';
+}
+
 export interface AclPortRange {
   protocol: 'TCP' | 'UDP' | 'ICMP';
   start: number;
@@ -297,6 +314,8 @@ export interface DevicePerson {
   assigned: PersonRef | null;
   /** Whoever added the device said it themselves; no administrator has. */
   declared?: boolean;
+  /** An administrator chose nobody, or whoever they chose is gone. Missing from an older server. */
+  nobody?: boolean;
   signed_in: PersonRef[];
   /** Who counts for services on the network; null for nobody. */
   person_id: string | null;
@@ -395,7 +414,7 @@ export interface AclDefaultPolicyResponse {
 
 export interface AuditEvent {
   id?: string | number;
-  /** Sent to the platform administrator only, like the fingerprints. */
+  /** Sent to the platform administrator only and with the hidden groups open, like the fingerprints. */
   sequence_num?: number;
   prev_hash?: string;
   entry_hash?: string;
@@ -404,12 +423,13 @@ export interface AuditEvent {
   severity?: 'info' | 'warn' | 'critical' | 'error' | string;
   actor_username?: string;
   actor_user_id?: string;
-  target_id?: string;
-  target_type?: string;
+  target_id?: string | null;
+  target_type?: string | null;
+  /** The name of what it is about; null when it has none, or when nothing wrote it down before it went. */
+  target_name?: string | null;
   message: string;
   ip_address?: string;
-  user_agent?: string;
-  metadata_json?: Record<string, unknown> | null;
+  details?: Record<string, unknown>;
   organization_id?: string | null;
   canonical_version?: number;
   created_at: string;
@@ -435,8 +455,8 @@ export interface AuditVerificationResult {
 
 export interface AuditCheckpoint {
   id: string;
-  sequence_num: number;
-  event_hash: string;
+  last_sequence_num?: number | string;
+  checkpoint_hash?: string;
   signature: string;
   public_key?: string;
   created_at: string;
@@ -537,6 +557,9 @@ export interface GeoMatrixEntry {
   status: 'Online' | 'Degraded' | 'Offline';
 }
 
+/** What a sample of the past says of a device (ADR 0094). `absent`: it had none, while others did. */
+export type PastState = 'on' | 'off' | 'blocked' | 'unmeasured' | 'absent';
+
 export interface TopologyNode {
   id: string;
   name: string;
@@ -557,6 +580,8 @@ export interface TopologyNode {
   is_profile_gateway?: boolean;
   last_seen_at?: string | null;
   handshake_status?: 'connected' | 'not_connected' | 'not_measured' | null;
+  /** Set by the map while it shows a moment of the past: it is drawn instead of all the facts of today. */
+  past_state?: PastState;
   [key: string]: unknown;
 }
 
@@ -651,9 +676,9 @@ export interface OrganizationModule {
   enabled: boolean;
 }
 
+/** Without default_policy: that one goes through /acl/default-policy, which checks it. */
 export interface OrganizationSettingsUpdate {
   search_domain?: string | null;
-  default_policy?: 'open' | 'deny';
   max_netmap_staleness_seconds?: number;
   require_device_approval?: boolean;
   device_key_lifetime_days?: number | null;

@@ -464,11 +464,40 @@ describe('Invitations', () => {
       assert.strictEqual((await answer()).status, 201);
     });
 
+    it('nor one of an administrator the shared sign-in has refused, unless they own the organisation', async () => {
+      await pool.query(
+        `INSERT INTO organization_oidc_configs (id, organization_id, issuer_url, client_id, client_secret, enabled,
+           strict, signing_keys, redirect_uri)
+         VALUES ('oidc-inv', $1, 'https://id.example', 'n', 'x', TRUE, TRUE, '[]', 'https://nn.example/oidc/callback')`,
+        [ORG_A]
+      );
+      tokens.refused = await addUser('usr-inv-refused', { orgRole: 'admin' });
+      const created = await invite('refused', ORG_A, { role: 'admin' });
+      assert.strictEqual(created.status, 201);
+      await pool.query(
+        `UPDATE users SET oidc_idp_id = 'oidc-inv', oidc_sub = 'refused', provider_refused_at = NOW()
+          WHERE id = 'usr-inv-refused'`
+      );
+      const answer = () => accept({ token: created.body.token, username: freshName(), password: 'Password123!' });
+
+      const no = await answer();
+      assert.strictEqual(no.status, 400, JSON.stringify(no.body));
+      assert.strictEqual(no.body.error, 'invitation_invalid');
+      assert.strictEqual((await row(created.body.invitation.id)).used_at, null);
+      assert.strictEqual((await invite('refused', ORG_A)).status, 403, 'nor a new one');
+
+      await pool.query("UPDATE memberships SET role = 'owner' WHERE user_id = 'usr-inv-refused'");
+      assert.strictEqual((await answer()).status, 201, 'the provider does not decide about an owner');
+      await pool.query("DELETE FROM organization_oidc_configs WHERE id = 'oidc-inv'");
+    });
+
     it('a username already in use is refused and the invitation stays usable', async () => {
       const created = await invite('owner', ORG_A);
       const res = await accept({ token: created.body.token, username: 'usr-inv-member', password: 'Password123!' });
       assert.strictEqual(res.status, 409);
       assert.strictEqual(res.body.error, 'username_taken');
+      const inCapitals = { token: created.body.token, username: 'USR-inv-Member', password: 'Password123!' };
+      assert.strictEqual((await accept(inCapitals)).body.error, 'username_taken', 'one name, whatever its letters');
       assert.strictEqual((await row(created.body.invitation.id)).used_at, null);
       const retry = await accept({ token: created.body.token, username: freshName(), password: 'Password123!' });
       assert.strictEqual(retry.status, 201);

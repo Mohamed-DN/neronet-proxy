@@ -28,6 +28,12 @@ const PERMISSION_MATRIX = [
     roles: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor', 'member', 'user'],
     rule: 'self'
   },
+
+  // The device that tells when this server does not answer (ADR 0085)
+  { method: 'GET', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
+  { method: 'PUT', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
+  { method: 'DELETE', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/server-watch/trial', roles: ['super-admin'], rule: 'platform' },
   {
     method: 'POST',
     path: '/api/auth/logout',
@@ -40,6 +46,15 @@ const PERMISSION_MATRIX = [
     roles: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor', 'member', 'user'],
     rule: 'self'
   },
+
+  // Keys for other programs (ADR 0084). The program itself is no person: its routes take a key and nothing else.
+  { method: 'GET', path: '/api/connect-keys', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/connect-keys', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'DELETE', path: '/api/connect-keys/:id', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'GET', path: '/api/connect/v1/devices', roles: [], rule: 'connect-key' },
+  { method: 'GET', path: '/api/connect/v1/services', roles: [], rule: 'connect-key' },
+  { method: 'GET', path: '/api/connect/v1/alerts', roles: [], rule: 'connect-key' },
+  { method: 'POST', path: '/api/connect/v1/wake', roles: [], rule: 'connect-key' },
 
   // Users
   { method: 'GET', path: '/api/users', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },

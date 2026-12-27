@@ -45,10 +45,13 @@ func main() {
 	overlayEchoPort := config.BindIntFlag(flag.CommandLine, "overlay-echo-port", "SOVEREIGN_OVERLAY_ECHO_PORT", 0, "TCP port answering on this node's overlay address; 0 disables it")
 	stunServer := config.BindStringFlag(flag.CommandLine, "stun-server", "SOVEREIGN_STUN_SERVER", "", "STUN server (host:port) asked for this node's reflexive address; empty disables it")
 	publicEndpoint := config.BindStringFlag(flag.CommandLine, "public-endpoint", "SOVEREIGN_PUBLIC_ENDPOINT", "", "Address (or address:port) at which other nodes reach this one over UDP, when this computer sees only a private address of its own; without a port it is the published one, or the WireGuard port")
+	portMapping := config.BindBoolFlag(flag.CommandLine, "port-mapping", "SOVEREIGN_PORT_MAPPING", true, "Let an administrator switch on in the console that this node asks its home router (NAT-PMP or UPnP) to let packets for the WireGuard port in; false: it never asks")
 	whoisSocket := config.BindStringFlag(flag.CommandLine, "whois-socket", "SOVEREIGN_WHOIS_SOCKET", "", "Absolute path of a unix socket that tells services on this computer whose device an overlay address is; empty keeps it off")
 	whoisGroup := config.BindStringFlag(flag.CommandLine, "whois-group", "SOVEREIGN_WHOIS_GROUP", "", "Group (name or id) that may open the whois socket and the storage socket, besides the node's own account")
 	doorSocket := config.BindStringFlag(flag.CommandLine, "door-socket", "SOVEREIGN_DOOR_SOCKET", "", "Absolute path of the unix socket of neronet-door on this computer, which opens the network's web pages over https; empty means there is none")
 	doorServices := config.BindStringFlag(flag.CommandLine, "door-services", "SOVEREIGN_DOOR_SERVICES", "", "Absolute path of the file in which neronet-door reads its pages; this node writes it")
+	entranceSocket := config.BindStringFlag(flag.CommandLine, "entrance-socket", "SOVEREIGN_ENTRANCE_SOCKET", "", "Absolute path of a unix socket on which neronet-entrance on this computer brings visitors from the internet who have a link to a page; it is there only while there are links; empty means there is no entrance")
+	entranceGroup := config.BindStringFlag(flag.CommandLine, "entrance-group", "SOVEREIGN_ENTRANCE_GROUP", "", "Group (name or id) that may open the entrance socket, besides the node's own account")
 	wakeSocket := config.BindStringFlag(flag.CommandLine, "wake-socket", "SOVEREIGN_WAKE_SOCKET", "", "Absolute path of the unix socket of the helper that wakes computers of the home network, for a node in a container (docker-compose.gateway-wake.yml); empty: the node does it itself")
 	storageSocket := config.BindStringFlag(flag.CommandLine, "storage-socket", "SOVEREIGN_STORAGE_SOCKET", "", "Absolute path of a unix socket on which a storage server on this computer (NeroFS) says what is wrong, for the alerts of the console; empty keeps it off")
 	metricsAddr := config.BindStringFlag(flag.CommandLine, "metrics-addr", "SOVEREIGN_METRICS_LISTEN_ADDR", "", "HTTP metrics listen address (e.g. 127.0.0.1:9090); empty disables metrics")
@@ -131,11 +134,14 @@ func main() {
 		WGAlsoPort:       uint16(*wgAlsoPort),
 		StunServer:       *stunServer,
 		PublicEndpoint:   public,
+		PortMapping:      *portMapping,
 		WhoisSocket:      *whoisSocket,
 		WhoisGroup:       *whoisGroup,
 		StorageSocket:    *storageSocket,
 		DoorSocket:       *doorSocket,
 		DoorServices:     *doorServices,
+		EntranceSocket:   *entranceSocket,
+		EntranceGroup:    *entranceGroup,
 		MetricsAddr:      *metricsAddr,
 		DropListen:       *dropListen,
 		DropDir:          *dropDir,

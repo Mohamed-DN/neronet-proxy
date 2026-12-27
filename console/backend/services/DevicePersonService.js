@@ -43,6 +43,8 @@ async function peopleOf(organizationId, client = getPgPool()) {
   );
   const people = new Map();
   for (const { id, named, source, named_ok: namedOk, signed_in: signedIn } of rows) {
+    // An administrator chose nobody, or the account of whoever they chose is gone.
+    if (!named && source === 'assigned') continue;
     if (named && !namedOk) continue;
     const persons = new Set(named ? [named, ...signedIn] : signedIn);
     if (persons.size !== 1) continue;
@@ -74,6 +76,7 @@ async function describe(nodeId, organizationId) {
   return {
     assigned: id ? { id, username } : null,
     declared: Boolean(id) && source === 'declared',
+    nobody: !id && source === 'assigned',
     signed_in: signedIn,
     person_id: counts ? counts.person_id : null,
     members: members.rows
@@ -82,18 +85,28 @@ async function describe(nodeId, organizationId) {
 
 /**
  * An administrator names the person of a device, or nobody with null, which also holds against what whoever added it
- * says. The person must be an active member of the device's
- * organisation. Returns false when they are not.
+ * says and who signed in on it. The person must be an active member of the device's
+ * organisation. Returns false when they are not. With `signedIn` they leave it to who signs in on the device.
  */
-async function assign(nodeId, organizationId, userId) {
+async function assign(nodeId, organizationId, userId, { signedIn = false } = {}) {
   return retryDeadlock(() =>
     EnrollmentService.transaction(async (client) => {
       const { rowCount } = await client.query(
-        `UPDATE nodes SET person_user_id = $3, person_source = 'assigned', updated_at = NOW()
+        `UPDATE nodes SET person_user_id = $3, person_source = CASE WHEN $4 THEN NULL ELSE 'assigned' END, updated_at = NOW()
           WHERE id = $2 AND COALESCE(organization_id, 'org-default') = $1
             AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id = $3 AND ${ACTIVE_MEMBER}))`,
-        [organizationId || 'org-default', nodeId, userId]
+        [organizationId || 'org-default', nodeId, signedIn ? null : userId, signedIn]
       );
+      // Named by an administrator is confirmed by one (ADR 0088), once the switch is on. Before that it opens nothing,
+      // and its person would be told that it does; turning the switch on proposes it.
+      const OwnDevices = require('./OwnDevices');
+      if (
+        rowCount === 1 &&
+        userId &&
+        !signedIn &&
+        (await OwnDevices.modeOf(organizationId || 'org-default', client)) !== 'off'
+      )
+        await OwnDevices.confirm(client, nodeId, userId, true);
       return rowCount === 1;
     })
   );
@@ -181,4 +194,16 @@ async function isMember(organizationId, userId, client = getPgPool()) {
   return rowCount === 1;
 }
 
-module.exports = { ACTIVE_MEMBER, assign, declare, describe, peopleOf, isMember, identitiesOf };
+/** Whether somebody else is the person of this device now. Whoever enrolled it may still see it, and change nothing. */
+const givenToAnother = (node, user) => Boolean(node.person_user_id) && node.person_user_id !== user.id;
+
+module.exports = {
+  givenToAnother,
+  ACTIVE_MEMBER,
+  assign,
+  declare,
+  describe,
+  peopleOf,
+  isMember,
+  identitiesOf
+};

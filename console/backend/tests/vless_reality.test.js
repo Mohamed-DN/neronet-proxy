@@ -304,6 +304,47 @@ describe('ADR 0036: vless-reality through the API', () => {
     }
   });
 
+  it('does not put the access method parameters into an organisation answer, for any role', async () => {
+    await setMethods(admin, { ...base, amneziawg: true, vless: true });
+    await pool.query(
+      `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+       VALUES ('usr-vl-super', 'vlsuper', 's@vl.local', 'x', 'super-admin', $1) ON CONFLICT DO NOTHING`,
+      [ORG]
+    );
+    const root = await issueConsoleTestToken({
+      sub: 'usr-vl-super',
+      id: 'usr-vl-super',
+      username: 'vlsuper',
+      role: 'super-admin',
+      organization_id: ORG
+    });
+    const answers = [];
+    for (const [who, token] of [
+      ['member', member],
+      ['admin', admin],
+      ['super-admin', root]
+    ]) {
+      for (const path of ['/api/organizations', `/api/organizations/${ORG}`]) {
+        answers.push([`${who} GET ${path}`, await request(app).get(path).set(auth(token))]);
+      }
+    }
+    const put = (body) => request(app).put(`/api/organizations/${ORG}`).set(auth(admin)).send(body);
+    answers.push(['update', await put({ name: 'VL A' })]);
+    answers.push(['update of nothing', await put({})]);
+    answers.push([
+      'create',
+      await request(app).post('/api/organizations').set(auth(root)).send({ name: 'VL made here' })
+    ]);
+    for (const [what, res] of answers) {
+      assert.ok(res.status < 300, `${what}: ${res.status} ${JSON.stringify(res.body)}`);
+      for (const org of res.body.organizations ?? [res.body.organization]) {
+        assert.ok(org.id && org.name && org.allowed_access_methods, `${what} still describes the organisation`);
+        assert.equal(org.vless_params, undefined, what);
+        assert.equal(org.awg_params, undefined, what);
+      }
+    }
+  });
+
   it('records the capability and port a gateway reports, and nothing without the capability', async () => {
     const TransportPolicyService = require('../services/TransportPolicyService');
     await TransportPolicyService.recordNodeCapability(plainGw.id, { capabilities: ['vless-v1'], vless_port: 8443 });

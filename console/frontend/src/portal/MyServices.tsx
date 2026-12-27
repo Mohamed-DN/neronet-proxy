@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { because } from '../services/because';
 import { formatDateTime } from '../i18n/format';
+import { hoursWords } from '../i18n/hours';
 import { readable } from '../routes/pages/services/homeModel';
 import { LENGTHS, LENGTH_KEYS, refusalText, type Length } from '../routes/pages/services/serviceModel';
 import { useAskForService, useMyServices, useTakeBackService, type MyService } from '../services/queries/services';
@@ -55,18 +56,27 @@ function GrantedHome({ service, home }: { service: GrantedService; home: NonNull
   );
 }
 
+/** Closed only because of the time: nothing is wrong, so it says when it opens. */
+const rests = (service: GrantedService) => !service.available && service.reason === 'hours';
+
 function Where({ service }: { service: GrantedService }) {
   const { t, i18n } = useTranslation('services');
   return (
-    <p className="mt-1 text-caption text-muted">
+    <div className="mt-1 text-caption text-muted">
       {t(service.home ? 'home.carrier.active' : 'mine.on', { device: service.device_name })}
       {service.expires_at && ` · ${t('mine.until', { when: formatDateTime(i18n.language, service.expires_at) })}`}
-    </p>
+      {service.hours && (service.available || rests(service)) && (
+        <p className={cn(!service.available && 'mt-1 text-body font-medium text-content')}>
+          {t('mine.opens', { when: hoursWords(i18n.language, service.hours) })}
+        </p>
+      )}
+    </div>
   );
 }
 
 function Unavailable({ service }: { service: GrantedService }) {
   const { t } = useTranslation('services');
+  if (rests(service)) return null;
   return (
     <p className="mt-1 flex items-center gap-1 text-caption text-warning">
       {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
@@ -110,14 +120,16 @@ function Granted({ service }: { service: GrantedService }) {
         ) : (
           <Unavailable service={service} />
         )}
-        <Button
-          variant="ghost"
-          className="-ml-3 mt-1"
-          onClick={() => setStuck(true)}
-          aria-label={t('check.askNamed', { name: service.name })}
-        >
-          {t('check.ask')}
-        </Button>
+        {!rests(service) && (
+          <Button
+            variant="ghost"
+            className="-ml-3 mt-1"
+            onClick={() => setStuck(true)}
+            aria-label={t('check.askNamed', { name: service.name })}
+          >
+            {t('check.ask')}
+          </Button>
+        )}
         {stuck && <NotOpening service={service} onClose={() => setStuck(false)} />}
       </div>
       {service.available &&

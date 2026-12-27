@@ -8,6 +8,7 @@
  */
 
 const { blockingGroupsOf } = require('./AccessGroups');
+const ConnectKeys = require('./ConnectKeys');
 const AclEngine = require('./AclEngine');
 const AppAuthService = require('./AppAuthService');
 const ConsoleSessionService = require('./ConsoleSessionService');
@@ -61,12 +62,15 @@ async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, 
             admission_changed_at = NOW(), updated_at = NOW()
       WHERE $1 IN (user_id, person_user_id) AND COALESCE(organization_id, 'org-default') = $2
         AND NOT (id = ANY($4::text[]) OR role = ANY($5::text[]) OR profile_gateway_endpoint IS NOT NULL)
-      RETURNING id, admission_hold, quarantine_reason`,
+      RETURNING id, admission_hold, quarantine_reason, pass_ends_at`,
     [userId, orgId, actor?.id || null, kept, INFRASTRUCTURE_ROLES]
   );
-  // One that was blocked or refused before stays so: it does not wait for anybody.
+  // One that was blocked or refused before stays so: it does not wait for anybody. Nor does a pass: the sweep ends it.
   const held = stopped.rows
-    .filter((r) => r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`)
+    .filter(
+      (r) =>
+        !r.pass_ends_at && r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`
+    )
     .map((r) => r.id);
   // Named apart, for whoever may see the hidden groups (services/FleetVisibility.js).
   const open = nodeVisibility('standard', {}, 1);
@@ -122,12 +126,13 @@ async function removeMember(orgId, userId, actor) {
       // back to the organisation. It is told to the nodes, whose services ask them who is calling.
       const forget = () =>
         client.query(
-          `UPDATE nodes SET person_user_id = NULL, person_source = NULL
+          `UPDATE nodes SET person_user_id = NULL, person_source = NULLIF(person_source, 'declared')
             WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
           [orgId, userId]
         );
 
       const result = {
+        ended_keys: await ConnectKeys.endedNow(client, orgId, userId),
         role: removed.rows[0].role,
         held: [],
         kept: [],
@@ -187,6 +192,7 @@ async function removeMember(orgId, userId, actor) {
       } else {
         await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
       }
+      result.ended_keys = await ConnectKeys.endedNow(client, orgId, userId);
       // Last, after every node: the lock order in AppAuthService.
       await AclEngine.bumpEpoch('acl', client);
       return result;

@@ -15,7 +15,7 @@ async function seedPostgresDatabase(pool) {
     VALUES ($1, $2, $3, $4, 'super-admin', 'active')
     ON CONFLICT (id) DO NOTHING
   `,
-    ['usr-admin', config.ADMIN_USERNAME || 'admin', config.ADMIN_EMAIL || 'admin@darknero.com', adminPassHash]
+    ['usr-admin', config.ADMIN_USERNAME || 'admin', config.ADMIN_EMAIL || 'admin@example.org', adminPassHash]
   );
 
   // 2. Demo Users

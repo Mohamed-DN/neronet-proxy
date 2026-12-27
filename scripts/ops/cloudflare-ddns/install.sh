@@ -64,10 +64,30 @@ install -m 0644 -o root -g root "$HERE/neronet-ddns.timer" "$UNIT_DIR/neronet-dd
 
 install -d -m 0750 -o root -g root "$CONF_DIR"
 if [ ! -e "$CONF_DIR/ddns.env" ]; then
-  cat >"$CONF_DIR/ddns.env" <<'ENV'
+  [ -r /dev/tty ] || {
+    echo "install.sh: no terminal to ask for the names" >&2
+    exit 1
+  }
+  printf 'Zone in Cloudflare (example.com): ' >/dev/tty
+  IFS= read -r ZONE </dev/tty
+  printf 'Names to keep up to date, with a space between them (neronet.example.com gw.example.com): ' >/dev/tty
+  IFS= read -r NAMES </dev/tty
+  case $ZONE in
+    '' | *[!A-Za-z0-9.-]* | .* | -*)
+      echo "install.sh: that is not the name of a zone; nothing saved" >&2
+      exit 1
+      ;;
+  esac
+  case $NAMES in
+    *[!A-Za-z0-9.\ -]* | '' | ' '*)
+      echo "install.sh: those are not names; nothing saved" >&2
+      exit 1
+      ;;
+  esac
+  cat >"$CONF_DIR/ddns.env" <<ENV
 # NeroNet dynamic DNS. The API token is NOT here: see /etc/neronet/cloudflare-token.
-ZONE_NAME=darknero.com
-RECORD_NAMES="neronet.darknero.com gw.neronet.darknero.com"
+ZONE_NAME=$ZONE
+RECORD_NAMES="$NAMES"
 # Optional, two independent HTTPS sources that must agree:
 # IP_SOURCES="https://api.ipify.org https://ifconfig.co/ip"
 ENV
@@ -102,6 +122,6 @@ fi
 
 systemctl daemon-reload
 echo "dry run:"
-"$BIN" --dry-run || echo "dry run failed: fix the message above, the timer will retry every 5 minutes"
+"$BIN" --dry-run || echo "dry run failed: fix the message above, the timer will retry every minute"
 systemctl enable --now neronet-ddns.timer
 echo "timer enabled: systemctl list-timers neronet-ddns.timer; journalctl -u neronet-ddns"

@@ -236,8 +236,13 @@ func TestExclusionRetriesARemovalTheDataPlaneRefused(t *testing.T) {
 	if err := m.Apply(netmapFor(3, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b")), time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	m.router = newRouterPort(m.port)
+	m.router.want(true)
 	refuse(m, 1)
 	m.Exclude()
+	if m.router.report() != nil {
+		t.Fatal("a node out of the mesh keeps its port at the router")
+	}
 	if m.FailedClosed() {
 		t.Fatal("recorded as out of the mesh with the peer still in the data plane")
 	}

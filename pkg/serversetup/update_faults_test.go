@@ -249,6 +249,13 @@ func TestClosedStaysClosed(t *testing.T) {
 			if (err == nil) == i.Status().Closing {
 				t.Fatalf("cut %d: %v, and the page says closing %v", cut, err, i.Status().Closing)
 			}
+			// As soon as something is taken away it has been written down, and then nothing of it may start by itself.
+			if taking := slices.ContainsFunc(h.said, func(line string) bool { return strings.HasPrefix(line, "rm --force") }); taking && !podman {
+				h.again(true, false)
+				if len(gatewaysOf(h)) > 0 {
+					t.Fatalf("cut %d: it is closed, and a gateway starts with the machine", cut)
+				}
+			}
 			reopened(t, h, dir, "v1.0.0")
 		}
 		// Closed once more while it is being opened.
@@ -318,6 +325,76 @@ func TestClosedStaysClosed(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A gateway that has stopped by itself carries nobody, and would start with the machine. Once it is written that access is
+// closed it does not, wherever the power goes, and one that cannot be taken away does not keep the others.
+func TestClosingReachesWhatHasStopped(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		for cut := range 8 {
+			h, dir := livedIn(t, podman)
+			for _, b := range h.boxes {
+				b.running = b.running && b.service != "gateway"
+			}
+			i := at(t, dir, "v1.0.0", h)
+			h.left = cut
+			h.hook = func(line string) { // the word is written before anything is taken away
+				if strings.HasPrefix(line, "rm --force") && !at(t, dir, "v1.0.0", h).Status().Record.Closed {
+					t.Errorf("cut %d: something is taken away and it is not written", cut)
+				}
+			}
+			err := i.CloseAccess(ctxOf(t))
+			h.hook = nil
+			h.again(true, false)
+			if left := len(gatewaysOf(h)) > 0; left && (err == nil || !podman && slices.ContainsFunc(h.said, func(line string) bool { return strings.HasPrefix(line, "rm --force") })) {
+				t.Fatalf("cut %d: %v, and a gateway starts with the machine", cut, err)
+			}
+			i = at(t, dir, "v1.0.0", h)
+			if err := i.Settle(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			if s := finish(t, i); !s.Record.Closed || s.Closing || slices.ContainsFunc(h.boxes, func(b *box) bool { return b.service == "gateway" }) {
+				t.Fatalf("cut %d: %+v", cut, s)
+			}
+		}
+	})
+}
+
+// Closing begins with the policy of what carries the devices. When the word is never written, access is open, and stays so.
+func TestAccessThatWasNeverClosedComesBackWithTheMachine(t *testing.T) {
+	policies := func(h *house) (all []string) {
+		for _, b := range h.boxes {
+			if b.service == "gateway" && b.running {
+				all = append(all, b.policy)
+			}
+		}
+		return all
+	}
+	h, dir := livedIn(t, false)
+	i := at(t, dir, "v1.0.0", h)
+	before := policies(h)
+	if len(before) != 1 || before[0] == "no" {
+		t.Fatalf("the gateway has %v", before)
+	}
+	// The word cannot be written: its folder is gone.
+	i.Dir = filepath.Join(dir, "gone")
+	if err := i.CloseAccess(ctxOf(t)); err == nil || !slices.Equal(policies(h), before) {
+		t.Fatalf("%v, and the gateway has %v, before %v", err, policies(h), before)
+	}
+	// The program ends in between.
+	for _, b := range h.boxes {
+		if b.service == "gateway" {
+			b.policy = "no"
+		}
+	}
+	i = at(t, dir, "v1.0.0", h)
+	if err := i.Settle(ctxOf(t)); err != nil {
+		t.Fatal(err)
+	}
+	h.again(true, false)
+	if len(gatewaysOf(h)) != 1 {
+		t.Fatal("no gateway starts with the machine")
+	}
 }
 
 // The new version does not come up the first time (a slow or full machine), the update is to go back, and the power goes.

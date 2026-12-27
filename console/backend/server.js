@@ -46,14 +46,20 @@ const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const groupsRoutes = require('./routes/groups');
+const passesRoutes = require('./routes/passes');
+const linksRoutes = require('./routes/links');
+const connectRoutes = require('./routes/connect');
+const connectKeysRoutes = require('./routes/connectKeys');
 const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
 const nameFilterRoutes = require('./routes/nameFilter');
 const alertRoutes = require('./routes/alerts');
+const serverWatchRoutes = require('./routes/serverWatch');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
+const Closed = require('./services/Closed');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
 const { requireFeature } = require('./middleware/featureFlag');
@@ -74,8 +80,19 @@ function createApp() {
 
   app.disable('x-powered-by');
 
+  // By this the door knows our own console behind a page, and opens it to nobody with a link (pkg/door, ownConsole).
+  app.use(function consoleMark(_req, res, next) {
+    res.set('X-Nero-Console', '1');
+    next();
+  });
+
+  app.use(Closed.onlyOurGateway(require('./closed').answer));
+
   // Core Middleware
   app.use(securityHeaders);
+  // Other programs, with a key of their own (ADR 0084). Before everything that belongs to a browser or to a person: no page
+  // of another site may read it, no cookie counts, and no body is read.
+  app.use('/api/connect', connectRoutes);
   app.use(corsMiddleware);
   app.use('/api', corsMiddleware.refuseForeignChanges);
   app.use(express.json({ limit: '1mb' }));
@@ -91,6 +108,12 @@ function createApp() {
   // separately and more tightly than ordinary API traffic.
   // Enrolment is metered by address; everything a registered node does after that is
   // metered by its credential, with a generous per-address ceiling on top.
+  // A proxy or a tunnel in front of a server that is off answers in its place. By this a device knows who did
+  // (pkg/control), also where the answer is that it asks too often.
+  app.use('/v4/control', function controlMark(_req, res, next) {
+    res.set('X-Nero-Control', '1');
+    next();
+  });
   mountNodeControlLimits(app);
   app.use('/v4/control', goBridgeRoutes);
 
@@ -129,11 +152,15 @@ function createApp() {
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
   app.use('/api/groups', groupsRoutes);
+  app.use('/api/passes', passesRoutes);
+  app.use('/api/links', linksRoutes);
+  app.use('/api/connect-keys', connectKeysRoutes);
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/name-filter', nameFilterRoutes);
   app.use('/api/alerts', alertRoutes);
+  app.use('/api/server-watch', serverWatchRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
@@ -205,13 +232,55 @@ const loadWorkers = () => [
     require('./services/PrivacyService'),
     { startSweeper: require('./services/ServerStops').start },
     { startSweeper: require('./services/ServerDisk').start },
+    require('./services/ServerWatch'),
     require('./services/AlertService'),
     require('./services/DoorCertificates'),
     require('./services/NameFilter'),
+    require('./services/ProviderGroups'),
     // Devices whose key ran out are held until somebody approves them again (ADR 0045).
     require('./services/DeviceAdmission')
   ].map((service) => () => service.startSweeper())
 ];
+
+/** From here on this version acts, and an update or a takeover does not go back any more. */
+async function act(workers) {
+  Closed.opened();
+  for (const work of workers) work();
+
+  // Leader election among control plane instances (ADR 0001). Periodic jobs that
+  // must run once per fleet, not once per instance, run only on the leader: the
+  // dead man's switch and scheduled destruction checks, and metrics sampling. The
+  // service existed but was never started, so every instance ran them.
+  await getDistributedLeaderService().start({
+    heartbeatIntervalMs: Number(process.env.SOVEREIGN_LEADER_HEARTBEAT_MS || 5000)
+  });
+
+  // After migrations: the collector writes to system_metrics, which the
+  // migrations create.
+  startCollector();
+  logger.info('Database and services initialized and ready.');
+}
+
+const fatal = (err) => {
+  logger.error('Fatal startup error:', err);
+  process.exit(1);
+};
+
+/**
+ * What takes access away when its time is over, or outside its hours, works on trial too: after a cut a trial can last until
+ * somebody opens the guide, and the gateway lets devices in meanwhile. The old server would do the same by itself. A device
+ * that did not report says nothing here, because nobody answers it.
+ */
+const endAccess = () =>
+  Promise.all([
+    require('./services/Passes')
+      .endExpired()
+      .catch((err) => logger.warn(`Ending passes failed: ${err.message}`))
+      .then(() => require('./services/ServiceAccess').endExpired()),
+    require('./services/Links').endExpired(),
+    require('./services/ServiceAccess').keepHours(),
+    require('./services/DeviceAdmission').sweepExpired({ upSince: Date.now() })
+  ]).catch((err) => logger.warn(`Ending expired access failed: ${err.message}`));
 
 async function initDatabase() {
   try {
@@ -223,23 +292,18 @@ async function initDatabase() {
 
     await prepareData();
     const workers = loadWorkers();
-    // From here on this version acts, and an update does not go back any more.
-    require('./services/Closed').opened();
-
-    for (const work of workers) work();
-
-    // Leader election among control plane instances (ADR 0001). Periodic jobs that
-    // must run once per fleet, not once per instance, run only on the leader: the
-    // dead man's switch and scheduled destruction checks, and metrics sampling. The
-    // service existed but was never started, so every instance ran them.
-    await getDistributedLeaderService().start({
-      heartbeatIntervalMs: Number(process.env.SOVEREIGN_LEADER_HEARTBEAT_MS || 5000)
-    });
-
-    // After migrations: the collector writes to system_metrics, which the
-    // migrations create.
-    startCollector();
-    logger.info('Database and services initialized and ready.');
+    // Before the first map is given out: while this server was off nobody looked, and the time of some access is over.
+    await endAccess();
+    const trial = Closed.trial();
+    if (!trial) return await act(workers);
+    logger.info('On trial: only the gateway beside this server is answered.');
+    const sweeps = setInterval(endAccess, 5000);
+    trial
+      .then(() => {
+        clearInterval(sweeps);
+        return act(workers);
+      })
+      .catch(fatal);
   } catch (err) {
     logger.error('Database initialization error:', err);
     throw err;
@@ -254,7 +318,10 @@ function start() {
   initDatabase()
     .then(() => {
       server = http.createServer(app);
-      wss = initTopologyWebSocket(server);
+      const consoles = () => (wss = initTopologyWebSocket(server));
+      const trial = Closed.trial();
+      if (trial) trial.then(consoles);
+      else consoles();
 
       server.listen(config.PORT, config.HOST, () => {
         logger.info(`=======================================================`);
@@ -265,10 +332,7 @@ function start() {
         logger.info(`=======================================================`);
       });
     })
-    .catch((err) => {
-      logger.error('Fatal startup error:', err);
-      process.exit(1);
-    });
+    .catch(fatal);
 
   const shutdown = async () => {
     // Whatever does not answer: ended by itself, not killed later.

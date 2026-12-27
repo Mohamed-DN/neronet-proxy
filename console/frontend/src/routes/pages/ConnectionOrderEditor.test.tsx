@@ -61,7 +61,7 @@ describe('ConnectionOrderEditor', () => {
     expect(screen.getByRole('status')).toHaveTextContent('port 443 is now number 1 of 2.');
     expect(screen.getByRole('button', { name: 'Move port 443 up' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move WireGuard down' })).toBeDisabled();
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ order: ['wireguard-wss', 'wireguard'], forced: false }));
   });
 
@@ -89,7 +89,7 @@ describe('ConnectionOrderEditor', () => {
     await u.click(screen.getByRole('switch', { name: 'Use WireGuard' }));
     expect(names()).toEqual(['Use port 443', 'Use AmneziaWG', 'Use WireGuard']);
     expect(screen.getByRole('switch', { name: 'Use port 443' })).toBeDisabled();
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ order: ['wireguard-wss'], forced: false }));
   });
 
@@ -98,7 +98,7 @@ describe('ConnectionOrderEditor', () => {
     const { onSave } = setup();
     expect(screen.getByText('Only WireGuard is used, with no fallback to the others.')).toBeInTheDocument();
     await u.click(screen.getByRole('switch', { name: 'Force only the first' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ order: ['wireguard', 'wireguard-wss'], forced: true }));
   });
 
@@ -106,19 +106,19 @@ describe('ConnectionOrderEditor', () => {
     const u = userEvent.setup();
     const { onSave } = setup();
     await u.click(screen.getByRole('radio', { name: 'Automatic' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ order: null, forced: false }));
   });
 
   it('keeps Save off until something changed, and undoes changes', async () => {
     const u = userEvent.setup();
     setup();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save: Connection order' })).toBeDisabled();
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save: Connection order' })).toBeEnabled();
     await u.click(screen.getByRole('button', { name: 'Undo changes' }));
     expect(names()).toEqual(['Use WireGuard', 'Use port 443', 'Use AmneziaWG']);
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save: Connection order' })).toBeDisabled();
   });
 
   it('marks a method the gateway does not run', () => {
@@ -135,7 +135,7 @@ describe('ConnectionOrderEditor', () => {
     }));
     const { onSave } = setup({ onPreview });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('1 device would have no way to connect');
     expect(alert).toHaveTextContent('Ada phone');
@@ -151,7 +151,7 @@ describe('ConnectionOrderEditor', () => {
     }));
     const { onSave } = setup({ onPreview });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(onSave).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('ConnectionOrderEditor', () => {
     });
     setup({ onSave });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Chiara tablet');
   });
 
@@ -181,7 +181,7 @@ describe('ConnectionOrderEditor', () => {
       })
     });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The connection order was not saved. The server has a fault. Try again shortly.'
     );
@@ -189,7 +189,7 @@ describe('ConnectionOrderEditor', () => {
 
   it('is read-only without the right to edit', () => {
     setup({ mayEdit: false, readOnlyNote: 'Only an administrator can change this.' });
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save: Connection order' })).not.toBeInTheDocument();
     expect(screen.getByText('Only an administrator can change this.')).toBeInTheDocument();
     for (const button of screen.getAllByRole('button', { name: /^Move / })) expect(button).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Force only the first' })).toBeDisabled();

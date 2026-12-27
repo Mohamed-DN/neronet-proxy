@@ -35,7 +35,7 @@ export function DeviceConnectionCard({
         actions={<StationStatus kind={kind}>{t(hold ? 'admission.state' : `connection.state.${kind}`)}</StationStatus>}
       />
       <div className="mt-3 space-y-3 text-body">
-        <p>{t(`connection.reason.${reason}`)}</p>
+        {reason !== 'connected' && <p>{t(`connection.reason.${reason}`)}</p>}
         {when && <p className="text-ink-muted">{t('connection.lastContact', { when })}</p>}
         {hold && <AdmissionActions device={device} mayDecide={mayDecide} />}
         {steps.length > 0 && (

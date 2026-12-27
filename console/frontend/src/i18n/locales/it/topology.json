@@ -1,7 +1,8 @@
 {
   "title": "Mappa",
   "description": "Scegli un dispositivo per vedere che cosa raggiunge e per quale via.",
-  "searchPlaceholder": "Cerca per nome, numero o indirizzo di rete…",
+  "reach": "Arriva?",
+  "searchPlaceholder": "Cerca dispositivi",
   "columns": {
     "node": "Dispositivo",
     "role": "Tipo",
@@ -10,13 +11,13 @@
   "vault": {
     "unlockedBadge": "Gruppi nascosti: visibili",
     "lockedBadge": "Gruppi nascosti: non visibili",
-    "unlockAction": "Mostra gruppi nascosti",
+    "unlockAction": "Gruppi nascosti",
     "lockAction": "Nascondi gruppi nascosti",
-    "dialogTitle": "Mostra gruppi nascosti",
+    "dialogTitle": "Gruppi nascosti",
     "dialogDesc": "Inserisci la password per mostrare i gruppi nascosti e i dispositivi che contengono. Senza la password restano invisibili.",
     "passwordLabel": "Password di sblocco",
     "passwordPlaceholder": "Inserisci la password di sblocco",
-    "confirmUnlock": "Mostra gruppi nascosti",
+    "confirmUnlock": "Mostra",
     "cancel": "Annulla",
     "unlockFailed": "Password non corretta. Riprova."
   },
@@ -81,7 +82,7 @@
     "policyOnly": "Che cosa permettono le regole, non il traffico in corso."
   },
   "single": {
-    "title": "Per ora c'è un solo dispositivo",
+    "title": "Un solo dispositivo",
     "body": "Collegane un altro per vedere come i tuoi dispositivi si raggiungono."
   },
   "kind": {
@@ -146,12 +147,43 @@
     "collapsed": "I dispositivi sono tanti: ogni linea è una sola fermata. Aprine una per vederli tutti, oppure cerca un nome."
   },
   "route": {
-    "heading": "Le linee che partono da qui",
+    "heading": "Linee",
     "title": "Le linee che partono da {{name}}",
     "via": "Tramite {{name}}",
     "more_one": "Mostra un altro dispositivo",
     "more_other": "Mostra altri {{count}} dispositivi",
     "none": "Nessuna linea parte da qui: finché resta così, questo dispositivo non raggiunge gli altri.",
     "stopped": "non raggiungibile da qui"
-  }
+  },
+  "past": {
+    "button": "Passato",
+    "hint": "La rete com’era in un momento degli ultimi 7 giorni. I collegamenti tra i dispositivi non vengono conservati, quindi non sono disegnati.",
+    "day": "Giorno",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "time": "Ora",
+    "moment": "{{day}}, {{time}}",
+    "signs": "Trattino: un cambiamento, anche con qualche minuto di ritardo. Righe oblique: nessuna misura.",
+    "previous": "Cambiamento precedente",
+    "next": "Cambiamento successivo",
+    "now": "Torna ad adesso",
+    "changes": "Cambiamenti",
+    "changesOf": "Cambiamenti di {{name}}",
+    "everyDevice": "Tutti i dispositivi",
+    "all": "Mostra tutti ({{count}})",
+    "none": "Nessun cambiamento fino alle {{time}}",
+    "gap": "Nessuna misura dalle {{from}} alle {{to}}",
+    "absent": "Assente",
+    "failed": "Passato non disponibile",
+    "line": {
+      "on": "{{name}}: collegato alle {{time}}",
+      "off": "{{name}}: scollegato alle {{time}}",
+      "blocked": "{{name}}: bloccato alle {{time}}",
+      "unmeasured": "{{name}}: non misurato dalle {{time}}",
+      "absent": "{{name}}: assente dalle {{time}}"
+    },
+    "back": "Precedente",
+    "on": "Successivo"
+  },
+  "views": "Vista"
 }

@@ -1,11 +1,11 @@
 import { act, screen } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
 import { RequireAuth } from '../routes/RequireAuth';
 import { LOGIN_PATH } from '../routes/paths';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import { AuthProvider } from './AuthContext';
 
 vi.hoisted(() => {
@@ -41,23 +41,19 @@ describe('browser-v2: a reload while the server is away', () => {
         return json({ user: { id: 'u1', username: 'anna', role: 'member' } });
       })
     );
-    const router = createMemoryRouter(
+    const router = testRouter(
       [
         { path: LOGIN_PATH, element: <h1>Sign-in form</h1> },
         { element: <RequireAuth />, children: [{ path: '/drop', element: <h1>Protected page</h1> }] }
       ],
-      { initialEntries: ['/drop'] }
+      '/drop'
     );
-    renderUI(
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
-    );
+    renderUI(router.element((routed) => <AuthProvider>{routed}</AuthProvider>));
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     const waiting = async () => {
       await pass(16_000);
       expect(screen.getByRole('heading', { name: 'Cannot reach the server' })).toBeInTheDocument();
-      expect(router.state.location.pathname).toBe('/drop');
+      expect(router.location.pathname).toBe('/drop');
     };
     await waiting();
     how = 503;

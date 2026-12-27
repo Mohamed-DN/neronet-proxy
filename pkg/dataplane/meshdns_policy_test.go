@@ -210,3 +210,52 @@ func TestMeshDNSAnswersTheNameOfAServiceToWhoMayOpenItsPort(t *testing.T) {
 		t.Errorf("files after the access ended: %v, %v", m.RCode, err)
 	}
 }
+
+// A pass (ADR 0090) is a stranger's phone: no name of the network around the gateway, and none of the internet, whatever
+// exit somebody gave it.
+func TestMeshDNSGivesAPassTheNamesOfTheMeshAlone(t *testing.T) {
+	outside := []string{"www.example.org.", "nas.lan.", "1.1.168.192.in-addr.arpa.", "1.0.0.127.in-addr.arpa."}
+	for exit, client := range map[string]*EgressClient{"no exit": nil, "exit here": {ID: "dev", Via: EgressLocal},
+		"exit elsewhere": {ID: "dev", Via: EgressMesh}} {
+		t.Run(exit, func(t *testing.T) {
+			g, d := meshDNSPair(t)
+			nf := acl.NewNetstackFilter()
+			allowOnly(nf, laptopAddr)
+			ft := NewForwardTable()
+			ft.AddDevice(netip.MustParseAddr(deviceAddr), nf)
+			ft.SetPass(netip.MustParseAddr(deviceAddr))
+			g.dev.SetForwarding(ft)
+			up := newStubResolver(t, [4]byte{192, 0, 2, 77})
+			if client != nil {
+				if err := g.dev.SetEgress(egressFor(deviceAddr, client), up.addr); err != nil {
+					t.Fatal(err)
+				}
+			}
+			names := meshNames(t, up.addr)
+			names.Filter = func() NameFilter { return NameFilter{Own: &OwnFilter{Addr: up.addr}} }
+			if err := g.dev.SetMeshDNS(names); err != nil {
+				t.Fatal(err)
+			}
+			for _, network := range []string{"udp", "tcp"} {
+				resolves(t, d.dev, network, "laptop.example.com.", "100.64.0.9")
+				for _, name := range outside {
+					m, err := ask(t, d.dev, network, name, 15*time.Second)
+					if err != nil {
+						t.Fatalf("%s %s: %v", network, name, err)
+					}
+					if m.RCode != dnsmessage.RCodeRefused || len(m.Answers) != 0 {
+						t.Errorf("%s %s: %v with %d answer(s), want REFUSED", network, name, m.RCode, len(m.Answers))
+					}
+				}
+				for _, name := range []string{"tablet.example.com.", "ghost.example.com."} {
+					if m, err := ask(t, d.dev, network, name, 15*time.Second); err != nil || m.RCode != dnsmessage.RCodeNameError {
+						t.Errorf("%s %s: %v, %v, want NXDOMAIN as for every device", network, name, m.RCode, err)
+					}
+				}
+			}
+			if n := up.queries.Load(); n != 0 {
+				t.Errorf("a resolver outside heard of %d queries", n)
+			}
+		})
+	}
+}

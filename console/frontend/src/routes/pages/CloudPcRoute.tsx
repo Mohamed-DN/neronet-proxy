@@ -6,6 +6,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { PageFrame } from '../PageFrame';
 import { QrCode } from '../../devices/QrCode';
 import { ApiError } from '../../services/apiClient';
+import { formatNumber } from '../../i18n/format';
 import { because } from '../../services/because';
 import {
   useAddCustomDomain,
@@ -48,9 +49,9 @@ function isForbidden(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403;
 }
 
-function formatGb(megabytes: number): string {
-  return Number((megabytes / 1024).toFixed(1)).toString();
-}
+/** Memory, not a disk: 4096 is the 4 GB that the machine is sold with. */
+const formatGb = (language: string, megabytes: number): string =>
+  formatNumber(language, megabytes / 1024, { maximumFractionDigits: 1 }) ?? '';
 
 interface QueryViewProps<T> {
   query: UseQueryResult<T, Error>;
@@ -118,8 +119,12 @@ function ComputerStatus({ status }: { status: string | null | undefined }) {
   );
 }
 
-function computerResources(pc: CloudPc, t: (key: string, options?: Record<string, unknown>) => string) {
-  const ram = typeof pc.memory_mb === 'number' ? t('resources.gb', { value: formatGb(pc.memory_mb) }) : null;
+function computerResources(
+  pc: CloudPc,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  language: string
+) {
+  const ram = typeof pc.memory_mb === 'number' ? t('resources.gb', { value: formatGb(language, pc.memory_mb) }) : null;
   const disk = typeof pc.storage_gb === 'number' ? t('resources.gb', { value: pc.storage_gb }) : null;
   return (
     <span className="flex flex-wrap gap-x-4 tabular-nums">
@@ -150,7 +155,7 @@ export default function CloudPcRoute() {
 }
 
 function CloudPcPage() {
-  const { t } = useTranslation('cloudpc');
+  const { t, i18n } = useTranslation('cloudpc');
   const { notify } = useToast();
   const computersQuery = useCloudPcs();
   const domainsQuery = useCustomDomains();
@@ -364,7 +369,7 @@ function CloudPcPage() {
                       <Row
                         key={pc.id}
                         title={pc.name}
-                        meta={computerResources(pc, t)}
+                        meta={computerResources(pc, t, i18n.language)}
                         status={<ComputerStatus status={pc.status} />}
                         actions={
                           <Button size="sm" variant="secondary" onClick={() => openLink(pc)}>

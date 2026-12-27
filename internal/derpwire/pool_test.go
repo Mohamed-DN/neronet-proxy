@@ -1,8 +1,11 @@
 package derpwire
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -227,4 +230,227 @@ func TestARelayThatIsDownIsTriedLessAndLessOften(t *testing.T) {
 	}
 	up.Store(true)
 	eventually(t, func() bool { return len(p.Homes()) == 1 })
+}
+
+// line stands between a pool and a relay. While it is dead it takes what is written and passes nothing on, as a router
+// that lost its own line: neither side is told.
+type line struct {
+	dead  atomic.Bool
+	conns atomic.Int32
+}
+
+func (l *line) to(t *testing.T, target string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			l.conns.Add(1)
+			far, err := net.Dial("tcp", target)
+			if err != nil {
+				_ = c.Close()
+				continue
+			}
+			// A connection that was cut stays cut, as after minutes without a line.
+			var cut atomic.Bool
+			pass := func(to, from net.Conn) {
+				defer to.Close()
+				buffer := make([]byte, 32<<10)
+				for {
+					n, err := from.Read(buffer)
+					if l.dead.Load() {
+						cut.Store(true)
+					}
+					if err != nil {
+						return
+					}
+					if !cut.Load() {
+						_, _ = to.Write(buffer[:n])
+					}
+				}
+			}
+			go pass(far, c)
+			go pass(c, far)
+		}
+	}()
+	return "https://" + ln.Addr().String() + "/derp"
+}
+
+func poolOver(t *testing.T, l *line) *Pool {
+	t.Helper()
+	r, err := NewRelay(key.NewNode().Raw32(), func([32]byte) bool { return true }, Limits{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	s := httptest.NewTLSServer(r)
+	t.Cleanup(s.Close)
+	roots := x509.NewCertPool()
+	roots.AddCert(s.Certificate())
+	p, err := NewPool(key.NewNode().Raw32(), &tls.Config{RootCAs: roots}, nil, t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	if err := p.Configure([]Relay{{"relay", l.to(t, s.Listener.Addr().String())}}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() bool { return len(p.Homes()) == 1 })
+	return p
+}
+
+// talk writes to a peer ten times a second for d. The relay does not know the peer and has nothing to say to that.
+func talk(p *Pool, d time.Duration) {
+	peer := key.NewNode().Public().Raw32()
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		_ = p.Send("relay", peer, []byte{wireGuardData})
+	}
+}
+
+func TestAConnectionThatDiedWithoutAWordIsReplaced(t *testing.T) {
+	t.Parallel()
+	l := &line{}
+	p := poolOver(t, l)
+	l.dead.Store(true)
+	talk(p, time.Second)
+	l.dead.Store(false)
+	talk(p, quietAfter+answerIn+2*time.Second)
+	if n := l.conns.Load(); n != 2 || len(p.Homes()) != 1 {
+		t.Fatalf("%d connections, homes %v", n, p.Homes())
+	}
+}
+
+func TestAQuietRelayThatAnswersKeepsItsConnection(t *testing.T) {
+	t.Parallel()
+	l := &line{}
+	p := poolOver(t, l)
+	talk(p, 2*(quietAfter+answerIn))
+	if n := l.conns.Load(); n != 1 {
+		t.Fatalf("%d connections to a relay that answers", n)
+	}
+}
+
+func TestNothingIsAskedOfAConnectionThatCarriesNothing(t *testing.T) {
+	t.Parallel()
+	l := &line{}
+	p := poolOver(t, l)
+	l.dead.Store(true)
+	time.Sleep(quietAfter + answerIn + 2*time.Second)
+	if n := l.conns.Load(); n != 1 {
+		t.Fatalf("%d connections without a packet to send", n)
+	}
+	_ = p
+}
+
+func TestARelayIsTriedSoonerWhileThereIsSomethingToSend(t *testing.T) {
+	t.Parallel()
+	tries := func(send bool) int32 {
+		var n atomic.Int32
+		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			n.Add(1)
+			http.Error(w, "down", http.StatusServiceUnavailable)
+		}))
+		defer s.Close()
+		roots := x509.NewCertPool()
+		roots.AddCert(s.Certificate())
+		p, err := NewPool(key.NewNode().Raw32(), &tls.Config{RootCAs: roots}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close()
+		if err := p.Configure([]Relay{{"relay", s.URL + "/derp"}}); err != nil {
+			t.Fatal(err)
+		}
+		if send {
+			talk(p, 14*time.Second)
+		} else {
+			time.Sleep(14 * time.Second)
+		}
+		return n.Load()
+	}
+	var quiet, busy int32
+	var wg sync.WaitGroup
+	wg.Go(func() { quiet = tries(false) })
+	wg.Go(func() { busy = tries(true) })
+	wg.Wait()
+	// At 0, 0.5, 1.5, 3.5, 7.5 and 12.5 s, up to a quarter earlier; and every 1.5 to 2 s from the third on.
+	if quiet > 7 || busy < 8 || busy > 13 {
+		t.Fatalf("%d tries with nothing to send, %d with something", quiet, busy)
+	}
+}
+
+// The time for one address does not count what it took to find the addresses, and one that is silent, or refuses, leaves the
+// next one its turn.
+func TestARelayIsReachedByASlowNameAndPastADeadAddress(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	real := lookupHost
+	defer func() { lookupHost = real }()
+	for name, tc := range map[string]struct {
+		takes     time.Duration
+		addresses []string
+		within    time.Duration
+	}{
+		"name server that is off": {dialFor + 500*time.Millisecond, []string{"127.0.0.1"}, dialFor + 2*time.Second},
+		"address that refuses":    {0, []string{"127.0.0.9", "127.0.0.1"}, addressGap},
+		"address that is silent":  {0, []string{"192.0.2.1", "127.0.0.1"}, 2 * time.Second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lookupHost = func(ctx context.Context, _ string) ([]string, error) {
+				select {
+				case <-time.After(tc.takes):
+					return tc.addresses, nil
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			begun := time.Now()
+			c, err := dialRelay(ctx, "tcp", "relay.test:"+port)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = c.Close()
+			if took := time.Since(begun); took > tc.within {
+				t.Fatalf("took %s", took)
+			}
+		})
+	}
+	t.Run("only addresses that refuse", func(t *testing.T) {
+		lookupHost = func(context.Context, string) ([]string, error) { return []string{"127.0.0.8", "127.0.0.9"}, nil }
+		if c, err := dialRelay(t.Context(), "tcp", "relay.test:"+port); err == nil {
+			_ = c.Close()
+			t.Fatal("connected to an address where nobody listens")
+		}
+	})
+}
+
+// The app gives the program another resolver after the start (pkg/clientcore, pkg/mobile). The name of a relay is asked there.
+func TestTheNameOfARelayIsAskedOfTheResolverInUse(t *testing.T) {
+	before := net.DefaultResolver
+	defer func() { net.DefaultResolver = before }()
+	var asked atomic.Int32
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		asked.Add(1)
+		return nil, errors.New("no name server in this test")
+	}}
+	if c, err := dialRelay(t.Context(), "tcp", "relay.test:443"); err == nil {
+		_ = c.Close()
+		t.Fatal("connected to a name that does not exist")
+	}
+	if asked.Load() == 0 {
+		t.Fatal("the resolver in use was not asked")
+	}
 }

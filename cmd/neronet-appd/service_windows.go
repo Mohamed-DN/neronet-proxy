@@ -19,6 +19,7 @@ import (
 
 	"github.com/sovereign/proxy/v4/pkg/clientcore"
 	"github.com/sovereign/proxy/v4/pkg/killswitch"
+	"github.com/sovereign/proxy/v4/pkg/statedir"
 )
 
 // handler is the service the Service Control Manager runs.
@@ -30,7 +31,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	// arguments come from; the arguments of the Start call are not used.
 	fs, c, _ := newFlags("neronet-appd")
 	_ = fs.Parse(os.Args[1:])
-	if err := ensureProtectedDir(*c.stateDir); err == nil {
+	if err := statedir.Protect(*c.stateDir); err == nil {
 		if lf, err := os.OpenFile(filepath.Join(*c.stateDir, "service.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 			defer lf.Close()
 			log.SetOutput(lf)
@@ -79,30 +80,6 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 			return false, 1
 		}
 	}
-}
-
-// stateDirSDDL is the security descriptor of the state directory: SYSTEM and Administrators, nothing inherited.
-const stateDirSDDL = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-
-// ensureProtectedDir creates the state directory (keys, stored netmap, log) and restricts it to SYSTEM and
-// Administrators. A directory made by a service would otherwise keep the readable ProgramData default.
-func ensureProtectedDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", dir, err)
-	}
-	sd, err := windows.SecurityDescriptorFromString(stateDirSDDL)
-	if err != nil {
-		return err
-	}
-	dacl, _, err := sd.DACL()
-	if err != nil {
-		return err
-	}
-	if err := windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
-		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil); err != nil {
-		return fmt.Errorf("restrict %s: %w", dir, err)
-	}
-	return nil
 }
 
 // underProgramFiles reports whether path is below a Program Files directory, which only administrators

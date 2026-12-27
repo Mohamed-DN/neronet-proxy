@@ -41,7 +41,9 @@ describe('session storage', () => {
     expect(readAccessToken()).toBe('access-2');
     await signOut();
 
-    expect(setItem).not.toHaveBeenCalled();
+    // Only the mark that somebody signed in here, which the sign-in page reads: no token, no name.
+    expect(setItem.mock.calls).toEqual([['neronet-signed-in', '1']]);
+    expect(localStorage.getItem('neronet-signed-in')).toBeNull();
     expect(JSON.stringify({ ...localStorage })).not.toContain('refresh-');
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('access-');
   });

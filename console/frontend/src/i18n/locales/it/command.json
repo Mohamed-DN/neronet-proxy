@@ -1,16 +1,92 @@
 {
-  "open": "Cerca pagine e dispositivi",
+  "open": "Cerca pagine, impostazioni e dispositivi",
   "trigger": "Cerca",
   "hint": "Scrivi e scegli dall’elenco. Con la tastiera: frecce, Invio, Esc.",
-  "placeholder": "Scrivi il nome di una pagina o di un dispositivo",
+  "placeholder": "Scrivi il nome di una pagina, di un’impostazione o di un dispositivo",
   "groups": {
     "pages": "Pagine",
+    "settings": "Impostazioni",
     "devices": "Dispositivi",
     "actions": "Azioni"
   },
   "actions": {
-    "addDevice": "Aggiungi dispositivo"
+    "addDevice": "Aggiungi un dispositivo"
   },
-  "noResults": "Nessuna pagina o dispositivo corrisponde a “{{q}}”.",
-  "keywords": "aiuto parole significato"
+  "noResults": "Nessun risultato per “{{q}}”.",
+  "words": {
+    "audit": "log eventi storia chi ha fatto",
+    "users": "utenti account inviti password",
+    "nodes": "telefono computer pc",
+    "acls": "firewall permessi",
+    "privacy": "conservazione dati passato indirizzi",
+    "topology": "rete passato arriva",
+    "subnets": "lan sottoreti vlan",
+    "glossary": "aiuto parole significato",
+    "me": "telefono",
+    "overview": "home stato",
+    "account": "password app dei codici uscire",
+    "alerts": "notifiche problemi storia"
+  },
+  "cards": {
+    "alerts": {
+      "title": "Dove arrivano gli avvisi",
+      "words": "bot telegram notifiche notifica push browser chat telefono server spento blackout corrente controllo da fuori"
+    },
+    "admission": {
+      "title": "Nuovi dispositivi",
+      "words": "approvazione approvare scadenza chiave durata ingresso"
+    },
+    "gateway": {
+      "title": "Gateway",
+      "words": "casa predefinito telefoni"
+    },
+    "filter": {
+      "title": "Filtro dei siti",
+      "words": "pubblicità traccianti adblock dns blocco"
+    },
+    "connection": {
+      "title": "Accesso con NeroID",
+      "words": "login accesso unico sso oidc"
+    },
+    "policy": {
+      "title": "Traffico senza regola",
+      "words": "predefinita aperto chiuso blocca tutto"
+    },
+    "own": {
+      "title": "Dispositivi della stessa persona",
+      "words": "miei dispositivi fra loro"
+    },
+    "ending": {
+      "title": "Nomi nella rete",
+      "words": "dominio dns suffisso indirizzi"
+    },
+    "methods": {
+      "title": "Reti che bloccano le VPN",
+      "words": "modi di collegarsi wireguard bloccata censura amnezia vless hotel albergo 443"
+    },
+    "programs": {
+      "title": "Accessi per programmi",
+      "words": "api token chiave chiavi key altri programmi home assistant domotica"
+    },
+    "order": {
+      "title": "Ordine dei collegamenti",
+      "words": "connessione percorso diretto relay"
+    },
+    "signed": {
+      "title": "Firma dei dispositivi",
+      "words": "elenco firmato firma proprietario lista"
+    },
+    "quantum": {
+      "title": "Protezione quantistica",
+      "words": "post-quantum cifratura"
+    },
+    "level": {
+      "title": "Livello di sicurezza",
+      "words": "profilo regolato standard rigoroso funzioni moduli attivi"
+    },
+    "alone": {
+      "title": "Quando il server è spento",
+      "words": "durata lista scollegamento offline spento secondi"
+    }
+  }
 }

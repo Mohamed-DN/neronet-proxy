@@ -6,7 +6,7 @@ import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import { useRenameNode } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader, CodeText, FormField, Input } from '../../../ui';
+import { Button, Card, CardHeader, CodeText, FormField, Input, Unsaved } from '../../../ui';
 
 const MAX = 64;
 
@@ -40,6 +40,7 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
             <FormField
               className="flex-1"
               label={t('name.label')}
+              hideLabel
               error={rename.isError ? failure(t, rename.error) : null}
             >
               <Input
@@ -52,11 +53,17 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
                 }}
               />
             </FormField>
-            <Button type="submit" disabled={!changed} loading={rename.isPending}>
+            <Button
+              type="submit"
+              aria-label={`${t('name.save')}: ${t('name.title')}`}
+              disabled={!changed}
+              loading={rename.isPending}
+            >
               {t('name.save')}
             </Button>
           </form>
         )}
+        <Unsaved when={mayRename && changed} what={t('name.title')} />
         {rename.isSuccess && (
           <p role="status" className="text-body font-medium text-success">
             {t('name.saved')}

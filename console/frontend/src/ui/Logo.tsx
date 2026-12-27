@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useStat
 
 import './Allaccio.css';
 import { cn } from './cn';
+import products from '../products.json';
 import { prefersReducedMotion } from './motion';
 
 /*
@@ -206,7 +207,7 @@ export const Logo = forwardRef<LogoHandle, LogoProps>(function Logo(
   if (!wordmark) {
     return (
       <span className={cn('inline-flex shrink-0', className)} {...(decorative ? { 'aria-hidden': true } : {})}>
-        {mark(decorative ? undefined : 'NeroNet')}
+        {mark(decorative ? undefined : products.NeroNet)}
       </span>
     );
   }
@@ -222,7 +223,7 @@ export const Logo = forwardRef<LogoHandle, LogoProps>(function Logo(
         className="font-extrabold leading-none"
         style={{ fontSize: `${px * WORD_EM_PER_MARK}px`, letterSpacing: '-0.01em', fontWeight: 800 }}
       >
-        {'NeroNet'}
+        {products.NeroNet}
       </span>
     </span>
   );

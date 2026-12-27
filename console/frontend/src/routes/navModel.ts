@@ -15,6 +15,8 @@ export type NavGroupKey = 'network' | 'access' | 'security';
 
 export interface NavEntry {
   id: RouteId;
+  /** Changes nothing yet: found by the search and by its address, listed only while it is open. */
+  quiet?: boolean;
 }
 
 export interface NavGroup {
@@ -25,6 +27,7 @@ export interface NavGroup {
 /** Every route id is a page id. */
 const PAGE_OF: Record<RouteId, PageId> = {
   overview: 'overview',
+  alerts: 'alerts',
   topology: 'topology',
   subnets: 'subnets',
   nodes: 'nodes',
@@ -41,6 +44,7 @@ const PAGE_OF: Record<RouteId, PageId> = {
   users: 'users',
   settings: 'settings',
   nuke: 'nuke',
+  account: 'account',
   me: 'me',
   meAdd: 'meAdd',
   drop: 'drop',
@@ -51,7 +55,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'network',
     // Cloud PC is listed here and shown only when its feature flag is on.
-    items: [{ id: 'overview' }, { id: 'topology' }, { id: 'nodes' }, { id: 'subnets' }, { id: 'cloudpc' }]
+    items: [
+      { id: 'overview' },
+      { id: 'alerts' },
+      { id: 'topology' },
+      { id: 'nodes' },
+      { id: 'subnets' },
+      { id: 'cloudpc' }
+    ]
   },
   {
     key: 'access',
@@ -59,7 +70,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   },
   {
     key: 'security',
-    items: [{ id: 'risk' }, { id: 'decoys' }, { id: 'audit' }, { id: 'privacy' }, { id: 'nuke' }, { id: 'onion' }]
+    items: [
+      { id: 'risk' },
+      { id: 'decoys' },
+      { id: 'audit' },
+      { id: 'privacy' },
+      { id: 'nuke' },
+      { id: 'onion', quiet: true }
+    ]
   }
 ];
 
@@ -67,11 +85,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
  * The groups with only the entries this role and these features allow; empty groups are dropped. A role that has
  * only its own pages has no groups: what it may read is in the account menu.
  */
-export function visibleGroups(role: ConsoleRole | null, features?: RoleFeatures): NavGroup[] {
+export function visibleGroups(role: ConsoleRole | null, features?: RoleFeatures, here?: RouteId): NavGroup[] {
   if (roleTier(role) === 'self') return [];
   return NAV_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => canSee(PAGE_OF[item.id], role, features))
+    items: group.items.filter((item) => canSee(PAGE_OF[item.id], role, features) && (!item.quiet || item.id === here))
   })).filter((group) => group.items.length > 0);
 }
 
@@ -90,7 +108,7 @@ export function locate(pathname: string): { group: NavGroupKey | null; id: Route
       if (matches(pathname, ROUTES[item.id])) return { group: group.key, id: item.id };
     }
   }
-  for (const id of ['settings', 'glossary', 'me', 'drop'] as const) {
+  for (const id of ['settings', 'account', 'glossary', 'me', 'drop'] as const) {
     if (matches(pathname, ROUTES[id])) return { group: null, id };
   }
   return null;

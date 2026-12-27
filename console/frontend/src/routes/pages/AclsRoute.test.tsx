@@ -480,11 +480,11 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // Preview modal opens
     await waitFor(() => {
-      expect(screen.getByText(/Rules received by the device/i)).toBeInTheDocument();
+      expect(screen.getByText(/^Rules received$/)).toBeInTheDocument();
     });
 
     // Switch to simulator tab
-    await user.click(screen.getByText(/Test a packet/i));
+    await user.click(screen.getByText(/^Packet$/));
 
     await waitFor(() => {
       expect(screen.getByTestId('simulate-packet-submit')).toBeInTheDocument();
@@ -508,7 +508,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     renderAcls();
 
     await user.click(await screen.findByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/Test a packet/i));
+    await user.click(await screen.findByText(/^Packet$/));
     const port = await screen.findByRole('spinbutton', { name: /Destination port/ });
     const send = screen.getByTestId('simulate-packet-submit');
 
@@ -594,7 +594,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
     await user.click(screen.getByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/Test a packet/i));
+    await user.click(await screen.findByText(/^Packet$/));
     await user.click(await screen.findByTestId('simulate-packet-submit'));
     await screen.findByTestId('simulation-result-card');
 
@@ -624,7 +624,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     const user = userEvent.setup();
     renderAcls();
     await user.click(await screen.findByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/Test a packet/i));
+    await user.click(await screen.findByText(/^Packet$/));
     expect(await screen.findByText(/Devices of hidden sub-networks are judged only/)).toBeInTheDocument();
     await user.click(screen.getByTestId('simulate-packet-submit'));
     await user.click(await screen.findByTestId('save-as-policy-test'));
@@ -672,7 +672,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       renderAcls();
 
       await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
-      expect(screen.getAllByText('Permetti').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Consenti').length).toBeGreaterThan(0);
       expect(screen.queryByText('Allow')).not.toBeInTheDocument();
       expect(screen.getByRole('table', { name: 'Regole di accesso' })).toBeInTheDocument();
     } finally {
@@ -711,6 +711,23 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(screen.getByText('1 more is switched off')).toBeInTheDocument();
   });
 
+  it('14b. Offers to block the traffic without a rule only when that changes something', async () => {
+    defaultPolicyState = 'open';
+    rulesState = [{ ...mockRules[0]!, action: 'ACCEPT', enabled: true }];
+    vi.stubGlobal('fetch', setupFetchMock());
+    const { unmount } = renderAcls();
+    // An allowing rule is on, so the rest is blocked already.
+    await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
+    expect(screen.queryByTestId('toggle-default-policy-button')).not.toBeInTheDocument();
+    unmount();
+
+    // The same rule switched off leaves the network open: the way to close it is back.
+    rulesState = [{ ...mockRules[0]!, action: 'ACCEPT', enabled: false }];
+    renderAcls();
+    expect(await screen.findByText(/^Open network$/)).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-default-policy-button')).toHaveTextContent('Block traffic with no rule');
+  });
+
   it('15. Shows who a new rule would cut off, by name, and says so on the save button', async () => {
     rulesState = [];
     defaultPolicyState = 'open';
@@ -719,7 +736,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     const user = userEvent.setup();
     renderAcls();
 
-    expect(await screen.findByText(/The network is open/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Open network$/)).toBeInTheDocument();
     await user.click(screen.getByTestId('add-rule-button'));
     expect(await screen.findByTestId('acl-impact')).toHaveTextContent('Fill in the rule');
     expect(impactAsked).toEqual([]);
@@ -783,13 +800,13 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(rulesState[0]!.source_cidr).toBe('100.64.10.0/24');
   });
 
-  it("18. A platform administrator does not take another organisation's rule for the network's own", async () => {
+  it("18. A platform administrator does not take another organization's rule for the network's own", async () => {
     rulesState = [{ ...mockRules[0]!, action: 'ACCEPT', organization_id: 'org-elsewhere' }];
     defaultPolicyState = 'open';
     vi.stubGlobal('fetch', setupFetchMock());
     renderAcls(['/acls'], 'super-admin');
-    expect(await screen.findByText(/The network is open/)).toBeInTheDocument();
-    expect(await screen.findByText('Another organisation')).toBeInTheDocument();
+    expect(await screen.findByText(/^Open network$/)).toBeInTheDocument();
+    expect(await screen.findByText('Another organization')).toBeInTheDocument();
   });
 
   it('19. Holds the save back until the effect is known, and names what opens beside what is cut', async () => {
@@ -815,7 +832,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await waitFor(() => expect(screen.getByTestId('save-rule-button')).toBeEnabled());
     const panel = screen.getByTestId('acl-impact');
     expect(panel).toHaveTextContent('1 connection between devices would be cut or narrowed. 2 connections');
-    expect(panel).toHaveTextContent('applies to every organisation');
+    expect(panel).toHaveTextContent('applies to every organization');
   });
 
   it('20. Renews the words written for a rule that now does something else', async () => {

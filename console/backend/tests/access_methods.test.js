@@ -253,6 +253,7 @@ describe('ADR 0036: access methods through the API', () => {
     const wss = await methods(member);
     assert.deepEqual(ids(wss), ['wireguard', 'wireguard-wss']);
     assert.equal(wss.body.methods[0].label, 'Normal');
+    assert.equal(wss.body.gateway, true);
 
     // Allowed by the organisation but not advertised by the gateway: not offered.
     await setMethods(admin, { wireguard_wss: true, amneziawg: true });
@@ -271,6 +272,7 @@ describe('ADR 0036: access methods through the API', () => {
     const res = await methods(member);
     assert.equal(res.status, 200);
     assert.deepEqual(res.body.methods, []);
+    assert.equal(res.body.gateway, false);
   });
 
   it('refuses a method with 409 method_not_available unless both sides allow it', async () => {

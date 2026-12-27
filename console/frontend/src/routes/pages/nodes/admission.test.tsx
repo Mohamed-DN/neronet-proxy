@@ -77,7 +77,7 @@ describe('deciding about a device', () => {
 
   it('shows the fingerprint to compare and approves', async () => {
     const { container } = show(<WaitingDevices nodes={[held()]} mayDecide />);
-    expect(screen.getByRole('heading', { name: '1 device is waiting for your approval' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'To approve' })).toBeInTheDocument();
     expect(screen.getByText(FINGERPRINT)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
@@ -125,11 +125,11 @@ describe('deciding about a device', () => {
       key_lifetime_days: 180
     });
     show(<DeviceKeyCard device={device} mayChange />);
-    expect(screen.getByText(/Good until June 20, 2027. The date moves forward/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByText(/Good until Jun 20(, 2027)?. The date moves forward/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save: Device key' })).toBeDisabled();
     await user.click(screen.getByRole('combobox', { name: 'Expires after a silence of' }));
     await user.click(await screen.findByRole('option', { name: 'Never' }));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Device key' }));
     await waitFor(() => expect(sent).toEqual([['PUT /api/nodes/new/key-expiry', { expires_at: null }]]));
   });
 
@@ -140,7 +140,7 @@ describe('deciding about a device', () => {
     const { unmount } = show(
       <DeviceKeyCard device={replaceable({ key_rotated_at: '2026-11-02T12:00:00Z' })} mayChange />
     );
-    expect(screen.getByText(/Replaced on November 2, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Replaced on Nov 2(, 2026)?/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/rotate-key', {}]]));
     unmount();
@@ -193,6 +193,6 @@ describe('deciding about a device', () => {
 
   it('shows no key card for a control plane that sends none of it', () => {
     show(<DeviceKeyCard device={{ id: 'old' } as MeshNode} mayChange />);
-    expect(screen.queryByText('Device key')).not.toBeInTheDocument();
+    expect(screen.queryByText('Key')).not.toBeInTheDocument();
   });
 });

@@ -19,6 +19,7 @@ const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
+const ProviderGroups = require('./ProviderGroups');
 
 const CONFIRMED_FOR_MS = 15 * 60 * 1000;
 /** Longer than the requests of one renewal can take together. After it, whoever renewed is taken for dead. */
@@ -35,7 +36,7 @@ const running = new Map();
 const read = async (sessionId, userId) =>
   (
     await getPgPool().query(
-      `SELECT u.id AS user_id, u.username, u.status, u.role, u.password_hash, u.oidc_sub, u.oidc_idp_id,
+      `SELECT u.id AS user_id, u.username, u.status, u.role, u.password_hash, u.oidc_sub, u.oidc_idp_id, u.provider_refused_at,
               p.id, p.config_id, p.sub, p.nonce, p.refresh_token, p.ended_at,
               p.confirmed_at > NOW() - $3 * INTERVAL '1 millisecond' AS confirmed,
               c.organization_id, c.enabled, c.strict, c.linked_use_password,
@@ -51,23 +52,27 @@ const read = async (sessionId, userId) =>
   ).rows[0];
 
 /**
- * Whether an account that is connected to the shared sign-in may not use the password it has here. The way in of an owner
- * and of an administrator of the platform always stays open.
+ * Why an account that is connected to the shared sign-in may not use the password it has here, or null: the owner does not
+ * let such accounts, or the shared sign-in said that this one has no access. That no outlasts the shared sign-in being
+ * turned off; an administrator who wants the person in disconnects them. The way in of an owner and of an administrator of
+ * the platform always stays open.
  */
-const mustUseProvider = (row) =>
-  Boolean(row.oidc_sub && row.strict && row.enabled && !row.linked_use_password && !row.owns) &&
-  row.role !== 'super-admin';
+function mustUseProvider(row) {
+  if (!row.oidc_sub || !row.strict || row.owns || row.role === 'super-admin') return null;
+  if (!row.enabled) return row.provider_refused_at === null ? null : 'blocked_there';
+  return row.linked_use_password && row.provider_refused_at === null ? null : 'use_shared_sign_in';
+}
 
-/** Whether a right password is not enough for this account, new or in a session it opened before. */
+/** Why a right password is not enough for this account, new or in a session it opened before; or null. */
 async function passwordIsClosed(client, userId) {
   const { rows } = await client.query(
-    `SELECT u.oidc_sub, u.role, c.strict, c.enabled, c.linked_use_password,
+    `SELECT u.oidc_sub, u.role, u.provider_refused_at, c.strict, c.enabled, c.linked_use_password,
             EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.role = 'owner'
                         AND m.organization_id = c.organization_id) AS owns
        FROM users u JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id WHERE u.id = $1`,
     [userId]
   );
-  return rows.length > 0 && mustUseProvider(rows[0]);
+  return rows.length > 0 ? mustUseProvider(rows[0]) : null;
 }
 
 /** Whether this session began at the provider of the account and has a yes from there of the last minute. */
@@ -88,7 +93,8 @@ async function confirm(sessionId, userId) {
   if (row.status !== 'active') return over('Account inactive or suspended');
   if (!row.id) {
     if (row.password_hash === 'SSO_MANAGED_ACCOUNT' && row.oidc_sub) return over('Fresh sign-in required');
-    if (mustUseProvider(row)) return over('Sign in with the shared sign-in', 'use_shared_sign_in');
+    const closed = mustUseProvider(row);
+    if (closed) return over('Sign in with the shared sign-in', closed);
     return YES;
   }
   if (row.ended_at) return over('Session expired or revoked', 'provider_session_over');
@@ -154,7 +160,7 @@ async function renew(row, me, { refresh_token: sealed, asked_at: askedAt }) {
 
     if (Protocol.refusedClient(answer)) {
       await Oidc.noteTrouble(config, 'client_refused');
-      return unanswered(row, 'the client secret is refused');
+      return unanswered(row, 'the client secret is refused', 'client_refused');
     }
     if (answer.body?.error === 'invalid_grant') {
       return end(row, 'The session at the identity provider is over', 'provider_session_over');
@@ -190,16 +196,18 @@ async function keep(row, me, config, refreshToken) {
 async function judge(row, config, idToken, askedAt) {
   try {
     let role = null;
+    let checked = null;
     if (idToken || config.strict) {
       const claims = await Protocol.verifyIdToken(idToken || '', config, config.strict ? { nonce: row.nonce } : {});
       if (claims.nonce !== undefined && claims.nonce !== row.nonce) {
         throw new Oidc.OidcError('ID token rejected: nonce mismatch');
       }
       if (claims.sub !== row.sub) throw new Oidc.OidcError('ID token rejected: another subject');
+      checked = claims;
       // An ordinary provider may leave the groups out of a renewal; then the role stays.
-      if (config.strict || Array.isArray(claims.groups)) role = Oidc.roleFrom(config, claims);
+      if (config.strict || Array.isArray(claims.groups)) role = await Oidc.askRole(config, claims);
     }
-    const change = await Oidc.inTransaction(async (client) => {
+    const { change, heard } = await Oidc.inTransaction(async (client) => {
       const user = (await client.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [row.user_id])).rows[0];
       if (!user || user.oidc_sub !== row.sub || user.oidc_idp_id !== config.id) {
         throw new Oidc.OidcError('This account is not connected any more');
@@ -212,15 +220,19 @@ async function judge(row, config, idToken, askedAt) {
         row.id,
         askedAt
       ]);
-      return applied?.change;
+      return {
+        change: applied?.change,
+        heard: checked ? await ProviderGroups.hear(client, config, user, checked) : []
+      };
     });
     Oidc.noteRoleChange(change);
+    ProviderGroups.tell(config, heard);
     await Oidc.noteWorking(config);
     return YES;
   } catch (err) {
     if (Oidc.TROUBLES.includes(err.code)) {
       await Oidc.noteTrouble(config, err.code);
-      return unanswered(row, err.message);
+      return unanswered(row, err.message, err.code);
     }
     if (!(err instanceof Oidc.OidcError)) throw err;
     return end(row, err.message, err.code);
@@ -228,9 +240,9 @@ async function judge(row, config, idToken, askedAt) {
 }
 
 /** Not a yes and not a no: the last yes counts for a while. */
-function unanswered(row, why) {
+function unanswered(row, why, code = 'provider_unreachable') {
   logger.warn(`The identity provider did not confirm the session of ${row.user_id}: ${why}`);
-  return row.confirmed ? YES : end(row, 'Identity provider unreachable', 'provider_unreachable');
+  return row.confirmed ? YES : end(row, `Identity provider gives no answer: ${why}`, code);
 }
 
 /** Ends this session, and nothing else. */

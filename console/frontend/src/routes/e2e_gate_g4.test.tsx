@@ -1,6 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { routes } from './router';
@@ -9,6 +8,7 @@ import { AuthProvider } from '../context/AuthContext';
 import { clearSession, storeSession } from '../services/authToken';
 import { createQueryClient } from '../services/queries/client';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import '../i18n';
 
 function jsonResponse(data: unknown, status = 200) {
@@ -173,7 +173,7 @@ describe('WP-411: Gate G4 End-to-End Console Navigation and a11y Certification',
   });
 
   function renderConsole(initialPath: string = ROUTES.overview) {
-    const router = createMemoryRouter(routes, { initialEntries: [initialPath] });
+    const router = testRouter(routes, initialPath);
     const queryClient = createQueryClient();
     queryClient.setDefaultOptions({
       queries: { retry: false, refetchOnWindowFocus: false }
@@ -181,9 +181,9 @@ describe('WP-411: Gate G4 End-to-End Console Navigation and a11y Certification',
 
     const result = renderUI(
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <RouterProvider router={router} />
-        </AuthProvider>
+        {router.element((routed) => (
+          <AuthProvider>{routed}</AuthProvider>
+        ))}
       </QueryClientProvider>
     );
 
@@ -217,7 +217,7 @@ describe('WP-411: Gate G4 End-to-End Console Navigation and a11y Certification',
     const { router, unmount } = renderConsole(ROUTES.overview);
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/login');
+      expect(router.location.pathname).toBe('/login');
     });
     unmount();
   });

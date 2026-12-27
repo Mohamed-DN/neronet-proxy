@@ -87,7 +87,7 @@ describe('a control plane that stops answering', () => {
 
     // The figures are gone, not stale on screen beside an error.
     await waitFor(() => expect(screen.queryByText('active 6 of 8')).not.toBeInTheDocument());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this view');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Data not loaded');
     expect(getConnectionState()).toMatchObject({ status: 'offline', lastError: 'Failed to fetch' });
   });
 

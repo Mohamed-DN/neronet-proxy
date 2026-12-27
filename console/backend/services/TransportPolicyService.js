@@ -19,6 +19,7 @@ const ServiceNames = require('./ServiceNames');
 const DoorPages = require('./DoorPages');
 const NameFilter = require('./NameFilter');
 const StorageAlerts = require('./StorageAlerts');
+const RouterPort = require('./RouterPort');
 const AclEngine = require('./AclEngine');
 const logger = require('../utils/logger');
 const { normalisePublicKeyHex } = require('../utils/crypto');
@@ -39,6 +40,10 @@ const HYBRID_CAPABILITY = 'hybrid-kex-v1';
 // lan-share-v1: the node opens things of its own network (ADR 0058).
 // service-check-v1: and says whether a service of its own answers (ADR 0079).
 // lan-wake-v1: and wakes a computer there that sleeps (ADR 0073).
+// lan-wake-now-v1: also when it is told to, with no visitor there (ADR 0084).
+// pass-end-v1: a gateway that ends a pass by its own clock (ADR 0090).
+// web-entrance-v1: the node can pass visitors with a link on to the door (ADR 0092).
+// door-links-v1: its door asks whoever comes from there for the link.
 const KNOWN_CAPABILITIES = [
   CAPABILITY,
   'drop-v1',
@@ -54,13 +59,21 @@ const KNOWN_CAPABILITIES = [
   'service-check-v1',
   HomeNetwork.CAPABILITY,
   HomeNetwork.WAKE_CAPABILITY,
+  HomeNetwork.WAKE_NOW_CAPABILITY,
   WholeNetwork.CAPABILITY,
   ServiceNames.CAPABILITY,
   ServiceNames.ADDRESS_CAPABILITY,
   ServiceNames.HOME_CAPABILITY,
   DoorPages.CAPABILITY,
   NameFilter.CAPABILITY,
-  StorageAlerts.CAPABILITY
+  StorageAlerts.CAPABILITY,
+  RouterPort.CAPABILITY,
+  'server-watch-v1',
+  'server-watch-telegram-v1',
+  'pass-end-v1',
+  'rule-end-v1',
+  'web-entrance-v1',
+  'door-links-v1'
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

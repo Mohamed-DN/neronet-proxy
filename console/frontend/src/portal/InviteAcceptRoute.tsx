@@ -71,7 +71,7 @@ export default function InviteAcceptRoute() {
   const [done, setDone] = useState<Done | null>(null);
 
   useEffect(() => {
-    document.title = t('accept.title');
+    document.title = t('chrome:page.title', { page: t('accept.title') });
     if (location.hash) navigate({ pathname: location.pathname, search: location.search }, { replace: true });
     // Only on arrival: the fragment is cleared once.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -5,7 +5,7 @@
 const express = require('express');
 const { authenticateToken } = require('../middleware/auth');
 const { requireOwnPassword } = require('../middleware/ownPassword');
-const { oidcStartLimiter, loginLimiter } = require('../middleware/rateLimit');
+const { oidcStartLimiter, oidcFinishLimiter } = require('../middleware/rateLimit');
 const { requireSuperAdmin } = require('../middleware/rbac');
 const { STATE_TTL_MS } = require('../services/OidcProtocol');
 const SharedSignIn = require('../services/SharedSignIn');
@@ -51,7 +51,9 @@ router.get(
 router.post(
   '/start',
   oidcStartLimiter,
-  answer(async (req, res) => leave(req, res, await SharedSignIn.start({ fresh: req.body?.fresh === true })))
+  answer(async (req, res) =>
+    leave(req, res, await SharedSignIn.start({ fresh: req.body?.fresh === true, isNew: req.body?.is_new === true }))
+  )
 );
 
 router.use(authenticateToken);
@@ -70,7 +72,7 @@ router.post(
 );
 router.post(
   '/account/connect/finish',
-  loginLimiter,
+  oidcFinishLimiter,
   answer((req, res) => {
     const sealedPending = takeOidcCookie(req, res);
     const { code, state } = req.body || {};
@@ -123,6 +125,20 @@ router.delete(
   })
 );
 // Somebody who cannot sign in there any more, and may not use their password while connected.
+/** A group that NeroID fills (ADR 0089): what it may open here is decided as the connection itself is. */
+router.put('/groups/:id', change, async (req, res, next) => {
+  try {
+    const name = req.body.name ?? null;
+    if (name !== null && typeof name !== 'string') {
+      return res.status(400).json({ error: 'name must be a string or null', code: 'invalid_provider_group' });
+    }
+    return res.json(await SharedSignIn.tieGroup(req.params.id, name, req.user, { ipAddress: req.ip }));
+  } catch (err) {
+    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    return next(err);
+  }
+});
 router.post(
   '/people/:userId/disconnect',
   change,

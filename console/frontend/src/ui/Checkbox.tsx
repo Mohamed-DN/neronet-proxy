@@ -56,7 +56,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
   return (
     <div className="flex items-center gap-2 max-xl:min-h-11">
       {input}
-      <label htmlFor={controlId} className="cursor-pointer text-body text-content">
+      <label htmlFor={controlId} className="cursor-pointer text-body text-content max-xl:py-3">
         {label}
       </label>
       {hint && label && (

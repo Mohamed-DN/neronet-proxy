@@ -174,7 +174,7 @@ export function InvitationsPanel({ inviteOpen, onInviteOpenChange }: Invitations
           loading={orgs.isPending || invitations.isPending}
           error={invitations.isError ? because(t('panel.loadFailed'), invitations.error) : null}
           onRetry={() => void invitations.refetch()}
-          empty={<EmptyState title={t('panel.empty.title')} body={t('panel.empty.body')} />}
+          empty={<EmptyState title={t('panel.empty.title')} />}
         />
       )}
 

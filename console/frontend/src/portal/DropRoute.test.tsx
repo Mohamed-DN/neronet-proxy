@@ -177,7 +177,7 @@ describe('DropRoute: send', () => {
   it('says plainly when the mailbox is not set up, and offers no form', async () => {
     stubFetch(undefined, { config: { ...CONFIG, available: false, may_send: false } });
     renderDrop();
-    expect(await screen.findByText('NeroDrop is not set up yet')).toBeInTheDocument();
+    expect(await screen.findByText('Not set up yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Encrypt and send' })).toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe('DropRoute: send', () => {
     const calls = stubFetch(({ method }) => (method === 'PUT' ? json(200, {}) : undefined), { config });
     renderDrop();
     const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
     expect(await screen.findByText(/files already sent can no longer be downloaded/)).toBeVisible();
     expect(puts()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
@@ -195,14 +195,14 @@ describe('DropRoute: send', () => {
     config.enabled = false;
     cleanup();
     renderDrop();
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organisation' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
     await waitFor(() => expect(puts()).toEqual([{ enabled: false }, { enabled: true }]));
   });
 
   it('says when an administrator turned it off', async () => {
     stubFetch(undefined, { config: { ...CONFIG, enabled: false, may_send: false } });
     renderDrop();
-    expect(await screen.findByText('NeroDrop is turned off for your organisation')).toBeInTheDocument();
+    expect(await screen.findByText('Turned off for your organization')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Encrypt and send' })).toBeNull();
   });
 
@@ -305,7 +305,7 @@ describe('DropRoute: receive', () => {
   it('shows an empty inbox that says what to do', async () => {
     stubFetch();
     renderDrop();
-    expect(await screen.findByText('Nothing received')).toBeInTheDocument();
+    expect(await screen.findByText('No files')).toBeInTheDocument();
   });
 
   it('says so, with a retry, when the inbox cannot be loaded', async () => {
@@ -320,9 +320,9 @@ describe('DropRoute: receive', () => {
     const user = userEvent.setup();
     renderDrop();
     expect(await screen.findByText('Received files could not be loaded')).toBeInTheDocument();
-    expect(screen.queryByText('Nothing received')).toBeNull();
+    expect(screen.queryByText('No files')).toBeNull();
     await user.click(screen.getByRole('button', { name: /try again|retry/i }));
-    expect(await screen.findByText('Nothing received')).toBeInTheDocument();
+    expect(await screen.findByText('No files')).toBeInTheDocument();
   });
 
   it('says beside the received files that the link of the sender opens them', async () => {

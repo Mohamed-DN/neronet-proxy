@@ -128,7 +128,7 @@ describe('Sub-networks page', () => {
     expect(within(lab).getByText('2 devices')).toBeInTheDocument();
     expect(within(lab).getByText('Main sub-network')).toBeInTheDocument();
 
-    expect(within(card('Guests')).getByText('Isolated: does not communicate with other networks.')).toBeInTheDocument();
+    expect(within(card('Guests')).getByText('Isolated')).toBeInTheDocument();
     // The default sub-network comes first and cannot be deleted.
     const regions = screen.getAllByRole('heading', { level: 2 }).map((h) => h.closest('li') as HTMLElement);
     expect(within(regions[0]!).getByRole('heading', { name: 'Main sub-network' })).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Lab' });
 
-    await user.click(screen.getByRole('button', { name: 'New sub-network' }));
+    await user.click(screen.getByRole('button', { name: 'Create a sub-network' }));
     await user.type(screen.getByPlaceholderText('E.g. Lab, Rome office, Guests'), 'Office');
     await user.click(screen.getByLabelText('Rome, IT'));
     await user.click(screen.getByRole('button', { name: 'Create sub-network' }));
@@ -159,7 +159,7 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Lab' });
 
-    await user.click(screen.getByRole('button', { name: 'New sub-network' }));
+    await user.click(screen.getByRole('button', { name: 'Create a sub-network' }));
     await user.click(screen.getByRole('button', { name: 'Create sub-network' }));
 
     expect(await screen.findByText('Enter a name for the sub-network.')).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Guests' });
 
-    await user.click(within(card('Guests')).getByRole('button', { name: 'Link another sub-network…' }));
+    await user.click(within(card('Guests')).getByRole('button', { name: 'Connect' }));
     await user.click(screen.getByRole('button', { name: 'Connect the networks' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({
@@ -229,14 +229,14 @@ describe('Sub-networks: plain language and honest failures', () => {
 
     const { container } = renderSubnets();
 
-    expect(await screen.findByRole('button', { name: 'Add device' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add a device' })).toBeInTheDocument();
     expect(
       screen.getByText('No devices registered yet. Register the first device to create a sub-network.')
     ).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
-  it('says why a sub-network cannot be linked when there is no other one', async () => {
+  it('offers no link when there is no other sub-network', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -251,8 +251,8 @@ describe('Sub-networks: plain language and honest failures', () => {
 
     renderSubnets();
 
-    expect(await screen.findByRole('button', { name: 'Link another sub-network…' })).toBeDisabled();
-    expect(screen.getByText('There is no other sub-network to link.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add devices' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
   });
 
   it('the delete dialog does not say the change cannot be undone', async () => {

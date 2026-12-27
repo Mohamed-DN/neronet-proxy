@@ -41,16 +41,25 @@ async function requireAnotherAdministrator(client, userId) {
   }
 }
 
-/** Throws for an account whose organisation is gone: active, it would count as a member of the default one. */
+/** Somebody removed from their only organisation, for a statement about users u. */
+const REMOVED = `u.role <> 'super-admin' AND u.removed_from_organization_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)`;
+
+/**
+ * Throws for somebody whose account waits for an organisation and for nothing else: opened alone it would work in none,
+ * and no list would show it. A block on such an account can be lifted; it goes on waiting.
+ */
 async function requireOrganisation(client, userId) {
-  const { rowCount } = await client.query(
-    `SELECT 1 FROM users u WHERE u.id = $1 AND u.role <> 'super-admin' AND u.organization_id IS NULL
-        AND u.removed_from_organization_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id) FOR UPDATE`,
+  const { rows } = await client.query(
+    `SELECT u.organization_id, u.suspended_before_removal FROM users u WHERE u.id = $1 AND ${REMOVED} FOR UPDATE`,
     [userId]
   );
-  if (rowCount > 0) {
+  if (rows.length === 0) return;
+  if (rows[0].organization_id === null) {
     throw new RemovalError('no_organisation', 'The organisation of this person was deleted: add them to another one');
+  }
+  if (!rows[0].suspended_before_removal) {
+    throw new RemovalError('removed', 'This person was removed from their organisation: put them back there');
   }
 }
 
@@ -178,6 +187,11 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
         "DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'owner_global' AND status = 'active'",
         [userId]
       );
+      // Their files stay on the file servers. An administrator still has to know whose they are. Where there are none, no name stays.
+      await client.query(
+        "UPDATE spaces SET person_name = $2 WHERE user_id = $1 AND status IN ('making', 'open', 'closing', 'closed')",
+        [userId, user.username]
+      );
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
       const record = await recordAuditEvent(client, {
@@ -227,6 +241,19 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
       // Whoever imposes one locks this row too, so none can come in between.
       if (await CryptoShreddingService.hasActiveLegalHold(orgId, client)) {
         throw new RemovalError('legal_hold', 'A legal hold is active on this organisation: release it first');
+      }
+      // With the organisation its file servers are forgotten here, and nobody could close these any more.
+      await client.query('SELECT 1 FROM space_providers WHERE organization_id = $1 ORDER BY id FOR UPDATE', [orgId]);
+      const { rowCount: open } = await client.query(
+        `SELECT 1 FROM spaces s JOIN space_providers p ON p.id = s.provider_id
+          WHERE p.organization_id = $1 AND s.status IN ('making', 'open', 'closing') LIMIT 1`,
+        [orgId]
+      );
+      if (open > 0) {
+        throw new RemovalError(
+          'open_spaces',
+          'File spaces of this organisation are still open: close them, or remove its file servers first'
+        );
       }
       const nodes = await client.query('SELECT id FROM nodes WHERE organization_id = $1 ORDER BY id FOR UPDATE', [
         orgId
@@ -289,5 +316,6 @@ module.exports = {
   deletionRefusal,
   isLastAdministrator,
   requireAnotherAdministrator,
+  REMOVED,
   requireOrganisation
 };

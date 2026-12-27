@@ -1,0 +1,51 @@
+{
+  "title": "Alerts",
+  "now": "To see to",
+  "past": "Last 7 days",
+  "none": {
+    "now": "Nothing to do",
+    "past": "None",
+    "here": "No alerts in this organization"
+  },
+  "where": "Where they arrive",
+  "since": "Since {{date}}",
+  "pastOff": "The past is turned off in Privacy: devices that did not answer are not listed.",
+  "failed": "Alerts not read",
+  "help": {
+    "look": "Look",
+    "answer": "Answer",
+    "decide": "Approve or refuse"
+  },
+  "kinds": {
+    "decoy": "Decoy touched",
+    "device": "Device waiting",
+    "request": "Access request",
+    "trouble": "Service that does not open",
+    "space": "Request for file space",
+    "space-command": "File space to finish",
+    "silent": "Device not answering",
+    "server-disk": "Server disk almost full",
+    "server-silent": "Server not answering",
+    "server-away": "Server out of reach",
+    "server-off": "Server off",
+    "erase-soon": "Erasure of everything close",
+    "erase-set": "Erasure of everything set",
+    "erase-off": "Automatic erasure turned off",
+    "storage": "Storage problem",
+    "silent-storage": "Storage not answering",
+    "silent-files": "File server not heard from",
+    "certificate": "Certificate not renewed",
+    "page": "Web page closed",
+    "certificate-found": "Certificate requested by others",
+    "key-ends": "Access of a program about to end",
+    "link-used": "Link opened for the first time",
+    "lists-silent": "Certificate lists not read",
+    "administrator": "New administrator or password",
+    "password": "Your password changed by somebody else",
+    "own-device": "Device that reaches your others",
+    "connected": "Account connected to NeroID",
+    "keys-silent": "NeroID not answering about keys",
+    "other": "Other alert"
+  },
+  "whereTitle": "Where alerts arrive"
+}

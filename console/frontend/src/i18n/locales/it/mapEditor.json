@@ -139,5 +139,6 @@
     "title": "Linee e dispositivi",
     "description": "Scegli i dispositivi con le caselle, poi spostali o tagliali in una nuova linea. Il nome di una linea apre le sue impostazioni."
   },
-  "cancel": "Annulla"
+  "cancel": "Annulla",
+  "enterShort": "Modifica"
 }

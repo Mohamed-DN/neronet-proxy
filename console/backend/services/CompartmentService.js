@@ -3,6 +3,7 @@ const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const AclEngine = require('./AclEngine');
 const { previewMove } = require('./CompartmentReach');
+const { IS_A_PASS } = require('./Passes');
 
 // A node with no organisation belongs to the default one (see AclEngine).
 const DEFAULT_ORG = 'org-default';
@@ -20,6 +21,16 @@ function httpError(status, message, code) {
   err.status = status;
   if (code) err.code = code;
   return err;
+}
+
+/** A pass stays in the ordinary group of its organisation: whoever made it chose services that it reaches from there. */
+async function refusePasses(client, organizationId, ids) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM nodes WHERE id = ANY($1::text[]) AND COALESCE(organization_id, '${DEFAULT_ORG}') = $2
+        AND pass_ends_at IS NOT NULL LIMIT 1`,
+    [ids, organizationId]
+  );
+  if (rowCount > 0) throw httpError(409, IS_A_PASS.message, IS_A_PASS.code);
 }
 
 const nameInUse = () => httpError(409, 'A line with this name already exists', 'name_in_use');
@@ -447,6 +458,7 @@ class CompartmentService {
     if (!target) return null;
 
     const { moved, from } = await inTransaction(async (client) => {
+      await refusePasses(client, organizationId, ids);
       const res = await client.query(
         `WITH before AS (
            SELECT n.id, ${EFFECTIVE_COMPARTMENT} AS from_id
@@ -633,6 +645,7 @@ class CompartmentService {
         const source = locked.rows[0];
         if (!source) return null;
         if (await nameTaken(client, organizationId, cleanedName)) throw nameInUse();
+        await refusePasses(client, organizationId, ids);
 
         const inSource = await client.query(
           `SELECT n.id FROM nodes n

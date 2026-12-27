@@ -10,7 +10,6 @@ import { parseDropLink } from '../drop/link';
 import {
   DropTransferError,
   receiveFile,
-  useDropConfig,
   useDropInbox,
   useDropRecipients,
   useDropRefresh,
@@ -29,7 +28,9 @@ import { PageHeader } from '../ui/PageHeader';
 import { Select } from '../ui/Select';
 import { EmptyState, ErrorState, Skeleton } from '../ui/States';
 import { Switch } from '../ui/Switch';
+import { useDropConfig } from '../drop/config';
 import { useToast } from '../ui/Toast';
+import { Unsaved } from '../ui/Unsaved';
 import { ChoicesHint, Hint, WithHint } from '../ui/Hint';
 
 const FIELD =
@@ -204,6 +205,7 @@ function SendSection({ maxBytes }: { maxBytes: number }) {
       <h2 id={`${ids}-heading`} className="text-heading font-medium text-content">
         {t('send.heading')}
       </h2>
+      <Unsaved when={send.isPending} />
       <form noValidate onSubmit={submit} className="mt-4 space-y-6">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${ids}-file`} className="text-label font-medium text-content">

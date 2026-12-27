@@ -94,6 +94,7 @@ describe('The person behind a device', () => {
   beforeEach(async () => {
     await pool.query('DELETE FROM app_sessions');
     await pool.query('UPDATE nodes SET person_user_id = NULL');
+    await pool.query('UPDATE nodes SET person_source = NULL');
     await pool.query("UPDATE users SET status = 'active'");
   });
   after(() => dbHelper.cleanup());
@@ -121,6 +122,24 @@ describe('The person behind a device', () => {
     for (const identity of (await identities()).values()) assert.ok(!('person_id' in identity), identity.node_id);
   });
 
+  it('may be seen by who enrolled it, and changed only by its person and an administrator', async () => {
+    const as = (who) => ({ Authorization: `Bearer ${fx.tokens[who]}` });
+    const answers = async (who) => [
+      (await request(app).get('/api/nodes/node-phone').set(as(who))).status,
+      (await request(app).put('/api/nodes/node-phone').set(as(who)).send({ name: 'node-phone' })).status,
+      (await request(app).put('/api/devices/node-phone/exit').set(as(who)).send({ exit_node_id: null })).status
+    ];
+    await pool.query("UPDATE nodes SET user_id = $1 WHERE id = 'node-phone'", [fx.ids.memberA]);
+    await pool.query('UPDATE organizations SET exit_self_service = TRUE WHERE id = $1', [org]);
+    assert.deepStrictEqual(await answers('memberA'), [200, 200, 200]);
+    await pool.query("UPDATE nodes SET person_user_id = $1 WHERE id = 'node-phone'", [fx.ids.memberA]);
+    assert.deepStrictEqual(await answers('memberA'), [200, 200, 200]);
+    await pool.query("UPDATE nodes SET person_user_id = $1 WHERE id = 'node-phone'", [fx.ids.ownerA]);
+    assert.deepStrictEqual(await answers('memberA'), [200, 403, 403]);
+    assert.deepStrictEqual(await answers('ownerA'), [200, 200, 200]);
+    await pool.query("UPDATE nodes SET user_id = $1 WHERE id = 'node-phone'", [fx.ids.ownerA]);
+  });
+
   it('takes the person who signed in on the device, until the session ends', async () => {
     assert.ok(await moves(() => signIn('s1', 'node-laptop', fx.ids.memberA)));
     assert.deepStrictEqual(await personOf('node-laptop'), [fx.ids.memberA, 'signed-in']);
@@ -144,6 +163,74 @@ describe('The person behind a device', () => {
     assert.strictEqual(audit.rows.length, 2);
     assert.ok(await moves(() => put('ownerA', 'node-phone', { user_id: null }).expect(200)));
     assert.strictEqual(await personOf('node-phone'), null);
+  });
+
+  it("keeps a device nobody's, whoever signs in on it", async () => {
+    const get = async () =>
+      (
+        await request(app)
+          .get('/api/nodes/node-laptop/person')
+          .set({ Authorization: `Bearer ${fx.tokens.adminA}` })
+      ).body;
+    await signIn('s1', 'node-laptop', fx.ids.memberA);
+    assert.deepStrictEqual(await personOf('node-laptop'), [fx.ids.memberA, 'signed-in']);
+    assert.strictEqual((await get()).nobody, false);
+
+    const nobody = () => put('adminA', 'node-laptop', { user_id: null }).expect(200);
+    assert.ok(await moves(nobody), 'the other devices hear of it at once');
+    assert.strictEqual(await personOf('node-laptop'), null);
+    assert.ok(!(await DevicePersonService.peopleOf(org)).has('node-laptop'), 'so no service, group or network either');
+    const now = await get();
+    assert.deepStrictEqual([now.nobody, now.person_id, now.signed_in.length], [true, null, 1]);
+    assert.ok(!(await moves(nobody)), 'nothing changed the second time');
+
+    const back = () => put('adminA', 'node-laptop', { user_id: null, signed_in: true }).expect(200);
+    assert.ok(await moves(back));
+    assert.deepStrictEqual(await personOf('node-laptop'), [fx.ids.memberA, 'signed-in']);
+    assert.ok(!(await moves(back)));
+    for (const wrong of [
+      { user_id: fx.ids.memberA, signed_in: true },
+      { user_id: null, signed_in: 'yes' },
+      { signed_in: true }
+    ]) {
+      await put('adminA', 'node-laptop', wrong).expect(400);
+    }
+  });
+
+  it("is nobody's once the account that an administrator chose is deleted", async () => {
+    await pool.query(
+      "INSERT INTO users (id, username, email, password_hash, role) VALUES ('usr-gone', 'gone', 'gone@example.test', 'x', 'user')"
+    );
+    await pool.query(
+      "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-gone', 'usr-gone', $1, 'member')",
+      [org]
+    );
+    await put('adminA', 'node-laptop', { user_id: 'usr-gone' }).expect(200);
+    await signIn('s1', 'node-laptop', fx.ids.memberA);
+    await pool.query("DELETE FROM users WHERE id = 'usr-gone'");
+    assert.strictEqual(await personOf('node-laptop'), null);
+  });
+
+  it('tells how many devices the update changes, and moves the version only for them', async () => {
+    const sql = require('node:fs').readFileSync(
+      require('node:path').join(__dirname, '../db/migrations/135_nobodys_device.sql'),
+      'utf8'
+    );
+    const client = await pool.connect();
+    const said = [];
+    const hear = (notice) => notice.severity === 'WARNING' && said.push(notice.message);
+    client.on('notice', hear);
+    try {
+      assert.ok(!(await moves(() => client.query(sql))));
+      await put('adminA', 'node-laptop', { user_id: null }).expect(200);
+      await signIn('s1', 'node-laptop', fx.ids.memberA);
+      assert.ok(await moves(() => client.query(sql)));
+    } finally {
+      client.off('notice', hear);
+      client.release();
+    }
+    assert.strictEqual(said.length, 1);
+    assert.match(said[0], /^1 device\(s\)/);
   });
 
   it('refuses everybody else, and a person who is not an active account of the organisation', async () => {
@@ -215,7 +302,11 @@ describe('The person behind a device', () => {
     await pool.query("UPDATE nodes SET admission_hold = NULL WHERE id = 'node-laptop'");
     assert.strictEqual(await personOf('node-laptop'), null);
     const left = await pool.query("SELECT person_user_id, person_source FROM nodes WHERE id = 'node-laptop'");
-    assert.deepStrictEqual(left.rows[0], { person_user_id: null, person_source: null }, 'nor who said it');
+    assert.deepStrictEqual(
+      left.rows[0],
+      { person_user_id: null, person_source: 'assigned' },
+      "nobody's until somebody says"
+    );
     await put('adminA', 'node-laptop', { user_id: fx.ids.member2A }).expect(400);
     const rejoin = "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ('mem-x', $1, $2, 'member')";
     assert.ok(await moves(() => pool.query(rejoin, [fx.ids.member2A, org])));

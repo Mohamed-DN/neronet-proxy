@@ -51,11 +51,14 @@ type dataplaneOptions struct {
 	WhoisSocket string
 	// DoorSocket and DoorServices lead to the https door of this computer (door.go).
 	DoorSocket, DoorServices string
-	WhoisGroup               string
-	WhoisUID                 int
+	// EntranceSocket and EntranceGroup are for the entrance of this computer (entrance.go).
+	EntranceSocket, EntranceGroup string
+	WhoisGroup                    string
+	WhoisUID                      int
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
+	PortMapping bool // Params.PortMapping
 
 	Keypair      *crypto.Keypair
 	IdentityPath string
@@ -312,6 +315,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		// Its pages stay closed. The mesh goes on.
 		log.Printf("[SOVEREIGN-NODE] Door: %v", err)
 	}
+	if err := manager.UseEntrance(opts.EntranceSocket, opts.EntranceGroup, opts.DoorSocket != ""); err != nil {
+		log.Printf("[SOVEREIGN-NODE] Entrance: %v", err)
+	}
+	undo = append(undo, manager.entrance.close)
 	if !opts.MeshDNS {
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}
@@ -345,6 +352,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		}
 		undo = append(undo, manager.lan.close)
 		manager.carrier = newLANCarrier(opts.LANNetworks, opts.LANWhole, opts.LANOwn)
+	}
+
+	if opts.PortMapping && manager.wantsRouterPort() {
+		manager.router = newRouterPort(manager.behindRouter)
 	}
 
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
@@ -418,6 +429,8 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 			return serveWhois(loopCtx, manager.whois, opts.WhoisSocket, opts.WhoisGroup, opts.WhoisUID)
 		})
 	}
+	routerClosed := make(chan struct{})
+	go func() { defer close(routerClosed); manager.router.run(loopCtx) }()
 	go manager.WatchStaleness(loopCtx, stalenessCheckInterval)
 	go manager.watchNetwork(loopCtx, opts.Control)
 	go dev.WatchAuthenticatedPaths(loopCtx, 200*time.Millisecond)
@@ -447,11 +460,13 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	return func() {
 		stopLoops()
+		manager.entrance.close()
 		stopVLESS()
 		pskManager.Stop()
 		if echo != nil {
 			_ = echo.Close()
 		}
+		<-routerClosed // it takes at most routerGoodbye
 		opts.Bridge.SetOverlayDialer(nil)
 		stats := dev.Stats()
 		log.Printf("[SOVEREIGN-NODE] Data plane stopping (dropped: outbound %d, inbound %d, malformed %d)",

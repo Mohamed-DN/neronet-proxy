@@ -24,12 +24,16 @@
 
 const crypto = require('node:crypto');
 const { v4: uuidv4 } = require('uuid');
+const settings = require('../config/env');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const AccountEmail = require('./AccountEmail');
+const AccountName = require('./AccountName');
 const Protocol = require('./OidcProtocol');
+const ProviderGroups = require('./ProviderGroups');
+const { shown } = require('../utils/products');
 
 const { OidcError } = Protocol;
 
@@ -80,8 +84,23 @@ function roleFrom(config, claims) {
   const groups = Array.isArray(claims.groups) ? claims.groups : [];
   if (!config.strict) return mapGroupsToOrgRole(groups, config.group_mappings, config.default_role);
   const mine = Object.entries(config.group_mappings).filter(([group]) => groups.includes(group));
-  if (mine.length === 0) throw new OidcError('This account has no access to NeroNet', 'no_access');
+  if (mine.length === 0) throw new OidcError(shown('This account has no access to NeroNet'), 'no_access');
   return mapGroupsToOrgRole(groups, config.group_mappings);
+}
+
+/** roleFrom, and a no is remembered: the password that a connected person has here is no way around it. */
+async function askRole(config, claims) {
+  try {
+    return roleFrom(config, claims);
+  } catch (err) {
+    if (err.code === 'no_access') {
+      await getPgPool().query(
+        'UPDATE users SET provider_refused_at = NOW() WHERE oidc_idp_id = $1 AND oidc_sub = $2 AND provider_refused_at IS NULL',
+        [config.id, claims.sub]
+      );
+    }
+    throw err;
+  }
 }
 
 async function saveOidcConfig(
@@ -212,8 +231,11 @@ async function generateAuthorizationUrl(organizationId, redirectUri) {
   if (!['https:', 'http:'].includes(redirect.protocol)) {
     throw new OidcError('redirect_uri must be an http(s) URL');
   }
-  if (config.strict && redirectUri !== config.redirect_uri) {
-    throw new OidcError('redirect_uri is not the one this sign-in was set up with');
+  // Whoever gets the answer of the provider gets the code in it.
+  const known =
+    config.redirect_uri || !settings.CORS_ORIGINS.includes(redirect.origin) ? config.redirect_uri : redirectUri;
+  if (redirectUri !== known) {
+    throw new OidcError('redirect_uri is not a page of this console that this sign-in was set up with');
   }
   return Protocol.begin(config, { redirectUri, purpose: 'sign_in' });
 }
@@ -238,13 +260,15 @@ async function comeBack({ code, state, sealedPending, purpose, accept = () => {}
   try {
     const redeemed = await Protocol.redeemCode(config, code, pending);
     ({ refreshToken } = redeemed);
-    const role = roleFrom(config, redeemed.claims);
+    const role = await askRole(config, redeemed.claims);
     const result = await use({ config, pending, role, ...redeemed });
     await noteWorking(config);
     return result;
   } catch (err) {
     if (TROUBLES.includes(err.code)) await noteTrouble(config, err.code);
     if (refreshToken) farewell(config, refreshToken);
+    // A question, not a refusal.
+    if (err.code === 'first_time') throw err;
     logAuditEvent({
       eventType: 'AUTH_SSO_REFUSED',
       organizationId: config.organization_id,
@@ -281,9 +305,9 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
     const { config, claims, pending, refreshToken, role } = back;
     // Sealing may create the organisation's key, so it ends before any account is locked.
     const sealedRefresh = await CryptoShreddingService.sealForOrg(config.organization_id, refreshToken);
-    const signedIn = { config, claims, organizationId: config.organization_id, mappedRole: role };
+    const signedIn = { config, claims, organizationId: config.organization_id, mappedRole: role, isNew: pending.isNew };
     try {
-      const { change, ...result } = await inTransaction(async (client) => {
+      const { change, heard, ...result } = await inTransaction(async (client) => {
         const known = await client.query('SELECT 1 FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
           config.id,
           claims.sub
@@ -296,9 +320,10 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
           nonce: pending.nonce,
           sealedRefresh
         });
-        return { ...done, signInId };
+        return { ...done, signInId, heard: await ProviderGroups.hear(client, config, done.user, claims) };
       });
       noteRoleChange(change);
+      ProviderGroups.tell(config, heard);
       return { ...result, claims };
     } catch (err) {
       // Two first sign-ins at once, or an address taken in between.
@@ -347,6 +372,9 @@ async function inTransaction(work) {
  * organisation or runs the platform keeps what they are.
  */
 async function applyRole(client, user, organizationId, mappedRole) {
+  await client.query('UPDATE users SET provider_refused_at = NULL WHERE id = $1 AND provider_refused_at IS NOT NULL', [
+    user.id
+  ]);
   const membership = (
     await client.query('SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE', [
       user.id,
@@ -418,7 +446,18 @@ async function forgetRemovedSignIns(organizationId, actor, { ipAddress } = {}) {
   return rowCount;
 }
 
-async function provision(client, { config, claims, organizationId, mappedRole }) {
+/** Whether there are people here with a password who have not connected their account: the one who comes may be one of them. */
+async function hasOwnAccounts(client, organizationId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM users WHERE COALESCE(organization_id, 'org-default') = $1 AND status = 'active' AND oidc_sub IS NULL
+        AND password_hash <> 'SSO_MANAGED_ACCOUNT' LIMIT 1`,
+    [organizationId]
+  );
+  return rowCount > 0;
+}
+
+/** Makes the account of somebody who comes for the first time. isNew: they have said that they have none here. */
+async function provision(client, { config, claims, organizationId, mappedRole, isNew }) {
   // The deletion of an account outranks the provider too, until an administrator says otherwise.
   const removed = await client.query('SELECT 1 FROM removed_sign_ins WHERE oidc_idp_id = $1 AND sub_hash = $2', [
     config.id,
@@ -439,11 +478,10 @@ async function provision(client, { config, claims, organizationId, mappedRole })
     );
   }
 
-  const localPart =
-    email
-      .split('@')[0]
-      .replace(/[^a-zA-Z0-9._-]/g, '')
-      .slice(0, 40) || 'sso';
+  if (config.strict && !isNew && (await hasOwnAccounts(client, organizationId))) {
+    throw new OidcError('Nobody here is connected to this person yet: they say whether they are new', 'first_time');
+  }
+
   const inserted = await client.query(
     `INSERT INTO users
        (id, username, email, password_hash, role, organization_id, status, oidc_sub, oidc_idp_id,
@@ -453,7 +491,9 @@ async function provision(client, { config, claims, organizationId, mappedRole })
      RETURNING *`,
     [
       `usr-${uuidv4().substring(0, 8)}`,
-      `${localPart}-${uuidv4().substring(0, 4)}`,
+      // The name in NeroID was chosen by its administrator, so a person is called the same in both. A made-up address says
+      // nothing about anybody.
+      await AccountName.firstFree(client, config.strict && claims.preferred_username, email === given && email),
       email,
       organizationId,
       claims.sub,
@@ -477,6 +517,7 @@ module.exports = {
   mapGroupsToRole,
   mapGroupsToOrgRole,
   roleFrom,
+  askRole,
   saveOidcConfig,
   getOidcConfig,
   getConfigById,

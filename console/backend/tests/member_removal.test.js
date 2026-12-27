@@ -184,6 +184,34 @@ describe('Removing a member', () => {
   const restart = (node, more = {}) =>
     register(app, { public_key_hex: node.key, role: 'CLIENT_ORIGIN', endpoints: [], ...more });
 
+  it('is not undone by opening the account alone, which would then work nowhere and be in no list', async () => {
+    await person('rm-alone', 'member');
+    await person('rm-root', 'owner', 'org-rm-other');
+    await pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'rm-root'");
+    const root = await issueConsoleTestToken(
+      { id: 'rm-root', username: 'rm-root', role: 'super-admin', organization_id: 'org-rm-other' },
+      { expiresIn: '15m' }
+    );
+    const open = () => as(root, 'put', '/api/users/rm-alone', { status: 'active' });
+    const listed = async () =>
+      (await as(owner, 'get', '/api/organizations/org-rm/removed-members')).body.removed.some(
+        (m) => m.user_id === 'rm-alone'
+      );
+    assert.strictEqual((await remove('rm-alone')).status, 200);
+    const refused = await open();
+    assert.deepStrictEqual([refused.status, refused.body.code], [409, 'removed']);
+    assert.deepStrictEqual([(await user('rm-alone')).status, await listed()], ['suspended', true]);
+
+    // A block of the platform on top is lifted, and the person still waits to be put back.
+    assert.strictEqual((await as(root, 'put', '/api/users/rm-alone', { status: 'suspended' })).status, 200);
+    const lifted = await open();
+    assert.deepStrictEqual([lifted.status, lifted.body.user.status], [200, 'suspended']);
+    assert.strictEqual(await listed(), true);
+    const back = await as(owner, 'post', '/api/organizations/org-rm/members', { user_id: 'rm-alone' });
+    assert.strictEqual(back.status, 201, JSON.stringify(back.body));
+    assert.deepStrictEqual([(await user('rm-alone')).status, await listed()], ['active', false]);
+  });
+
   it('a machine that was kept starts again with the pre-auth key of the person who left', async () => {
     const token = await person('rm-keyed', 'admin');
     const { secret } = (await as(token, 'post', '/api/preauth-keys', { pre_approved: true, is_reusable: true })).body;

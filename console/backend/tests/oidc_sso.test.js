@@ -19,7 +19,7 @@ const { createApp } = require('../server');
 
 const CLIENT_ID = 'neronet-console-client';
 const CLIENT_SECRET = 'test-client-secret-not-a-real-one';
-const REDIRECT_URI = 'https://console.neronet.test/auth/callback';
+const REDIRECT_URI = 'http://localhost:8081/auth/callback';
 
 function b64url(buf) {
   return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -245,6 +245,15 @@ describe('OIDC sign-in', () => {
     assert.ok(url.searchParams.get('nonce'));
     assert.strictEqual(url.searchParams.get('state'), body.state);
     assert.strictEqual(body.codeVerifier, undefined, 'the PKCE verifier must not leave the server');
+  });
+
+  it('sends nobody elsewhere with the answer', async () => {
+    for (const away of ['https://elsewhere.example/auth/callback', 'http://localhost:8081.elsewhere.example/']) {
+      const res = await request(app)
+        .get('/api/auth/oidc/authorize')
+        .query({ organization_id: orgId, redirect_uri: away });
+      assert.deepStrictEqual([res.status, res.body.authUrl], [400, undefined], away);
+    }
   });
 
   it('provisions the account with the mapped organisation role', async () => {

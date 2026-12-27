@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -100,7 +101,15 @@ type Client struct {
 	storageRefused atomic.Pointer[string]
 	pagesRefused   atomic.Pointer[string]
 	filterRefused  atomic.Pointer[string]
+	routerRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
+	watchRefused   atomic.Pointer[string]
+	linksRefused   atomic.Pointer[string]
+	wakesRefused   atomic.Pointer[string]
+	// unknown is until when to leave out a field that the control plane does not know (heartbeatExtra.field).
+	unknown sync.Map
+	// answers counts what the control plane itself answered (Answers).
+	answers atomic.Uint64
 
 	telemetryMu      sync.Mutex
 	telemetrySession string
@@ -177,6 +186,22 @@ func NewClient(serverURL string) *Client {
 	}
 	c.conns.track(transport)
 	return c
+}
+
+// answerHeader is on every answer that the control plane gives itself. Something else can answer in its place while it is off:
+// a proxy or a tunnel in front of it, with any status and a page of its own.
+const answerHeader = "X-Nero-Control"
+
+// Answers counts the answers and refusals of the control plane itself. One that it could not work out, because its database is
+// gone for example, does not count.
+func (c *Client) Answers() uint64 { return c.answers.Load() }
+
+func (c *Client) do(client *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := client.Do(req)
+	if err == nil && resp.StatusCode < 500 && resp.Header.Get(answerHeader) != "" {
+		c.answers.Add(1)
+	}
+	return resp, err
 }
 
 // TransportTLSConfig reuses the installation CA for its sovereign relays. The
@@ -330,6 +355,75 @@ func errorFromResponse(what string, resp *http.Response) error {
 	return err
 }
 
+// unknownFor is how long a heartbeat goes without a field that the control plane does not know. An update teaches it.
+const unknownFor = 10 * time.Minute
+
+// heartbeatExtra is a report that a control plane may be too old for.
+type heartbeatExtra struct {
+	field   string // as the control plane names it
+	what    string
+	refused *atomic.Pointer[string]
+	in      func(*HeartbeatRequest) bool
+	drop    func(*HeartbeatRequest)
+}
+
+// heartbeatExtras lists them from the newest to the oldest.
+func (c *Client) heartbeatExtras() []heartbeatExtra {
+	type body = HeartbeatRequest
+	return []heartbeatExtra{
+		{"link_uses", "when the links of the door were used", &c.linksRefused,
+			func(b *body) bool { return len(b.LinkUses) > 0 }, func(b *body) { b.LinkUses = nil }},
+		{"server_watch", "the state of the watch", &c.watchRefused,
+			func(b *body) bool { return b.ServerWatch != nil }, func(b *body) { b.ServerWatch = nil }},
+		{"router_port", "the open port of the router", &c.routerRefused,
+			func(b *body) bool { return b.RouterPort != nil }, func(b *body) { b.RouterPort = nil }},
+		{"wakes", "which computers it can wake", &c.wakesRefused,
+			func(b *body) bool {
+				return slices.ContainsFunc(b.LANShares, func(s LANShareState) bool { return s.Wakes })
+			},
+			func(b *body) {
+				b.LANShares = slices.Clone(b.LANShares)
+				for i := range b.LANShares {
+					b.LANShares[i].Wakes = false
+				}
+			}},
+		{"name_filter", "the state of the name filter", &c.filterRefused,
+			func(b *body) bool { return b.NameFilter != nil }, func(b *body) { b.NameFilter = nil }},
+		{"door_request", "the request of the door", &c.requestRefused,
+			func(b *body) bool { return b.DoorRequest != nil }, func(b *body) { b.DoorRequest = nil }},
+		{"door_pages", "the pages of the door", &c.pagesRefused,
+			func(b *body) bool { return len(b.DoorPages) > 0 }, func(b *body) { b.DoorPages = nil }},
+		{"storage", "the alerts of the storage server", &c.storageRefused,
+			func(b *body) bool { return len(b.Storage) > 0 }, func(b *body) { b.Storage = nil }},
+	}
+}
+
+// refusedFields says which fields a refusal names, and by which rule of the contract (contractValidator.js). The answer can
+// be read again after it.
+func refusedFields(resp *http.Response) map[string]string {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
+	var answer struct {
+		Errors []struct{ Pointer, Keyword string } `json:"errors"`
+	}
+	_ = json.Unmarshal(raw, &answer)
+	fields := map[string]string{}
+	for _, e := range answer.Errors {
+		path := strings.Split(strings.TrimPrefix(e.Pointer, "/"), "/")
+		field, whole := path[0], len(path) == 1
+		if field == "lan_shares" && len(path) == 3 {
+			field, whole = path[2], true
+		}
+		if rule := e.Keyword; whole {
+			fields[field] = rule
+		} else if fields[field] == "" {
+			fields[field] = "within" // something in it, which another heartbeat may not hold
+		}
+	}
+	return fields
+}
+
 // SendHeartbeat sends periodic telemetry and liveness heartbeats
 func (c *Client) SendHeartbeat(
 	ctx context.Context,
@@ -381,32 +475,41 @@ func (c *Client) SendHeartbeatWithPosture(
 		}
 	}
 
+	extras := c.heartbeatExtras()
+	for _, extra := range extras {
+		if until, ok := c.unknown.Load(extra.field); ok && time.Now().Before(until.(time.Time)) {
+			extra.drop(&reqBody)
+		}
+	}
+
 	req, resp, err := c.postHeartbeat(ctx, reqBody)
 	if err != nil {
 		return nil, err
 	}
 	// A control plane from before a report was known refuses the whole heartbeat, and with it the way revocations arrive.
-	// What other programs of this computer said goes first.
-	for _, extra := range []struct {
-		what    string
-		is      bool
-		refused *atomic.Pointer[string]
-		drop    func()
-	}{
-		{"the request of the door", reqBody.DoorRequest != nil, &c.requestRefused, func() { reqBody.DoorRequest = nil }},
-		{"the pages of the door", len(reqBody.DoorPages) > 0, &c.pagesRefused, func() { reqBody.DoorPages = nil }},
-		{"the state of the name filter", reqBody.NameFilter != nil, &c.filterRefused, func() { reqBody.NameFilter = nil }},
-		{"the alerts of the storage server", len(reqBody.Storage) > 0, &c.storageRefused, func() { reqBody.Storage = nil }},
-	} {
-		if resp.StatusCode != http.StatusBadRequest || !extra.is {
-			continue
+	// It names what it does not know, and only that is left out. Where it names nothing, the newest report goes first.
+	for resp.StatusCode == http.StatusBadRequest {
+		named := refusedFields(resp)
+		drop := slices.DeleteFunc(slices.Clone(extras), func(e heartbeatExtra) bool { return !e.in(&reqBody) || named[e.field] == "" })
+		if len(drop) == 0 {
+			next := slices.IndexFunc(extras, func(e heartbeatExtra) bool { return e.in(&reqBody) })
+			if next < 0 {
+				break
+			}
+			drop = extras[next : next+1]
 		}
-		reason := errorFromResponse("the control plane refused a heartbeat with "+extra.what, resp).Error()
+		answer := errorFromResponse("", resp).Error()
 		_ = resp.Body.Close()
-		if last := extra.refused.Swap(&reason); last == nil || *last != reason {
-			log.Printf("[CONTROL] %s; heartbeats go without them", reason)
+		for _, extra := range drop {
+			reason := "the control plane refused a heartbeat with " + extra.what + answer
+			if last := extra.refused.Swap(&reason); last == nil || *last != reason {
+				log.Printf("[CONTROL] %s; heartbeats go without them", reason)
+			}
+			if named[extra.field] == "additionalProperties" {
+				c.unknown.Store(extra.field, time.Now().Add(unknownFor))
+			}
+			extra.drop(&reqBody)
 		}
-		extra.drop()
 		if req, resp, err = c.postHeartbeat(ctx, reqBody); err != nil {
 			return nil, err
 		}
@@ -462,7 +565,7 @@ func (c *Client) postHeartbeat(ctx context.Context, body HeartbeatRequest) (*htt
 	// control plane's own handling. The result is carried on the next heartbeat:
 	// this one's body is already sealed.
 	sentAt := time.Now()
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -477,7 +580,7 @@ func (c *Client) GetChallenge(ctx context.Context) (*ChallengeResponse, error) {
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("control plane challenge request failed: %w", err)
 	}
@@ -620,7 +723,7 @@ func (c *Client) RegisterWithProof(
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, fmt.Errorf("control plane register failed: %w", err)
 	}
@@ -666,7 +769,7 @@ func (c *Client) DiscoverExitBridges(
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -692,7 +795,7 @@ func (c *Client) RequestCircuitPath(ctx context.Context, country string) (*Circu
 		return nil, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, err
 	}
@@ -725,7 +828,7 @@ func (c *Client) AwaitChange(ctx context.Context, seen uint64) (uint64, error) {
 	}
 	long := *c.httpClient
 	long.Timeout = changesHold + 10*time.Second
-	resp, err := long.Do(req)
+	resp, err := c.do(&long, req)
 	if err != nil {
 		return 0, err
 	}
@@ -758,7 +861,7 @@ func (c *Client) PollProbes(ctx context.Context) ([]ProbeRequest, error) {
 	}
 	long := *c.httpClient
 	long.Timeout = ProbePollHold + 10*time.Second
-	resp, err := long.Do(req)
+	resp, err := c.do(&long, req)
 	if err != nil {
 		return nil, err
 	}
@@ -779,7 +882,7 @@ func (c *Client) SendProbeResult(ctx context.Context, result ProbeResult) error 
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}
@@ -796,7 +899,7 @@ func (c *Client) SendServiceCheck(ctx context.Context, result ServiceCheckResult
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}
@@ -813,7 +916,7 @@ func (c *Client) ReportDecoys(ctx context.Context, report DecoyReport) error {
 	if err != nil {
 		return err
 	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return err
 	}
@@ -839,7 +942,7 @@ func (c *Client) NameList(ctx context.Context, sha256 string) ([]byte, error) {
 	}
 	long := *c.httpClient
 	long.Timeout = nameListTime
-	resp, err := long.Do(req)
+	resp, err := c.do(&long, req)
 	if err != nil {
 		return nil, err
 	}
@@ -862,7 +965,7 @@ func (c *Client) SyncACLs(ctx context.Context, nodeID string, currentEpoch uint6
 		return nil, 0, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -892,7 +995,7 @@ func (c *Client) SyncRoutes(ctx context.Context, nodeID string, currentEpoch uin
 		return nil, 0, err
 	}
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.do(c.httpClient, req)
 	if err != nil {
 		return nil, 0, err
 	}

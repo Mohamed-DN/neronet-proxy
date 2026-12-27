@@ -11,6 +11,8 @@ const { getPgPool, isPostgres } = require('../db/index');
 const CAPABILITY = 'lan-share-v1';
 /** What a device reports that can also wake a computer there (ADR 0073). */
 const WAKE_CAPABILITY = 'lan-wake-v1';
+/** And wakes one when it is told to, with no visitor there (ADR 0084). */
+const WAKE_NOW_CAPABILITY = 'lan-wake-now-v1';
 const MAX_PER_DEVICE = 64; // the node opens no more
 const MAX_NETWORKS = 16;
 const STATES = ['answers', 'no_answer', 'port_in_use', 'not_offered'];
@@ -105,4 +107,13 @@ async function record(nodeId, states) {
   );
 }
 
-module.exports = { CAPABILITY, WAKE_CAPABILITY, hasPlaceFor, networksOf, place, sharesOf, record };
+module.exports = {
+  CAPABILITY,
+  WAKE_CAPABILITY,
+  WAKE_NOW_CAPABILITY,
+  hasPlaceFor,
+  networksOf,
+  place,
+  sharesOf,
+  record
+};

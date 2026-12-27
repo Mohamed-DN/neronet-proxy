@@ -31,19 +31,58 @@ var (
 		en: [2]string{"The door does not know this kind of request", "Open the page in a browser."},
 		it: [2]string{"La porta non conosce questo tipo di richiesta", "Apri la pagina in un browser."},
 	}
+	saysOpening = words{
+		en: [2]string{"Opening", "One moment."},
+		it: [2]string{"Sto aprendo", "Un momento."},
+	}
+	saysNoLink = words{
+		en: [2]string{"This link has ended or is missing", "Open the whole link you were sent. If it does not open any more, ask whoever sent it for a new one."},
+		it: [2]string{"Questo link è scaduto o manca", "Apri per intero il link che hai ricevuto. Se non si apre più, chiedine uno nuovo a chi te l'ha mandato."},
+	}
+	saysFull = words{
+		en: [2]string{"This link is already in use on other browsers", "A link opens on three browsers. Use one of those, or ask whoever sent it for a new one."},
+		it: [2]string{"Questo link è già in uso su altri browser", "Un link si apre su tre browser. Usa uno di quelli, o chiedine uno nuovo a chi te l'ha mandato."},
+	}
+	saysAgain = words{
+		en: [2]string{"That did not work", "Open the link again in a minute."},
+		it: [2]string{"Non ha funzionato", "Apri di nuovo il link tra un minuto."},
+	}
+	saysScript = words{
+		en: [2]string{"", "This page needs JavaScript. Turn it on and open the link again."},
+		it: [2]string{"", "Questa pagina ha bisogno di JavaScript. Attivalo e apri di nuovo il link."},
+	}
 )
 
-func say(w http.ResponseWriter, r *http.Request, status int, what words) {
-	lang, text := "en", what.en
-	if first, _, _ := strings.Cut(r.Header.Get("Accept-Language"), ","); strings.HasPrefix(strings.ToLower(strings.TrimSpace(first)), "it") {
-		lang, text = "it", what.it
+func (w words) in(lang string) [2]string {
+	if lang == "it" {
+		return w.it
 	}
-	h := w.Header()
+	return w.en
+}
+
+// langOf is the language to answer in.
+func langOf(r *http.Request) string {
+	if first, _, _ := strings.Cut(r.Header.Get("Accept-Language"), ","); strings.HasPrefix(strings.ToLower(strings.TrimSpace(first)), "it") {
+		return "it"
+	}
+	return "en"
+}
+
+// private are the headers of a page of the door itself: nothing keeps it, finds it or shows it inside another.
+func private(h http.Header, lang, policy string) {
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Content-Language", lang)
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Robots-Tag", "noindex, nofollow")
+	h.Set("Content-Security-Policy", policy)
+}
+
+func say(w http.ResponseWriter, r *http.Request, status int, what words) {
+	lang := langOf(r)
+	text := what.in(lang)
+	private(w.Header(), lang, "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	if r.Method == http.MethodHead {
 		return

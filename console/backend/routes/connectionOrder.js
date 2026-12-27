@@ -6,7 +6,8 @@
  *   GET|PUT /api/connection-order/organization      owner or admin writes
  *   GET|PUT /api/connection-order/lines/:id         owner, admin or network_admin writes
  *   GET|PUT /api/connection-order/devices/:id       an administrator, or the device's owner when
- *                                                   members may choose and nothing is locked
+ *                                                   members may choose and nothing is locked;
+ *                                                   only read once it is given to another person
  *   GET|PUT /api/connection-order/me                the caller, when members may choose
  *   POST    /api/connection-order/preview           who would lose connectivity; writes nothing
  *
@@ -125,7 +126,8 @@ router.get('/devices/:id', async (req, res, next) => {
   try {
     const found = await visibleDevice(req);
     if (!found) return res.status(404).json({ error: 'no_such_device', code: 'no_such_device' });
-    const can = isAdmin(req) ? true : found.view.members_may_choose && !found.view.own.locked && !found.lineLocked;
+    const can =
+      isAdmin(req) || (found.view.members_may_choose && !found.given && !found.view.own.locked && !found.lineLocked);
     res.set('Cache-Control', 'no-store');
     return res.json({ ...found.view, can_edit: can, can_lock: isAdmin(req) });
   } catch (err) {

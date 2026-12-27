@@ -9,6 +9,11 @@ import { expectNoAxeViolations, renderUI } from '../test/harness';
 import AppConnectRoute from './AppConnectRoute';
 import SignedInApps from './SignedInApps';
 
+const logout = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', username: 'anna', role: 'user' }, logout })
+}));
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
@@ -130,7 +135,7 @@ describe('AppConnectRoute', () => {
   it('moves focus to the heading of the review when it appears', async () => {
     const user = userEvent.setup();
     await reachReview(user);
-    expect(screen.getByRole('heading', { name: /asking to sign in as you/i })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: /^Sign-in request$/ })).toHaveFocus();
   });
 
   it('takes the code from the address fragment, removes it, and still asks for it to be typed', async () => {
@@ -189,10 +194,21 @@ describe('AppConnectRoute', () => {
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', recovery_code: 'A1B2C-D3E4F' }]);
   });
 
+  it('says whose the device becomes, and lets somebody else sign in', async () => {
+    renderAt('/collega#code=ABCD-EFGH');
+    expect(await screen.findByText('The device will belong to anna.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Not you?' }));
+    expect(logout).toHaveBeenCalled();
+    // NeroID must not let the same person straight in again.
+    expect(sessionStorage.getItem('neronet-shared-sign-in-again')).toBe('1');
+    sessionStorage.clear();
+    expect(calls('/device/approve')).toHaveLength(0);
+  });
+
   it('denies without typing the code or any second factor', async () => {
     const user = userEvent.setup();
     await reachReview(user);
-    await user.click(screen.getByRole('button', { name: /^deny$/i }));
+    await user.click(screen.getByRole('button', { name: /^refuse$/i }));
     expect(await screen.findByRole('heading', { name: /you denied it/i })).toBeInTheDocument();
     expect(calls('/device/deny')).toEqual([{ user_code: 'abcd-efgh' }]);
   });
@@ -335,6 +351,6 @@ describe('SignedInApps', () => {
         )
       ).toBe(true)
     );
-    expect(await screen.findByText(/no neronet app is signed in/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^None$/)).toBeInTheDocument();
   });
 });

@@ -18,7 +18,10 @@ describe('Signed organization attribution preserves audit content integrity', ()
     for (const org of [orgA, orgB])
       await db.pool.query('INSERT INTO organizations(id,name,slug) VALUES($1,$1,$1)', [org]);
     app = createApp();
-    token = await issueConsoleTestToken((await db.pool.query("SELECT * FROM users WHERE id='usr-admin'")).rows[0]);
+    token = await issueConsoleTestToken({
+      ...(await db.pool.query("SELECT * FROM users WHERE id='usr-admin'")).rows[0],
+      compartment_access: 'root'
+    });
   });
   beforeEach(async () => {
     assert.equal((await db.pool.query('SELECT current_database() AS name')).rows[0].name, db.dbName);

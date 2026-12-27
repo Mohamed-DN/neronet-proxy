@@ -7,6 +7,7 @@ const { setupTestDatabase } = require('./helpers/db');
 const { startIdentityProvider } = require('./helpers/identityProvider');
 const { refreshCookie } = require('./helpers/refreshCookie');
 const { OWN_PASSWORD, OWN_PASSWORD_HASH } = require('./helpers/longStanding');
+const AlertService = require('../services/AlertService');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 
@@ -95,8 +96,8 @@ describe('the shared sign-in', () => {
       .post('/api/auth/oidc/callback')
       .set('Cookie', cookieOf(begun))
       .send({ organization_id: 'org-default', ...back });
-  async function signIn(sub, options) {
-    const begun = await start();
+  async function signIn(sub, options, said = { is_new: true }) {
+    const begun = await start(said);
     assert.equal(begun.status, 200, JSON.stringify(begun.body));
     return finish(begun, idp.authorize(begun.body.authUrl, sub, options));
   }
@@ -176,7 +177,10 @@ describe('the shared sign-in', () => {
       const { rows } = await query('SELECT client_secret, signing_keys FROM organization_oidc_configs');
       assert.ok(!rows[0].client_secret.includes(idp.clientSecret));
       assert.equal(rows[0].signing_keys.length, 1);
-      assert.deepEqual((await call('get', BASE)).body, { enabled: true, host: '127.0.0.1' });
+      assert.deepEqual((await call('get', BASE)).body, {
+        enabled: true,
+        host: new URL(idp.issuer).host
+      });
     });
   });
 
@@ -226,7 +230,7 @@ describe('the shared sign-in', () => {
 
     it('refuses another state, a code of somebody else, and either one twice', async () => {
       const sub = person([MEMBER]);
-      const [mine, theirs] = [await start(), await start()];
+      const [mine, theirs] = [await start({ is_new: true }), await start({ is_new: true })];
       const [me, them] = [idp.authorize(mine.body.authUrl, sub), idp.authorize(theirs.body.authUrl, sub)];
       assert.equal((await finish(mine, { ...me, state: them.state })).status, 401);
       assert.equal((await finish(mine, them)).status, 401);
@@ -415,6 +419,34 @@ describe('the shared sign-in', () => {
       }
     });
 
+    it('asks who comes for the first time whether they are new, while somebody here has not connected their account', async () => {
+      const sub = person([MEMBER], 'Greta@people.test');
+      const ended = idp.revoked?.length;
+      const asked = await signIn(sub, undefined, {});
+      assert.deepEqual([asked.status, asked.body.code], [401, 'first_time']);
+      assert.equal(await roleOf(sub), undefined, 'no account was made');
+      if (ended !== undefined) assert.ok(idp.revoked.length > ended, 'and the session there is over');
+      assert.equal((await signIn(sub)).status, 200);
+      assert.equal((await signIn(sub, undefined, {})).status, 200, 'asked once');
+    });
+
+    it('takes the plain name while it is free, whatever its letters, and no name of an office', async () => {
+      const nameOf = async (sub) =>
+        (await query('SELECT username FROM users WHERE oidc_sub = $1', [sub])).rows[0].username;
+      const come = async (email, called) => {
+        const sub = person([MEMBER], email);
+        assert.equal((await signIn(sub, { tamper: { claims: { preferred_username: called } } })).status, 200);
+        return nameOf(sub);
+      };
+      assert.equal(await come('nina@people.test'), 'nina');
+      assert.match(await come('Nina@other.test'), /^Nina-[0-9a-f]{4}$/);
+      assert.match(await come('admin@people.test'), /^admin-[0-9a-f]{4}$/);
+      assert.match(await come('al@people.test'), /^al-[0-9a-f]{4}$/);
+      assert.equal(await come('e.moretti@people.test', 'livia@neroid.test'), 'livia', 'called as in NeroID');
+      assert.equal(await come('e.rossi@people.test', 'Livia@neroid.test'), 'e.rossi', 'that one is taken');
+      assert.match(await come('livia@people.test', 'admin@neroid.test'), /^admin-[0-9a-f]{4}$/);
+    });
+
     it('goes on for a quarter of an hour without the provider, and not longer', async () => {
       const sub = person([MEMBER]);
       let session = await signIn(sub);
@@ -428,6 +460,7 @@ describe('the shared sign-in', () => {
       await good(10);
       session = await refresh(session);
       assert.equal(session.status, 200);
+      assert.ok(Math.abs(session.body.lasts - 5 * 60) < 5, 'and the page is told');
       const { exp } = JSON.parse(Buffer.from(session.body.token.split('.')[1], 'base64url'));
       assert.ok(Math.abs(exp - Date.now() / 1000 - 5 * 60) < 5, 'the access token ends with the quarter of an hour');
       await good(16);
@@ -461,6 +494,8 @@ describe('the shared sign-in', () => {
     it('waits for an administrator when the key is a new one', async () => {
       const sub = person([MEMBER]);
       let session = await signIn(sub);
+      const second = person([MEMBER]);
+      const signInBefore = await signIn(second);
       const { kid } = idp.changeKey();
       const refused = await signIn(sub);
       assert.deepEqual([refused.status, refused.body.code], [401, 'new_key']);
@@ -469,6 +504,14 @@ describe('the shared sign-in', () => {
       const state = (await call('get', `${BASE}/connection`, boss.body.token)).body;
       assert.equal(state.trouble, 'new_key');
       assert.ok(!state.keys.some((k) => k.kid === kid));
+      // After it the person reads the reason, and not that NeroID could not be reached.
+      await query(
+        `UPDATE provider_sign_ins SET confirmed_at = NOW() - INTERVAL '16 minutes'
+          WHERE user_id = (SELECT id FROM users WHERE oidc_sub = $1) AND ended_at IS NULL`,
+        [second]
+      );
+      const ended = await refresh(signInBefore);
+      assert.deepEqual([ended.status, ended.body.code], [401, 'new_key']);
 
       const shown = await call('post', `${BASE}/connection/look`, boss.body.token, { issuer_url: idp.issuer });
       const accept = (keys) =>
@@ -522,7 +565,26 @@ describe('the shared sign-in', () => {
       await setting({ enabled: false });
       assert.equal((await local('carla')).status, 200);
       assert.equal((await refresh(again)).status, 401);
+
+      // A no from there outlasts the connection being off, and the page says whose it is.
+      const mark = (value) => query(`UPDATE users SET provider_refused_at = ${value} WHERE id = 'carla'`);
+      const inside = await localSignIn('carla');
+      await mark('NOW()');
+      const closed = await local('carla');
+      assert.deepEqual([closed.status, closed.body.code], [403, 'blocked_there']);
+      assert.equal((await refresh(inside)).body.code, 'blocked_there');
+      assert.equal((await call('get', `${BASE}/connection`, boss.body.token)).body.people_refused, 1);
+      await mark('NULL');
       await setting({ enabled: true });
+
+      // Only she is told that her account has a second way in now.
+      const told = (await query(AlertService.OPEN, [true, AlertService.EXIT_ROLES])).rows.filter(
+        (f) => f.kind === 'connected'
+      );
+      assert.deepEqual(
+        told.map((f) => f.about),
+        ['carla']
+      );
     });
 
     it('gives the role back when it is disconnected, and ends what came through', async () => {
@@ -589,6 +651,26 @@ describe('the shared sign-in', () => {
       const again = await localSignIn('fabio');
       await setting({ linked_use_password: false });
       assert.equal((await lock(again)).status, 401);
+    });
+
+    it('leaves no password to somebody who has no access there any more', async () => {
+      await account('gino', { orgRole: 'member' });
+      const sub = person([MEMBER]);
+      assert.equal((await connect((await localSignIn('gino')).body.token, sub)).status, 200);
+      await setting({ linked_use_password: true });
+      const [inside, shared] = [await localSignIn('gino'), await signIn(sub)];
+      assert.equal(inside.status, 200);
+
+      idp.people.get(sub).groups = [];
+      assert.equal((await refresh(shared)).status, 401);
+      assert.deepEqual([(await local('gino')).status, (await local('gino')).body.code], [403, 'use_shared_sign_in']);
+      assert.equal((await refresh(inside)).status, 401, 'nor one from before');
+      assert.equal((await signIn(sub)).body.code, 'no_access');
+
+      idp.people.get(sub).groups = [MEMBER];
+      assert.equal((await signIn(sub)).status, 200);
+      assert.equal((await local('gino')).status, 200);
+      await setting({ linked_use_password: false });
     });
 
     it('is not left by somebody the provider has blocked, nor without asking it', async () => {

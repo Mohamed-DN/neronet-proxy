@@ -9,7 +9,7 @@ import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
 import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
 
-// The organisation card and the device card talk to /api/connection-order. The server resolves
+// The organization card and the device card talk to /api/connection-order. The server resolves
 // the effective order; these tests check what the console shows and what it sends.
 
 function json(body: unknown, status = 200) {
@@ -74,7 +74,7 @@ function inClient(ui: React.ReactElement) {
 describe('ConnectionOrderCard (Settings)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('says what the organisation tries first and where that comes from, and passes axe', async () => {
+  it('says what the organization tries first and where that comes from, and passes axe', async () => {
     stub((url) => (url === '/api/connection-order/organization' ? json(ORG) : undefined));
     const { container } = inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
     expect(await screen.findByText('WireGuard, then port 443, then AmneziaWG (Automatic)')).toBeInTheDocument();
@@ -93,7 +93,7 @@ describe('ConnectionOrderCard (Settings)', () => {
     await screen.findByText(/, then /);
     await u.click(screen.getByRole('radio', { name: 'Custom' }));
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const preview = calls.find((c) => c.url === '/api/connection-order/preview');
     expect(preview?.body).toEqual({
@@ -123,9 +123,9 @@ describe('ConnectionOrderCard (Settings)', () => {
     inClient(<ConnectionOrderCard user={{ role: 'user', org_role: 'member' }} />);
     await screen.findByText(/, then /);
     expect(screen.getByRole('switch', { name: 'People can choose' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save: Connection order' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Only the organisation owner or an administrator can change the connection order.')
+      screen.getByText('Only the organization owner or an administrator can change the connection order.')
     ).toBeInTheDocument();
   });
 
@@ -162,7 +162,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     await u.click(screen.getByRole('radio', { name: 'Custom' }));
     expect(screen.queryByRole('switch', { name: 'Use AmneziaWG' })).not.toBeInTheDocument();
     await u.click(screen.getByRole('switch', { name: 'Force only the first' }));
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
         order: ['wireguard-wss', 'wireguard'],
@@ -202,7 +202,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     );
     inClient(<DeviceConnectionOrderCard device={phone} />);
     await screen.findByText(/^WireGuard \(/);
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save: Connection order' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Lock this setting' })).not.toBeInTheDocument();
     expect(screen.getAllByText(/An administrator locked this setting/).length).toBeGreaterThan(0);
   });

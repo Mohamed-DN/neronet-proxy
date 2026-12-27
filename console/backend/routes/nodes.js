@@ -32,7 +32,9 @@ const NodeLive = require('../services/NodeLive');
 const ProbeService = require('../services/ProbeService');
 const DeviceAdmission = require('../services/DeviceAdmission');
 const KeyRotation = require('../services/KeyRotation');
+const RouterPort = require('../services/RouterPort');
 const ModuleLoader = require('../services/ModuleLoader');
+const { IS_A_PASS } = require('../services/Passes');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -133,6 +135,8 @@ async function formatNode(row, telemetry, viewer) {
       : {}),
     organization_id: row.organization_id || 'org-default',
     compartment_id: row.compartment_id || null,
+    // A pass for a visitor (ADR 0090): when it ends. Null for every other device.
+    pass_ends_at: row.pass_ends_at || null,
     name: row.name,
     public_key: row.public_key,
     overlay_ipv4: row.overlay_ipv4,
@@ -210,6 +214,7 @@ async function formatNode(row, telemetry, viewer) {
     // Whether its tunnels can combine X25519 with ML-KEM (ADR 0050).
     hybrid_handshake: (row.node_capabilities || []).includes('hybrid-kex-v1'),
     lan_wakes: (row.node_capabilities || []).includes('lan-wake-v1'),
+    router_port: RouterPort.view(row),
     profile_gateway_endpoint: row.profile_gateway_endpoint || null,
     is_profile_gateway: Boolean(row.profile_gateway_endpoint),
     is_default_profile_gateway: Boolean(row.profile_gateway_endpoint && row.is_default_profile_gateway),
@@ -264,11 +269,36 @@ function verifyNodeAccess(node, user, isMutating = false) {
 
   // Regular member can only access their own node
   if (node.user_id === user.id) {
+    if (isMutating && DevicePersonService.givenToAnother(node, user)) {
+      return { error: 403, message: 'This device belongs to another person now: an administrator can change it' };
+    }
     return { ok: true };
   }
 
   return { error: 404, message: 'Node not found' };
 }
+
+/** What may still be done with a pass (ADR 0090): it is renamed, looked at, blocked and removed. */
+function fitsAPass({ method, path, body }) {
+  if (method === 'DELETE') return path === '/';
+  if (method === 'PUT') return path === '/' && Object.keys(body || {}).every((field) => field === 'name');
+  if (path === '/action') return ['ping', 'quarantine', 'lift_quarantine'].includes(body?.action);
+  return ['/probe', '/revoke', '/quarantine', '/unquarantine'].includes(path);
+}
+
+router.use('/:id', async (req, res, next) => {
+  try {
+    if (['GET', 'HEAD'].includes(req.method) || fitsAPass(req)) return next();
+    const { rows } = await getPgPool().query('SELECT * FROM nodes WHERE id = $1 AND pass_ends_at IS NOT NULL', [
+      req.params.id
+    ]);
+    // Whoever may not know of the device gets the answer of the route.
+    if (rows.length === 0 || !verifyNodeAccess(rows[0], req.user, true).ok) return next();
+    return res.status(409).json(IS_A_PASS);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // 1. List Nodes (Scoped by Super-Admin, Organization, vs Regular Member)
 router.get('/', async (req, res, next) => {
@@ -572,11 +602,17 @@ router.put('/:id/person', async (req, res, next) => {
     const existing = await deviceForPerson(req, res);
     if (!existing) return;
 
-    const userId = (req.body || {}).user_id;
-    if (userId !== null && (typeof userId !== 'string' || !userId)) {
-      return res.status(400).json({ error: 'user_id is required (null means nobody)' });
+    const { user_id: userId, signed_in: signedIn = false } = req.body || {};
+    if (
+      (userId !== null && (typeof userId !== 'string' || !userId)) ||
+      typeof signedIn !== 'boolean' ||
+      (signedIn && userId !== null)
+    ) {
+      return res
+        .status(400)
+        .json({ error: 'user_id is required (null means nobody, or whoever signs in on it with signed_in: true)' });
     }
-    if (!(await DevicePersonService.assign(existing.id, existing.organization_id, userId))) {
+    if (!(await DevicePersonService.assign(existing.id, existing.organization_id, userId, { signedIn }))) {
       return res.status(400).json({ error: "the person must be an active member of the device's organisation" });
     }
     await logAuditEvent({
@@ -589,9 +625,11 @@ router.put('/:id/person', async (req, res, next) => {
       targetType: 'node',
       message: userId
         ? `${req.user.username} named ${userId} as the person of ${existing.id}`
-        : `${req.user.username} removed the person of ${existing.id}`,
+        : signedIn
+          ? `${req.user.username} left the person of ${existing.id} to who signs in on it`
+          : `${req.user.username} made ${existing.id} nobody's`,
       ipAddress: req.ip,
-      metadata: { previous: existing.person_user_id, current: userId }
+      metadata: { previous: existing.person_user_id, current: userId, signed_in: signedIn }
     });
     return res.status(200).json({ node_id: existing.id, person_user_id: userId });
   } catch (err) {
@@ -814,6 +852,11 @@ function deleteNodeRow(id) {
   );
 }
 
+/** What a removal event says of the device; where it was cannot be read once the row is gone. */
+function deletedNode({ id, name, user_id, organization_id, compartment_id }) {
+  return { id, name, user_id, organization_id: organization_id || 'org-default', compartment_id };
+}
+
 /** Lifting a quarantine does not admit a held device: that takes POST /:id/approve. */
 function refuseHeld(node, res) {
   if (!DeviceAdmission.heldOnly(node)) return false;
@@ -918,7 +961,7 @@ router.delete('/:id', async (req, res, next) => {
       ipAddress: req.ip
     });
 
-    await broadcastNodeEvent('NODE_DELETE', { id: req.params.id, name: node.name, user_id: node.user_id }, req.user);
+    await broadcastNodeEvent('NODE_DELETE', deletedNode(node), req.user);
 
     return res.status(200).json({ success: true, message: 'Node revoked successfully' });
   } catch (err) {
@@ -961,7 +1004,7 @@ router.post('/:id/revoke', async (req, res, next) => {
       ipAddress: req.ip
     });
 
-    await broadcastNodeEvent('NODE_DELETE', { id: req.params.id, name: node.name, user_id: node.user_id }, req.user);
+    await broadcastNodeEvent('NODE_DELETE', deletedNode(node), req.user);
 
     return res.status(200).json({ success: true, message: 'Node revoked successfully' });
   } catch (err) {
@@ -1033,6 +1076,21 @@ router.put('/:id/key-expiry', async (req, res, next) => {
     if (err instanceof DeviceAdmission.AdmissionError) {
       return res.status(err.status).json({ error: err.message, code: err.code });
     }
+    next(err);
+  }
+});
+
+// Whether the device asks its home router to open its WireGuard port (ADR 0083).
+router.put('/:id/router-port', async (req, res, next) => {
+  try {
+    const node = await nodeToAdminister(req, res);
+    if (!node) return;
+    const updated = await RouterPort.choose(node, req.body?.on, req.user, req.ip);
+    const view = await formatNode(updated, undefined, req.user);
+    await broadcastNodeEvent('NODE_UPDATE', view, req.user);
+    return res.json({ node: view });
+  } catch (err) {
+    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
 });

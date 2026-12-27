@@ -308,12 +308,12 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     // Click Reject Request
-    const rejectBtn = screen.getByRole('button', { name: /reject the request/i });
+    const rejectBtn = screen.getByRole('button', { name: /refuse the request/i });
     await user.click(rejectBtn);
-    await user.click(await screen.findByRole('button', { name: /reject the request/i }));
+    await user.click(await screen.findByRole('button', { name: /refuse the request/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Rejected/i)).toBeInTheDocument();
+      expect(screen.getByText(/Refused/i)).toBeInTheDocument();
     });
   });
 
@@ -423,8 +423,8 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     renderNuke(['/nuke?tab=countdown']);
 
     // Another administrator may have set it, or replaced it.
-    expect(await screen.findByText(/^Set by second_admin, .*2026/)).toBeInTheDocument();
-    expect(screen.getByText(/everything is erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Set by second_admin, .*\d{2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText(/everything is erased on .*\d{2}:\d{2}/)).toBeInTheDocument();
 
     // Nothing on the page may state, in the operator's name, that no legal order was received.
     expect(screen.queryByText(/Transparency signal|Valid signature|SUBPOENAS|WARRANT CANARY/i)).toBeNull();
@@ -456,10 +456,10 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await waitFor(() => expect(screen.getByText('org-shred-target')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /reject the request/i }));
+    await user.click(screen.getByRole('button', { name: /refuse the request/i }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Reject this erasure request?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Refuse this erasure request?')).toBeInTheDocument();
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
@@ -534,7 +534,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       });
       renderNuke();
       await user.click(await screen.findByRole('tab', { name: /conto alla rovescia/i }));
-      await user.click(screen.getByRole('button', { name: /cancella tutti i dati ora/i }));
+      await user.click(screen.getByRole('button', { name: /cancella tutti i dati/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).queryByPlaceholderText('DESTROY EVERYTHING PERMANENTLY')).toBeNull();
       await user.type(within(dialog).getByPlaceholderText('CANCELLA TUTTO PER SEMPRE'), 'CANCELLA TUTTO PER SEMPRE');
@@ -563,7 +563,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await user.click(await screen.findByRole('tab', { name: /Countdown/i }));
-    await user.click(screen.getByRole('button', { name: /Erase all data now/i }));
+    await user.click(screen.getByRole('button', { name: /erase all data/i }));
 
     const dialog = await screen.findByRole('dialog');
     await user.type(

@@ -146,7 +146,7 @@ function buildNoiseJsonProfile({
       overlay_ipv6: overlayIpv6
     },
     control_plane: {
-      url: config.CONTROL_PLANE_URL || 'https://neronet.darknero.com/v4/control',
+      url: config.CONTROL_PLANE_URL || 'https://neronet.example.org/v4/control',
       auth_token: authToken || `svrn-tok-${crypto.randomBytes(16).toString('hex')}`
     },
     crypto: {

@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
-import { KeyRound, List, Lock, Network, Plus, Search, ShieldAlert } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { History, KeyRound, List, Lock, Network, Plus, Route, Search, ShieldAlert } from 'lucide-react';
 
+import AuthContext from '../../context/AuthContext';
+import { mayDecideAccess } from '../../services/roles';
 import { because, refusedSecret } from '../../services/because';
 import { PageFrame } from '../PageFrame';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
@@ -60,6 +62,8 @@ import {
   stateLabelKey
 } from './mesh/MeshInspector';
 import { RouteSample } from './mesh/RouteMap';
+import { usePast } from './mesh/usePast';
+import { usePrivacy } from '../../services/queries/privacy';
 import { isStopped, routesFrom, wayId, waysToDraw } from './mesh/routes';
 import { EditorPanel, MapEditorBar } from './mapEditor/MapEditorBar';
 import { toEditorLines } from './mapEditor/editorModel';
@@ -70,6 +74,13 @@ import { buildTransit, type StationStatusKind } from './transitModel';
 import { drawTransit } from './transitDrawing';
 import './TopologyRoute.css';
 import { Hint } from '../../ui/Hint';
+import type { ReachMark } from './mesh/Reach';
+
+const Reach = lazy(() => import('./mesh/Reach'));
+
+// Read only when somebody looks back (ADR 0094).
+const PastSign = lazy(() => import('./mesh/PastBar').then((module) => ({ default: module.PastSign })));
+const PastBar = lazy(() => import('./mesh/PastBar').then((module) => ({ default: module.PastBar })));
 
 export type ViewMode = 'CANVAS' | 'LIST';
 export type { GroupBy } from './topologyGraph';
@@ -105,7 +116,7 @@ export function TopologyRoute() {
   const deleteRule = useDeleteAclRule();
 
   const size = useLayoutSize();
-  const [viewMode, setViewMode] = useState<ViewMode>('CANVAS');
+  const [chosenView, setViewMode] = useState<ViewMode>('CANVAS');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeResult, setActiveResult] = useState(0);
@@ -114,6 +125,21 @@ export function TopologyRoute() {
   const [statusFilter, setStatusFilter] = useState<StationStatusKind | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<SelectedLink | null>(null);
+
+  // "Gets through?" (ADR 0093): the person and the service stand in the address, and what they concern on the map.
+  const [params, setParams] = useSearchParams();
+  const mayReach = mayDecideAccess(useContext(AuthContext)?.user ?? null);
+  const reachOpen = mayReach && (params.has('person') || params.has('service'));
+  const [reach, setReach] = useState<ReachMark | null>(null);
+  const toggleReach = () => {
+    const next = new URLSearchParams(params);
+    // The question is about now, so it leaves the past.
+    next.delete('at');
+    next.delete('service');
+    if (reachOpen && !isPast) next.delete('person');
+    else next.set('person', '');
+    setParams(next);
+  };
 
   const [linkActionError, setLinkActionError] = useState<string | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
@@ -131,7 +157,7 @@ export function TopologyRoute() {
   const labelOf = useCompartmentLabel();
   const rawNodes = topology?.nodes ?? EMPTY_NODES;
   // The default sub-network's database name never reaches the legend, map, table or detail panel.
-  const nodes = useMemo(
+  const liveNodes = useMemo(
     () =>
       rawNodes.map((node) =>
         isDefaultCompartment({ name: node.compartment_name })
@@ -140,15 +166,15 @@ export function TopologyRoute() {
       ),
     [rawNodes, labelOf]
   );
-  const links = topology?.links ?? EMPTY_LINKS;
+  const liveLinks = topology?.links ?? EMPTY_LINKS;
   const compartments = compartmentsQuery.data ?? EMPTY_COMPARTMENTS;
   const aclRules = aclRulesQuery.data?.rules ?? EMPTY_RULES;
   // "Now" is when the data arrived, so ages and states do not tick between refreshes.
   const now = topologyQuery.dataUpdatedAt || 0;
 
   const isUnlocked = useMemo(
-    () => nodes.some((n) => n.is_ghost_vault) || compartments.some((c) => c.is_hidden),
-    [nodes, compartments]
+    () => liveNodes.some((n) => n.is_ghost_vault) || compartments.some((c) => c.is_hidden),
+    [liveNodes, compartments]
   );
 
   // "Modifica la mappa": the same editor as the overview, drawn here as a list of lines and
@@ -162,16 +188,38 @@ export function TopologyRoute() {
   const editorLines = useMemo(
     () =>
       toEditorLines(
-        buildTransit(nodes, now, {
+        buildTransit(liveNodes, now, {
           noSubnetLabel: editorNoLine,
           shareHubs: false,
           compartments: editorCompartments,
           includeEmpty: true
         }).lines
       ),
-    [nodes, now, editorNoLine, editorCompartments]
+    [liveNodes, now, editorNoLine, editorCompartments]
   );
   const editor = useMapEditor(editorLines);
+
+  // A moment of the past: the devices and lines of today with the states of then. Which devices were connected to each
+  // other is not known for it, so no connection is drawn, and nothing can be changed.
+  const past = usePast();
+  // Turned off on the Privacy page for everybody, an address with a moment in it shows the present.
+  const pastOff = usePrivacy().data?.show_past === false;
+  const pastAt = editor.active || pastOff ? null : past.at;
+  const isPast = pastAt !== null;
+  const viewMode = isPast ? 'CANVAS' : chosenView;
+  const nodes = useMemo<TopologyNode[]>(
+    () =>
+      isPast
+        ? liveNodes.map((node) => ({ ...node, past_state: past.states?.get(node.id) ?? 'unmeasured' }))
+        : liveNodes,
+    [isPast, liveNodes, past.states]
+  );
+  const links = isPast ? EMPTY_LINKS : liveLinks;
+  const pastButton = useRef<HTMLButtonElement>(null);
+  const backToNow = () => {
+    past.close();
+    pastButton.current?.focus({ preventScroll: true });
+  };
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
 
   // --- What is drawn: one line per group, one stop per device --------------------
@@ -205,11 +253,12 @@ export function TopologyRoute() {
         noSubnetLabel: otherLabel,
         // A gateway several lines share is drawn once, only where the lines are sub-networks.
         shareHubs: byLine && nodes.length <= COLLAPSE_ABOVE[size] && (nodes.length > RING_MAX || editor.active),
-        links,
+        // Only which gateway serves which lines, as today: the map keeps its shape in the past.
+        links: liveLinks,
         compartments: byLine ? editorCompartments : undefined,
         includeEmpty: editor.active
       }),
-    [grouped, now, otherLabel, byLine, nodes.length, size, links, editorCompartments, editor.active]
+    [grouped, now, otherLabel, byLine, nodes.length, size, liveLinks, editorCompartments, editor.active]
   );
   const lineOf = useMemo(
     () => new Map(model.lines.flatMap((line) => line.stations.map((station) => [station.id, line.key] as const))),
@@ -246,7 +295,7 @@ export function TopologyRoute() {
           [
             station.name,
             t(`kind.${station.role === 'device' ? nodeKind(nodeById.get(station.id)!) : 'gateway'}`),
-            statusWord(station.status)
+            nodeById.get(station.id)?.past_state === 'absent' ? t('past.absent') : statusWord(station.status)
           ].join(', ')
       },
       { collapsed, keepEmpty: editor.active }
@@ -268,14 +317,19 @@ export function TopologyRoute() {
   const statusOf = (node: TopologyNode): StationStatusKind => STATE_STATION[stateOf.get(node.id) ?? 'unmeasured'];
   const statusCounts = STATUS_ORDER.map((status) => ({
     status,
-    count: nodes.filter((node) => statusOf(node) === status).length
+    count: nodes.filter((node) => node.past_state !== 'absent' && statusOf(node) === status).length
   })).filter(({ count }) => count > 0);
   // A state nobody is in any more stops filtering by itself.
   const onlyStatus =
     statusCounts.length > 1 && statusCounts.some((s) => s.status === statusFilter) ? statusFilter : null;
   const faint = new Set(
     nodes
-      .filter((node) => (query && !matchIds.has(node.id)) || (onlyStatus && statusOf(node) !== onlyStatus))
+      .filter(
+        (node) =>
+          node.past_state === 'absent' ||
+          (query && !matchIds.has(node.id)) ||
+          (onlyStatus && statusOf(node) !== onlyStatus)
+      )
       .map((node) => node.id)
   );
   // On a map of one stop per line, a line steps back when none of its devices is asked for.
@@ -322,8 +376,10 @@ export function TopologyRoute() {
               branches.flatMap((branch) => branch.stops.filter((s) => s.state === 'relayed').map((s) => s.node.id))
             )
           }
-        : undefined,
-    [selectedNodeId, branches, editor.active, t]
+        : reach && !selectedLink && !editor.active
+          ? { id: reach.from, stopped: new Set(reach.closed ? [reach.to] : []), stoppedLabel: t('route.stopped') }
+          : undefined,
+    [selectedNodeId, selectedLink, branches, reach, editor.active, t]
   );
   const isSelectedLink = (link: TopologyLink) =>
     Boolean(
@@ -404,7 +460,11 @@ export function TopologyRoute() {
     setLinkActionError(null);
     setLinkNotice(null);
   }, []);
-  const selectedWay = selectedLink ? wayId(selectedLink.source, selectedLink.target) : undefined;
+  const selectedWay = selectedLink
+    ? wayId(selectedLink.source, selectedLink.target)
+    : reach && !selectedNodeId
+      ? wayId(reach.from, reach.to)
+      : undefined;
   const openWay = (id: string) => {
     const link = links.find((candidate) => wayId(candidate.source, candidate.target) === id);
     if (link) selectLink(link);
@@ -686,28 +746,71 @@ export function TopologyRoute() {
           title={t('title')}
           hint={t('description')}
           actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {!(topologyQuery.isSuccess && noNodesAtAll) && !editor.active && <MapEditorBar api={editor} />}
+            <div className="flex flex-wrap items-center gap-2 max-sm:[&_button:not([data-hint])_svg]:hidden">
               {!(topologyQuery.isSuccess && noNodesAtAll) && (
                 <>
-                  <Button
-                    variant={viewMode === 'CANVAS' ? 'primary' : 'secondary'}
-                    size="sm"
-                    icon={Network}
-                    aria-pressed={viewMode === 'CANVAS'}
-                    onClick={() => setViewMode('CANVAS')}
-                  >
-                    {t('view.canvasMode')}
-                  </Button>
-                  <Button
-                    variant={viewMode === 'LIST' ? 'primary' : 'secondary'}
-                    size="sm"
-                    icon={List}
-                    aria-pressed={viewMode === 'LIST'}
-                    onClick={() => setViewMode('LIST')}
-                  >
-                    {t('view.listMode')}
-                  </Button>
+                  <span className="mr-2 inline-flex items-center gap-1 max-md:w-full">
+                    <span
+                      role="group"
+                      aria-label={t('views')}
+                      className="inline-flex gap-1 rounded-control bg-surface-sunken p-1"
+                    >
+                      <Button
+                        variant={viewMode === 'CANVAS' && !isPast ? 'primary' : 'ghost'}
+                        size="sm"
+                        icon={Network}
+                        aria-pressed={viewMode === 'CANVAS' && !isPast}
+                        onClick={() => {
+                          setViewMode('CANVAS');
+                          if (isPast) past.close();
+                        }}
+                      >
+                        {t('view.canvasMode')}
+                      </Button>
+                      <Button
+                        variant={viewMode === 'LIST' ? 'primary' : 'ghost'}
+                        size="sm"
+                        icon={List}
+                        aria-pressed={viewMode === 'LIST'}
+                        onClick={() => {
+                          setViewMode('LIST');
+                          if (isPast) past.close();
+                        }}
+                      >
+                        {t('view.listMode')}
+                      </Button>
+                      {!editor.active && !pastOff && (
+                        <Button
+                          ref={pastButton}
+                          variant={isPast ? 'primary' : 'ghost'}
+                          size="sm"
+                          icon={History}
+                          aria-pressed={isPast}
+                          onClick={() => {
+                            setViewMode('CANVAS');
+                            clearSelection();
+                            if (isPast) past.close();
+                            else past.open();
+                          }}
+                        >
+                          {t('past.button')}
+                        </Button>
+                      )}
+                    </span>
+                    {!editor.active && !pastOff && <Hint about={t('past.button')}>{t('past.hint')}</Hint>}
+                  </span>
+                  {!editor.active && !isPast && <MapEditorBar api={editor} short />}
+                  {mayReach && (
+                    <Button
+                      variant={reachOpen && !isPast ? 'primary' : 'secondary'}
+                      size="sm"
+                      icon={Route}
+                      aria-expanded={reachOpen && !isPast}
+                      onClick={toggleReach}
+                    >
+                      {t('reach')}
+                    </Button>
+                  )}
                 </>
               )}
               {isUnlocked ? (
@@ -738,7 +841,13 @@ export function TopologyRoute() {
           }
         />
 
-        {topology?.policy_is_open && (
+        {reachOpen && !isPast && (
+          <Suspense fallback={<Skeleton lines={3} />}>
+            <Reach onMark={setReach} />
+          </Suspense>
+        )}
+
+        {topology?.policy_is_open && !isPast && (
           <div className="mesh-summary">
             <details className="mesh-policy-disclosure">
               <summary>
@@ -852,7 +961,12 @@ export function TopologyRoute() {
               <span className="mesh-toolbar-end">{isUnlocked ? t('vault.unlockedBadge') : t('vault.lockedBadge')}</span>
             </div>
             <div className="mesh-workspace">
-              <div className="mesh-map-panel" ref={mapRef}>
+              <div className="mesh-map-panel" data-past={isPast || undefined} ref={mapRef}>
+                {isPast && (
+                  <Suspense>
+                    <PastSign at={pastAt} onNow={backToNow} />
+                  </Suspense>
+                )}
                 {statusCounts.length > 0 && (
                   <ul aria-label={t('legend.states')} className="mesh-key mesh-key--states">
                     {statusCounts.map(({ status, count }) => {
@@ -895,7 +1009,7 @@ export function TopologyRoute() {
                     picked={picked}
                     faint={faint}
                     label={t('title')}
-                    help={t('mirror.help')}
+                    help={isPast ? undefined : t('mirror.help')}
                   />
                 ) : (
                   <TransitMap
@@ -906,11 +1020,24 @@ export function TopologyRoute() {
                     picked={picked}
                     faint={faint}
                     ways={small ? { ways, selected: selectedWay, onOpen: openWay } : undefined}
+                    still={isPast}
                     label={t('title')}
-                    help={t('mirror.help')}
+                    help={isPast ? undefined : t('mirror.help')}
                   />
                 )}
-                {small && (selectedNode || selectedLinkData) && (
+                {isPast && (
+                  <Suspense>
+                    <PastBar
+                      at={pastAt}
+                      onMove={past.move}
+                      onStates={past.setStates}
+                      nodes={liveNodes}
+                      picked={selectedNode}
+                      onEveryDevice={clearSelection}
+                    />
+                  </Suspense>
+                )}
+                {small && !isPast && (selectedNode || selectedLinkData) && (
                   // Only where the details open under the map (see TopologyRoute.css).
                   <div className="mesh-picked">
                     <span className="min-w-0 truncate font-bold">
@@ -928,7 +1055,7 @@ export function TopologyRoute() {
                   </div>
                 )}
                 {collapsed && <p className="mesh-note">{t('line.collapsed')}</p>}
-                {single && (
+                {single && !isPast && (
                   <div className="mesh-single" role="note">
                     <p className="mesh-single-title">{t('single.title')}</p>
                     <p>{t('single.body')}</p>
@@ -960,7 +1087,7 @@ export function TopologyRoute() {
                     </ul>
                   </>
                 )}
-                {!single && !collapsed && !selectedNode && !selectedLink && (
+                {!isPast && !single && !collapsed && !selectedNode && !selectedLink && (
                   <p className="mesh-note flex items-center gap-1">
                     {t('canvas.pick')}
                     <Hint about={t('canvas.pick')}>{t(crowded ? 'canvas.hintMany' : 'canvas.hint')}</Hint>
@@ -968,7 +1095,7 @@ export function TopologyRoute() {
                 )}
               </div>
 
-              {(selectedLink && selectedLinkData) || selectedNode ? (
+              {!isPast && ((selectedLink && selectedLinkData) || selectedNode) ? (
                 <InspectorFrame
                   subject={selectedLink ? `${selectedLink.source} ${selectedLink.target}` : (selectedNodeId ?? '')}
                   stayOnMap={small}
@@ -1012,7 +1139,7 @@ export function TopologyRoute() {
         )}
 
         <ConfirmDialog
-          open={blockConfirmOpen}
+          open={blockConfirmOpen && !isPast}
           onOpenChange={setBlockConfirmOpen}
           title={t('canvas.confirmTitle')}
           description={t('canvas.confirmBody')}

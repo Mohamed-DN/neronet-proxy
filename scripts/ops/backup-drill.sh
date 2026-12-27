@@ -49,7 +49,7 @@ reenrol_count() {
   for service in $NERONET_NODE_SERVICES; do
     # shellcheck disable=SC2086
     $COMPOSE --profile nodes logs --no-color "$service"
-  done | awk '/Re-enrolled after the control plane lost this node/ { n++ } END { print n+0 }'
+  done | awk '/Re-enrolled after the control plane lost this node|Proved this node.s key to the control plane again/ { n++ } END { print n+0 }'
 }
 tool() {
   # shellcheck disable=SC2086
@@ -95,6 +95,8 @@ source_epochs=$(database "$epochs_query")
 seen_query="SELECT string_agg(format('INSERT INTO server_alive (seen_at) VALUES (%L);', seen_at), ' ') FROM server_alive"
 source_seen=$(database "$seen_query")
 [ -n "$source_seen" ] || die "the server has not noted that it runs"
+# A restore ends what is open, such as sign-ins. Ended here first, it is the same on both sides of the comparison.
+tool --entrypoint psql backup-restore -X -q -v ON_ERROR_STOP=1 -f /usr/local/share/neronet-backup/closed-since.sql
 before_manifest=$(mktemp)
 before=$(digest_hash "$before_manifest")
 before_constraints=$(mktemp)

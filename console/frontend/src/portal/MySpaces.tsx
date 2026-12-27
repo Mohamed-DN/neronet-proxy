@@ -15,7 +15,17 @@ import {
   type SpaceOffer
 } from '../services/queries/spaces';
 import { useMyServices } from '../services/queries/services';
-import { NAME, failureText, spaceAddress, spaceRefusal, spaceSize, usedOf, wholeGib } from '../services/spaceWords';
+import {
+  NAME,
+  failureText,
+  freeGib,
+  nameFor,
+  spaceAddress,
+  spaceRefusal,
+  spaceSize,
+  usedOf,
+  wholeGib
+} from '../services/spaceWords';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
@@ -38,7 +48,15 @@ function Problem({ error }: { error: unknown }) {
   );
 }
 
-function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose: () => void }) {
+function AskDialog({
+  offers,
+  spaces,
+  onClose
+}: {
+  offers: readonly SpaceOffer[];
+  spaces: readonly MySpace[];
+  onClose: () => void;
+}) {
   const { t, i18n } = useTranslation('spaces');
   const { user } = useAuth();
   const { notify } = useToast();
@@ -46,8 +64,9 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
   const ask = useAskForSpace();
   const [offerId, setOfferId] = useState(offers[0]!.id);
   const offer = offers.find((o) => o.id === offerId) ?? offers[0]!;
-  const [name, setName] = useState(() => labelOf(user?.username ?? '').slice(0, 20));
-  const [size, setSize] = useState(String(Math.min(50, offer.max_gib)));
+  const [name, setName] = useState(() => nameFor(labelOf(user?.username ?? '')));
+  const free = freeGib(offer, spaces);
+  const [size, setSize] = useState(String(Math.min(50, free || offer.max_gib)));
   const [reason, setReason] = useState('');
   const gib = wholeGib(size, offer.max_gib);
 
@@ -114,6 +133,13 @@ function AskDialog({ offers, onClose }: { offers: readonly SpaceOffer[]; onClose
         <FormField
           label={t('sizeLabel')}
           hint={t('mine.sizeHint', { size: spaceSize(i18n.language, offer.max_gib) })}
+          note={
+            offer.at_once
+              ? undefined
+              : free > 0
+                ? t('mine.free', { size: spaceSize(i18n.language, free) })
+                : t('mine.notFree')
+          }
           required
         >
           <Input inputMode="numeric" value={size} onChange={(e) => setSize(e.target.value)} maxLength={7} />
@@ -247,8 +273,13 @@ export default function MySpaces() {
                   <p className="mt-1 text-body text-muted">
                     {space.status === 'failed' ? (
                       failureText(t, space.failure)
-                    ) : space.status === 'waiting' || space.status === 'closed' ? (
-                      <WithHint about={space.name} hint={t(`mine.statusHint.${space.status}`)}>
+                    ) : space.status === 'waiting' || space.status === 'closed' || space.stuck ? (
+                      <WithHint
+                        about={space.name}
+                        hint={t(
+                          `mine.statusHint.${space.stuck ? 'stuck' : space.missing ? 'missing' : (space.status as 'closed')}`
+                        )}
+                      >
                         {t(`mine.status.${space.status}`)}
                       </WithHint>
                     ) : (
@@ -292,7 +323,7 @@ export default function MySpaces() {
         </RowList>
       )}
       <Problem error={takeBack.error} />
-      {open === 'ask' && <AskDialog offers={mine.data!.providers} onClose={shut} />}
+      {open === 'ask' && <AskDialog offers={mine.data!.providers} spaces={mine.data!.spaces} onClose={shut} />}
       {chosen && typeof open === 'object' && open?.what === 'open' && <OpenDialog space={chosen} onClose={shut} />}
       {chosen && typeof open === 'object' && open?.what === 'close' && (
         <ConfirmDialog

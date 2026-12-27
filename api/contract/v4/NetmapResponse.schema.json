@@ -95,6 +95,10 @@
         },
         "is_directional": {
           "type": "boolean"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -206,6 +210,34 @@
         "name"
       ]
     },
+    "DoorLink": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "secret_sha256": {
+          "type": "string"
+        },
+        "ends_at": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "service_id",
+        "name",
+        "secret_sha256",
+        "ends_at"
+      ]
+    },
     "DoorPage": {
       "properties": {
         "id": {
@@ -238,6 +270,26 @@
         "name",
         "scheme",
         "address"
+      ]
+    },
+    "EntrancePage": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address",
+        "port"
       ]
     },
     "ExitClient": {
@@ -338,6 +390,10 @@
             "$ref": "#/$defs/LANName"
           },
           "type": "array"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -362,6 +418,10 @@
             "$ref": "#/$defs/InternetRule"
           },
           "type": "array"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -607,6 +667,10 @@
         "profile": {
           "type": "boolean"
         },
+        "ends_at": {
+          "type": "string",
+          "format": "date-time"
+        },
         "hybrid_handshake": {
           "type": "boolean"
         },
@@ -705,8 +769,31 @@
         "door_certificate": {
           "$ref": "#/$defs/DoorCertificate"
         },
+        "entrance_pages": {
+          "items": {
+            "$ref": "#/$defs/EntrancePage"
+          },
+          "type": "array",
+          "maxItems": 256
+        },
+        "door_entrances": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "door_links": {
+          "items": {
+            "$ref": "#/$defs/DoorLink"
+          },
+          "type": "array",
+          "maxItems": 256
+        },
         "name_filter": {
           "$ref": "#/$defs/NameFilter"
+        },
+        "router_port": {
+          "type": "boolean"
         },
         "dns_name": {
           "type": "string"
@@ -876,6 +963,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,

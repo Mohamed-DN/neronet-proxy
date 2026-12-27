@@ -34,9 +34,9 @@ describe('ThemeToggle', () => {
     expect(group).toBeInTheDocument();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
 
-    await user.click(screen.getByRole('radio', { name: 'System' }));
+    await user.click(screen.getByRole('radio', { name: 'Like the device' }));
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
-    expect(screen.getByRole('radio', { name: 'System' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Like the device' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('is operable from the keyboard', async () => {
