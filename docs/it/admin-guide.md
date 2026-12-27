@@ -690,7 +690,7 @@ del server fa tutto questo per te.
 Un ospite vuole stampare, o guardare le foto della festa per una settimana. Con un **pass** non gli serve un account
 ([ADR 0090](../adr/0090-a-pass-for-a-visitor.md), in inglese). Lo crea un proprietario o un amministratore.
 
-1. In **Dispositivi** premi **Nuovo pass**. Scrivi un nome, spunta da 1 a 20 servizi e scegli **Fino a**: da 3 ore a una
+1. In **Dispositivi** premi **Nuovo pass**. Scrivi un nome, spunta da 1 a 20 servizi e scegli la **Durata**: da 3 ore a una
    settimana, oppure un'altra data, da 15 minuti a 30 giorni.
 2. Premi **Crea**. **Il codice si vede una volta sola.**
 3. L'ospite installa l'app gratuita «WireGuard», tocca +, sceglie il codice QR e inquadra il primo codice.
@@ -704,7 +704,7 @@ L'ospite apre i servizi con l'indirizzo, non con il nome: il pass non cambia il 
 [pagine con https](#pagine-web-con-https) vale per i nomi, quindi per lui non c'è.
 
 **Come finisce.** Alla sua ora, da solo. Prima, nella pagina del pass in **Dispositivi**, puoi usare **Cambia la scadenza**
-o **Ritira**. Finisce anche se chi l'ha creato non gestisce più la rete, e il ripristino di una copia chiude tutti i pass.
+o **Ritira**, che diventa **Togli** quando l'ospite è già entrato. Finisce anche se chi l'ha creato non gestisce più la rete, e il ripristino di una copia chiude tutti i pass.
 Non si cambia in altro: per altri servizi ritiralo e creane uno nuovo.
 
 **Se il server è spento**, il pass finisce lo stesso: il gateway dei telefoni conosce l'ora di fine. Perciò il computer da cui

@@ -665,7 +665,7 @@ server does all that for you.
 A visitor wants to print, or to look at the photos of a party for a week. With a **pass** they need no account
 ([ADR 0090](../adr/0090-a-pass-for-a-visitor.md)). An owner or an administrator makes it.
 
-1. Under **Devices** press **New pass**. Write a name, tick 1 to 20 services and choose **Until**: from 3 hours to a week, or
+1. Under **Devices** press **New pass**. Write a name, tick 1 to 20 services and choose the **Duration**: from 3 hours to a week, or
    another date, from 15 minutes to 30 days.
 2. Press **Create**. **The code is shown only once.**
 3. The visitor installs the free app "WireGuard", presses +, chooses the entry for a QR code and points the camera at the first
@@ -679,7 +679,7 @@ given.
 The visitor opens services by address, not by name: the pass does not change the DNS of their phone. The padlock of
 [pages with https](#web-pages-over-https) belongs to the names, so they do not get it.
 
-**How it ends.** At its time, by itself. Before that, open the pass under **Devices** and use **Change the end** or **Take back**.
+**How it ends.** At its time, by itself. Before that, open the pass under **Devices** and use **Change the end** or **Take back**, which reads **Remove** once the visitor came in.
 It also ends when whoever made it does not run the network any more, and restoring a backup ends all passes. Nothing else about
 it changes: for other services, take it back and make a new one.
 
