@@ -14,6 +14,8 @@ PROG=neronet-ddns
 CONF_DIR=${NERONET_DDNS_CONF_DIR:-/etc/neronet}
 API=https://api.cloudflare.com/client/v4
 DEFAULT_IP_SOURCES="https://api.ipify.org https://ifconfig.co/ip"
+# How many seconds a resolver may remember the address: the least Cloudflare takes. Its "auto" is 300.
+TTL=60
 DRY=0
 TOKEN=
 API_OUT=
@@ -132,6 +134,12 @@ valid_public_ipv4() {
   return 0
 }
 
+# --- nothing new? --------------------------------------------------------------
+# The timer comes every minute, so that a new address after a power cut is not missed for long. An address that is the one
+# the records were seen to hold less than an hour ago ends the run after one question.
+KNOWN=
+[ "$DRY" -eq 1 ] || [ -z "${RUNTIME_DIRECTORY-}" ] || KNOWN=$RUNTIME_DIRECTORY/address
+
 IP=
 set -f
 for s in $IP_SOURCES; do
@@ -142,6 +150,9 @@ for s in $IP_SOURCES; do
   if [ -z "$IP" ]; then
     IP=$got
     FIRST=$s
+    if [ -n "$KNOWN" ] && [ -n "$(find "$KNOWN" -mmin -60 2>/dev/null)" ] && [ "$(cat "$KNOWN")" = "$IP" ]; then
+      exit 0
+    fi
   elif [ "$got" != "$IP" ]; then
     die "IP sources disagree: $FIRST says $IP, $s says $got"
   fi
@@ -185,7 +196,7 @@ MISSING=
 set -f
 for n in $RECORD_NAMES; do
   api GET "/zones/$ZONE_ID/dns_records?type=A&name=$n"
-  row=$(printf '%s' "$API_OUT" | jq -r '.result[0] // empty | "\(.id) \(.content)"')
+  row=$(printf '%s' "$API_OUT" | jq -r '.result[0] // empty | "\(.id) \(.content) \(if .proxied then "proxied" else .ttl end)"')
   if [ -z "$row" ]; then
     MISSING="$MISSING $n"
   else
@@ -196,23 +207,25 @@ done
 set +f
 [ -z "$MISSING" ] || die "A record missing in $ZONE_NAME (not created, add it in Cloudflare first):$MISSING"
 
-while read -r n rid old; do
+while read -r n rid old ttl; do
   [ -n "$n" ] || continue
   case $rid in
     *[!A-Za-z0-9_.-]*) die "unexpected record id for $n" ;;
   esac
-  if [ "$old" = "$IP" ]; then
+  # A record behind Cloudflare's proxy has no time of its own, and a right address is no reason to take it from there.
+  if [ "$old" = "$IP" ] && { [ "$ttl" = "$TTL" ] || [ "$ttl" = proxied ]; }; then
     echo "unchanged $n ($IP)"
     continue
   fi
   if [ "$DRY" -eq 1 ]; then
-    echo "would update $n: $old -> $IP (proxied=false, ttl=auto)"
+    echo "would update $n: $old -> $IP (proxied=false, ttl=$TTL)"
     continue
   fi
-  body=$(jq -cn --arg n "$n" --arg ip "$IP" '{type:"A",name:$n,content:$ip,ttl:1,proxied:false}')
+  body=$(jq -cn --arg n "$n" --arg ip "$IP" --argjson ttl "$TTL" '{type:"A",name:$n,content:$ip,ttl:$ttl,proxied:false}')
   api PATCH "/zones/$ZONE_ID/dns_records/$rid" "$body"
   echo "updated $n: $old -> $IP"
 done <<EOF
 $PLAN
 EOF
+[ -z "$KNOWN" ] || printf '%s\n' "$IP" >"$KNOWN"
 exit 0

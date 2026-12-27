@@ -66,9 +66,9 @@ esac
 STUB
 chmod +x "$ROOT/bin/curl"
 
-mkrec() { # name ip
-  printf '{"success":true,"result":[{"id":"rid_%s","type":"A","name":"%s","content":"%s","proxied":false,"ttl":1}]}\n' \
-    "$1" "$1" "$2" >"$FAKE/rec_$1.json"
+mkrec() { # name ip [ttl]
+  printf '{"success":true,"result":[{"id":"rid_%s","type":"A","name":"%s","content":"%s","proxied":false,"ttl":%s}]}\n' \
+    "$1" "$1" "$2" "${3:-60}" >"$FAKE/rec_$1.json"
 }
 
 setup() { # [ip1 [ip2 [record_ip]]]
@@ -137,7 +137,7 @@ body_ok() { # record name
   line=$(grep "^PATCH .*dns_records/rid_$1 " "$FAKE/requests.log")
   body=${line#PATCH * }
   [ "$(printf '%s' "$body" | jq -cS .)" = \
-    "{\"content\":\"203.0.114.9\",\"name\":\"$1\",\"proxied\":false,\"ttl\":1,\"type\":\"A\"}" ]
+    "{\"content\":\"203.0.114.9\",\"name\":\"$1\",\"proxied\":false,\"ttl\":60,\"type\":\"A\"}" ]
 }
 
 # 1. unchanged IP -> no PATCH
@@ -252,7 +252,47 @@ setup 203.0.114.9
 run_ddns
 check "Authorization goes through curl -K -, not argv" argv_has "-K -"
 
-# 13. unsafe record name is rejected
+# 13. between two whole looks one question is enough, and nothing stays wrong because of it
+setup 203.0.114.9
+RUNTIME_DIRECTORY=$ROOT/case$N/run
+export RUNTIME_DIRECTORY
+mkdir "$RUNTIME_DIRECTORY"
+run_ddns --dry-run
+check "a dry run remembers nothing" test ! -e "$RUNTIME_DIRECTORY/address"
+run_ddns
+check "the first run looks at the records" patch_count_is 2
+asked() { [ "$(wc -l <"$FAKE/argv.log")" -eq "$1" ]; }
+: >"$FAKE/argv.log"
+run_ddns
+check "the same address again: one question" asked 1
+check "the same address again: exits 0" rc_is 0
+printf '203.0.114.77\n' | tee "$FAKE/ip1" >"$FAKE/ip2"
+: >"$FAKE/requests.log"
+run_ddns
+check "another address is written at once" patch_count_is 2
+printf '203.0.114.78\n' >"$FAKE/ip1"
+: >"$FAKE/requests.log"
+run_ddns
+check "one source alone changes nothing" no_patch
+check "a failed run is not remembered" grep -qx 203.0.114.77 "$RUNTIME_DIRECTORY/address"
+printf '203.0.114.77\n' >"$FAKE/ip1"
+touch -d '61 minutes ago' "$RUNTIME_DIRECTORY/address"
+run_ddns
+check "after an hour it looks at the records again" patch_count_is 2
+unset RUNTIME_DIRECTORY
+
+# 14. a record that resolvers may keep for long
+setup 203.0.114.9 203.0.114.9 203.0.114.9
+mkrec gw.neronet.example.com 203.0.114.9 1
+run_ddns
+check "a record with the long time gets the short one" patch_count_is 1
+
+setup 203.0.114.9 203.0.114.9 203.0.114.9
+sed -i 's/"proxied":false,"ttl":60/"proxied":true,"ttl":1/' "$FAKE"/rec_*.json
+run_ddns
+check "a right record behind the proxy is left alone" no_patch
+
+# 15. unsafe record name is rejected
 setup 203.0.114.9
 sed -i 's/^RECORD_NAMES=.*/RECORD_NAMES="a.example.com;b"/' "$CONF/ddns.env"
 run_ddns

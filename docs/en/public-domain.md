@@ -103,8 +103,10 @@ certificate error.
 ## Changing public IP: updating Cloudflare
 
 A home line usually changes its public IP now and then. The kit in
-`scripts/ops/cloudflare-ddns/` checks the IP every 5 minutes and, only when it changed, fixes
+`scripts/ops/cloudflare-ddns/` checks the IP every minute and, only when it changed, fixes
 the two Cloudflare A records (`neronet.darknero.com` and `gw.neronet.darknero.com` in the example).
+Resolvers may keep the address for one minute, so after a change your name is right again in about two.
+A phone that is connected keeps the address it has: switch its VPN off and on once.
 It never creates records: create them once by hand, "DNS only", then let the kit keep them current.
 
 **The token, in plain words.** In Cloudflare, My Profile, API Tokens, create a custom token with a

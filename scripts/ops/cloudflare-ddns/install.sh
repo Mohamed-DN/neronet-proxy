@@ -122,6 +122,6 @@ fi
 
 systemctl daemon-reload
 echo "dry run:"
-"$BIN" --dry-run || echo "dry run failed: fix the message above, the timer will retry every 5 minutes"
+"$BIN" --dry-run || echo "dry run failed: fix the message above, the timer will retry every minute"
 systemctl enable --now neronet-ddns.timer
 echo "timer enabled: systemctl list-timers neronet-ddns.timer; journalctl -u neronet-ddns"

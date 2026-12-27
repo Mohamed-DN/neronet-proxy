@@ -35,7 +35,7 @@ Exit code 0 when all checks pass, 1 otherwise. No secrets or env values are prin
    that must agree). On a home line the address can change after a power cut or a router
    restart; everything then looks healthy from inside while nobody outside can connect.
    Keep the records current with `scripts/ops/cloudflare-ddns/install.sh` (a timer that
-   updates them every 5 minutes); this check tells you when that is not happening.
+   looks every minute and updates them); this check tells you when that is not happening.
 3. Copy the units and enable the timer:
    ```
    mkdir -p ~/.config/systemd/user
