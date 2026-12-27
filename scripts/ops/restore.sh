@@ -54,10 +54,10 @@ stopped() {
   done
 }
 # An image from before settle-db would fail only after the database was replaced, and an older one than this script would
-# leave invitations and keys that were ended alive.
+# leave invitations and keys that were ended alive, or let the server start on half a restore.
 need_settle() {
   # shellcheck disable=SC2086
-  tool --entrypoint grep backup-restore -q 'UPDATE invitations' /usr/local/share/neronet-backup/closed-since.sql ||
+  tool --entrypoint grep backup-restore -q 'close_server' /usr/local/bin/neronet-backup ||
     $COMPOSE --profile restore build backup-restore || die "cannot build $NERONET_BACKUP_IMAGE; nothing was changed"
 }
 if [ "$settle" = true ]; then
@@ -90,8 +90,9 @@ else
   need_settle
   replacement=
   [ "$replace" = false ] || replacement=--replace
+  # --close: from here until settle-db the server does not open, also when the power goes and it starts with the machine.
   # shellcheck disable=SC2086
-  tool backup-restore restore-db $replacement --repo "$repository" --set "$set_id"
+  tool backup-restore restore-db --close $replacement --repo "$repository" --set "$set_id"
   # shellcheck disable=SC2086
   tool backup-restore restore-volume $replacement --repo "$repository" --set "$set_id"
   tool backup-restore verify-db --repo "$repository" --set "$set_id"

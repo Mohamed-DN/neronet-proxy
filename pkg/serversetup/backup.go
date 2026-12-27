@@ -217,7 +217,7 @@ func (i *Installer) restore(ctx context.Context, s Settings, given map[string]st
 	}
 	set := sets[len(sets)-1]
 	for _, args := range [][]string{
-		{"restore-db", "--replace"}, {"restore-volume", "--replace"}, {"restore-gateway", "--replace"}, {"verify-db"}, {"verify-volume"},
+		{"restore-db", "--close", "--replace"}, {"restore-volume", "--replace"}, {"restore-gateway", "--replace"}, {"verify-db"}, {"verify-volume"},
 	} {
 		if _, err := tool(Pipes{}, append(append([]string{"backup-restore"}, args...), "--set", set)...); err != nil {
 			return err

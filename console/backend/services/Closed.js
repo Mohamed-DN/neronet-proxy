@@ -3,6 +3,9 @@
  * starts for the first time, and writes "checked" into it when the old server can no longer start. As long as the file is
  * there this version has not acted yet, and the guide may still go back to the old one.
  *
+ * "restoring" is written by a restore before it destroys anything, and taken away after its last step
+ * (docker/backup/neronet-backup.sh). A server that starts meanwhile is closed and leaves the half restored database alone.
+ *
  * "trial" is for a takeover (ADR 0076), where the gateway has to be seen working first: only the gateway beside this server
  * gets answers, until the word is "checked". Nobody can change something here that would be lost on the way back.
  */
@@ -27,6 +30,9 @@ const mayOpen = () => ['', 'checked', 'trial'].includes(word());
 
 /** Whether this version still waits for its checks. */
 const isClosed = () => word() === 'closed';
+
+/** Whether a restore was begun and did not come to its end. */
+const isRestoring = () => word() === 'restoring';
 
 let running = null;
 
@@ -79,4 +85,4 @@ function opened() {
   }
 }
 
-module.exports = { FILE, isClosed, mayOpen, onlyOurGateway, opened, trial };
+module.exports = { FILE, isClosed, isRestoring, mayOpen, onlyOurGateway, opened, trial };

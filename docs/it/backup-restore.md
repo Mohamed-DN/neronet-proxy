@@ -43,6 +43,11 @@ podman compose restart frontend
 Con `NERONET_RESTART=always` un backend fermato riparte insieme al motore dei contenitori, anche a metà di un
 ripristino: usa `rm --stop --force backend backup` al posto di `stop`, e `up -d backend` al posto di `start`.
 
+Da quando il ripristino sostituisce qualcosa fino al suo ultimo passo il server resta **chiuso**, anche se la corrente va via a
+metà e tutto riparte con la macchina: il backend allora risponde 503, non tocca il database e scrive nel suo log che un
+ripristino non è finito, e non si fa nessun backup. Ferma di nuovo `backend` e `backup` e ripeti il ripristino con
+`--replace`; il server si apre al prossimo avvio del backend.
+
 Un ripristino reale porta anche avanti i contatori di versione in `mesh_epochs`, così nessun nodo scambia
 le regole ripristinate per una versione che ha già.
 
@@ -74,7 +79,7 @@ COMPOSE_PROJECT_NAME=IL_VOSTRO_STACK sh scripts/ops/restore.sh --settle
 podman compose up -d
 ```
 
-Se fallisce, lasciate gli scrittori fermi, controllate errore, repository, set e
+Se fallisce, il server resta chiuso. Lasciate gli scrittori fermi, controllate errore, repository, set e
 segreti dell'installazione; riprovate un set valido. Schema e dati devono coincidere
 prima del riavvio. Il dump PostgreSQL online è transazionalmente coerente; i file
 backend sono uno snapshot separato. Fermate scrittori e rotazione chiavi per un

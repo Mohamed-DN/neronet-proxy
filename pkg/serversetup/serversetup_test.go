@@ -650,7 +650,7 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 			t.Errorf("%s is not the old server's", secret.name)
 		}
 	}
-	order := []int{e.at("volume rm " + Project + "_postgres_data"), e.at("tar -C /repo -xf"), e.at("restore-db --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
+	order := []int{e.at("volume rm " + Project + "_postgres_data"), e.at("tar -C /repo -xf"), e.at("restore-db --close --replace --set 20261223T025032Z"), e.at("restore-gateway"), e.at("verify-db"), e.at("settle-db"), e.at("up --detach --no-build --wait --wait-timeout")}
 	if order[0] < 0 || !slices.IsSorted(order) {
 		t.Errorf("order %v of %q", order, e.calls)
 	}
@@ -659,6 +659,27 @@ func TestAServerMovesToAnotherMachine(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, copyFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the copy was left behind")
+	}
+}
+
+// A server that a cut left half restored starts closed, and a new one in its place would never open.
+func TestHalfARestoreIsNotInstalledOver(t *testing.T) {
+	dir := t.TempDir()
+	broken := open(t, dir, &fakeEngine{fail: "--wait"})
+	if err := broken.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, broken)
+	if broken.Engine.(*fakeEngine).at("restoring") >= 0 {
+		t.Error("a computer with nothing on it was asked about a restore")
+	}
+	e := &fakeEngine{fail: "grep -qx restoring"}
+	i := open(t, dir, e)
+	if err := i.Install(context.Background(), public, me); err != nil {
+		t.Fatal(err)
+	}
+	if s := finish(t, i); s.Phase != "failed" || s.Step != "start" || s.Log != "the reason" || e.at("up --detach") >= 0 {
+		t.Errorf("status %+v after %q", s, e.calls)
 	}
 }
 

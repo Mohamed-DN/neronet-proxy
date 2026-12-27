@@ -43,6 +43,11 @@ podman compose restart frontend
 With `NERONET_RESTART=always` a stopped backend starts again with the engine, in the middle of a restore too: use
 `rm --stop --force backend backup` instead of `stop`, and `up -d backend` instead of `start`.
 
+From the moment the restore replaces something until its last step the server stays **closed**, also when the power goes in
+the middle and everything starts again with the machine: the backend then answers 503, does not touch the database and says in
+its log that a restore was not finished, and no backup is taken. Stop `backend` and `backup` again and repeat the restore
+with `--replace`; the server opens at the next start of the backend.
+
 A live restore also moves the version counters in `mesh_epochs` ahead, so that no node mistakes the restored
 rules for a version it already holds.
 
@@ -74,7 +79,7 @@ COMPOSE_PROJECT_NAME=YOUR_STACK sh scripts/ops/restore.sh --settle
 podman compose up -d
 ```
 
-On failure, leave writers stopped, check the error, repository, set and deployment
+On failure the server stays closed. Leave writers stopped, check the error, repository, set and deployment
 secrets, and retry a known good set. Schema/data must match before writers restart.
 Online PostgreSQL dumps are transactionally consistent; backend files are a separate
 snapshot. Freeze writers and key rotation for a coordinated recovery point. Cluster

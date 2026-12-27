@@ -114,7 +114,7 @@ describe('what a restore ends', () => {
       { status: 401 }
     );
     for (const what of ['open invitations', 'enrolment keys', 'console sessions'])
-      assert.match(said, new RegExp(`${what} ended`), said);
+      assert.match(said, new RegExp(`${what} ended[^\\n]*\\n-+\\n +[1-9]`), said);
 
     assert.strictEqual(await enrol(BOOTSTRAP), true, 'the key of the configuration goes on');
     assert.deepStrictEqual(await devices(), devicesBefore, 'devices go on');

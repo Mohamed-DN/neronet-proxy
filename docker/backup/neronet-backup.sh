@@ -25,6 +25,9 @@ set -eu
 PRIMARY=${NERONET_BACKUP_PRIMARY:-/repo}
 SECONDARY=${NERONET_BACKUP_SECONDARY:-}
 SOURCE=${NERONET_BACKUP_SOURCE:-/source/backend_data}
+# What keeps the server shut (console/backend/services/Closed.js), here from before a restore destroys anything until
+# settle-db has run. After a power cut the backend starts with the machine, but answers nobody and leaves the data alone.
+MARK=$SOURCE/closed
 # The identity key of the gateway for phones, where the stack runs one (docker-compose.gateway.yml). Without it every
 # phone would need a new profile after a restore on another machine.
 GATEWAY=${NERONET_BACKUP_GATEWAY:-/source/gateway}
@@ -185,6 +188,10 @@ backup_volume() {
     err "the backend data directory $SOURCE is not mounted"
     return 1
   }
+  if grep -qx restoring "$MARK" 2>/dev/null; then
+    err "a restore was not finished, and half of one is no backup: repeat the restore first"
+    return 1
+  fi
   if [ -z "$(ls -A "$SOURCE" 2>/dev/null)" ]; then
     warn "$SOURCE is empty: the backend has not written its keys yet, or this is not its volume"
   fi
@@ -552,12 +559,14 @@ parse_restore_args() {
   OPT_REPO=primary
   OPT_SET=latest
   OPT_REPLACE=false
+  OPT_CLOSE=false
   OPT_DATABASE=${PGDATABASE:-neronet_db}
   while [ $# -gt 0 ]; do
     case $1 in
       --repo) OPT_REPO=${2:?--repo needs primary or secondary}; shift 2 ;;
       --set) OPT_SET=${2:?--set needs a set id, a snapshot id or latest}; shift 2 ;;
       --replace) OPT_REPLACE=true; shift ;;
+      --close) OPT_CLOSE=true; shift ;;
       --database) OPT_DATABASE=${2:?--database needs a name}; shift 2 ;;
       *) die "unknown option $1" ;;
     esac
@@ -586,6 +595,13 @@ EOF
 
 psql_admin() { psql -X -q -v ON_ERROR_STOP=1 -d postgres "$@"; }
 
+# Only for the live server: a restore beside it, to verify a set, must not shut it.
+close_server() {
+  { echo restoring >"$SOURCE/.closed" && sync && mv "$SOURCE/.closed" "$MARK" && sync; } ||
+    die "cannot write $MARK, which keeps the server closed meanwhile: nothing was changed"
+  info "the server stays closed until this restore has ended. If it breaks off, run it again with --replace"
+}
+
 cmd_restore_db() {
   require_password
   require_project
@@ -609,11 +625,10 @@ cmd_restore_db() {
         die "the dump in snapshot $_snap cannot be read back: database $_db is left as it was"
       warn "dropping database $_db ($_tables tables) as requested by --replace"
     fi
-    psql_admin -c "DROP DATABASE \"$_db\" WITH (FORCE)"
-    psql_admin -c "CREATE DATABASE \"$_db\""
-  else
-    psql_admin -c "CREATE DATABASE \"$_db\""
   fi
+  [ "$OPT_CLOSE" = false ] || close_server
+  [ "$_exists" != 1 ] || psql_admin -c "DROP DATABASE \"$_db\" WITH (FORCE)"
+  psql_admin -c "CREATE DATABASE \"$_db\""
 
   # A fifo and two exit statuses, not a pipe: with a pipe only pg_restore's status
   # survives, and a restic that failed half way would look like a short dump.
@@ -635,15 +650,16 @@ cmd_restore_volume() {
   parse_restore_args "$@"
   _snap=$(snapshot_of "$OPT_REPO" "$OPT_SET" volume) || exit 1
   [ -d "$SOURCE" ] || die "$SOURCE is not mounted"
-  if [ -n "$(ls -A "$SOURCE" 2>/dev/null)" ]; then
+  if [ -n "$(find "$SOURCE" -mindepth 1 ! -path "$MARK")" ]; then
     [ "$OPT_REPLACE" = true ] ||
       die "$SOURCE is not empty. A restore into it replaces its files: pass --replace if that is what you want"
     warn "emptying $SOURCE as requested by --replace"
-    find "$SOURCE" -mindepth 1 -delete
+    find "$SOURCE" -mindepth 1 ! -path "$MARK" -delete
   fi
   info "restoring the backend data of set $OPT_SET (snapshot $_snap) into $SOURCE"
   # snapshot:path restores the contents of that directory, not its parents.
-  repo "$OPT_REPO" restore --verify "$_snap:$SOURCE" --target "$SOURCE"
+  # A mark in the set is of when it was made, and would take the place of the one of this restore.
+  repo "$OPT_REPO" restore --verify --exclude /closed "$_snap:$SOURCE" --target "$SOURCE"
   info "backend data restored from set $OPT_SET"
 }
 
@@ -671,6 +687,9 @@ cmd_verify_volume() {
   _snap=$(snapshot_of "$OPT_REPO" "$OPT_SET" volume) || exit 1
   _tmp=$(mktemp -d /tmp/verify-volume.XXXXXX)
   repo "$OPT_REPO" restore --verify "$_snap:$SOURCE" --target "$_tmp" >/dev/null
+  # Not part of the data: see MARK.
+  rm -f "$_tmp/closed"
+  [ ! -e "$MARK" ] || cp "$MARK" "$_tmp/closed"
   if diff -r "$_tmp" "$SOURCE" >/dev/null 2>&1; then
     echo "identical"
     _rc=0
@@ -713,6 +732,8 @@ cmd_settle_db() {
   [ "$1" != --restored ] || _restored=yes
   shift
   psql -X -q -1 -v ON_ERROR_STOP=1 -c "SET LOCAL neronet.restored = '$_restored'" -f "$SHARE/settle-db.sql" "$@"
+  # All that was restored is on the disk before the server may open, whatever happens to the power.
+  [ "$_restored" = no ] || { sync && rm -f "$MARK" && sync; }
 }
 
 cmd_digest() {

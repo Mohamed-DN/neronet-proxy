@@ -133,6 +133,27 @@ describe('a new version before its checks', () => {
     }
   });
 
+  it('leaves the database alone while a restore is not finished', async () => {
+    // Half restored: with the migrations it would be a new and empty server.
+    await pool.query("DELETE FROM _migrations WHERE name = '128_service_checks.sql'");
+    await pool.query('ALTER TABLE service_checks RENAME TO kept');
+    try {
+      fs.writeFileSync(file(), 'restoring\n');
+      const { ask, child } = await start();
+      assert.strictEqual((await ask('POST', '/api/auth/login')).status, 503);
+      assert.strictEqual((await ask('POST', '/v4/control/heartbeat')).status, 503);
+      await new Promise((r) => setTimeout(r, 1500));
+      const { rows } = await pool.query("SELECT to_regclass('service_checks') AS made");
+      assert.strictEqual(rows[0].made, null, 'the migrations ran on half a restore');
+      await stop(child);
+      assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'restoring\n');
+    } finally {
+      await pool.query('DROP TABLE IF EXISTS service_checks');
+      await pool.query('ALTER TABLE kept RENAME TO service_checks');
+      await pool.query("INSERT INTO _migrations (name) VALUES ('128_service_checks.sql') ON CONFLICT DO NOTHING");
+    }
+  });
+
   it('loads nothing that answers or works by itself', () => {
     const loaded = execFileSync(
       process.execPath,
