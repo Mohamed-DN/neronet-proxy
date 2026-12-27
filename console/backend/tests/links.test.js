@@ -3,13 +3,12 @@ const { describe, it, before, after, beforeEach, afterEach } = require('node:tes
 const assert = require('node:assert');
 const crypto = require('crypto');
 const dns = require('dns').promises;
-const path = require('path');
-const { execFileSync } = require('child_process');
 const bcrypt = require('bcryptjs');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
+const { settle } = require('./helpers/settle');
 const { validateResponse } = require('../middleware/contractValidator');
 const config = require('../config/env');
 const { createApp } = require('../server');
@@ -787,27 +786,7 @@ describe('a link', () => {
     const photos = await service('Photos', 2342);
     await choose('entrance');
     await made(photos);
-    const share = path.join(__dirname, '../../../docker/backup');
-    const at = new URL(pool.options.connectionString);
-    const settle = (...args) =>
-      execFileSync('sh', [path.join(share, 'neronet-backup.sh'), 'settle-db', ...args], {
-        stdio: 'pipe',
-        env: {
-          PATH: process.env.PATH,
-          NERONET_BACKUP_SHARE: share,
-          PGHOST: at.hostname,
-          PGPORT: at.port,
-          PGUSER: decodeURIComponent(at.username),
-          PGPASSWORD: decodeURIComponent(at.password),
-          PGDATABASE: at.pathname.slice(1)
-        }
-      });
-    try {
-      settle();
-    } catch (err) {
-      if (/not found/.test(String(err.stderr))) return t.skip('no psql here');
-      throw err;
-    }
+    if (settle() === null) return t.skip('no psql here');
     assert.strictEqual(await running(), 1, 'a server that was only off keeps its links');
     settle('--restored');
     assert.deepStrictEqual([await running(), (await selfOf('door')).links], [0, undefined]);
