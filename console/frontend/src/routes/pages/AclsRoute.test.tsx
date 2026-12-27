@@ -672,7 +672,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       renderAcls();
 
       await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
-      expect(screen.getAllByText('Permetti').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('Consenti').length).toBeGreaterThan(0);
       expect(screen.queryByText('Allow')).not.toBeInTheDocument();
       expect(screen.getByRole('table', { name: 'Regole di accesso' })).toBeInTheDocument();
     } finally {

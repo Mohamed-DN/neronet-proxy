@@ -49,7 +49,7 @@
     "goOn": "Continua su NeroID",
     "disconnect": "Scollega NeroID",
     "asksWho": "NeroID ti chiede di nuovo chi sei, poi torni qui.",
-    "onlyNeroId": "Da quel momento entri solo con NeroID, salvo che chi gestisce il server permetta anche la password.",
+    "onlyNeroId": "Da quel momento entri solo con NeroID, salvo che chi gestisce il server consenta anche la password.",
     "keepsPassword": "La tua password continua a funzionare, così entri anche se NeroID è spento. Attenzione: un blocco in NeroID non la chiude.",
     "roleFromThere": "Il tuo ruolo in NeroNet lo decide NeroID.",
     "disconnectRole": "Torni a entrare con la password di NeroNet. Se NeroID ti aveva dato un ruolo più alto, torna quello di prima.",
@@ -90,7 +90,7 @@
     "checkKeys": "Controlla la chiave",
     "turnOff": "Spegni",
     "turnOn": "Accendi",
-    "allow": "Permetti anche la password",
+    "allow": "Consenti anche la password",
     "forbid": "Solo NeroID, senza password",
     "secret": "Cambia il segreto",
     "remove": "Togli il collegamento"
@@ -147,9 +147,9 @@
       "done": "Accesso con NeroID spento."
     },
     "allow": {
-      "title": "Permettere anche la password?",
+      "title": "Consentire anche la password?",
       "body": "Le persone collegate potranno entrare anche con la password di NeroNet. Un blocco in NeroID allora non basta più: vanno fermate anche qui.",
-      "go": "Permetti",
+      "go": "Consenti",
       "done": "Ora vale anche la password."
     },
     "forbid": {
