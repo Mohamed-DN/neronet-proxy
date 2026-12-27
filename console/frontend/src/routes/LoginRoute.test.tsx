@@ -1,12 +1,12 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../context/AuthContext';
 import { clearSession, readAccessToken } from '../services/authToken';
 import i18n from '../i18n';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import LoginRoute from './LoginRoute';
 import { LOGIN_PATH, ROUTES } from './paths';
 
@@ -24,18 +24,14 @@ const USER = { id: 'u1', username: 'admin', role: 'super-admin' };
 const L = (key: string) => i18n.t(key, { ns: 'chrome' });
 
 function renderLogin() {
-  const router = createMemoryRouter(
+  const router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       { path: ROUTES.overview, element: <h1>Overview</h1> }
     ],
-    { initialEntries: [LOGIN_PATH] }
+    LOGIN_PATH
   );
-  renderUI(
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>
-  );
+  renderUI(router.element((routed) => <AuthProvider>{routed}</AuthProvider>));
 }
 
 async function submitPassword() {

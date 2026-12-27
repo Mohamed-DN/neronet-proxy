@@ -1,7 +1,6 @@
 import { StrictMode } from 'react';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SharedAccountCard from '../components/SharedAccountCard';
@@ -10,6 +9,7 @@ import '../i18n';
 import { clearSession, readAccessToken } from '../services/authToken';
 import { askAgainNextTime, browser, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import EnterRoute from './EnterRoute';
 import LoginRoute from './LoginRoute';
 import { ENTER_PATH, LOGIN_PATH, ROUTES } from './paths';
@@ -31,7 +31,7 @@ const ACCOUNT = {
 type Answer = { status?: number; body?: unknown };
 let answers: Record<string, Answer>;
 let sent: Array<{ path: string; body: Record<string, unknown> }>;
-let router: ReturnType<typeof createMemoryRouter>;
+let router: ReturnType<typeof testRouter>;
 const bodies = (path: string) => sent.filter((one) => one.path === path).map((one) => one.body);
 
 beforeEach(() => {
@@ -70,7 +70,7 @@ function Inside() {
 }
 
 function open(path: string) {
-  router = createMemoryRouter(
+  router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       { path: SHARED_RETURN_PATH, element: <SharedReturnRoute /> },
@@ -78,13 +78,13 @@ function open(path: string) {
       { path: ROUTES.me, element: <Inside /> },
       { path: '*', element: <h1>A page</h1> }
     ],
-    { initialEntries: [path] }
+    path
   );
   return renderUI(
     <StrictMode>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {router.element((routed) => (
+        <AuthProvider>{routed}</AuthProvider>
+      ))}
     </StrictMode>
   );
 }
@@ -98,7 +98,7 @@ const back = (code: string) => open(`${SHARED_RETURN_PATH}?code=${code}&state=s`
 const neroId = () => screen.findByRole('button', { name: 'Sign in with NeroID' });
 
 describe('the link from NeroID', () => {
-  const where = () => `${router.state.location.pathname}${router.state.location.search}`;
+  const where = () => `${router.location.pathname}${router.location.search}`;
   const toLogin = (next: string) => `${LOGIN_PATH}?next=${encodeURIComponent(next)}`;
 
   it.each([
@@ -213,7 +213,7 @@ describe('the button on the sign-in page', () => {
     await userEvent.type(screen.getByLabelText(/name/i), 'anna');
     await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'secret');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(ROUTES.me));
+    await waitFor(() => expect(router.location.pathname).toBe(ROUTES.me));
     expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
   });
 
@@ -246,10 +246,11 @@ describe('coming back from NeroID', () => {
     left('sign_in', '/nodes');
     back('one');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/nodes');
+    expect(router.location.pathname).toBe('/nodes');
     expect(bodies('/auth/oidc/callback')).toEqual([{ code: 'one', state: 's' }]);
     expect(readAccessToken()).toBe('session');
-    expect(strip.mock.calls[0]?.[2]).not.toContain('one');
+    // The router writes its own state first, without an address.
+    expect(strip.mock.calls.find(([, , url]) => url)?.[2]).not.toContain('one');
     expect(sessionStorage.getItem(LEFT)).toBeNull();
   });
 
@@ -258,7 +259,7 @@ describe('coming back from NeroID', () => {
     left('sign_in', '/drop?a=1#key');
     back('two');
     expect(await screen.findByRole('alert')).toHaveTextContent('you have no role in NeroNet yet');
-    const { search, hash } = router.state.location;
+    const { search, hash } = router.location;
     expect([new URLSearchParams(search).get('next'), hash]).toEqual(['/drop?a=1', '#key']);
     await userEvent.click(await neroId());
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));

@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
-import { Link, RouterProvider, createMemoryRouter } from 'react-router';
+import { Link } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
 import pkg from '../../package.json';
+import { testRouter } from '../test/router';
 
 // The sources, as text. Vite resolves the glob at build time.
 const sources = import.meta.glob('/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<
@@ -32,7 +33,7 @@ describe('React Router 7', () => {
   });
 
   it('keeps the matched splat when a child link is relative and lets .. leave the route (relativeSplatPath)', () => {
-    const router = createMemoryRouter(
+    const router = testRouter(
       [
         {
           path: '/files/*',
@@ -44,9 +45,9 @@ describe('React Router 7', () => {
           )
         }
       ],
-      { initialEntries: ['/files/a/b'] }
+      '/files/a/b'
     );
-    render(<RouterProvider router={router} />);
+    render(router.element());
     expect(screen.getByText('down')).toHaveAttribute('href', '/files/a/b/child');
     expect(screen.getByText('up')).toHaveAttribute('href', '/');
   });

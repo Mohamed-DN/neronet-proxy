@@ -1,11 +1,11 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../context/AuthContext';
 import { clearSession } from '../services/authToken';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import LoginRoute from './LoginRoute';
 import { RequireAuth } from './RequireAuth';
 import { LOGIN_PATH, ROUTES } from './paths';
@@ -29,7 +29,7 @@ function renderAt(entry: string) {
       return json({ error: 'no session' }, 401);
     })
   );
-  const router = createMemoryRouter(
+  const router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       {
@@ -37,13 +37,9 @@ function renderAt(entry: string) {
         children: [{ path: ROUTES.drop, element: <h1>Drop page</h1> }]
       }
     ],
-    { initialEntries: [entry] }
+    entry
   );
-  renderUI(
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>
-  );
+  renderUI(router.element((routed) => <AuthProvider>{routed}</AuthProvider>));
   return router;
 }
 
@@ -55,8 +51,8 @@ describe('RequireAuth keeps a fragment out of the server', () => {
 
   it('carries the fragment in the sign-in fragment, not in the query', async () => {
     const router = renderAt(`${ROUTES.drop}${LINK}`);
-    await waitFor(() => expect(router.state.location.pathname).toBe(LOGIN_PATH));
-    const { search, hash } = router.state.location;
+    await waitFor(() => expect(router.location.pathname).toBe(LOGIN_PATH));
+    const { search, hash } = router.location;
     expect(search).toBe(`?next=${encodeURIComponent(ROUTES.drop)}`);
     expect(search).not.toContain('r%3D');
     expect(hash).toBe(LINK);
@@ -69,7 +65,7 @@ describe('RequireAuth keeps a fragment out of the server', () => {
     await user.type(screen.getByLabelText('Password'), 'pw');
     await user.click(screen.getByRole('button', { name: /sign in|accedi/i }));
     await screen.findByRole('heading', { name: 'Drop page' });
-    expect(router.state.location.pathname).toBe(ROUTES.drop);
-    expect(router.state.location.hash).toBe(LINK);
+    expect(router.location.pathname).toBe(ROUTES.drop);
+    expect(router.location.hash).toBe(LINK);
   });
 });

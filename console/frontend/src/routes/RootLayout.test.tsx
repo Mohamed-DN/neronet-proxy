@@ -1,6 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthProvider } from '../context/AuthContext';
@@ -8,6 +7,7 @@ import { clearSession, storeSession } from '../services/authToken';
 import { resetConnectionState } from '../services/connection';
 import { createQueryClient } from '../services/queries';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import { stubLayout } from '../test/layout';
 import i18n from '../i18n';
 import { RequireAuth } from './RequireAuth';
@@ -56,7 +56,7 @@ function stubEnvironment() {
 }
 
 function renderConsole() {
-  const router = createMemoryRouter(
+  const router = testRouter(
     [
       {
         element: <RequireAuth />,
@@ -73,15 +73,15 @@ function renderConsole() {
       },
       { path: '/login', element: <p>Sign in page</p> }
     ],
-    { initialEntries: ['/overview'] }
+    '/overview'
   );
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false, refetchInterval: false } });
   return renderUI(
     <QueryClientProvider client={client}>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {router.element((routed) => (
+        <AuthProvider>{routed}</AuthProvider>
+      ))}
     </QueryClientProvider>
   );
 }
