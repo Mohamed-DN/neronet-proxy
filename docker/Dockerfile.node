@@ -1,4 +1,5 @@
-# Sovereign mesh binaries: node, CLI, DERP relay and the https door.
+# Sovereign mesh binaries: node, CLI, DERP relay, the https door and the entrance. No Compose file here starts the
+# entrance: each of them is for the computer with the console, where it must not run (ADR 0092).
 #
 # Separate from docker/Dockerfile, which builds the security daemon.
 # Keep the builder at the security patch level required by go.mod.
@@ -21,11 +22,12 @@ COPY cmd ./cmd
 RUN CGO_ENABLED=0 GOOS=linux go build -tags awg -ldflags="-s -w" -o /build/bin/sovereign-node ./cmd/sovereign-node \
  && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/sovereign-cli ./cmd/sovereign-cli \
  && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/sovereign-derp-relay ./cmd/sovereign-derp-relay \
- && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/neronet-door ./cmd/neronet-door
+ && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/neronet-door ./cmd/neronet-door \
+ && CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /build/bin/neronet-entrance ./cmd/neronet-entrance
 
 FROM alpine:3.24.2
 
-RUN adduser -D -u 10001 neronet && adduser -D -H -s /sbin/nologin -u 10002 neronet-door
+RUN adduser -D -u 10001 neronet && adduser -D -H -s /sbin/nologin -u 10002 neronet-door && adduser -D -H -s /sbin/nologin -u 10003 neronet-entrance
 
 # The node's identity key lives here. Creating the directory in the image, owned by
 # the unprivileged user, is what makes a named volume mounted over it inherit that
@@ -39,6 +41,8 @@ RUN mkdir -p /var/lib/neronet /var/lib/neronet-drop  && chown 10001:10001 /var/l
 RUN mkdir -p /var/lib/neronet-xray && chown 10001:10001 /var/lib/neronet-xray && chmod 750 /var/lib/neronet-xray
 # What the node and the https door share (ADR 0064): the list of pages and the door's socket. Nobody else enters.
 RUN mkdir -p /var/lib/neronet-door && chown 10001:10001 /var/lib/neronet-door && chmod 2770 /var/lib/neronet-door
+# Where the entrance finds the node beside it (ADR 0092). The node alone writes there; give it SOVEREIGN_ENTRANCE_GROUP=10003.
+RUN mkdir -p /run/neronet-entrance && chown 10001:10003 /run/neronet-entrance && chmod 2750 /run/neronet-entrance
 # The socket between the node and what wakes computers of the home for it (ADR 0073).
 RUN mkdir -p /run/neronet-wake && chown 10001:10001 /run/neronet-wake && chmod 700 /run/neronet-wake
 # The door's certificate and its key (ADR 0066), for the door alone.
@@ -48,6 +52,7 @@ COPY --from=builder /build/bin/sovereign-node /bin/sovereign-node
 COPY --from=builder /build/bin/sovereign-cli /bin/sovereign-cli
 COPY --from=builder /build/bin/sovereign-derp-relay /bin/sovereign-derp-relay
 COPY --from=builder /build/bin/neronet-door /bin/neronet-door
+COPY --from=builder /build/bin/neronet-entrance /bin/neronet-entrance
 
 USER 10001:10001
 ENTRYPOINT ["/bin/sovereign-node"]

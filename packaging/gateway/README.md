@@ -182,6 +182,33 @@ there. The door calls only the addresses the node offers in any case.
 
 Going back to a package without the door: remove it first as in the table, or the node will not start.
 
+## Links for somebody who installs nothing (optional, off by default)
+
+`neronet-entrance` lets visitors from the internet reach a page of your home with a link, without a program and without an
+account. It belongs on a rented server and passes bytes on: the door at your home ends the encryption and asks for the link,
+and this server cannot read what passes. It never runs on the computer with the console or the one with the door.
+
+| | |
+|---|---|
+| Opens | TCP 443 of this server, to everybody. The package changes no firewall. Whoever asks for a name that has no link now is closed without an answer; for the others the door says that the link is missing. |
+| Learns | The names that are asked for and the addresses that ask. Neither is written down. |
+| Limits | 128 MiB / 50 % CPU, 1024 visitors at a time, 64 from one address. |
+| Remove | `systemctl disable --now neronet-gateway-entrance`, delete `/etc/systemd/system/neronet-gateway-node.service.d/entrance.conf`, `systemctl daemon-reload`, restart the node. |
+
+TCP 443 has to be free. Where another program or the SNI router of this package has it, choose another server: behind a
+router all visitors would come from one address, and share its 64 places.
+
+```sh
+sudo install -D -m 0644 /usr/share/neronet-gateway/node-entrance.conf \
+  /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf
+sudo systemctl daemon-reload
+sudo systemctl restart neronet-gateway-node
+sudo systemctl enable --now neronet-gateway-entrance
+```
+
+Then choose this server in the console. Until an administrator does, and while there is no link, the node has no socket for
+the entrance and every visitor is closed.
+
 ## NeroFS on this server (optional, off by default)
 
 If NeroFS runs here too, one command lets it say what is wrong with the storage: a full disk, a disk that gives errors, a
