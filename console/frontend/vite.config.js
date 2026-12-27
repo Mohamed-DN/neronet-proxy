@@ -67,8 +67,9 @@ export default defineConfig({
       }
     }
   },
-  // Only the whole file is ever imported. With names, every text file listed each of its keys twice more.
-  json: { namedExports: false },
+  // Only the whole file is ever imported. With names, every text file listed each of its keys twice more. Written as an
+  // object and not as text for JSON.parse, whose quotes around every key cost 0.9 kB gzip in all.
+  json: { namedExports: false, stringify: false },
   build: {
     outDir: 'dist',
     /*
