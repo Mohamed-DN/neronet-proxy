@@ -8,7 +8,8 @@
     "siemTargets": "Destinations",
     "exportLog": "Download",
     "inspect": "Details",
-    "close": "Close"
+    "close": "Close",
+    "older": "Older"
   },
   "stats": {
     "totalEvents": "Events",
@@ -38,7 +39,8 @@
     "severityWarn": "Warning",
     "severityCritical": "Critical",
     "severityError": "Error",
-    "clear": "Clear filters"
+    "clear": "Clear filters",
+    "signIns": "Sign-ins and sign-outs"
   },
   "columns": {
     "seq": "No.",
@@ -116,7 +118,6 @@
     "prevHash": "Previous entry fingerprint",
     "entryHash": "This entry's fingerprint",
     "ipAddress": "From which IP address",
-    "userAgent": "Program used",
     "metadata": "Technical event data (JSON)",
     "titleUnnumbered": "Details of event {{type}}, {{time}}",
     "technical": "Server text"
@@ -242,6 +243,39 @@
     "PRIVACY_CHANGED": "Privacy: how long things are kept changed",
     "ORG_CREATE": "Organization created",
     "SHARED_SIGN_IN_CONNECTED": "Account connected to NeroID",
-    "SHARED_SIGN_IN_DISCONNECTED": "Account disconnected from NeroID"
+    "SHARED_SIGN_IN_DISCONNECTED": "Account disconnected from NeroID",
+    "ACCESS_": "Way of connecting",
+    "ACL_": "Trial of the rules",
+    "APP_": "Connected app",
+    "AUTH_": "Way of signing in",
+    "CLOUDPC_": "Remote PC",
+    "COMPARTMENT_": "Sub-network changed",
+    "CONFIG_": "Configuration made",
+    "CONNECTION_": "Way of connecting",
+    "CONNECT_": "Key of a program",
+    "DEVICE_": "Device changed",
+    "DOOR_": "Certificate of the pages",
+    "DR_": "Trial of a restore",
+    "DURESS_": "Erasing of the data",
+    "EXIT_": "Way out to the internet",
+    "GLOBAL_": "Erasing of the data",
+    "HOME_": "Home network taken over",
+    "HTTPS_": "Pages with https",
+    "LEGAL_": "Legal hold",
+    "NODE_": "Device changed",
+    "NUKE_": "Erasing of the data",
+    "OIDC_": "Sign-in with NeroID",
+    "ORG_": "Organization changed",
+    "PEERING_": "Link with another organization",
+    "PROFILE_": "Gateway changed",
+    "RISK_": "Risk of a device",
+    "SERVER_": "Watch from outside",
+    "SHARED_": "Sign-in with NeroID",
+    "SPACE_": "File space",
+    "TELEGRAM_": "Telegram bot",
+    "TRANSPORT_": "Way of connecting",
+    "USER_": "Account",
+    "VAULT_": "Hidden groups",
+    "APP_TOKEN_REUSE_DETECTED": "App perhaps copied: disconnected"
   }
 }

@@ -8,7 +8,8 @@
     "siemTargets": "Destinazioni",
     "exportLog": "Scarica",
     "inspect": "Dettagli",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "older": "Più vecchi"
   },
   "stats": {
     "totalEvents": "Eventi",
@@ -38,7 +39,8 @@
     "severityWarn": "Avviso",
     "severityCritical": "Critico",
     "severityError": "Errore",
-    "clear": "Azzera i filtri"
+    "clear": "Azzera i filtri",
+    "signIns": "Entrate e uscite"
   },
   "columns": {
     "seq": "N.",
@@ -116,7 +118,6 @@
     "prevHash": "Impronta della voce precedente",
     "entryHash": "Impronta di questa voce",
     "ipAddress": "Da quale indirizzo IP",
-    "userAgent": "Programma usato",
     "metadata": "Dati tecnici dell'evento (JSON)",
     "titleUnnumbered": "Dettagli dell'evento {{type}}, {{time}}",
     "technical": "Testo del server"
@@ -242,6 +243,39 @@
     "PRIVACY_CHANGED": "Privacy: cambiato quanto si conserva",
     "ORG_CREATE": "Organizzazione creata",
     "SHARED_SIGN_IN_CONNECTED": "Account collegato a NeroID",
-    "SHARED_SIGN_IN_DISCONNECTED": "Account scollegato da NeroID"
+    "SHARED_SIGN_IN_DISCONNECTED": "Account scollegato da NeroID",
+    "ACCESS_": "Modo di collegarsi",
+    "ACL_": "Prova delle regole",
+    "APP_": "App collegata",
+    "AUTH_": "Modo di entrare",
+    "CLOUDPC_": "PC remoto",
+    "COMPARTMENT_": "Sotto-rete cambiata",
+    "CONFIG_": "Configurazione creata",
+    "CONNECTION_": "Modo di collegarsi",
+    "CONNECT_": "Chiave di un programma",
+    "DEVICE_": "Dispositivo cambiato",
+    "DOOR_": "Certificato delle pagine",
+    "DR_": "Prova di ripristino",
+    "DURESS_": "Cancellazione dei dati",
+    "EXIT_": "Uscita verso internet",
+    "GLOBAL_": "Cancellazione dei dati",
+    "HOME_": "Rete di casa presa da un altro",
+    "HTTPS_": "Pagine con https",
+    "LEGAL_": "Blocco legale",
+    "NODE_": "Dispositivo cambiato",
+    "NUKE_": "Cancellazione dei dati",
+    "OIDC_": "Accesso con NeroID",
+    "ORG_": "Organizzazione cambiata",
+    "PEERING_": "Collegamento con un’altra organizzazione",
+    "PROFILE_": "Gateway cambiato",
+    "RISK_": "Rischio di un dispositivo",
+    "SERVER_": "Controllo da fuori",
+    "SHARED_": "Accesso con NeroID",
+    "SPACE_": "Spazio per i file",
+    "TELEGRAM_": "Bot di Telegram",
+    "TRANSPORT_": "Modo di collegarsi",
+    "USER_": "Account",
+    "VAULT_": "Gruppi nascosti",
+    "APP_TOKEN_REUSE_DETECTED": "App forse copiata: scollegata"
   }
 }

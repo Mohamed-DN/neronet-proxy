@@ -1260,9 +1260,14 @@ paths:
       parameters:
         - name: limit
           in: query
-          schema: { type: integer, default: 50 }
+          schema: { type: integer, default: 100, maximum: 1000 }
+        - name: sign_ins
+          in: query
+          description: 0 leaves out who signed in and out
+          schema: { type: string, enum: ["0"] }
       responses:
         "200":
+          description: Newest first. `target_name` is the name of what an entry is about, or null
           content:
             application/json:
               schema:
@@ -1666,6 +1671,9 @@ components:
         sequence_num: { type: integer }
         event_type: { type: string }
         actor_username: { type: string }
+        target_type: { type: string, nullable: true }
+        target_id: { type: string, nullable: true }
+        target_name: { type: string, nullable: true }
         message: { type: string }
         created_at: { type: string }
         chain_hash: { type: string }

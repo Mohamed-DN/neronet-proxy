@@ -32,6 +32,7 @@ import {
   type SelectOption,
   Skeleton,
   Stat,
+  Switch,
   Table,
   type TableColumn
 } from '../../ui';
@@ -39,11 +40,11 @@ import {
 // The page's own buttons have long names in Italian: on a narrow phone they take two lines instead of being cut.
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
 
-/** Their English message only repeats the column "Who". */
-const SAID_BY_WHO = new Set(['AUTH_LOGIN', 'AUTH_SSO_LOGIN_SUCCESS', 'AUTH_LOGOUT']);
-
-/** How many entries the page reads. */
-const NEWEST = 250;
+/** How many entries the page shows at first and adds each time, and how many it looks through for a search. */
+const PAGE = 50;
+const SEARCHED = 250;
+/** The server sends no more. */
+const MOST = 1000;
 
 export default function AuditRoute() {
   const { t, i18n } = useTranslation(['audit', 'ui']);
@@ -53,8 +54,24 @@ export default function AuditRoute() {
   const auth = useContext(AuthContext);
   const isPlatformAdmin = auth?.user?.role === 'super-admin';
 
+  // Filters
+  const [searchTerm, setSearchTerm] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('ALL');
+  const [signIns, setSignIns] = useState(true);
+  const [shown, setShown] = useState(PAGE);
+  const filtering = searchTerm.trim() !== '' || severityFilter !== 'ALL';
+  const wanted = filtering ? Math.max(shown, SEARCHED) : shown;
+
   // Queries
-  const { data: events = [], isLoading, error, refetch } = useAuditEvents(NEWEST);
+  const {
+    data: events = [],
+    isLoading,
+    isFetching,
+    isPlaceholderData,
+    error,
+    refetch
+  } = useAuditEvents(wanted, signIns);
+  const mayHaveOlder = events.length >= wanted && wanted < MOST;
   const { data: verifyResult, isLoading: isVerifying, refetch: refetchVerify } = useVerifyAuditChain(isPlatformAdmin);
   const { data: checkpointData } = useAuditCheckpoints(isPlatformAdmin);
   const { data: siemDestinations = [] } = useSiemDestinations(isPlatformAdmin);
@@ -63,10 +80,6 @@ export default function AuditRoute() {
   const createCheckpoint = useCreateAuditCheckpoint();
   const createSiem = useCreateSiemDestination();
   const deleteSiem = useDeleteSiemDestination();
-
-  // Filters
-  const [searchTerm, setSearchTerm] = useState('');
-  const [severityFilter, setSeverityFilter] = useState('ALL');
 
   // Modals
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
@@ -99,8 +112,11 @@ export default function AuditRoute() {
           ? 'partial'
           : 'unknown';
 
-  // The event in words; its code stays in the details and in the exports.
-  const what = useCallback((code: string) => t([`events.${code}`, 'events.OTHER']), [t]);
+  // The event in words, or what kind of thing it is about; its code stays in the details and in the exports.
+  const what = useCallback(
+    (code: string) => t([`events.${code}`, `events.${code.split('_')[0]}_`, 'events.OTHER']),
+    [t]
+  );
 
   // Filtered events
   const filteredEvents = useMemo(() => {
@@ -114,7 +130,7 @@ export default function AuditRoute() {
         const type = (e.event_type || '').toLowerCase();
         const actor = (e.actor_username || '').toLowerCase();
         const ip = (e.ip_address || '').toLowerCase();
-        const target = (e.target_id || '').toLowerCase();
+        const target = `${e.target_name || ''} ${e.target_id || ''}`.toLowerCase();
         const seq = String(e.sequence_num ?? '');
         return (
           what(e.event_type).toLowerCase().includes(q) ||
@@ -271,17 +287,13 @@ export default function AuditRoute() {
       {
         id: 'event_type',
         header: t('columns.eventType'),
-        // The words say what kind of thing happened; which device or person, only the server's own sentence does. One
-        // without words of its own is told by that sentence alone.
+        // What happened, and to which device or person. The server's own sentence is English and stands in the details.
         cell: (e) => (
           <span className="flex flex-col">
-            {(i18n.exists(`audit:events.${e.event_type}`) || !e.message) && (
-              <span className="text-content">{what(e.event_type)}</span>
-            )}
-            {e.message && !SAID_BY_WHO.has(e.event_type ?? '') && (
-              <span lang="en" className="[overflow-wrap:anywhere] text-caption text-muted">
-                {e.message}
-              </span>
+            <span className="text-content">{what(e.event_type)}</span>
+            {/* Somebody who signs in is in the column "Who" already. */}
+            {e.target_name && e.target_name !== e.actor_username && (
+              <span className="[overflow-wrap:anywhere] text-caption text-muted">{e.target_name}</span>
             )}
             {/* On a phone the columns of the person and of the severity are left out. */}
             <span className="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted md:hidden">
@@ -411,7 +423,7 @@ export default function AuditRoute() {
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
         <Stat
           label={t('stats.totalEvents')}
-          value={verifyResult?.events_count ?? (events.length < NEWEST ? events.length : `${NEWEST}+`)}
+          value={verifyResult?.events_count ?? (mayHaveOlder ? `${events.length}+` : events.length)}
         />
         <Stat
           label={t('stats.chainStatus')}
@@ -454,7 +466,8 @@ export default function AuditRoute() {
             aria-label={t('aria.search')}
           />
         </div>
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Switch label={t('filters.signIns')} checked={signIns} onCheckedChange={setSignIns} />
           <div className="w-44">
             <Select
               value={severityFilter}
@@ -488,6 +501,18 @@ export default function AuditRoute() {
           )
         }
       />
+
+      {mayHaveOlder && (
+        <div className="flex justify-center">
+          <Button
+            variant="secondary"
+            loading={isFetching && isPlaceholderData}
+            onClick={() => setShown(Math.min(wanted + PAGE, MOST))}
+          >
+            {t('actions.older')}
+          </Button>
+        </div>
+      )}
 
       {/* 1. Chain Verification Modal */}
       <Dialog
@@ -808,7 +833,9 @@ export default function AuditRoute() {
 
             <div>
               <span className="text-muted block text-caption">{t('detailModal.technical')}</span>
-              <p className="mt-0.5 text-body text-ink">{detailEvent.message}</p>
+              <p lang="en" className="mt-0.5 [overflow-wrap:anywhere] text-body text-ink">
+                {detailEvent.message}
+              </p>
             </div>
 
             <div className="space-y-3 border-y border-border-subtle py-3">
@@ -838,22 +865,16 @@ export default function AuditRoute() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <span className="text-muted block text-caption">{t('detailModal.ipAddress')}</span>
-                <span className="text-content">{detailEvent.ip_address || '—'}</span>
-              </div>
-              <div>
-                <span className="text-muted block text-caption">{t('detailModal.userAgent')}</span>
-                <span className="text-content truncate block">{detailEvent.user_agent || '—'}</span>
-              </div>
+            <div>
+              <span className="text-muted block text-caption">{t('detailModal.ipAddress')}</span>
+              <span className="text-content">{detailEvent.ip_address || '—'}</span>
             </div>
 
-            {detailEvent.metadata_json && (
+            {Object.keys(detailEvent.details ?? {}).length > 0 && (
               <div>
                 <span className="text-muted block text-caption mb-1">{t('detailModal.metadata')}</span>
                 <pre className="overflow-x-auto rounded-control bg-surface-sunken p-3 font-mono text-caption text-ink">
-                  {JSON.stringify(detailEvent.metadata_json, null, 2)}
+                  {JSON.stringify(detailEvent.details, null, 2)}
                 </pre>
               </div>
             )}

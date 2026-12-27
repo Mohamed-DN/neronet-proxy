@@ -44,7 +44,9 @@ export const queryKeys = {
   // Under the compartments prefix, so invalidating compartments refreshes it too.
   compartmentPeerings: ['compartments', 'peerings'] as const,
   compartment: (id: string) => ['compartments', id] as const,
-  auditEvents: (limit?: number) => ['audit', 'events', limit ?? 100] as const,
+  /** Without a number: every list of entries that is held. */
+  auditEvents: (limit?: number, signIns = true) =>
+    limit === undefined ? (['audit', 'events'] as const) : (['audit', 'events', limit, signIns] as const),
   auditVerify: ['audit', 'verify'] as const,
   auditCheckpoints: ['audit', 'checkpoints'] as const,
   auditSiem: ['audit', 'siem'] as const,

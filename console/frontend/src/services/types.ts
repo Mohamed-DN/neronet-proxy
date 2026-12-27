@@ -423,12 +423,13 @@ export interface AuditEvent {
   severity?: 'info' | 'warn' | 'critical' | 'error' | string;
   actor_username?: string;
   actor_user_id?: string;
-  target_id?: string;
-  target_type?: string;
+  target_id?: string | null;
+  target_type?: string | null;
+  /** The name of what it is about; null when it has none, or when nothing wrote it down before it went. */
+  target_name?: string | null;
   message: string;
   ip_address?: string;
-  user_agent?: string;
-  metadata_json?: Record<string, unknown> | null;
+  details?: Record<string, unknown>;
   organization_id?: string | null;
   canonical_version?: number;
   created_at: string;

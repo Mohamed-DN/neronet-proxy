@@ -13,6 +13,7 @@ const NetmapService = require('../services/NetmapService');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
 const PastStates = require('../services/PastStates');
+const { namesOf } = require('../services/AuditNames');
 const PrivacyService = require('../services/PrivacyService');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
@@ -689,28 +690,42 @@ router.post('/topology/link', async (req, res, next) => {
 });
 
 // 5. Audit Logs / Events
+const SIGN_INS = "'AUTH_LOGIN', 'AUTH_SSO_LOGIN_SUCCESS', 'AUTH_LOGOUT'";
+
 async function auditLogsHandler(req, res, next) {
   try {
     // Was a hardcoded 100 with the caller's ?limit ignored, so a console asking for
     // more silently got a truncated ledger and no indication it had been cut.
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 1000);
 
+    // Who came and went: most of a quiet log.
+    const kinds = req.query.sign_ins === '0' ? `AND event_type NOT IN (${SIGN_INS})` : '';
+
     let rows = [];
     const pool = getPgPool();
     if (req.user.role === 'super-admin') {
-      const qRes = await pool.query('SELECT * FROM audit_events ORDER BY created_at DESC LIMIT $1', [limit]);
+      const qRes = await pool.query(
+        `SELECT * FROM audit_events WHERE TRUE ${kinds} ORDER BY created_at DESC, id DESC LIMIT $1`,
+        [limit]
+      );
       rows = qRes.rows;
     } else {
       const organizationWide = ['owner', 'admin', 'auditor'].includes(req.user.org_role);
       const qRes = await pool.query(
         `SELECT * FROM audit_events
          WHERE canonical_version = 3 AND organization_id = $1
-           AND ($2::boolean OR actor_user_id = $3)
-         ORDER BY created_at DESC LIMIT $4`,
+           AND ($2::boolean OR actor_user_id = $3) ${kinds}
+         ORDER BY created_at DESC, id DESC LIMIT $4`,
         [req.user.organization_id || 'org-default', organizationWide, req.user.id, limit]
       );
       rows = qRes.rows;
     }
+    const names = await namesOf(
+      rows,
+      req.user.compartment_access || req.user.access_tier || 'standard',
+      { organizationId: req.user.role === 'super-admin' ? undefined : req.user.organization_id || 'org-default' },
+      (r) => parseDetails(r.metadata_json)
+    );
 
     // The place in the chain and its fingerprint. Only for the platform's administrator: the
     // numbering is shared, so it would tell one organisation how busy the others are.
@@ -735,6 +750,10 @@ async function auditLogsHandler(req, res, next) {
       action: r.event_type,
       event_type: r.event_type,
       resource: r.target_id || r.target_type || 'system',
+      target_id: r.target_id,
+      target_type: r.target_type,
+      // Null when it has none, or when it is gone and nothing wrote its name down.
+      target_name: names.get(r.id) ?? null,
       severity: r.severity,
       status: r.severity === 'error' ? 'failed' : 'success',
       message: r.message,

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -24,8 +24,7 @@ const mockEvents: AuditEvent[] = [
     target_id: 'node-rome-1',
     message: 'Sovereign node enrolled successfully',
     ip_address: '10.0.0.1',
-    user_agent: 'NeroNet-CLI/4.0',
-    metadata_json: { node_id: 'node-rome-1', country: 'IT' },
+    details: { node_id: 'node-rome-1', country: 'IT' },
     created_at: '2026-09-24T08:00:00.000Z'
   },
   {
@@ -39,8 +38,7 @@ const mockEvents: AuditEvent[] = [
     target_id: 'acl-rule-100',
     message: 'Zero-Trust default deny rule created',
     ip_address: '10.0.0.2',
-    user_agent: 'NeroNet-Console/4.0',
-    metadata_json: { rule_id: 'acl-rule-100', action: 'DROP' },
+    details: { rule_id: 'acl-rule-100', action: 'DROP' },
     created_at: '2026-09-24T08:05:00.000Z'
   }
 ];
@@ -219,9 +217,9 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     // Check sequences and badges
     expect(screen.getByText('#1')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();
-    // In words, with the server's own sentence below: only that one names the device or the person.
+    // In words; the server's own sentence, which is English, stands in the details.
     expect(screen.queryByText('NODE_CREATE')).not.toBeInTheDocument();
-    expect(screen.getByText('Sovereign node enrolled successfully')).toHaveAttribute('lang', 'en');
+    expect(screen.queryByText('Sovereign node enrolled successfully')).not.toBeInTheDocument();
     // In its column, and under the event for a phone, where the column is left out.
     expect(screen.getAllByText('Warning').length).toBeGreaterThan(0);
 
@@ -649,18 +647,64 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     expect(await screen.findByText('Device added')).toBeInTheDocument();
   });
 
-  it('12. Leaves out the message that only repeats who, and keeps every other', async () => {
-    const entry = (id: string, event_type: string, message: string) => ({ ...mockEvents[0]!, id, event_type, message });
+  it('12. Says what happened and to whom, and keeps the English sentence of the server for the details', async () => {
+    const entry = (id: string, event_type: string, message: string, target_name: string | null = null) => ({
+      ...mockEvents[0]!,
+      id,
+      event_type,
+      message,
+      target_name
+    });
     eventsState = [
-      entry('in', 'AUTH_LOGIN', 'User anna logged in successfully'),
-      entry('out', 'AUTH_LOGOUT', 'User anna logged out'),
-      entry('app', 'APP_SIGNIN_APPROVED', 'App on Pixel 9 connected'),
-      entry('id', 'SHARED_SIGN_IN_CHANGED', 'The address of NeroID changed')
+      entry('in', 'AUTH_LOGIN', 'User admin logged in successfully', 'admin'),
+      entry('ok', 'NODE_APPROVE', 'Node NAS (nod-1) approved', 'NAS'),
+      entry('kind', 'NODE_SET_DAITA', 'DAITA turned on for nod-1', 'NAS'),
+      entry('new', 'SOMETHING_NEW', 'Something this page has no words for')
     ];
     vi.stubGlobal('fetch', setupFetchMock());
+    const user = userEvent.setup();
     renderAudit();
-    expect(await screen.findByText('App on Pixel 9 connected')).toBeInTheDocument();
-    expect(screen.getByText('The address of NeroID changed')).toBeInTheDocument();
-    expect(screen.queryByText(/User anna logged/)).not.toBeInTheDocument();
+    const row = (await screen.findByText('Device approved')).closest('tr')!;
+    expect(row).toHaveTextContent('NAS');
+    expect(screen.getByText('Device changed')).toBeInTheDocument();
+    expect(screen.getByText('Signed in').parentElement).not.toHaveTextContent('adminadmin');
+    expect(screen.queryByText(/approved$/)).toHaveTextContent('Device approved');
+    expect(screen.queryByText(/turned on|no words for/)).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button'));
+    expect(await screen.findByText('Node NAS (nod-1) approved')).toHaveAttribute('lang', 'en');
+  });
+
+  it('13. Begins with fifty entries, adds older ones, and can leave out who came and went', async () => {
+    const all = Array.from({ length: 70 }, (_, index) => ({
+      ...mockEvents[0]!,
+      id: `n-${index}`,
+      sequence_num: index
+    }));
+    const base = setupFetchMock();
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (!String(url).includes('/audit/events')) return base(url, init);
+        asked.push(String(url).split('?')[1]!);
+        const limit = Number(new URL(String(url), 'http://x').searchParams.get('limit'));
+        return Promise.resolve(
+          new Response(JSON.stringify({ audit_logs: all.slice(0, limit) }), {
+            headers: { 'content-type': 'application/json' }
+          })
+        );
+      })
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await waitFor(() => expect(screen.getAllByText('Device added')).toHaveLength(50));
+    await user.click(screen.getByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(screen.getAllByText('Device added')).toHaveLength(70));
+    expect(screen.queryByRole('button', { name: 'Older' })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'Sign-ins and sign-outs' }));
+    await waitFor(() => expect(asked.at(-1)).toBe('limit=100&sign_ins=0'));
+    // A search looks further back than what is shown.
+    await user.type(screen.getByLabelText(/filter audit events search/i), 'x');
+    await waitFor(() => expect(asked.at(-1)).toBe('limit=250&sign_ins=0'));
   });
 });
