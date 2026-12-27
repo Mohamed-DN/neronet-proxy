@@ -95,6 +95,10 @@
         },
         "is_directional": {
           "type": "boolean"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -338,6 +342,10 @@
             "$ref": "#/$defs/LANName"
           },
           "type": "array"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -362,6 +370,10 @@
             "$ref": "#/$defs/InternetRule"
           },
           "type": "array"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -606,6 +618,10 @@
         },
         "profile": {
           "type": "boolean"
+        },
+        "ends_at": {
+          "type": "string",
+          "format": "date-time"
         },
         "hybrid_handshake": {
           "type": "boolean"
@@ -879,6 +895,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,

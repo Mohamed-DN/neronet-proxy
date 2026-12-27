@@ -367,6 +367,8 @@ type LANClient struct {
 	NodeID    string         `json:"node_id"`
 	Addresses []string       `json:"addresses"`
 	Rules     []InternetRule `json:"rules,omitempty"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // LANAccess is a home network behind another node that a device may use.
@@ -374,6 +376,8 @@ type LANAccess struct {
 	Mapped string         `json:"mapped" jsonschema:"maxLength=18"`
 	Rules  []InternetRule `json:"rules,omitempty"`
 	Names  []LANName      `json:"names,omitempty"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // LANName is the full mesh name of a thing in a home network, and its address in the mapped range.
@@ -890,6 +894,8 @@ type SharedScreen struct {
 type ScreenGuest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // ConnectionOrigin is the scope a connection order was set at (ADR 0037): "default",
@@ -981,6 +987,10 @@ type NetmapPeer struct {
 	// static PSK, listed only in its organisation gateway's netmap. The gateway keeps
 	// it out of the epoch PSK rotation and accepts it from any authenticated source.
 	Profile bool `json:"profile,omitempty"`
+
+	// EndsAt is when a pass ends (ADR 0090), RFC 3339 in UTC. From then on the gateway takes the peer for absent, also
+	// when it cannot ask the control plane. Sent only to a gateway that reported pass-end-v1.
+	EndsAt string `json:"ends_at,omitempty" jsonschema:"format=date-time"`
 
 	// HybridHandshake says that this node and the peer both announced "hybrid-kex-v1", so
 	// their handshakes combine X25519 with ML-KEM-768 (ADR 0050). A node that does not know

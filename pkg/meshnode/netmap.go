@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -56,6 +57,8 @@ type persistedNetmap struct {
 	// ConfirmedAtUnix is when the control plane last said that this is still the current document. Without it a
 	// network where nothing changes for a day would be thrown away at a restart.
 	ConfirmedAtUnix int64 `json:"confirmed_at_unix,omitempty"`
+	// KnownAtUnix is the latest time this node knew while the document was in force (passend.go).
+	KnownAtUnix int64 `json:"known_at_unix,omitempty"`
 	// Revoked are the keys withdrawn since the document came, with the version that withdrew them.
 	Revoked map[string]uint64 `json:"revoked,omitempty"`
 }
@@ -227,6 +230,12 @@ type netmapManager struct {
 	// there, and every heartbeat tries again. Guarded by applyMu.
 	stored  *persistedNetmap
 	unsaved bool
+
+	// passes tells the time for the document in force, and ended is how many of its ends had come when it was last applied
+	// (passend.go). Guarded by applyMu. wall is time.Now, but in a test.
+	passes passClock
+	ended  int
+	wall   func() time.Time
 }
 
 // netmapHolder lets the heartbeat loop reach a manager that is constructed after it.
@@ -583,10 +592,13 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.applyMu.Lock()
 	defer m.applyMu.Unlock()
 
-	// From here on there is only the document the owner's list allows. The one that arrived is what is stored, so
-	// that a newer list can judge it again.
+	// From here on there is only the document the owner's list allows, without what has ended. The one that
+	// arrived is what is stored, so that a newer list and a later look at the clock can judge it again.
 	received := netmap
-	netmap = m.membership.admit(received)
+	passes := m.passClockFor(received)
+	now := m.passTime(passes)
+	ended, _ := passes.ended(now)
+	netmap = m.membership.admit(passes.withoutEnded(now))
 
 	listed := make(map[string]bool, len(netmap.RevokedKeys))
 	for _, key := range netmap.RevokedKeys {
@@ -615,6 +627,24 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		}
 	}
 
+	if err := m.install(netmap, revoked); err != nil {
+		return err
+	}
+	m.passes, m.ended = passes, ended
+	m.Confirm(documentTime(netmap, fetchedAt))
+
+	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
+	if m.stored != nil && m.stored.Netmap == received {
+		// The one that was just read from the disk.
+		next.ConfirmedAtUnix, next.KnownAtUnix = m.stored.ConfirmedAtUnix, m.stored.KnownAtUnix
+	}
+	m.persist(next)
+
+	return nil
+}
+
+// install puts a document in force that has been judged. Callers hold applyMu.
+func (m *netmapManager) install(netmap *control.NetmapResponse, revoked map[string]uint64) error {
 	peers, dropped, err := netmapPeers(netmap.Peers, revoked, netmap)
 	if err != nil {
 		return err
@@ -662,9 +692,6 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.version = netmap.Version
 	m.peers = netmap.Peers
 	m.transportDocument = netmap
-	if at := documentTime(netmap, fetchedAt); at.After(m.confirmedAt) {
-		m.confirmedLocked(at)
-	}
 	m.maxStaleness = netmap.MaxStalenessSeconds
 	m.failClosed = false
 	// The peer set just installed was built without every revoked key.
@@ -690,14 +717,6 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// Propagate the peers the device now has to the pre-shared key rotation manager
 	// so rotating pre-shared keys are continuously derived and installed.
 	m.syncPSKPeers(peers)
-
-	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
-	if m.stored != nil && m.stored.Netmap == received {
-		// The one that was just read from the disk.
-		next.ConfirmedAtUnix = m.stored.ConfirmedAtUnix
-	}
-	m.persist(next)
-
 	return nil
 }
 
@@ -730,10 +749,7 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 		return
 	}
 	failClosed := m.failClosed
-	revoked := make(map[string]uint64, len(m.revoked))
-	for k, v := range m.revoked {
-		revoked[k] = v
-	}
+	revoked := maps.Clone(m.revoked)
 	current := m.peers
 	doc := m.transportDocument
 	m.mu.Unlock()
@@ -779,6 +795,12 @@ func (m *netmapManager) ApplyRevocations(keys []string, atVersion uint64) {
 	m.installMeshDNS(doc, peers)
 
 	log.Printf("[SOVEREIGN-NODE] %d peer key(s) revoked: %d peer(s) remain%s", newly, len(peers), droppedNote(dropped))
+}
+
+func (m *netmapManager) revokedKeys() map[string]uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return maps.Clone(m.revoked)
 }
 
 func (m *netmapManager) markRevocationPending(pending bool) {
@@ -921,7 +943,10 @@ func (m *netmapManager) stalenessLocked() time.Duration {
 	return time.Duration(m.maxStaleness) * time.Second
 }
 
-// WatchStaleness checks the applied document's age until the context ends.
+// WatchStaleness checks the applied document's age, and the ends in it, until the context ends.
+//
+// It looks at the clock at least once in every interval and never sleeps through to a distant end: a timer stands still
+// while the computer sleeps and does not notice a clock that is put right.
 //
 // A separate loop rather than a check on the heartbeat, because the case it exists for
 // is precisely the one where no heartbeat is coming back.
@@ -929,15 +954,17 @@ func (m *netmapManager) WatchStaleness(ctx context.Context, interval time.Durati
 	if interval <= 0 {
 		interval = 10 * time.Second
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	wait := func() time.Duration { return min(interval, max(m.EnforceEnds(), 10*time.Millisecond)) }
+	timer := time.NewTimer(wait())
+	defer timer.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case now := <-ticker.C:
+		case now := <-timer.C:
 			m.EnforceStaleness(now)
+			timer.Reset(wait())
 		}
 	}
 }
@@ -1124,6 +1151,9 @@ func (m *netmapManager) installForwarding(doc []control.NetmapPeer, kept []datap
 				continue
 			}
 			table.AddDevice(prefix.Addr(), nf)
+			if p.EndsAt != "" {
+				table.SetPass(prefix.Addr())
+			}
 		}
 	}
 	m.profileFilters = filters

@@ -553,7 +553,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		}
 	}
 	if mode != dataplane.ModeOff {
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability,
+			PassEndCapability, RuleEndCapability)
 		if p.PortMapping && !p.NoEndpoints && !p.PublicEndpoint.Addr().IsValid() {
 			declared.Capabilities = append(declared.Capabilities, RouterPortCapability)
 		}

@@ -21,6 +21,10 @@
         },
         "is_directional": {
           "type": "boolean"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
