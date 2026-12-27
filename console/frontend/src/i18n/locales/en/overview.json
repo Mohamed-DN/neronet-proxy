@@ -160,12 +160,20 @@
         "body": "Delete what you no longer need through the shared folder before it is full. Never delete anything inside the folders of NeroFS by hand."
       },
       "damage-found": {
-        "title": "Damaged data was found",
-        "body": "NeroFS could not repair it. Take the files from a backup."
+        "title": "A part of the data is damaged",
+        "body": "The check found data that is no longer on the disk as it was written, and NeroFS could not repair it. Do not delete older backups: they may hold the last good version. Then look at the disk."
+      },
+      "repair-stopped": {
+        "title": "Too much is damaged at once",
+        "body": "NeroFS has stopped repairing by itself. This is usually the disk, its cable or the memory, not single files. Check that you have a proven backup, keep the older ones too, and find the cause first."
+      },
+      "check-late": {
+        "title": "The data has not been checked for too long",
+        "body": "Data that goes bad on the disk would not be noticed. The check goes on by itself while the server runs: if you often switch it off, let it run for some days."
       },
       "damage-repaired": {
         "title": "Damaged data was repaired",
-        "body": "Nothing was lost. If it happens again, check the disk."
+        "body": "Nothing is lost. If it happens again, look at the disk. This notice goes away after 30 days."
       },
       "backup-late": {
         "title": "The backup is late",
@@ -188,8 +196,8 @@
         "body": "Without that copy no new backup of that data is made. Connect the disk for the keys: \"sudo nerofs status\" says what is wrong."
       },
       "store-unreachable": {
-        "title": "The remote store is not answering",
-        "body": "For an hour NeroFS has not reached the store or whoever keeps its keys. Check the connection."
+        "title": "The copy on S3 stands still",
+        "body": "The S3 store has not answered for an hour, or refuses: what is new is only on that server. Check its internet connection and the access keys. NeroFS tries again by itself."
       },
       "disk-worn": {
         "title": "A disk may fail soon",
