@@ -42,12 +42,21 @@ export function RootLayout() {
     const root = rootRef.current;
     const bar = root?.querySelector<HTMLElement>('[data-shell-topbar]');
     if (!root || !bar) return;
-    const apply = () => root.style.setProperty('--top-bar-height', `${bar.offsetHeight}px`);
+    // What gets the focus must not end up behind the bars either.
+    const page = document.documentElement.style;
+    const apply = () => {
+      root.style.setProperty('--top-bar-height', `${bar.offsetHeight}px`);
+      page.scrollPaddingTop = `${bar.offsetHeight + 8}px`;
+    };
     apply();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(apply);
-    observer.observe(bar);
-    return () => observer.disconnect();
+    page.scrollPaddingBottom = size === 'phone' ? '9rem' : '';
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    observer?.observe(bar);
+    return () => {
+      observer?.disconnect();
+      page.scrollPaddingTop = '';
+      page.scrollPaddingBottom = '';
+    };
   }, [size]);
   usePageTitle('NeroNet');
   // One socket for the whole console, held for as long as there is a session.

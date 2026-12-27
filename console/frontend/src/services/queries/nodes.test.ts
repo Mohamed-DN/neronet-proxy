@@ -46,7 +46,7 @@ describe('fleetCounts', () => {
       NOW
     );
 
-    expect(counts).toEqual({ total: 4, reachable: 3, quarantined: 1, waiting: 0, highRisk: 2 });
+    expect(counts).toEqual({ total: 4, reachable: 2, quarantined: 1, waiting: 0, highRisk: 2 });
   });
 
   it('does not count a node that was never scored as low risk', () => {

@@ -41,6 +41,13 @@
     border-radius: var(--radius-sm);
   }
 
+  /* A finger needs 44 px; the text of these is 20. */
+  @media (max-width: 1279px) {
+    summary {
+      padding-block: 0.75rem;
+    }
+  }
+
   ::selection {
     background-color: rgb(var(--color-signal));
     color: rgb(var(--color-on-signal));
@@ -124,8 +131,30 @@
   }
 }
 
-/* The stops scroll sideways on a narrow screen: a soft left edge says the line goes on. */
-.stop-line[data-cut] {
-  -webkit-mask-image: linear-gradient(90deg, transparent, black 2rem);
-  mask-image: linear-gradient(90deg, transparent, black 2rem);
+/* What scrolls sideways has a soft edge where it goes on (ui/useScrollEdges.ts). */
+[data-more] {
+  --more-start: 0rem;
+  --more-end: 0rem;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black var(--more-start),
+    black calc(100% - var(--more-end)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black var(--more-start),
+    black calc(100% - var(--more-end)),
+    transparent
+  );
+}
+[data-more='start'],
+[data-more='both'] {
+  --more-start: 2rem;
+}
+[data-more='end'],
+[data-more='both'] {
+  --more-end: 2rem;
 }

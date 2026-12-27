@@ -89,7 +89,8 @@ export function fleetCounts(nodes: MeshNode[] | undefined, now = Date.now()): Fl
   const list = nodes ?? [];
   return {
     total: list.length,
-    reachable: list.filter((n) => isReachable(n, now)).length,
+    // A device that is blocked or waits for approval still reports in, and reaches nobody.
+    reachable: list.filter((n) => isReachable(n, now) && !n.is_quarantined).length,
     quarantined: list.filter((n) => Boolean(n.is_quarantined) && !holdOf(n)).length,
     waiting: waitingDevices(list).length,
     highRisk: list.filter((n) => typeof n.risk_score === 'number' && n.risk_score > 75).length

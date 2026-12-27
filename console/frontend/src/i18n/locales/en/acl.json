@@ -9,7 +9,7 @@
   "filterActionAccept": "Only allow rules",
   "filterActionDrop": "Only block rules",
   "filterProtoAll": "Any traffic",
-  "searchPlaceholder": "Search by device, address, description or priority…",
+  "searchPlaceholder": "Search rules",
   "ariaSearch": "Search rules",
   "ariaFilterAction": "Filter by decision",
   "ariaFilterProto": "Filter by traffic type",

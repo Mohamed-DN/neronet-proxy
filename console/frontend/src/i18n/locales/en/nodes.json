@@ -2,7 +2,7 @@
   "title": "Devices",
   "description": "Every device registered on the network, with its security checks, whether it answers, and whether it is blocked.",
   "addDevice": "Add a device",
-  "searchPlaceholder": "Search by name, address or type…",
+  "searchPlaceholder": "Search devices",
   "filter": {
     "all": "All",
     "reachable": "Connected",

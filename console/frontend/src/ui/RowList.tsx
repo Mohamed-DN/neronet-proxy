@@ -63,7 +63,7 @@ export function Row({ title, meta, status, actions, onSelect, className }: RowPr
         ) : (
           <div className="truncate text-body font-medium text-content">{title}</div>
         )}
-        {meta && <div className="truncate text-caption text-muted">{meta}</div>}
+        {meta && <div className="break-words text-caption text-muted">{meta}</div>}
       </div>
       {(status || actions) && (
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">

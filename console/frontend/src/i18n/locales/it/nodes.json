@@ -2,7 +2,7 @@
   "title": "Dispositivi",
   "description": "Tutti i dispositivi registrati nella rete, con i controlli di sicurezza, se rispondono e se sono bloccati.",
   "addDevice": "Aggiungi un dispositivo",
-  "searchPlaceholder": "Cerca per nome, indirizzo o tipo…",
+  "searchPlaceholder": "Cerca dispositivi",
   "filter": {
     "all": "Tutti",
     "reachable": "Collegati",

@@ -66,7 +66,7 @@ function ServiceRequestsWaiting() {
   return (
     <Link
       to={ROUTES.services}
-      className="rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+      className="rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-1.5 max-xl:py-1.5"
     >
       {t('status.requests', { count })}
     </Link>
@@ -84,7 +84,7 @@ function DecoysTouched() {
   return (
     <Link
       to={ROUTES.decoys}
-      className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+      className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-1.5 max-xl:py-1.5"
     >
       <StationSymbol kind="interrupted" size={14} />
       {t('status.decoys', { count })}
@@ -112,8 +112,8 @@ export function StatusLine({
       role="group"
       aria-label={t('status.label')}
       className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-1 text-caption font-medium text-ink',
-        condensed ? 'min-h-9 py-1' : 'shrink-0 justify-end'
+        'flex flex-wrap items-center gap-x-4 gap-y-1 max-xl:gap-y-3 text-caption font-medium text-ink',
+        condensed ? 'min-h-9 py-2' : 'shrink-0 justify-end'
       )}
     >
       <span className="flex items-center gap-1.5 ">
@@ -129,7 +129,7 @@ export function StatusLine({
       {waitingCount > 0 && (
         <Link
           to={ROUTES.nodes}
-          className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+          className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-1.5 max-xl:py-1.5"
         >
           <StationSymbol kind="interrupted" size={14} />
           {t(condensed ? 'status.waitingShort' : 'status.waiting', { count: waitingCount })}
@@ -139,7 +139,7 @@ export function StatusLine({
       {quarantinedCount > 0 ? (
         <Link
           to={ROUTES.nodes}
-          className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+          className="flex items-center gap-1.5 rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-1.5 max-xl:py-1.5"
         >
           <StationSymbol kind="blocked" size={14} />
           {t(condensed ? 'status.blockedShort' : 'status.blocked', { count: quarantinedCount })}
@@ -151,7 +151,7 @@ export function StatusLine({
       {highRiskCount > 0 && canSeeRisk && !(condensed && quarantinedCount + waitingCount > 0) && (
         <Link
           to={ROUTES.risk}
-          className="rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-3.5 max-xl:py-3.5"
+          className="rounded-control font-medium underline underline-offset-2 focus-visible:outline-focus max-xl:-my-1.5 max-xl:py-1.5"
         >
           {t('status.highRisk', { count: highRiskCount })}
         </Link>

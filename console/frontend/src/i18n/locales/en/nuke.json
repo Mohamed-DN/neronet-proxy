@@ -39,7 +39,7 @@
     "bannerTitle": "Two administrators",
     "bannerText": "Every erasure requires two different administrators. The person who requests it cannot approve it. An active legal hold blocks any erasure.",
     "requestBtn": "Request erasure",
-    "searchPlaceholder": "Search by organization, who requested it, status...",
+    "searchPlaceholder": "Search requests",
     "caption": "Erasure requests",
     "columns": {
       "target": "What to erase",
@@ -111,7 +111,7 @@
     "bannerTitle": "Legal holds",
     "bannerText": "A legal hold keeps the people of an organization from erasing its data. Only those authorized remove it. It does not stop the erasure of the whole server.",
     "imposeBtn": "Apply a legal hold",
-    "searchPlaceholder": "Search by organization, reason, hold number...",
+    "searchPlaceholder": "Search holds",
     "caption": "Legal holds",
     "columns": {
       "id": "Hold number",

@@ -42,6 +42,9 @@ const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11'
 /** Their English message only repeats the column "Who". */
 const SAID_BY_WHO = new Set(['AUTH_LOGIN', 'AUTH_SSO_LOGIN_SUCCESS', 'AUTH_LOGOUT']);
 
+/** How many entries the page reads. */
+const NEWEST = 250;
+
 export default function AuditRoute() {
   const { t, i18n } = useTranslation(['audit', 'ui']);
 
@@ -51,7 +54,7 @@ export default function AuditRoute() {
   const isPlatformAdmin = auth?.user?.role === 'super-admin';
 
   // Queries
-  const { data: events = [], isLoading, error, refetch } = useAuditEvents(250);
+  const { data: events = [], isLoading, error, refetch } = useAuditEvents(NEWEST);
   const { data: verifyResult, isLoading: isVerifying, refetch: refetchVerify } = useVerifyAuditChain(isPlatformAdmin);
   const { data: checkpointData } = useAuditCheckpoints(isPlatformAdmin);
   const { data: siemDestinations = [] } = useSiemDestinations(isPlatformAdmin);
@@ -240,6 +243,11 @@ export default function AuditRoute() {
 
   // Table Columns
   const columns = useMemo(() => {
+    const severity = (e: AuditEvent) => {
+      const sev = (e.severity || 'info').toLowerCase();
+      const tone = sev === 'critical' || sev === 'error' ? 'danger' : sev === 'warn' ? 'warning' : 'info';
+      return <Badge tone={tone}>{t(`filters.severity${sev.charAt(0).toUpperCase()}${sev.slice(1)}`)}</Badge>;
+    };
     const all: Array<TableColumn<AuditEvent>> = [
       {
         id: 'sequence',
@@ -247,13 +255,14 @@ export default function AuditRoute() {
         cell: (e) => (
           <span className="font-mono font-bold text-accent">{e.sequence_num == null ? '—' : `#${e.sequence_num}`}</span>
         ),
+        wide: true,
         width: '80px'
       },
       {
         id: 'timestamp',
         header: t('columns.timestamp'),
         cell: (e) => (
-          <span className="font-mono text-caption text-muted tabular-nums whitespace-nowrap">
+          <span className="font-mono text-caption text-muted tabular-nums md:whitespace-nowrap">
             {formatDateTime(i18n.language, e.created_at, { seconds: true })}
           </span>
         ),
@@ -270,26 +279,29 @@ export default function AuditRoute() {
               <span className="text-content">{what(e.event_type)}</span>
             )}
             {e.message && !SAID_BY_WHO.has(e.event_type ?? '') && (
-              <span lang="en" className="break-words text-caption text-muted">
+              <span lang="en" className="[overflow-wrap:anywhere] text-caption text-muted">
                 {e.message}
               </span>
             )}
+            {/* On a phone the columns of the person and of the severity are left out. */}
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-caption text-muted md:hidden">
+              {e.actor_username || t('system')}
+              {(e.severity || 'info').toLowerCase() !== 'info' && severity(e)}
+            </span>
           </span>
         )
       },
       {
         id: 'severity',
         header: t('columns.severity'),
-        cell: (e) => {
-          const sev = (e.severity || 'info').toLowerCase();
-          const tone = sev === 'critical' || sev === 'error' ? 'danger' : sev === 'warn' ? 'warning' : 'info';
-          return <Badge tone={tone}>{t(`filters.severity${sev.charAt(0).toUpperCase()}${sev.slice(1)}`)}</Badge>;
-        },
+        cell: severity,
+        wide: true,
         width: '100px'
       },
       {
         id: 'actor',
         header: t('columns.actor'),
+        wide: true,
         cell: (e) => (
           <span className="font-mono text-caption font-semibold text-content">{e.actor_username || t('system')}</span>
         )
@@ -302,6 +314,7 @@ export default function AuditRoute() {
           if (!hash) return <span className="text-muted text-caption">—</span>;
           return <CodeText>{`${hash.slice(0, 8)}...${hash.slice(-4)}`}</CodeText>;
         },
+        wide: true,
         width: '140px'
       },
       {
@@ -396,9 +409,13 @@ export default function AuditRoute() {
 
       {/* Stats Cards Grid */}
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 lg:grid-cols-4">
-        <Stat label={t('stats.totalEvents')} value={events.length} />
+        <Stat
+          label={t('stats.totalEvents')}
+          value={verifyResult?.events_count ?? (events.length < NEWEST ? events.length : `${NEWEST}+`)}
+        />
         <Stat
           label={t('stats.chainStatus')}
+          alarm={verifyResult?.valid === false}
           value={
             !isPlatformAdmin || !verifyResult
               ? '—'

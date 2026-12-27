@@ -222,7 +222,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     // In words, with the server's own sentence below: only that one names the device or the person.
     expect(screen.queryByText('NODE_CREATE')).not.toBeInTheDocument();
     expect(screen.getByText('Sovereign node enrolled successfully')).toHaveAttribute('lang', 'en');
-    expect(screen.getByText('Warning')).toBeInTheDocument();
+    // In its column, and under the event for a phone, where the column is left out.
+    expect(screen.getAllByText('Warning').length).toBeGreaterThan(0);
 
     // Verify zero axe violations
     await expectNoAxeViolations(container);

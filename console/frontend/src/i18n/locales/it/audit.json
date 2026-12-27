@@ -32,7 +32,7 @@
     "brokenStatus": "Alterato"
   },
   "filters": {
-    "searchPlaceholder": "Cerca per testo, codice, persona, indirizzo IP…",
+    "searchPlaceholder": "Cerca eventi",
     "severityAll": "Ogni gravità",
     "severityInfo": "Informativo",
     "severityWarn": "Avviso",

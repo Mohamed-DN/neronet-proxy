@@ -63,7 +63,8 @@ export function Dialog({
    * onto the document body when it closes.
    */
   const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpen = useRef(open);
+  // False at first: most dialogs are drawn only once they are open, and theirs is that first render.
+  const wasOpen = useRef(false);
   if (open && !wasOpen.current) {
     openerRef.current = document.activeElement as HTMLElement | null;
   }

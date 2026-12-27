@@ -9,7 +9,7 @@
   "filterActionAccept": "Solo quelle che consentono",
   "filterActionDrop": "Solo quelle che bloccano",
   "filterProtoAll": "Ogni traffico",
-  "searchPlaceholder": "Cerca per dispositivo, indirizzo, descrizione o priorità…",
+  "searchPlaceholder": "Cerca regole",
   "ariaSearch": "Cerca regole",
   "ariaFilterAction": "Filtra per decisione",
   "ariaFilterProto": "Filtra per tipo di traffico",

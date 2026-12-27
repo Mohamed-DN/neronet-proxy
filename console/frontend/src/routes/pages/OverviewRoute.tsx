@@ -192,7 +192,14 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         <PageHeader
           title={t('title')}
           hint={flowing ? t('map.flowLegend') : undefined}
-          description={topologyQuery.data ? <span role="status">{sentence(model.tally)}</span> : undefined}
+          // The bar above shows the numbers.
+          description={
+            topologyQuery.data ? (
+              <span role="status" className="sr-only">
+                {sentence(model.tally)}
+              </span>
+            ) : undefined
+          }
           actions={
             total > 0 && !unreachable && !editor.active ? (
               <MapEditorBar api={editor} collapsed={collapsed} />

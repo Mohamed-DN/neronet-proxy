@@ -44,6 +44,25 @@ describe('Dialog', () => {
     await waitFor(() => expect(opener).toHaveFocus());
   });
 
+  it('returns the focus also when the page draws the dialog only once it is open', async () => {
+    const user = userEvent.setup();
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>Rename</Button>
+          {open && <Dialog open onOpenChange={setOpen} title="Name" />}
+        </>
+      );
+    }
+    renderUI(<Page />);
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    await screen.findByRole('dialog', { name: 'Name' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus());
+  });
+
   it('keeps Tab inside the dialog while it is open', async () => {
     const user = userEvent.setup();
     renderUI(<DialogHarness />);

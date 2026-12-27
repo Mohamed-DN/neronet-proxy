@@ -18,7 +18,14 @@ export function MapEditorBar({ api, collapsed = false }: { api: MapEditorApi; co
 
   if (!api.active) {
     return (
-      <Button ref={api.enterRef} data-map-editor-enter icon={Pencil} onClick={api.start} title={t('enterHint')}>
+      <Button
+        size="sm"
+        ref={api.enterRef}
+        data-map-editor-enter
+        icon={Pencil}
+        onClick={api.start}
+        title={t('enterHint')}
+      >
         {t('enter')}
       </Button>
     );

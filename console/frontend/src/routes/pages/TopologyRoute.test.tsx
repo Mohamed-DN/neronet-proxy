@@ -389,7 +389,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
     await station('Berlin Exit Bravo');
-    const search = screen.getByRole('combobox', { name: /Search by name, ID or network address/i });
+    const search = screen.getByRole('combobox', { name: /^Search devices$/i });
     await user.type(search, 'berl');
     expect(search).toHaveFocus();
     expect(screen.getByRole('option', { name: /Berlin Exit Bravo/ })).toHaveAttribute('aria-selected', 'true');
@@ -445,10 +445,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     await user.click(container.querySelector('[data-station-id="line:group-2"]')!);
     expect(stops(container)).toHaveLength(80);
     // A search reaches a device on a line that is not drawn.
-    await user.type(
-      screen.getByRole('combobox', { name: /Search by name, ID or network address/i }),
-      'Node 301{Enter}'
-    );
+    await user.type(screen.getByRole('combobox', { name: /^Search devices$/i }), 'Node 301{Enter}');
     expect(await station('Node 301')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -730,7 +727,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     await user.click(listBtn);
 
     // Type "Rome" in search
-    const searchInput = screen.getByPlaceholderText('Search by name, ID or network address…');
+    const searchInput = screen.getByPlaceholderText('Search devices');
     await user.type(searchInput, 'Rome');
 
     expect(screen.getByText('Rome Gateway Alpha')).toBeInTheDocument();

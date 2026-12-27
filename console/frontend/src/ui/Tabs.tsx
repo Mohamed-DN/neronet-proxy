@@ -1,6 +1,7 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
 
 import { cn } from './cn';
+import { useScrollEdges } from './useScrollEdges';
 
 export interface TabItem {
   value: string;
@@ -26,9 +27,15 @@ export interface TabsProps {
  * a row of buttons does not do.
  */
 export function Tabs({ items, value, onValueChange, label, className }: TabsProps) {
+  const list = useScrollEdges<HTMLDivElement>();
+
   return (
     <RadixTabs.Root value={value} onValueChange={onValueChange} className={cn('flex flex-col gap-4', className)}>
-      <RadixTabs.List aria-label={label} className="flex items-center gap-1 overflow-x-auto border-b border-border">
+      <RadixTabs.List
+        ref={list}
+        aria-label={label}
+        className="flex items-center gap-1 overflow-x-auto border-b border-border"
+      >
         {items.map((item) => (
           <RadixTabs.Trigger
             key={item.value}

@@ -39,7 +39,7 @@
     "bannerTitle": "Due amministratori",
     "bannerText": "Ogni cancellazione richiede due amministratori diversi. Chi la propone non può approvarla. Un blocco legale attivo impedisce qualunque cancellazione.",
     "requestBtn": "Richiedi la cancellazione",
-    "searchPlaceholder": "Cerca per organizzazione, chi l'ha chiesta, stato...",
+    "searchPlaceholder": "Cerca richieste",
     "caption": "Richieste di cancellazione",
     "columns": {
       "target": "Cosa cancellare",
@@ -111,7 +111,7 @@
     "bannerTitle": "Blocchi legali",
     "bannerText": "Un blocco legale impedisce a chi sta nell’organizzazione di cancellarne i dati. Lo toglie solo chi è autorizzato. Non ferma la cancellazione di tutto il server.",
     "imposeBtn": "Applica un blocco legale",
-    "searchPlaceholder": "Cerca per organizzazione, motivo, numero del blocco...",
+    "searchPlaceholder": "Cerca blocchi",
     "caption": "Blocchi legali",
     "columns": {
       "id": "Numero del blocco",
