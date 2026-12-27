@@ -6,7 +6,7 @@ import { because } from '../../../services/because';
 import { formatDate } from '../../../i18n/format';
 import { useRotateKey, useSetKeyExpiry } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select } from '../../../ui';
+import { Button, Card, CardHeader, CodeText, ConfirmDialog, FormField, Select, Unsaved } from '../../../ui';
 import { Hint, WithHint } from '../../../ui/Hint';
 
 const LIFETIMES = [30, 90, 180, 365] as const;
@@ -28,6 +28,8 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
   const current = device.key_lifetime_days ?? null;
   const [picked, setPicked] = useState<string | null>(null);
   const value = picked ?? (current ? String(current) : device.key_expires_at ? '' : NEVER);
+
+  const changed = picked !== null && picked !== (current ? String(current) : NEVER);
 
   // While a device is held, the card above shows the fingerprint and the decision comes first.
   if (device.admission_hold !== null) return null;
@@ -81,7 +83,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
             </FormField>
             <Button
               aria-label={`${t('key.save')}: ${t('key.title')}`}
-              disabled={picked === null || picked === (current ? String(current) : NEVER)}
+              disabled={!changed}
               loading={save.isPending}
               onClick={() =>
                 save.mutate(
@@ -94,6 +96,7 @@ export function DeviceKeyCard({ device, mayChange }: { device: MeshNode; mayChan
             </Button>
           </div>
         )}
+        <Unsaved when={mayChange && changed} what={t('key.lifetime')} />
         {save.isSuccess && (
           <p role="status" className="font-medium text-success">
             {t('key.saved')}

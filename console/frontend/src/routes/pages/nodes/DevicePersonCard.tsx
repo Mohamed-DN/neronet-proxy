@@ -5,7 +5,7 @@ import { useDevicePerson, useSetDevicePerson } from '../../../services/queries/n
 import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import type { DevicePerson } from '../../../services/types';
-import { Button, Card, CardHeader, ErrorState, FormField, Select } from '../../../ui';
+import { Button, Card, CardHeader, ErrorState, FormField, Select, Unsaved } from '../../../ui';
 
 /** The two choices that name no person. An account's id never looks like one of them. */
 const NOBODY = 'nobody';
@@ -101,6 +101,7 @@ export function DevicePersonCard({ id }: { id: string }) {
             {t('person.save')}
           </Button>
         </form>
+        <Unsaved when={chosen !== saved} what={t('person.title')} />
         {save.isSuccess && (
           <p role="status" className="text-body font-medium text-success">
             {t('person.saved')}

@@ -147,5 +147,12 @@
     "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
     "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
   },
-  "acceptNoSignIn": "Your account is created, but I could not sign you in."
+  "acceptNoSignIn": "Your account is created, but I could not sign you in.",
+  "unsaved": {
+    "what": "To save: {{what}}",
+    "title": "Leave this page?",
+    "change": "Your changes are not saved.",
+    "running": "An operation is running: it stops if you leave this page.",
+    "leave": "Leave the page"
+  }
 }

@@ -47,8 +47,11 @@ describe('DeviceAdmissionCard', () => {
     show(
       organization({ require_device_approval: true, device_key_lifetime_days: 180, device_key_rotation_days: null })
     );
+    expect(screen.getByRole('button', { name: 'Save: New devices' })).toBeDisabled();
+    await user.click(screen.getByRole('switch'));
+    expect(screen.getByText('To save: Approval')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
-    await waitFor(() => expect(sent).toEqual([{ require_device_approval: true, device_key_lifetime_days: 180 }]));
+    await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
     await user.click(screen.getByRole('combobox', { name: 'New key every' }));
     await user.click(await screen.findByRole('option', { name: '90 days' }));
     await user.click(screen.getByRole('button', { name: 'Save: New devices' }));

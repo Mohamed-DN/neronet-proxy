@@ -2,6 +2,7 @@ import { BrowserRouter } from 'react-router';
 
 import { AuthProvider } from './context/AuthContext';
 import { AppErrorBoundary } from './routes/AppErrorBoundary';
+import { LeaveGuard } from './routes/LeaveGuard';
 import { AppRouter } from './routes/AppRouter';
 import { routes } from './routes/router';
 
@@ -18,9 +19,11 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <BrowserRouter>
-        <AuthProvider>
-          <AppRouter routes={routes} />
-        </AuthProvider>
+        <LeaveGuard>
+          <AuthProvider>
+            <AppRouter routes={routes} />
+          </AuthProvider>
+        </LeaveGuard>
       </BrowserRouter>
     </AppErrorBoundary>
   );

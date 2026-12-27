@@ -11,15 +11,6 @@ import { buildDropLink } from './link';
  * request below carries either.
  */
 
-export interface DropConfig {
-  enabled: boolean;
-  available: boolean;
-  may_send: boolean;
-  can_manage: boolean;
-  max_bytes: number;
-  lifetime_hours: number;
-}
-
 export interface DropPeer {
   id: string;
   username: string;
@@ -51,15 +42,10 @@ interface CreatedTransfer {
 }
 
 const KEYS = {
-  config: ['drop', 'config'] as const,
   recipients: ['drop', 'recipients'] as const,
   inbox: ['drop', 'inbox'] as const,
   outbox: ['drop', 'outbox'] as const
 };
-
-export function useDropConfig(): UseQueryResult<DropConfig, ApiError> {
-  return useQuery({ queryKey: KEYS.config, queryFn: ({ signal }) => apiGet<DropConfig>('/drop/config', { signal }) });
-}
 
 export function useDropRecipients(enabled: boolean): UseQueryResult<DropPeer[], ApiError> {
   return useQuery({

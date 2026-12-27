@@ -147,5 +147,12 @@
     "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
     "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
   },
-  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare."
+  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare.",
+  "unsaved": {
+    "what": "Da salvare: {{what}}",
+    "title": "Lasciare la pagina?",
+    "change": "Le modifiche non sono salvate.",
+    "running": "C’è un’operazione in corso: se lasci la pagina si ferma.",
+    "leave": "Lascia la pagina"
+  }
 }

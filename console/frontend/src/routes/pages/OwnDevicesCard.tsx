@@ -15,6 +15,7 @@ import {
   FormField,
   Select,
   Skeleton,
+  Unsaved,
   WithHint,
   useToast
 } from '../../ui';
@@ -112,6 +113,7 @@ function Choices({ view, open }: { view: View; open: boolean }) {
           {because(t('failed'), save.error)}
         </p>
       )}
+      <Unsaved when={changed} what={t('own.title')} />
       <Button
         aria-label={`${t('btnSave')}: ${t('own.title')}`}
         disabled={!changed || impact.checking}

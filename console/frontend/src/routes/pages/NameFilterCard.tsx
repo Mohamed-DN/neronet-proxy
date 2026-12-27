@@ -25,6 +25,7 @@ import {
   Select,
   Skeleton,
   StatusBadge,
+  Unsaved,
   useField,
   type Status
 } from '../../ui';
@@ -98,6 +99,10 @@ function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing:
               }}
             />
           </FormField>
+          <Unsaved
+            when={writes ? address.trim() !== '' : address !== (device.resolver ?? '').replace(/:53$/, '')}
+            what={t('filter.address')}
+          />
           <Button type="submit" variant="secondary" loading={choose.isPending} disabled={!address.trim()}>
             {t('filter.use')}
           </Button>
@@ -205,6 +210,7 @@ function Lists({ data, mayChange }: { data: NameFilterData; mayChange: boolean }
             }}
           />
         </FormField>
+        <Unsaved when={names.join('\n') !== stored} what={t('filter.exceptions')} />
         {mayChange && (
           <Button
             type="submit"

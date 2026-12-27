@@ -62,6 +62,7 @@ import {
   useNow
 } from './liveValues';
 import { Badge } from '../../ui/Badge';
+import { Unsaved } from '../../ui/Unsaved';
 import { Hint } from '../../ui/Hint';
 
 const NewPassDialog = lazy(() => import('./nodes/Passes').then((m) => ({ default: m.NewPassDialog })));
@@ -746,6 +747,7 @@ export default function NodesRoute() {
                   )}
                 </div>
               )}
+              <Unsaved when={Boolean(pickedCountry)} what={t('detail.location.title')} />
               {locationMessage && (
                 <p
                   role={locationMessage.saved ? 'status' : 'alert'}
