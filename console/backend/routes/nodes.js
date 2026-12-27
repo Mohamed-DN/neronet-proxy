@@ -827,6 +827,11 @@ function deleteNodeRow(id) {
   );
 }
 
+/** What a removal event says of the device; where it was cannot be read once the row is gone. */
+function deletedNode({ id, name, user_id, organization_id, compartment_id }) {
+  return { id, name, user_id, organization_id: organization_id || 'org-default', compartment_id };
+}
+
 /** Lifting a quarantine does not admit a held device: that takes POST /:id/approve. */
 function refuseHeld(node, res) {
   if (!DeviceAdmission.heldOnly(node)) return false;
@@ -931,7 +936,7 @@ router.delete('/:id', async (req, res, next) => {
       ipAddress: req.ip
     });
 
-    await broadcastNodeEvent('NODE_DELETE', { id: req.params.id, name: node.name, user_id: node.user_id }, req.user);
+    await broadcastNodeEvent('NODE_DELETE', deletedNode(node), req.user);
 
     return res.status(200).json({ success: true, message: 'Node revoked successfully' });
   } catch (err) {
@@ -974,7 +979,7 @@ router.post('/:id/revoke', async (req, res, next) => {
       ipAddress: req.ip
     });
 
-    await broadcastNodeEvent('NODE_DELETE', { id: req.params.id, name: node.name, user_id: node.user_id }, req.user);
+    await broadcastNodeEvent('NODE_DELETE', deletedNode(node), req.user);
 
     return res.status(200).json({ success: true, message: 'Node revoked successfully' });
   } catch (err) {
