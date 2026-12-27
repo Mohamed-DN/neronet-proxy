@@ -108,7 +108,7 @@
       "recoveryPrompt": "Inserisci uno dei codici di recupero. Ogni codice funziona una sola volta.",
       "recoveryLabel": "Codice di recupero",
       "startOver": "Torna alla password",
-      "enrolIntro": "Serve un secondo codice. Sul telefono apri un'app per i codici (per esempio Google Authenticator), inquadra il codice QR e scrivi le 6 cifre che mostra.",
+      "enrolIntro": "Serve un secondo codice. Sul telefono apri un'app dei codici (per esempio Google Authenticator), inquadra il codice QR e scrivi le 6 cifre che mostra.",
       "qrAlt": "Codice QR da inquadrare con l'app dei codici",
       "secretLabel": "Se non puoi inquadrarlo, scrivi questo codice nell'app:",
       "recoveryIntro": "Sono i tuoi codici di recupero. Salvali ora in un posto sicuro: non verranno mostrati di nuovo. Ti servono se perdi il telefono; ogni codice funziona una sola volta.",

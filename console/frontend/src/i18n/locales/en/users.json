@@ -167,7 +167,7 @@
     "byOwner": "An owner blocked them: only an owner can unblock them.",
     "lastAdministrator": "This is the only administrator of the platform who can come in.",
     "lostPhone": "Lost phone",
-    "lostPhoneLabel": "Lost phone: take away the code app of {{name}}",
+    "lostPhoneLabel": "Lost phone: take away the authenticator app of {{name}}",
     "removedTitle": "Removed people",
     "removedBody": "They cannot come in. If you put them back, they return in the role Person, with their name and password, and their devices wait for your approval.",
     "putBackLabel": "Put {{name}} back in the network",

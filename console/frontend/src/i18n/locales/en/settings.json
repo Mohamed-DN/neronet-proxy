@@ -377,7 +377,7 @@
       "name_in_use": "Another key has this name.",
       "too_many_keys": "There are 20 keys already. End one you no longer need.",
       "cannot_be_woken": "This computer can no longer be woken. Choose another.",
-      "second_factor_setup": "Set up a code app for your account first, further up on this page."
+      "second_factor_setup": "Set up an authenticator app for your account first, further up on this page."
     }
   },
   "own": {

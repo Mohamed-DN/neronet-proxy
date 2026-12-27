@@ -53,13 +53,13 @@
       "pending": "Waiting for approval",
       "approved": "Approved, to be carried out",
       "executed": "Done: data erased",
-      "rejected": "Rejected",
+      "rejected": "Refused",
       "cancelled": "Cancelled",
       "expired": "Expired: it must be requested again"
     },
     "actions": {
       "approve": "Approve and erase the data",
-      "reject": "Reject the request",
+      "reject": "Refuse the request",
       "details": "Show details"
     },
     "requestModal": {
@@ -103,9 +103,9 @@
       "pending": "Waiting",
       "close": "Close"
     },
-    "rejectTitle": "Reject this erasure request?",
+    "rejectTitle": "Refuse this erasure request?",
     "rejectDesc": "The request is closed and nothing is erased.",
-    "rejectDefaultReason": "Rejected by an administrator in the console."
+    "rejectDefaultReason": "Refused by an administrator in the console."
   },
   "legalHolds": {
     "bannerTitle": "Legal holds",
@@ -175,7 +175,7 @@
     "approve": "Approval failed.",
     "impose": "The legal hold was not applied.",
     "release": "The legal hold was not removed.",
-    "reject": "The request was not rejected.",
+    "reject": "The request was not refused.",
     "purge": "The server refused the erasure. Check the password and try again.",
     "phraseMismatch": "The phrase does not match. Type exactly {{phrase}}.",
     "targetRequired": "Enter the organization ID.",

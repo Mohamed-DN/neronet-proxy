@@ -308,12 +308,12 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     // Click Reject Request
-    const rejectBtn = screen.getByRole('button', { name: /reject the request/i });
+    const rejectBtn = screen.getByRole('button', { name: /refuse the request/i });
     await user.click(rejectBtn);
-    await user.click(await screen.findByRole('button', { name: /reject the request/i }));
+    await user.click(await screen.findByRole('button', { name: /refuse the request/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Rejected/i)).toBeInTheDocument();
+      expect(screen.getByText(/Refused/i)).toBeInTheDocument();
     });
   });
 
@@ -456,10 +456,10 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await waitFor(() => expect(screen.getByText('org-shred-target')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /reject the request/i }));
+    await user.click(screen.getByRole('button', { name: /refuse the request/i }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Reject this erasure request?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Refuse this erasure request?')).toBeInTheDocument();
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 

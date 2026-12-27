@@ -118,7 +118,7 @@ describe('ProgramsCard', () => {
     expect(make).toBeDisabled();
     await user.click(within(dialog).getByRole('combobox', { name: /Which computer/ }));
     await user.click(await screen.findByRole('option', { name: 'NAS' }));
-    await user.type(within(dialog).getByLabelText(/code app|code of/i), '123 456');
+    await user.type(within(dialog).getByLabelText(/authenticator app|code of/i), '123 456');
     await user.click(make);
     expect(await within(dialog).findByText(/That code|code is not right|code does not/i)).toBeInTheDocument();
     expect(JSON.parse(String(sent(fetch, 'POST')[0]?.[1]?.body))).toMatchObject({

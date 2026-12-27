@@ -173,13 +173,13 @@ describe('MembersPanel', () => {
       person('marco', 'member', { has_authenticator: true })
     ];
     show();
-    await userEvent.click(await screen.findByRole('button', { name: /code app of marco/ }));
-    expect(screen.queryByRole('button', { name: /code app of ugo/, hidden: true })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: /authenticator app of marco/ }));
+    expect(screen.queryByRole('button', { name: /authenticator app of ugo/, hidden: true })).not.toBeInTheDocument();
     await userEvent.type(await screen.findByLabelText(/password/i), 'mine');
-    await userEvent.type(screen.getByLabelText(/Code of your own code app/), '123456');
+    await userEvent.type(screen.getByLabelText(/Code of your own authenticator app/), '123456');
     answer = { status: 403, body: { error: 'no', code: 'own_authenticator_needed' } };
     await userEvent.click(screen.getByRole('button', { name: 'Take the app away' }));
-    expect(await screen.findByText(/First turn on the code app for yourself/)).toBeInTheDocument();
+    expect(await screen.findByText(/First turn on the authenticator app for yourself/)).toBeInTheDocument();
     expect(sent).toEqual([
       [
         'POST /api/organizations/org-1/members/usr-marco/reset-authenticator',
