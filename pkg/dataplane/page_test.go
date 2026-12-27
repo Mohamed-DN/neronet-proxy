@@ -186,13 +186,13 @@ func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
 	callers(t, tr.n.dev, meshAddr+":2342") // the program of the page, which asks no door
 	callers(t, tr.n.dev, meshAddr+":9000")
 
-	open := func() (net.Conn, string) {
+	open := func(at string) (net.Conn, string) {
 		t.Helper()
 		var err error
 		for end := time.Now().Add(12 * time.Second); time.Now().Before(end); {
 			ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
 			var c net.Conn
-			c, err = tr.d.dev.DialContext(ctx, "tcp", at.String())
+			c, err = tr.d.dev.DialContext(ctx, "tcp", at)
 			stop()
 			if err == nil {
 				t.Cleanup(func() { _ = c.Close() })
@@ -211,9 +211,13 @@ func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
 		var late net.Error
 		return err != nil && (!errors.As(err, &late) || !late.Timeout())
 	}
-	as, said1 := open()
+	as, said1 := open(at.String())
 	if said1 != "entrance false\n" {
 		t.Fatalf("a device: %q", said1)
+	}
+	plain := netip.AddrPortFrom(at.Addr(), plainPort).String()
+	if _, got := open(plain); got != "entrance false\n" {
+		t.Fatalf("control: the page does not answer a device without https: %q", got)
 	}
 	for _, port := range []string{"2342", "9000"} {
 		if got, err := said(tr.d.dev, meshAddr+":"+port, 3*time.Second); err != nil {
@@ -225,7 +229,7 @@ func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
 	if !ended(as) {
 		t.Error("what it opened as a device went on when it became an entrance")
 	}
-	as, said1 = open()
+	as, said1 = open(at.String())
 	if said1 != "entrance true\n" {
 		t.Errorf("an entrance: %q", said1)
 	}
@@ -233,6 +237,16 @@ func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
 		if got, err := said(tr.d.dev, to, time.Second); err == nil {
 			t.Errorf("an entrance reaches %s: %q", to, got)
 		}
+	}
+
+	// Not even a refusal comes back, which would tell that somebody is there.
+	ctx, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	if c, err := tr.d.dev.DialContext(ctx, "tcp", plain); err == nil {
+		_ = c.Close()
+		t.Error("an entrance reaches a page without https")
+	} else if ctx.Err() == nil {
+		t.Errorf("an entrance gets an answer without https: %v", err)
 	}
 
 	tr.n.dev.SetEntrances(nil)
@@ -326,7 +340,12 @@ func TestVisitorsOfAnEntranceHavePlacesOfTheirOwn(t *testing.T) {
 	if n != maxPageFlowsFrom {
 		t.Errorf("%d from a device while the entrance is full", n)
 	}
-	if c, _ := l.take(outside, netip.AddrPortFrom(at.Addr(), 80)); c != nil {
+	l = &pageFlows{way: l.way, open: map[*pageFlow]struct{}{}, entrance: l.entrance, table: l.table}
+	plain := netip.AddrPortFrom(at.Addr(), 80)
+	if c, _ := l.take(phone, plain); c == nil {
+		t.Error("the page does not answer at the port that leads to https")
+	}
+	if c, _ := l.take(outside, plain); c != nil {
 		t.Error("an entrance without https")
 	}
 }
