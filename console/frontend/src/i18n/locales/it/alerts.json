@@ -13,7 +13,7 @@
   "failed": "Impossibile caricare gli avvisi. Riprova.",
   "help": {
     "look": "Visualizza",
-    "answer": "Rispondi",
+    "answer": "Esamina",
     "decide": "Approva o rifiuta"
   },
   "kinds": {
@@ -21,8 +21,8 @@
     "device": "Dispositivo in attesa di approvazione",
     "request": "Richiesta di accesso",
     "trouble": "Servizio non raggiungibile",
-    "space": "Richiesta di spazio per i file",
-    "space-command": "Spazio per i file da completare",
+    "space": "Richiesta di spazio personale",
+    "space-command": "Spazio personale da completare",
     "silent": "Il dispositivo non risponde",
     "server-disk": "Disco del server quasi pieno",
     "server-silent": "Il server non risponde",

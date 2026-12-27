@@ -178,7 +178,7 @@ describe('Devices page: rows then a full-screen detail on a phone', () => {
     await screen.findByRole('list', { name: 'Devices' });
     const bar = container.querySelector('[data-sticky-actions]') as HTMLElement;
     expect(bar).not.toBeNull();
-    expect(within(bar).getByRole('button', { name: 'Add a device' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'Add device' })).toBeInTheDocument();
     expect(bar.className).toContain('fixed');
   });
 });

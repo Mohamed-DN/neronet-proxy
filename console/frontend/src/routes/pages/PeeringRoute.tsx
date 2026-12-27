@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import {
   InvalidPeeringCode,
   useAcceptPeeringCode,
@@ -146,7 +146,7 @@ export default function PeeringRoute() {
     };
     createCode.mutate(input, {
       onSuccess: (code) => setCreatedCode(code),
-      onError: (error) => setCreateFailed(because(t('create.failed'), error))
+      onError: (error) => setCreateFailed(changeFailed(t('create.failed'), error))
     });
   }
 

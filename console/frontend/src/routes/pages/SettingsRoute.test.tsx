@@ -1,12 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import commands from '../../i18n/locales/en/command.json';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
+import { queryKeys } from '../../services/queries/keys';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { ShellProvider } from '../shell';
 import { FOLDERS, SETTINGS_FOLDERS, settingsPath } from './settings/cards';
@@ -115,11 +116,17 @@ function render({
   const puts: unknown[] = [];
   const gatewayPuts: unknown[] = [];
   const calls: string[] = [];
+  const server = { organizationAway: false };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       if (method !== 'GET') calls.push(`${method} ${url}`);
+      if (url === '/api/organizations/org-a' && method === 'GET' && server.organizationAway)
+        return json({ error: 'Bad gateway' }, 502);
+      if (url === '/api/connect-keys') {
+        return method === 'POST' ? json({ key: { name: 'Panel', key: 'nnk_shown_once' } }, 201) : json({ keys: [] });
+      }
       if (url === '/api/organizations/org-a' && method === 'PUT') {
         const body = JSON.parse(String(init?.body));
         puts.push(body);
@@ -160,7 +167,8 @@ function render({
             slug: 'a',
             default_policy: 'deny',
             max_netmap_staleness_seconds: 300,
-            profile: 'regulated'
+            profile: 'regulated',
+            search_domain: ''
           }
         });
       }
@@ -188,7 +196,7 @@ function render({
       </QueryClientProvider>
     </AuthContext.Provider>
   );
-  return { ...result, puts, gatewayPuts, calls, accessPuts };
+  return { ...result, puts, gatewayPuts, calls, accessPuts, client, server };
 }
 
 /** The row of the gateways table that names `name`. */
@@ -489,5 +497,44 @@ describe('SettingsRoute', () => {
     } finally {
       await setLanguage('en');
     }
+  });
+
+  /** What the window does when it gets the focus again while the server restarts. */
+  async function readAgainAndFail({ client, server }: ReturnType<typeof render>) {
+    server.organizationAway = true;
+    await act(() => client.refetchQueries({ queryKey: queryKeys.organization('org-a') }));
+  }
+
+  it('keeps an open card, with what was typed, when the organization cannot be read again', async () => {
+    const u = userEvent.setup();
+    const page = render({ path: '/settings/ending', role: 'owner' });
+    const field = () => screen.getByRole('textbox', { name: /domain|ending/i });
+    await u.type(await screen.findByRole('textbox', { name: /domain|ending/i }), 'home.example');
+
+    await readAgainAndFail(page);
+
+    expect(await screen.findByText("Couldn't load the settings")).toBeInTheDocument();
+    expect(field()).toHaveValue('home.example');
+
+    page.server.organizationAway = false;
+    await u.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText("Couldn't load the settings")).toBeNull());
+    expect(field()).toHaveValue('home.example');
+  });
+
+  it('keeps the dialog that shows a new API key once when the organization cannot be read again', async () => {
+    const u = userEvent.setup();
+    const page = render({ path: '/settings/programs', role: 'admin' });
+    await u.click(await screen.findByRole('button', { name: 'Create API key' }));
+    const dialog = await screen.findByRole('dialog');
+    await u.type(within(dialog).getByLabelText(/^Program name/), 'Panel');
+    await u.click(within(dialog).getByRole('checkbox', { name: /Read devices/ }));
+    await u.click(within(dialog).getByRole('button', { name: 'Create API key' }));
+    expect(await screen.findByText('nnk_shown_once')).toBeInTheDocument();
+
+    await readAgainAndFail(page);
+
+    await waitFor(() => expect(page.client.getQueryState(queryKeys.organization('org-a'))?.status).toBe('error'));
+    expect(screen.getByText('nnk_shown_once')).toBeInTheDocument();
   });
 });

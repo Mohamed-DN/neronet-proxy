@@ -131,7 +131,7 @@ from `100.64.0.0/10` and its own credential for everything after registration.
 
 ### Adding a Linux server from the console
 
-Devices, **Add a device**, **Always-on Linux server**. Give it a name
+Devices, **Add device**, **Always-on Linux server**. Give it a name
 and paste the two commands on the server: the first builds the node image, the second starts it with
 a key made for that server. The key works once, within 24 hours, and the window says when
 the server has joined. The server needs Docker and must be able to open the console's
@@ -438,7 +438,7 @@ break one is refused.
 - Before you save, tick the devices that one person uses alone. The page shows who will reach whom. If everything passes without a rule
   now, you can close that in the same step. Do it before people from outside your home join.
 - A device added later stays out until its person confirms it under **My devices** with a code of the second step, or you say on the
-  page of the device whose it is. Choose "Open, an administrator confirms" if only you should. Somebody without a second step has to ask you.
+  page of the device whose it is. Choose "Allowed, confirmed by an administrator" if only you should. Somebody without a second step has to ask you.
 - The person gets an alert when a device of theirs was let in, and takes it back with one tap.
 - An exit, a gateway or a device that opens a home network can be reached, and does not reach the others by this. Whoever reaches a
   device that carries a network gets the way to that network too.
@@ -518,7 +518,7 @@ folder" of the service: the address then opens it at once.
 
 Under each service is **Troubleshoot**. Four lines say whether a device of theirs is connected, whether they may use it,
 whether the computer is on and whether the program answers ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). A button
-sends it to you: it waits at the top of **Services** until you press "Done".
+sends it to you: it waits at the top of **Services** until you press "Resolve".
 
 To look yourself, press **Test access** on the map and choose a person and a service. A line shows the way stop by stop, where
 it ends, and a button that repairs it ([ADR 0093](../adr/0093-can-it-be-reached.md)).
@@ -574,7 +574,7 @@ by itself, as below, or whoever runs the device puts the files there.
    `neronet-door` beside the node under a user of its own, and the node with `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` and, for the programs of that server itself, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
    Give `neronet-door` a directory that only its user can open, with `-certificates`.
-2. In **Access > Services**, under "Pages over https", choose the device and confirm with your password. Whoever
+2. In **Access > Services**, under "HTTPS pages", choose the device and confirm with your password. Whoever
    administers it can read what passes: choose one in your home, not a rented server.
 3. Below, press **Get automatically** for the certificate. You need a free account at [deSEC](https://desec.io), one for this alone, where NeroNet
    writes the proof that the names are yours, and a token of it with "Can create domains" and "Can manage tokens". NeroNet
@@ -584,7 +584,7 @@ by itself, as below, or whoever runs the device puts the files there.
    the device does not take part for as long, you get an alert.
    With files of your own in the directory of the door those are used: press **Stop getting certificates** then, or you get
    alerts for one that nobody uses.
-4. Add a web page on that device or in its home network, or change one, and tick "Open it over https". It opens at
+4. Add a web page on that device or in its home network, or change one, and tick "Open over HTTPS, without browser warnings". It opens at
    `https://photos.casa.example.com`; no longer at the port of its program. Who types the name without `https` is sent there.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
@@ -654,7 +654,7 @@ neither the content nor the link: the encryption ends at home. Whoever runs that
 
 **How it ends.** At its time. **Revoke**, or **Remove** once somebody used it, closes it at once, also for whoever is looking. It also ends when you switch the page
 off, delete it or point it at another program, when whoever made it does not run the network any more, when you change the
-entrance or choose "None, no links", and when a backup is restored.
+entrance or choose "None (links off)", and when a backup is restored.
 The device that was the entrance is blocked then, until you unblock it under **Devices**.
 
 **While the server is off**, links hold until their end, which the device with the pages knows, but you cannot take them back.
@@ -681,7 +681,7 @@ They cannot run NeroNet, but a device beside them can open them, one at a time.
    at home". It is off until you do. On any other node, set `SOVEREIGN_LAN_NETWORKS`, for
    example to `192.168.1.0/24`.
 2. In the router, give the printer or the camera a fixed address.
-3. In **Access > Services** add a service, choose the device, then "Elsewhere in its home
+3. In **Access > Services** add a service, choose the device, then "Elsewhere on its local network
    network", and write that address.
 
 Only that one thing is opened, only for the people you choose. Change the password a camera
@@ -713,7 +713,7 @@ can have one name, each with its own port. Only the people on the list of each g
   hold on to the address there.
 - If you use the signed list of devices, sign it again after you tick the box or change the address or the device.
 
-**A computer that goes to sleep.** Change its service and tick "Wake it when somebody opens it". From then on, whoever may
+**A computer that goes to sleep.** Change its service and tick "Wake-on-LAN when someone opens it". From then on, whoever may
 open it wakes it by opening it. It is off until you tick the box.
 
 1. On the computer, allow Wake-on-LAN: in the BIOS or UEFI settings, and in Windows on the network card, under Power
@@ -743,7 +743,7 @@ Five homes with the same addresses can be open at once.
 
 The people you choose reach everything there, also what has no password. The device that opens
 the network stays closed itself. A second device in the same place can stand by: open its
-network too, and answer "In the same place". Choose only devices that never leave the place: in
+network too, and answer "At the same site as …". Choose only devices that never leave the place: in
 another house the same addresses belong to somebody else. A stand-by takes over only while it
 reaches the Internet from the same address as the first one; the card says when it would not. If
 the router got a new address while the first one was off, nobody takes over until it is back. An
@@ -768,7 +768,7 @@ server does all that for you.
 
 ### Temporary access for a visitor
 
-A visitor wants to print, or to look at the photos of a party for a week. With a **pass** they need no account
+A visitor wants to print, or to look at the photos of a party for a week. With **temporary access** (a "pass" below) they need no account
 ([ADR 0090](../adr/0090-a-pass-for-a-visitor.md)). An owner or an administrator makes it.
 
 1. Under **Devices** press **New temporary access**. Write a name, tick 1 to 20 services and choose the **Duration**: from 3 hours to a week, or
@@ -825,9 +825,9 @@ reaches the Internet through a device of the network. Nothing changes on the dev
 gateway or exit:
 
 - **NeroNet blocklists.** Choose what: ads and trackers, the stricter kind, dangerous sites. The server fetches the
-  lists once a day, and the devices get them from the server. If a site does not open, write its name under "Never block":
+  lists once a day, and the devices get them from the server. If a site does not open, write its name under "Allowed domains":
   if it is on a list, it opens again within a few minutes. If a page opens but works badly, the name on the list is another
-  one that it uses: untick "Stricter", or choose "Block nothing" for a moment to see whether it is the filter.
+  one that it uses: untick "Strict protection", or choose "No filtering" for a moment to see whether it is the filter.
 - **Custom DNS server**, such as AdGuard Home or Pi-hole. Write its address, for example `192.168.1.5`, or
   `192.168.1.5:5353` if it is not on the usual port. The device must be in the same home network. Your filter then decides
   alone, and NeroNet's lists are not used. It sees all these devices as one, the gateway. If it is off, everything passes
@@ -929,7 +929,7 @@ no other device answered; on a computer `neronet-appctl status` says the same.
 Everybody who can sign in can read it, from the account menu too. The super-admin sets two
 things there:
 
-- **How long the log is kept**: 30 days, 90 days, 1 year or no end. A new server starts with
+- **Retention**: 30 days, 90 days, 1 year or no end. A new server starts with
   90 days. A server that already had a log when it was updated keeps it for good until you
   choose. A shorter term deletes at once and cannot be undone. The integrity check still
   covers what is left.

@@ -47,12 +47,14 @@ export {
   Skeleton,
   EmptyState,
   ErrorState,
+  ReloadFailed,
   FilteredEmptyState,
   NotImplementedState,
   NotMeasured,
   type SkeletonProps,
   type EmptyStateProps,
   type ErrorStateProps,
+  type ReloadFailedProps,
   type FilteredEmptyStateProps,
   type NotImplementedStateProps
 } from './States';

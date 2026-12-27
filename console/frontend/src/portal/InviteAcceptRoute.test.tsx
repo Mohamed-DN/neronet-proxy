@@ -180,7 +180,7 @@ describe('InviteAcceptRoute', () => {
     expect(sentBodies()).toEqual([]);
   });
 
-  it('an account that needs an authenticator is sent to the sign-in page, which then opens Add a device', async () => {
+  it('an account that needs an authenticator is sent to the sign-in page, which then opens Add device', async () => {
     auth.login.mockRejectedValue(new MfaChallenge('mfa-token', true));
     const user = userEvent.setup();
     renderAt(`/invito#${TOKEN}`);

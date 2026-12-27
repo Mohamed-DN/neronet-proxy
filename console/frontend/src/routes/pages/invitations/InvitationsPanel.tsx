@@ -6,7 +6,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { QrCode } from '../../../devices/QrCode';
 import { formatDate, formatDateTime } from '../../../i18n/format';
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { because, answerLost } from '../../../services/because';
 import {
   useCreateInvitation,
   useInvitations,
@@ -248,7 +248,7 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
       else if (err instanceof ApiError && err.code === 'email_taken') setError(t('create.emailTaken'));
       else if (err instanceof ApiError && err.code === 'removed_here') setError(t('create.removedHere'));
       else if (err instanceof ApiError && err.code === 'invalid_email') setError(t('create.emailInvalid'));
-      else setError(because(t('create.failed'), err));
+      else setError(answerLost(err) ? t('create.noAnswer') : because(t('create.failed'), err));
     }
   }
 

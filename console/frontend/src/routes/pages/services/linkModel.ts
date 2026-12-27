@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 
 import { DropCryptoUnavailable } from '../../../drop/dropCrypto';
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 import type { Links, PageLink } from '../../../services/queries/links';
 
 type T = TFunction<['links', 'portal']>;
@@ -58,7 +58,9 @@ export function refusalText(t: T, error: unknown): string {
   const reason = REASONS.find((one) => one === code);
   if (reason) return t(`reason.${reason}`);
   const known = REFUSALS.find((one) => one === code);
-  return known ? t(`error.${known as Exclude<typeof known, (typeof REASONS)[number]>}`) : because(t('failed'), error);
+  return known
+    ? t(`error.${known as Exclude<typeof known, (typeof REASONS)[number]>}`)
+    : changeFailed(t('failed'), error);
 }
 
 /** Why a running link opens nothing now, or null while it does. */

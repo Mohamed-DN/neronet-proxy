@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,7 +68,7 @@ function stubFetch(extra: Handler = () => undefined, overrides: { config?: unkno
 
 function renderDrop(path = '/drop') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return renderUI(
+  const page = renderUI(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -77,6 +77,7 @@ function renderDrop(path = '/drop') {
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return { ...page, client };
 }
 
 async function blobBytes(body: unknown): Promise<Uint8Array> {
@@ -330,5 +331,23 @@ describe('DropRoute: receive', () => {
     renderDrop();
     expect(await screen.findByText('From anna')).toBeInTheDocument();
     expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(/The link holds the key/);
+  });
+});
+
+describe('a later read that fails', () => {
+  it('keeps the file that was chosen', async () => {
+    stubFetch();
+    const { client } = renderDrop();
+    const field = () => screen.getByLabelText<HTMLInputElement>('File');
+    await userEvent.upload(await screen.findByLabelText('File'), new File(['x'], 'note.txt', { type: 'text/plain' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(field().files?.[0]?.name).toBe('note.txt');
   });
 });

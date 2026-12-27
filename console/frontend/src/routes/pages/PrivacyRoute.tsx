@@ -16,6 +16,7 @@ import {
   CardHeader,
   ConfirmDialog,
   ErrorState,
+  ReloadFailed,
   PageHeader,
   Segmented,
   Skeleton,
@@ -190,9 +191,12 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} hint={t('description')} />
+      {query.isError && query.data && (
+        <ReloadFailed title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />
+      )}
       {query.isPending ? (
         <Skeleton lines={6} />
-      ) : query.isError ? (
+      ) : !query.data ? (
         <ErrorState title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <div className="space-y-4">

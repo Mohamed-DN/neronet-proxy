@@ -17,8 +17,8 @@
     "title": "Ho perso il telefono",
     "enter": "Da un altro telefono o computer apri {{host}} e accedi. Se ti chiede il codice di verifica, usa uno dei codici di recupero.",
     "remove": "In \"I miei dispositivi\" trova il telefono perso e premi \"Rimuovi\": da quel momento non accede più alla rete.",
-    "renew": "Più sotto, in \"Il mio account\", cambia la password e poi l'app di autenticazione con \"Non ho più il telefono\".",
-    "back": "Quando hai il telefono nuovo, premi \"Aggiungi un dispositivo\" e segui i passi.",
+    "renew": "Più sotto, in \"Accesso locale\", cambia la password e poi l'app di autenticazione con \"Non ho più il telefono\".",
+    "back": "Quando hai il telefono nuovo, premi \"Aggiungi dispositivo\" e segui i passi.",
     "neroid": "Accedi anche con NeroID: rimuovi il telefono perso anche lì, alla voce \"Le tue passkey\".",
     "cannot": "Non riesci ad accedere? Chiama subito una persona qui sotto: può bloccare tutto al posto tuo."
   },

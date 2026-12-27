@@ -1,7 +1,7 @@
 {
   "title": "Dispositivi",
   "description": "Tutti i dispositivi registrati nella rete, con la conformità, se rispondono e se sono bloccati.",
-  "addDevice": "Aggiungi un dispositivo",
+  "addDevice": "Aggiungi dispositivo",
   "searchPlaceholder": "Cerca dispositivi",
   "filter": {
     "all": "Tutti",
@@ -337,7 +337,7 @@
       "too_many_passes": "Ci sono troppi accessi temporanei. Prima revocane uno.",
       "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un accesso temporaneo non aprirebbe nulla.",
       "no_such_service": "Uno di questi servizi non c'è più. Chiudi e scegli di nuovo.",
-      "gateway_too_old": "Il computer da cui passano i telefoni ha una versione vecchia di NeroNet, che non saprebbe far scadere un accesso temporaneo. Prima aggiornalo.",
+      "gateway_too_old": "Il gateway usa una versione di NeroNet che non supporta gli accessi temporanei. Aggiornalo prima.",
       "service_closed": "{{name}} non si aprirebbe: lo chiude una regola, o sta in un segmento separato. Deselezionalo o cambia la regola.",
       "not_for_a_pass": "Lo schermo di un computer non si può condividere con un accesso temporaneo. Deselezionalo."
     },

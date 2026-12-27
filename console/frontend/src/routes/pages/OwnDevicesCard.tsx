@@ -12,6 +12,7 @@ import {
   CardHeader,
   Checkbox,
   ErrorState,
+  ReloadFailed,
   FormField,
   Select,
   Skeleton,
@@ -140,9 +141,12 @@ export function OwnDevicesCard({ organization }: { organization: Organization })
   return (
     <Card>
       <CardHeader as="h2" title={t('own.title')} hint={t('own.hint')} />
+      {view.isError && view.data && (
+        <ReloadFailed title={t('own.loadError')} error={view.error} onRetry={() => void view.refetch()} />
+      )}
       {view.isPending ? (
         <Skeleton lines={2} />
-      ) : view.isError ? (
+      ) : !view.data ? (
         <ErrorState title={t('own.loadError')} error={view.error} onRetry={() => void view.refetch()} />
       ) : (
         <Choices

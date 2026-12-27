@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 import { useMakeConnectKey, type Ability } from '../../../services/queries/connectKeys';
 import { useServices } from '../../../services/queries/services';
 import { Button, Checkbox, CodeText, Dialog, FormField, Input, OwnPasswordField, Select } from '../../../ui';
@@ -135,7 +135,7 @@ export function ProgramKeyDialog({ codes, onClose }: { codes: boolean; onClose: 
         )}
         {make.isError && !aboutPassword && !aboutCode && (
           <p role="alert" className="text-body text-danger">
-            {refusal ? t(`programs.errors.${refusal}`) : because(t('failed'), make.error)}{' '}
+            {refusal ? t(`programs.errors.${refusal}`) : changeFailed(t('failed'), make.error)}{' '}
             {refusal === 'second_factor_setup' && (
               <Link to={ROUTES.account} className="underline underline-offset-4 focus-visible:outline-focus">
                 {t('programs.toAccount')}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { because } from '../../services/because';
+import { changeFailed } from '../../services/because';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
 import { Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 
@@ -198,7 +198,7 @@ export function SubnetsRoute() {
 
   // A failed change closes the dialog it came from, so the message is not hidden behind it.
   const fail = (err: unknown) => {
-    setFailure(because('', err));
+    setFailure(changeFailed('', err));
     setAddTarget(null);
     setConnectFrom(null);
     setDeleteTarget(null);

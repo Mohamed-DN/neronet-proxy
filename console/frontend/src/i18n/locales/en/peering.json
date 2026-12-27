@@ -2,7 +2,7 @@
   "title": "Network peering",
   "description": "Peer this network with another independent network by exchanging a signed code with its administrator.",
   "actions": {
-    "create": "Create a code"
+    "create": "Create code"
   },
   "tabs": {
     "label": "Which peerings to show",
@@ -38,7 +38,7 @@
     "failed": "Couldn't remove the peering: the other network still has access."
   },
   "create": {
-    "title": "Create a code",
+    "title": "Create code",
     "body": "Create a signed code to send to the administrator of the other network. The code contains the terms you are offering.",
     "endpoint": "Address of this network, as the other network will reach it",
     "endpointHint": "Starts with https://",

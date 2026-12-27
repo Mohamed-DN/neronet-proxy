@@ -13,7 +13,7 @@
   "failed": "Couldn't load alerts. Try again.",
   "help": {
     "look": "View",
-    "answer": "Answer",
+    "answer": "Review",
     "decide": "Approve or reject"
   },
   "kinds": {
@@ -21,8 +21,8 @@
     "device": "Device waiting for approval",
     "request": "Access request",
     "trouble": "Service unavailable",
-    "space": "Request for file space",
-    "space-command": "File space to finish",
+    "space": "Personal space requested",
+    "space-command": "Personal space needs a command",
     "silent": "Device not responding",
     "server-disk": "Server disk almost full",
     "server-silent": "Server not responding",

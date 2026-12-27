@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../../i18n/format';
 import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import {
   useMakeDefaultGateway,
   useProfileGateways,
@@ -104,7 +104,7 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
       setEndpoint('');
       notify(t('gateway.added', { name: node?.name || nodeId }), { tone: 'success' });
     } catch (error) {
-      setFormError(because(t('gateway.failed'), error));
+      setFormError(changeFailed(t('gateway.failed'), error));
     }
   };
 

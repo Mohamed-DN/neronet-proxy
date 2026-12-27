@@ -5,7 +5,7 @@
   "save": "Salva",
   "retry": "Riprova",
   "close": "Chiudi",
-  "closeSpace": "Chiudi lo spazio",
+  "closeSpace": "Chiudi spazio",
   "closeNamed": "Chiudi lo spazio {{name}}",
   "closeTitle": "Chiudere lo spazio {{name}}?",
   "closeBody": "Nessuno potrà più aprirlo. I file restano sul server, e nome e dimensione restano occupati. Solo chi gestisce quel server può riaprire lo spazio.",

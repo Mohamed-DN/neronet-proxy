@@ -229,7 +229,7 @@
     "noService": "Scegli almeno un servizio.",
     "outgoing": "Vale per chi vuole raggiungerlo: {{target}} continua a raggiungere gli altri dispositivi come adesso.",
     "noRoom": "Non c’è una priorità libera prima della tua prima regola o dopo l’ultima. Cambia la priorità di quella regola, poi riprova.",
-    "save": "Proteggi il dispositivo",
+    "save": "Proteggi dispositivo",
     "rule": {
       "allow": "{{from}} può raggiungere {{target}}",
       "block": "Nessun altro raggiunge {{target}}",

@@ -98,7 +98,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Create a code' }));
+    await user.click(await screen.findByRole('button', { name: 'Create code' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Address of this network, as the other network will reach it' }),
       'https://nord.example'
@@ -125,7 +125,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Create a code' }));
+    await user.click(await screen.findByRole('button', { name: 'Create code' }));
     await user.type(
       screen.getByRole('textbox', { name: 'Address of this network, as the other network will reach it' }),
       'https://nord.example'

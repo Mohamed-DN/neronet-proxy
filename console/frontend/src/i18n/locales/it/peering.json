@@ -2,7 +2,7 @@
   "title": "Peering tra reti",
   "description": "Connetti questa rete a un'altra rete indipendente scambiando un codice firmato con il suo amministratore.",
   "actions": {
-    "create": "Crea un codice"
+    "create": "Crea codice"
   },
   "tabs": {
     "label": "Quali peering mostrare",
@@ -38,7 +38,7 @@
     "failed": "Impossibile rimuovere il peering: la rete remota ha ancora accesso."
   },
   "create": {
-    "title": "Crea un codice",
+    "title": "Crea codice",
     "body": "Crea un codice firmato da inviare all'amministratore dell'altra rete. Il codice contiene le condizioni che stai proponendo.",
     "endpoint": "Indirizzo di questa rete, come lo raggiungerà l'altra rete",
     "endpointHint": "Inizia con https://",

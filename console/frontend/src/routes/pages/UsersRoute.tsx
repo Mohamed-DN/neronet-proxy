@@ -2,7 +2,7 @@ import React, { useContext, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { effectiveRole, invitableRoles } from '../../services/roles';
@@ -280,7 +280,7 @@ export default function UsersRoute() {
     if (status === 409) return t('createUser.taken');
     // The form asks for the rest itself: what is left to refuse is the password.
     if (status === 400) return t('createUser.password');
-    return because(t('createUser.failed'), error);
+    return changeFailed(t('createUser.failed'), error);
   };
 
   // A role is not a fault: the two that can change the network stand out, in ink.
@@ -966,7 +966,7 @@ export default function UsersRoute() {
 
           {createOrgMutation.error && (
             <p role="alert" className="text-caption text-danger">
-              {because(t('organizations.createDialog.failed'), createOrgMutation.error)}
+              {changeFailed(t('organizations.createDialog.failed'), createOrgMutation.error)}
             </p>
           )}
 

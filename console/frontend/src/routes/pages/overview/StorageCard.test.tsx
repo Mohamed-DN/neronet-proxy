@@ -79,7 +79,7 @@ describe('the storage servers on the overview', () => {
       expect.stringMatching(/^UrgentDisk errors1 hour ago/),
       expect.stringMatching(/^WarningNeroFS reports a problem1 hour ago.*"constructor"/),
       expect.stringMatching(/^WarningLow disk space \(2\)1 hour ago/),
-      expect.stringMatching(/^InfoNo backup set up/)
+      expect.stringMatching(/^InfoNo backup detected/)
     ]);
     expect(attic).toHaveTextContent('atticNo issues');
     await expectNoAxeViolations(container);

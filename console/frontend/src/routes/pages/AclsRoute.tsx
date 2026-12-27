@@ -4,7 +4,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
 import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
@@ -25,6 +25,7 @@ import {
   trafficOf,
   toRule,
   type NamedGroup,
+  type Protocol,
   type RuleDraft,
   leavesTheMesh,
   rulesOf
@@ -44,7 +45,13 @@ import {
   useUpdateAclRule
 } from '../../services/queries';
 import { useGroups } from '../../services/queries/groups';
-import type { AclPolicyTestFailure, AclRule, AclSimulationResult, MeshNode } from '../../services/types';
+import type {
+  AclPolicyTestFailure,
+  AclRule,
+  AclSimulationResult,
+  CompiledPolicyRule,
+  MeshNode
+} from '../../services/types';
 import {
   Badge,
   Button,
@@ -284,7 +291,7 @@ export default function AclsRoute() {
       const failures = policyTestFailuresOf(err);
       if (failures) setPolicyFailures(failures);
       else if (err?.code === 'provider_group_blocks') setFormError(t('errors.providerGroupBlocks'));
-      else setFormError(because(t('errors.saveRule'), err));
+      else setFormError(changeFailed(t('errors.saveRule'), err));
     }
   };
 
@@ -334,7 +341,7 @@ export default function AclsRoute() {
       setTestError(
         err instanceof ApiError && err.code === 'no_such_address'
           ? t('errors.testAddress')
-          : because(t('errors.saveTest'), err)
+          : changeFailed(t('errors.saveTest'), err)
       );
     }
   };
@@ -422,6 +429,15 @@ export default function AclsRoute() {
   if (error && !aclData) {
     return <ErrorState error={error} onRetry={() => refetch()} />;
   }
+
+  // The server's ACCEPT, DROP and ALL, in the words of the list of rules.
+  const decision = (action: string) => t(action === 'ACCEPT' ? 'form.actionAccept' : 'form.actionDrop');
+  const traffic = (rule: CompiledPolicyRule) =>
+    rule.port_ranges
+      .map(({ start, end }) =>
+        trafficWords(t, { protocol: rule.protocol as Protocol, port_start: start, port_end: end })
+      )
+      .join(', ');
 
   const actionOptions: SelectOption[] = [
     { value: 'ALL', label: t('filterActionAll') },
@@ -872,9 +888,9 @@ export default function AclsRoute() {
                             className="flex items-center justify-between gap-4 border-t border-border-subtle py-2 text-body"
                           >
                             <span>
-                              {t('preview.peerVip')}: <CodeText>{ir.allowed_peer_vip}</CodeText> • {ir.protocol}
+                              {t('preview.peerVip')}: <CodeText>{ir.allowed_peer_vip}</CodeText> • {traffic(ir)}
                             </span>
-                            <Badge tone={ir.action === 'ACCEPT' ? 'success' : 'danger'}>{ir.action}</Badge>
+                            <Badge tone={ir.action === 'ACCEPT' ? 'success' : 'danger'}>{decision(ir.action)}</Badge>
                           </div>
                         ))}
                       </div>
@@ -894,9 +910,11 @@ export default function AclsRoute() {
                             className="flex items-center justify-between gap-4 border-t border-border-subtle py-2 text-body"
                           >
                             <span>
-                              {t('preview.peerVip')}: <CodeText>{orRule.allowed_peer_vip}</CodeText> • {orRule.protocol}
+                              {t('preview.peerVip')}: <CodeText>{orRule.allowed_peer_vip}</CodeText> • {traffic(orRule)}
                             </span>
-                            <Badge tone={orRule.action === 'ACCEPT' ? 'success' : 'danger'}>{orRule.action}</Badge>
+                            <Badge tone={orRule.action === 'ACCEPT' ? 'success' : 'danger'}>
+                              {decision(orRule.action)}
+                            </Badge>
                           </div>
                         ))}
                       </div>

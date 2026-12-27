@@ -26,7 +26,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { cn } from '../ui/cn';
 import { PageHeader } from '../ui/PageHeader';
 import { Select } from '../ui/Select';
-import { EmptyState, ErrorState, Skeleton } from '../ui/States';
+import { EmptyState, ErrorState, ReloadFailed, Skeleton } from '../ui/States';
 import { Switch } from '../ui/Switch';
 import { useDropConfig } from '../drop/config';
 import { useToast } from '../ui/Toast';
@@ -80,6 +80,9 @@ export default function DropRoute() {
         />
       )}
 
+      {config.isError && config.data && (
+        <ReloadFailed title={t('error.title')} error={config.error} onRetry={() => void config.refetch()} />
+      )}
       {config.isPending ? (
         <div className="space-y-3">
           <Skeleton lines={4} />
@@ -87,7 +90,7 @@ export default function DropRoute() {
             {t('loading')}
           </p>
         </div>
-      ) : config.isError ? (
+      ) : !config.data ? (
         <ErrorState title={t('error.title')} error={config.error} onRetry={() => void config.refetch()} />
       ) : !config.data.enabled ? (
         <EmptyState title={t('disabled.title')} body={t('disabled.body')} />

@@ -32,6 +32,14 @@ export function causeOf(error: unknown): Cause {
   return status >= 500 ? 'fault' : 'refused';
 }
 
+/** Whether the server may have done what was asked all the same: nothing, or nothing readable, came back. */
+export function answerLost(error: unknown): boolean {
+  if (causeOf(error) === 'unreachable') return true;
+  const { status, code } = (error ?? {}) as { status?: number; code?: string | null };
+  // A body that cannot be read after a yes, or whatever stands in front of the server giving up on it.
+  return status !== undefined && ((status >= 200 && status < 300) || ((status === 502 || status === 504) && !code));
+}
+
 /** The server looked at the password that went with the request and said no. */
 export const refusedSecret = (error: unknown): boolean =>
   error instanceof ApiError && [400, 401, 403].includes(error.status);
@@ -54,4 +62,9 @@ export function tooMany(error: unknown): string {
 export function because(what: string, error: unknown): string {
   const cause = causeOf(error);
   return `${what} ${cause === 'many' ? tooMany(error) : i18n.t(`ui:why.${cause}`)}`.trim();
+}
+
+/** As `because`, for something that makes or changes: with the answer lost, "it was not made" may be false. */
+export function changeFailed(what: string, error: unknown): string {
+  return answerLost(error) ? i18n.t('ui:why.lost') : because(what, error);
 }

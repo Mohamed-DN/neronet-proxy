@@ -7,7 +7,7 @@ import { PageFrame } from '../PageFrame';
 import { QrCode } from '../../devices/QrCode';
 import { ApiError } from '../../services/apiClient';
 import { formatNumber } from '../../i18n/format';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import {
   useAddCustomDomain,
   useCloudPcs,
@@ -438,7 +438,7 @@ function CloudPcPage() {
         )}
         {createLink.isError && (
           <p role="alert" className="text-body text-content">
-            {because(t('link.error'), createLink.error)}
+            {changeFailed(t('link.error'), createLink.error)}
           </p>
         )}
         {link && (
@@ -537,7 +537,7 @@ function CloudPcPage() {
           </div>
           {addDomain.isError && (
             <p role="alert" className="text-body text-content">
-              {because(t('addDomain.error'), addDomain.error)}
+              {changeFailed(t('addDomain.error'), addDomain.error)}
             </p>
           )}
         </form>

@@ -4,7 +4,7 @@
   "unreachable": "Cannot reach the network server. Try again shortly.",
   "staleWarning": "The traffic data may be out of date.",
   "openMap": "Open the map",
-  "addDevice": "Add a device",
+  "addDevice": "Add device",
   "map": {
     "title": "Network map",
     "noSubnet": "No segment",
@@ -44,9 +44,10 @@
   },
   "timeseriesTitle": "Traffic",
   "timeseriesDesc": "How much data enters and leaves the network, measured every minute.",
+  "range7d": "7d",
   "traffic_measured": "Complete data",
   "traffic_partial": "Partial data",
-  "traffic_stale": "Old data",
+  "traffic_stale": "Data out of date",
   "traffic_unknown": "Not available yet",
   "trafficCoverage": "{{measured}} of {{total}} devices, last {{seconds}} s",
   "noTraffic": "No traffic recorded in this period",
@@ -184,7 +185,7 @@
         "body": "Some data had to be left out. Keep the last good backup."
       },
       "backup-unknown": {
-        "title": "No backup set up",
+        "title": "No backup detected",
         "body": "NeroFS doesn't know of any. Set them up, so a broken disk doesn't take your data with it."
       },
       "snapshots-stopped": {

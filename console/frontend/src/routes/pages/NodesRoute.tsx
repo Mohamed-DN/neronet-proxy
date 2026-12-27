@@ -45,7 +45,7 @@ import { FormField } from '../../ui/FormField';
 import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { PageHeader } from '../../ui/PageHeader';
-import { EmptyState, ErrorState, FilteredEmptyState, Skeleton } from '../../ui/States';
+import { EmptyState, ErrorState, FilteredEmptyState, ReloadFailed, Skeleton } from '../../ui/States';
 import { Segmented } from '../../ui/Segmented';
 import { STATION_TONE, StationSymbol, type StationKind } from '../../ui/StationSymbol';
 import { StatusBadge } from '../../ui/StatusBadge';
@@ -563,9 +563,16 @@ export default function NodesRoute() {
 
   const detail = (
     <>
+      {selectedNodeQuery.isError && selectedNode && (
+        <ReloadFailed
+          title={t('detail.loadFailed')}
+          error={selectedNodeQuery.error}
+          onRetry={() => void selectedNodeQuery.refetch()}
+        />
+      )}
       {selectedNodeQuery.isLoading ? (
         <Skeleton lines={6} />
-      ) : selectedNodeQuery.isError ? (
+      ) : selectedNodeQuery.isError && !selectedNode ? (
         <ErrorState
           title={t('detail.loadFailed')}
           error={selectedNodeQuery.error}

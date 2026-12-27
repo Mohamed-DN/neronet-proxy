@@ -17,8 +17,8 @@
     "title": "I lost my phone",
     "enter": "From another phone or computer, open {{host}} and sign in. If it asks for a verification code, use one of your recovery codes.",
     "remove": "In \"My devices\", find the lost phone and press \"Remove\": from then on it can't access the network.",
-    "renew": "Further down, under \"My account\", change your password, then the authenticator app with \"I no longer have the phone\".",
-    "back": "When you have the new phone, press \"Add a device\" and follow the steps.",
+    "renew": "Further down, under \"Local sign-in\", change your password, then the authenticator app with \"I no longer have the phone\".",
+    "back": "When you have the new phone, press \"Add device\" and follow the steps.",
     "neroid": "You also sign in with NeroID: remove the lost phone there too, under \"Your passkeys\".",
     "cannot": "Can't sign in? Call one of the people below right away: they can block everything for you."
   },

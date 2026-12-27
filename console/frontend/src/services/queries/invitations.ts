@@ -64,7 +64,8 @@ export function useCreateInvitation(orgId: string) {
         method: 'POST',
         body: payload
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: invitationKeys.list(orgId) })
+    // Also on a failure: one whose answer was lost is there, and valid.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: invitationKeys.list(orgId) })
   });
 }
 

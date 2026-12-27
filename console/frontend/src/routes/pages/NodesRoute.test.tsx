@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -495,7 +495,7 @@ describe('Devices page', () => {
     await waitFor(() => {
       expect(screen.getByText('No devices found')).toBeInTheDocument();
     });
-    expect(screen.getAllByRole('button', { name: 'Add a device' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Add device' }).length).toBeGreaterThan(0);
     await expectNoAxeViolations(container, 'light');
   });
 
@@ -550,5 +550,35 @@ describe('Devices page', () => {
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
     expect(await screen.findByText('Name saved.')).toBeInTheDocument();
     expect(sent.at(-1)).toEqual(['/api/nodes/svrn-node-berlin', { name: 'Office NAS' }]);
+  });
+});
+
+describe('a later read that fails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the name being typed for a device', async () => {
+    const device = { id: 'svrn-node-berlin', name: 'Berlin', overlay_ipv4: '100.64.10.7' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/nodes') return jsonResponse({ nodes: [device] });
+        if (url.endsWith('/api/nodes/svrn-node-berlin')) return jsonResponse({ node: device });
+        return jsonResponse({});
+      })
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderNodesAsAdmin(['/nodes/svrn-node-berlin']);
+    const name = await screen.findByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Office NAS');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByText("Couldn't load the device")).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('Office NAS');
   });
 });

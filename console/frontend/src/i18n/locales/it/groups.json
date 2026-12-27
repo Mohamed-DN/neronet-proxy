@@ -1,7 +1,7 @@
 {
   "title": "Gruppi",
   "description": "Utenti e dispositivi sotto un nome. Se cambia il gruppo, cambia in tutti i servizi e le regole. I dispositivi dei segmenti nascosti non compaiono.",
-  "create": "Crea un gruppo",
+  "create": "Crea gruppo",
   "loadFailed": "Impossibile caricare i gruppi.",
   "saving": "Salvataggio…",
   "empty": {
@@ -24,7 +24,7 @@
     "rules": "Regole",
     "unseen": "Lo usa anche qualcosa che non puoi vedere."
   },
-  "createTitle": "Crea un gruppo",
+  "createTitle": "Crea gruppo",
   "createSave": "Crea",
   "renameTitle": "Rinomina {{name}}",
   "renameSave": "Salva",

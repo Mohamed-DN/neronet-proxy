@@ -15,7 +15,7 @@ import {
   type ProfileDeviceResponse
 } from '../devices/wgConfig';
 import { ApiError } from '../services/apiClient';
-import { because } from '../services/because';
+import { because, changeFailed } from '../services/because';
 import {
   takeNames,
   useNoGateway,
@@ -67,7 +67,7 @@ type AlertKind =
 
 function alertText(t: TFunction<'portal'>, error: unknown): string {
   const kind = alertKindFor(error);
-  return kind ? t(`add.error.${kind}`) : because(t('add.error.generic'), error);
+  return kind ? t(`add.error.${kind}`) : changeFailed(t('add.error.generic'), error);
 }
 
 function alertKindFor(error: unknown): AlertKind | null {

@@ -3,7 +3,7 @@ import { Check, Copy, Download, Lock, Plus, Search, Share2, ShieldAlert, ShieldC
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import { formatDateTime } from '../../i18n/format';
 import {
   useAuditCheckpoints,
@@ -217,7 +217,7 @@ export default function AuditRoute() {
       await createCheckpoint.mutateAsync();
       setCheckpointModalOpen(false);
     } catch (err) {
-      setCheckpointError(because(t('errors.checkpoint'), err));
+      setCheckpointError(changeFailed(t('errors.checkpoint'), err));
     }
   };
 
@@ -240,7 +240,7 @@ export default function AuditRoute() {
       setSiemEndpoint('');
     } catch (err) {
       const unreadable = err instanceof ApiError && err.code === 'unreadable_address';
-      setSiemError(unreadable ? t('errors.siemAddress') : because(t('errors.siem'), err));
+      setSiemError(unreadable ? t('errors.siemAddress') : changeFailed(t('errors.siem'), err));
     }
   };
 
@@ -604,7 +604,19 @@ export default function AuditRoute() {
                 {verifyResult?.broken_at_sequence != null && (
                   <div>{t('verifyModal.brokenSeq', { seq: verifyResult.broken_at_sequence })}</div>
                 )}
-                <div>{t('verifyModal.reason', { reason: verifyResult?.reason ?? t('verifyModal.defaultReason') })}</div>
+                <div>
+                  {t('verifyModal.reason', {
+                    reason: t(`verifyModal.reasons.${verifyResult?.reason}`, {
+                      defaultValue: t('verifyModal.defaultReason')
+                    })
+                  })}
+                </div>
+                {verifyResult?.reason && (
+                  <details>
+                    <summary className="cursor-pointer">{t('verifyModal.details')}</summary>
+                    <code className="break-all">{verifyResult.reason}</code>
+                  </details>
+                )}
               </div>
             </div>
           )}

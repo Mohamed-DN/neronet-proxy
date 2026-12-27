@@ -361,7 +361,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
                 label={t('timeseriesTitle')}
                 value={timeRange}
                 onChange={setTimeRange}
-                options={RANGES.map((r) => ({ value: r, label: r }))}
+                options={RANGES.map((r) => ({ value: r, label: r === '7d' ? t('range7d') : r }))}
               />
             </div>
 

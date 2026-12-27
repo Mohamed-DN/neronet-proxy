@@ -229,7 +229,7 @@
     "noService": "Choose at least one service.",
     "outgoing": "This is about who may reach it: {{target}} goes on reaching the other devices as it does now.",
     "noRoom": "There is no free priority before your first rule or after the last. Change that rule’s priority, then try again.",
-    "save": "Protect this device",
+    "save": "Protect device",
     "rule": {
       "allow": "{{from}} may reach {{target}}",
       "block": "Nobody else reaches {{target}}",

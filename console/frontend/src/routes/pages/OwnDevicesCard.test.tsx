@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -35,13 +35,15 @@ function render(view: unknown, policy: 'open' | 'deny' = 'deny') {
       });
     })
   );
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { retry: false } });
   const organization = { id: 'o', name: 'O', slug: 'o', default_policy: policy } as Organization;
   const rendered = renderUI(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <OwnDevicesCard organization={organization} />
     </QueryClientProvider>
   );
-  return { ...rendered, sent };
+  return { ...rendered, sent, client };
 }
 
 describe('the switch for the devices of one person', () => {
@@ -75,5 +77,24 @@ describe('the switch for the devices of one person', () => {
     expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
     expect(screen.queryByText(/can communicate now, even those of different users/)).toBeNull();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a later read that fails', () => {
+  it('keeps what was chosen and not yet saved', async () => {
+    const user = userEvent.setup();
+    const { client } = render({ mode: 'off', devices: DEVICES });
+    await user.click(await screen.findByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: /Allowed, confirmed by the user/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Shared PC, owned by anna' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText(/Couldn't load|Could not load/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Shared PC, owned by anna' })).toBeChecked();
   });
 });

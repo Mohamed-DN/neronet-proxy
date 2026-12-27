@@ -7,7 +7,7 @@ import { useOrganization } from '../../services/queries/users';
 import { effectiveRole } from '../../services/roles';
 import type { ConsoleUser } from '../../services/session';
 import type { Organization } from '../../services/types';
-import { ErrorState, PageHeader, Skeleton, useLayoutSize } from '../../ui';
+import { ErrorState, PageHeader, ReloadFailed, Skeleton, useLayoutSize } from '../../ui';
 import { ROUTES } from '../paths';
 import { AccessMethodsCard } from './AccessMethodsCard';
 import { AloneCard } from './AloneCard';
@@ -95,14 +95,20 @@ export default function SettingsRoute() {
     <div className="space-y-6">
       {isCard(card) && <AllSettings />}
       <PageHeader title={t('title')} />
+      {/* The window reads the organisation again when it gets the focus: a card open, or a key shown once, stays. */}
+      {org.isError && org.data && (
+        <ReloadFailed title={t('loadError')} error={org.error} onRetry={() => void org.refetch()} />
+      )}
       {!orgId ? (
         <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
           {t('noOrganization')}
         </p>
-      ) : org.isError ? (
-        <ErrorState title={t('loadError')} error={org.error} onRetry={() => org.refetch()} />
       ) : !org.data ? (
-        <Skeleton lines={6} />
+        org.isError ? (
+          <ErrorState title={t('loadError')} error={org.error} onRetry={() => org.refetch()} />
+        ) : (
+          <Skeleton lines={6} />
+        )
       ) : isCard(card) ? (
         <Entry card={card} org={org.data} />
       ) : (

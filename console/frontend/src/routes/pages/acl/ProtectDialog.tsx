@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 import { policyTestFailuresOf, useCreateAclRules } from '../../../services/queries';
 import type { AclPolicyTestFailure, AclRule, MeshNode } from '../../../services/types';
 import { Button, Checkbox, Dialog, FormField, Select } from '../../../ui';
@@ -70,7 +70,7 @@ export function ProtectDialog({ onClose, nodes, rules, defaultPolicy, initialTar
     } catch (err) {
       const refused = policyTestFailuresOf(err);
       if (refused) setFailures(refused);
-      else setFailed(because(t('errors.protect'), err));
+      else setFailed(changeFailed(t('errors.protect'), err));
     }
   };
 

@@ -229,7 +229,7 @@ describe('Network segments: plain language and honest failures', () => {
 
     const { container } = renderSubnets();
 
-    expect(await screen.findByRole('button', { name: 'Add a device' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Add device' })).toBeInTheDocument();
     expect(
       screen.getByText('No devices registered yet. Register the first device to create a segment.')
     ).toBeInTheDocument();

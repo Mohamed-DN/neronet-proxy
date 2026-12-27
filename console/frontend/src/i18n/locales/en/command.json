@@ -10,7 +10,7 @@
     "actions": "Actions"
   },
   "actions": {
-    "addDevice": "Add a device"
+    "addDevice": "Add device"
   },
   "noResults": "Nothing found for “{{q}}”.",
   "words": {

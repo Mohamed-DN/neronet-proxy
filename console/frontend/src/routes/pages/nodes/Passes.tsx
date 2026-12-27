@@ -8,7 +8,7 @@ import { QrCode } from '../../../devices/QrCode';
 import { formatDateTime } from '../../../i18n/format';
 import { SCREEN_PORT, addressOf, pageOf } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 import {
   useMakePass,
   useMovePassEnd,
@@ -27,6 +27,7 @@ import {
   ConfirmDialog,
   Dialog,
   ErrorState,
+  ReloadFailed,
   FormField,
   Input,
   Skeleton
@@ -61,7 +62,7 @@ function refusalText(t: TFunction<['nodes', 'portal']>, error: unknown): string 
   if (error instanceof KeyGenerationUnavailable) return t('add.error.noCrypto', { ns: 'portal' });
   const known = REFUSALS.find((code) => error instanceof ApiError && error.code === code);
   const { name } = ((error as ApiError).details as { service?: { name?: string } } | null)?.service ?? {};
-  return known ? t(`pass.error.${known}`, { name }) : because(t('actionFailed'), error);
+  return known ? t(`pass.error.${known}`, { name }) : changeFailed(t('actionFailed'), error);
 }
 
 /** What the visitor does, with the two things only this browser has now: the profile, and where to go with it. */
@@ -138,7 +139,8 @@ export function NewPassDialog({ onClose }: { onClose: () => void }) {
         service.kind !== 'network' &&
         !(service.kind === 'desktop' && service.port === SCREEN_PORT && !service.lan_host)
     ) ?? [];
-  const failed = [passes, services].find((query) => query.isError);
+  const failed = [passes, services].find((query) => query.isError && !query.data);
+  const stale = [passes, services].find((query) => query.isError && query.data);
   const ready = passes.data?.can_make && services.data;
   const minutes = minutesTo(until);
 
@@ -196,6 +198,9 @@ export function NewPassDialog({ onClose }: { onClose: () => void }) {
         )
       }
     >
+      {!result && stale && (
+        <ReloadFailed title={t('ui:error.title')} error={stale.error} onRetry={() => void stale.refetch()} />
+      )}
       {result ? (
         <Handover {...result} />
       ) : failed ? (

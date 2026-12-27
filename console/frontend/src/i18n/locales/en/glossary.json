@@ -43,7 +43,7 @@
     },
     "accessRules": {
       "term": "Access rules",
-      "body": "The list that decides which devices may talk to each other, and for what. With at least one rule that allows, everything else is blocked. Without one, the \"Default rule\" in Settings decides."
+      "body": "The list that decides which devices can communicate, and for what. With at least one rule that allows, everything else is blocked. Without one, the \"Default rule\" on the Access rules page applies."
     },
     "path": {
       "term": "Path",

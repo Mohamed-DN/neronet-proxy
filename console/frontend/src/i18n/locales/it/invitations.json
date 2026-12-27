@@ -51,6 +51,7 @@
     "working": "Creazione…",
     "cancel": "Annulla",
     "failed": "L'invito non è stato creato.",
+    "noAnswer": "Il server non ha risposto. Controlla l'elenco degli inviti prima di riprovare.",
     "forbidden": "Non puoi invitare qualcuno con questo ruolo.",
     "removedHere": "Questo utente era già qui ed è stato rimosso. Lo trovi in \"Membri della rete\", sotto \"Utenti rimossi\": premi Ripristina."
   },

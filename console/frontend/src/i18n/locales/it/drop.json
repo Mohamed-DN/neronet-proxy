@@ -56,7 +56,7 @@
     "loading": "Caricamento dei file ricevuti…",
     "empty": {
       "title": "Nessun file",
-      "body": "I file mandati a te compaiono qui fino alla scadenza. Per aprirne uno serve il link di chi l'ha inviato."
+      "body": "I file inviati a te compaiono qui fino alla scadenza. Per aprirne uno serve il link di chi l'ha inviato."
     },
     "error": {
       "title": "Impossibile caricare i file ricevuti"
@@ -67,7 +67,7 @@
     "received": "Già scaricato",
     "paste": "Incolla il link ricevuto",
     "pasteHint": "Il link contiene la chiave. Non arriva mai al server.",
-    "open": "Apri il link",
+    "open": "Apri link",
     "badLink": "Questo non è un link di NeroDrop. Copia il link intero e riprova."
   },
   "receive": {

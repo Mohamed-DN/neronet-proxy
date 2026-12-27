@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,7 +68,7 @@ function stub(handler: (url: string, init?: RequestInit) => Response | undefined
 function inClient(ui: React.ReactElement) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false } });
-  return renderUI(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return { ...renderUI(<QueryClientProvider client={client}>{ui}</QueryClientProvider>), client };
 }
 
 describe('ConnectionOrderCard (Settings)', () => {
@@ -221,5 +221,28 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     stub(() => json({ error: 'no_such_device' }, 404));
     const { container } = inClient(<DeviceConnectionOrderCard device={phone} />);
     await waitFor(() => expect(container.textContent).toBe(''));
+  });
+});
+
+describe('a later read that fails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['organization', <ConnectionOrderCard key="o" user={{ role: 'admin' }} />, ORG],
+    ['device', <DeviceConnectionOrderCard key="d" device={phone} />, DEVICE]
+  ])('keeps the order being made for the %s', async (_what, card, answer) => {
+    const u = userEvent.setup();
+    stub(() => json(answer));
+    const { client } = inClient(card);
+    await u.click(await screen.findByRole('radio', { name: 'Custom' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText(/Couldn't load/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Custom' })).toBeChecked();
   });
 });

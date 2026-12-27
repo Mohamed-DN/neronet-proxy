@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,7 +112,7 @@ function renderPage(orgRole = 'admin') {
   const auth = {
     user: { id: 'u-me', username: 'me', role: 'user', org_role: orgRole, organization_id: 'org-1' }
   } as unknown as AuthValue;
-  return renderUI(
+  const page = renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>
         <MemoryRouter>
@@ -121,6 +121,7 @@ function renderPage(orgRole = 'admin') {
       </QueryClientProvider>
     </AuthContext.Provider>
   );
+  return { ...page, client };
 }
 
 const changes = () => requests.filter(({ method }) => method !== 'GET');
@@ -345,5 +346,22 @@ describe('the entrance for links', () => {
     renderPage();
     await screen.findByRole('button', { name: /^Create link/ });
     expect(screen.queryByTestId('entrance')).toBeNull();
+  });
+});
+
+describe('a later read that fails', () => {
+  it('keeps the form of a new link', async () => {
+    const { client } = renderPage();
+    await openDialog();
+    await userEvent.type(password(), 'typed');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(password()).toHaveValue('typed');
   });
 });

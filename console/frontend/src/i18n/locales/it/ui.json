@@ -40,7 +40,7 @@
     "label": "Caricamento"
   },
   "notMeasured": {
-    "explain": "Questo dato non è mai arrivato."
+    "explain": "Nessun dato ricevuto."
   },
   "table": {
     "sortedAscending": "ordinata in modo crescente",
@@ -136,6 +136,7 @@
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
+    "lost": "Il server non ha risposto. Prima di riprovare, controlla se l'operazione è riuscita.",
     "session": "Sessione scaduta. Accedi di nuovo.",
     "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
     "gone": "L'elemento non esiste più, oppure il tuo ruolo non può vederlo. Ricarica la pagina.",

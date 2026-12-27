@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
-import { because, refusedSecret } from '../../services/because';
+import { because, refusedSecret, changeFailed } from '../../services/because';
 import { formatDateTime } from '../../i18n/format';
 import {
   useApproveDualAuthDestruction,
@@ -359,7 +359,7 @@ export default function NukeRoute() {
       setReqComment('');
       setReqConfirmation('');
     } catch (err) {
-      setReqError(because(t('errors.request'), err));
+      setReqError(changeFailed(t('errors.request'), err));
     }
   };
 
@@ -409,7 +409,7 @@ export default function NukeRoute() {
       setImposeOrgId('');
       setImposeReason('');
     } catch (err) {
-      setImposeError(because(t('errors.impose'), err));
+      setImposeError(changeFailed(t('errors.impose'), err));
     }
   };
 

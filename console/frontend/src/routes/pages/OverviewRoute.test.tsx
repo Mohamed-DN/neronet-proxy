@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import i18n from '../../i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { isOctilinear } from '../../charts/transitLayout';
@@ -224,7 +225,7 @@ describe('Overview page: the network as a map', () => {
     expect(view.queryByText('Default Compartment')).toBeNull();
   });
 
-  it('with no device, draws no line at all and offers Add a device as the only primary action', async () => {
+  it('with no device, draws no line at all and offers Add device as the only primary action', async () => {
     stubApi({ nodes: [] });
     const { container } = renderOverview();
 
@@ -235,7 +236,7 @@ describe('Overview page: the network as a map', () => {
     const primaries = Array.from(container.querySelectorAll('button')).filter((b) =>
       /(^|\s)bg-accent(\s|$)/.test(b.className)
     );
-    expect(primaries.map((b) => b.textContent)).toEqual(['Add a device']);
+    expect(primaries.map((b) => b.textContent)).toEqual(['Add device']);
   });
 
   it('with one device, draws a short line capped at both ends with the station in the middle', async () => {
@@ -246,7 +247,7 @@ describe('Overview page: the network as a map', () => {
     expect(await view.findByRole('button', { name: 'Only, Connected' })).toBeInTheDocument();
     expect(view.getByText('No segment')).toBeInTheDocument();
     expect(container.querySelectorAll('path[data-cap]')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Add a device' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add device' })).toBeInTheDocument();
     expect(screen.getByText('1 device connected, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
@@ -334,7 +335,7 @@ describe('Overview page: the network as a map', () => {
 
   it.each([
     ['partial', 'Partial data'],
-    ['stale', 'Old data'],
+    ['stale', 'Data out of date'],
     ['unknown', 'Not available yet']
   ])('explains %s traffic coverage without inventing totals', async (status, label) => {
     stubApi({
@@ -396,5 +397,15 @@ describe('Overview page: the network as a map', () => {
     await screen.findByRole('button', { name: 'Alpha, Connected' });
     await expectNoAxeViolations(container, theme);
     unmount();
+  });
+
+  it('counts the week in Italian days', async () => {
+    stubApi({ nodes: THREE, overview: STATS });
+    await i18n.changeLanguage('it');
+    renderOverview();
+
+    expect(await screen.findByRole('radio', { name: '7g' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '7d' })).not.toBeInTheDocument();
+    await i18n.changeLanguage('en');
   });
 });

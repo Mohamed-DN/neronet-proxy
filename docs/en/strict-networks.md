@@ -87,7 +87,7 @@ On the NeroNet host:
    ```
 
    then `sh scripts/dev/stack.sh up`. The backend reads the same secret and gives it to signed-in
-   users on the "Add a device" result page in `/me`, and nowhere else.
+   users on the "Add device" result page in `/me`, and nowhere else.
 
 In Nginx Proxy Manager, on the **existing** proxy host for the console's name (for example
 `neronet.darknero.com`):
@@ -131,7 +131,7 @@ that user (under rootless Podman, mode 0640 or 0644 for a key owned by the host 
 
 ## On the laptop
 
-`/me` shows, after "Add a device", the section "Networks that block VPNs (port 443)" with:
+`/me` shows, after "Add device", the section "HTTPS connection (port 443)" with:
 
 - the command for Linux and macOS, and for Windows (PowerShell), already filled in:
 

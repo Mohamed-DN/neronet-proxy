@@ -719,4 +719,15 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.type(screen.getByLabelText(/Search audit log events/i), 'x');
     await waitFor(() => expect(asked.at(-1)).toBe('limit=250&sign_ins=0'));
   });
+
+  it('says why a check failed in words, and keeps the code under Details', async () => {
+    verificationState = { valid: false, reason: 'UNKNOWN_KEY', broken_at_sequence: 2 };
+    vi.stubGlobal('fetch', setupFetchMock());
+    renderAudit();
+    await userEvent.setup().click(await screen.findByTestId('verify-chain-button'));
+
+    const card = await screen.findByTestId('verification-tamper-card');
+    expect(card).toHaveTextContent("Reason: An entry is signed with a key this server doesn't have");
+    expect(within(card).getByText('UNKNOWN_KEY').closest('details')).toHaveTextContent('Details');
+  });
 });

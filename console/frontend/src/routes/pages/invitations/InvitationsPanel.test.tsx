@@ -243,4 +243,25 @@ describe('InvitationsPanel', () => {
     await within(dialog).findByText(CODE);
     await expectNoAxeViolations(document.body);
   });
+
+  it('when the answer is lost, says so and shows the invitation that was made all the same', async () => {
+    const served = fetchMock.getMockImplementation() as typeof fetch;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return served(input, init);
+      invitations = [...invitations, { ...pending, id: 'inv-new', display_name_hint: 'Nonna Pia' }];
+      throw new TypeError('Failed to fetch');
+    });
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
+
+    expect(
+      await within(dialog).findByText('The server did not answer. Check the list of invitations before you try again.')
+    ).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent('was not created');
+    expect(await screen.findByText('Nonna Pia')).toBeInTheDocument();
+  });
 });

@@ -46,7 +46,7 @@ da lì. Non aprire la porta 8444 sul router: deve raggiungerla solo NPM.
 
 ## Sul computer
 
-Dopo "Aggiungi un dispositivo", la pagina `/me` mostra la sezione "Reti che bloccano le VPN
+Dopo "Aggiungi dispositivo", la pagina `/me` mostra la sezione "Connessione HTTPS
 (porta 443)" con il comando di wstunnel già compilato (Linux e macOS, Windows) e un secondo file
 WireGuard (`<nome>-443.conf`) da usare al posto del primo quando la rete blocca UDP.
 

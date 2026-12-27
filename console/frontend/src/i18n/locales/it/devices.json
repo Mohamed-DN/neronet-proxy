@@ -1,7 +1,7 @@
 {
   "devices": {
-    "title": "Aggiungi un dispositivo",
-    "description": "Scegli come si collegherà il dispositivo.",
+    "title": "Aggiungi dispositivo",
+    "description": "Scegli il tipo di connessione del dispositivo.",
     "profile": {
       "title": "Telefono o computer con l'app WireGuard",
       "body": "Crea un codice monouso sul tuo schermo. Il dispositivo viene registrato a tuo nome.",

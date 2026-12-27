@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,15 +46,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function open(readOnly = false) {
+  const client = createQueryClient();
   const view = renderUI(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <PrivacyRoute readOnly={readOnly} />
       </MemoryRouter>
     </QueryClientProvider>
   );
   await screen.findByRole('heading', { name: 'Kept' });
-  return view;
+  return { ...view, client };
 }
 
 const term = (name: string) => screen.getByRole('radio', { name });
@@ -148,5 +149,22 @@ describe('privacy page', () => {
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.getByText(/Only whoever runs the server can change this/)).toBeInTheDocument();
+  });
+});
+
+describe('a later read that fails', () => {
+  it('keeps the question that is open', async () => {
+    const { client } = await open();
+    await userEvent.click(term('30 days'));
+    await screen.findByRole('dialog');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByRole('button', { name: 'Delete and keep 30 days' })).toBeInTheDocument();
   });
 });

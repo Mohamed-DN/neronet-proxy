@@ -40,7 +40,7 @@
     "label": "Loading"
   },
   "notMeasured": {
-    "explain": "This value has never arrived."
+    "explain": "No data received."
   },
   "table": {
     "sortedAscending": "sorted ascending",
@@ -136,6 +136,7 @@
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",
+    "lost": "The server did not answer. Before you try again, check whether it worked.",
     "session": "Session expired. Sign in again.",
     "forbidden": "Your role does not allow it. Ask an administrator, or whoever runs the server.",
     "gone": "It no longer exists, or your role can't see it. Reload the page.",

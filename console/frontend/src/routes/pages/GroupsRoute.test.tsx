@@ -125,7 +125,7 @@ describe('the groups page', () => {
     groups = [];
     renderPage();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Create a group' }));
+    await user.click(await screen.findByRole('button', { name: 'Create group' }));
     const dialog = await screen.findByRole('dialog');
     const save = within(dialog).getByRole('button', { name: 'Create' });
     expect(save).toBeDisabled();

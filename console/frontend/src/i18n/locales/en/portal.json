@@ -12,7 +12,7 @@
   },
   "me": {
     "title": "My devices",
-    "add": "Add a device",
+    "add": "Add device",
     "listLabel": "Your devices",
     "loading": "Loading your devices…",
     "unnamed": "Unnamed device",
@@ -88,7 +88,7 @@
     "newTab": "(opens in a new tab)"
   },
   "add": {
-    "title": "Add a device",
+    "title": "Add device",
     "platform": {
       "legend": "Device",
       "ios": "iPhone or iPad",

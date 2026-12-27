@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 import type { ServiceKind } from '../../../services/queries/services';
 
 /** The port each kind of service usually answers on. `other` has none. */
@@ -86,5 +86,5 @@ const KNOWN_REFUSALS = [
 export function refusalText(t: TFunction<'services'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
   const known = KNOWN_REFUSALS.find((one) => one === code);
-  return known ? t(`errors.${known}`) : because(t('errors.failed'), error);
+  return known ? t(`errors.${known}`) : changeFailed(t('errors.failed'), error);
 }

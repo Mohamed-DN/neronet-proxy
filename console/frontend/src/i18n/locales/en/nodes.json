@@ -1,7 +1,7 @@
 {
   "title": "Devices",
   "description": "Every device registered on the network, with its posture, whether it answers, and whether it's blocked.",
-  "addDevice": "Add a device",
+  "addDevice": "Add device",
   "searchPlaceholder": "Search devices",
   "filter": {
     "all": "All",
@@ -321,7 +321,7 @@
       "open": "Turn the connection on in the app, then open:"
     },
     "code": "QR code for {{name}}",
-    "noCode": "Couldn't draw the code. Revoke this temporary access and create another.",
+    "noCode": "Couldn't create the code. Revoke this temporary access and create another.",
     "done": "Done",
     "ends": "expires {{when}}",
     "endsAt": "Access expires on {{when}}.",
@@ -337,7 +337,7 @@
       "too_many_passes": "Too many temporary access entries. Revoke one first.",
       "signed_list": "In this network each new device waits for the owner's signature, so temporary access wouldn't open anything.",
       "no_such_service": "One of these services is no longer there. Close and choose again.",
-      "gateway_too_old": "The computer that phones go through has an old version of NeroNet, which couldn't expire temporary access. Update it first.",
+      "gateway_too_old": "The gateway uses a NeroNet version that doesn't support temporary access. Update it first.",
       "service_closed": "{{name}} wouldn't open: a rule closes it, or it's in a separate segment. Clear the checkbox or change the rule.",
       "not_for_a_pass": "A computer's screen can't be shared with temporary access. Clear the checkbox."
     },

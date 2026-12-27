@@ -4,7 +4,7 @@ import type { Platform } from '../portal/platform';
 import { shareAddress } from '../portal/serviceAddress';
 import { formatBytes } from '../i18n/format';
 import { ApiError } from './apiClient';
-import { because } from './because';
+import { changeFailed } from './because';
 import type { MySpace, SpaceOffer } from './queries/spaces';
 
 const GB = 1000 ** 3;
@@ -65,7 +65,7 @@ export function spaceRefusal(t: TFunction<'spaces'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
   const known = KNOWN.find((one) => one === code);
   if (known) return t(`errors.${known}`);
-  return code?.startsWith('password_') ? t('errors.password_failed') : because(t('errors.failed'), error);
+  return code?.startsWith('password_') ? t('errors.password_failed') : changeFailed(t('errors.failed'), error);
 }
 
 const FAILURES = {

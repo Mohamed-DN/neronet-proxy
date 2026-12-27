@@ -1,6 +1,7 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../apiClient';
+import { answerLost } from '../because';
 
 /**
  * The cache the whole console shares.
@@ -18,7 +19,13 @@ import { ApiError } from '../apiClient';
  * query through.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
+    // With the answer lost the change may have been made: every list on screen is read again, so it can be checked.
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        if (answerLost(error)) void client.invalidateQueries();
+      }
+    }),
     defaultOptions: {
       queries: {
         staleTime: 15_000,
@@ -30,8 +37,11 @@ export function createQueryClient(): QueryClient {
         }
       },
       mutations: {
-        retry: false
+        retry: false,
+        // Offline it is sent and fails at once. Held back (the default) it would run by itself later, unasked.
+        networkMode: 'always'
       }
     }
   });
+  return client;
 }

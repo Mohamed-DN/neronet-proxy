@@ -14,7 +14,7 @@ import {
   type ServiceAccess
 } from '../../services/queries/services';
 import { mayDecideAccess } from '../../services/roles';
-import { Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, Skeleton, useToast } from '../../ui';
+import { Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, ReloadFailed, Skeleton, useToast } from '../../ui';
 import { DoorCard } from './services/DoorCard';
 import { GiveAccessDialog } from './services/GiveAccessDialog';
 import { HomeNetworks } from './services/HomeNetworks';
@@ -93,9 +93,13 @@ export default function ServicesRoute() {
         <PasswordsWanted mayDecide={mayDecide} />
       </Suspense>
 
+      {services.isError && services.data && (
+        <ReloadFailed title={t('loadFailed')} error={services.error} onRetry={() => void services.refetch()} />
+      )}
+
       {services.isPending ? (
         <Skeleton lines={6} />
-      ) : services.isError ? (
+      ) : services.isError && !services.data ? (
         <ErrorState title={t('loadFailed')} error={services.error} onRetry={() => void services.refetch()} />
       ) : list.length === 0 ? (
         <div className="space-y-4">
@@ -131,7 +135,7 @@ export default function ServicesRoute() {
         </div>
       )}
 
-      {services.isSuccess && (
+      {services.data && (
         <Suspense fallback={null}>
           <FileServers services={list} people={people} mayDecide={mayDecide} />
         </Suspense>

@@ -270,7 +270,7 @@ describe('MeRoute', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('empty state offers Add a device', async () => {
+  it('empty state offers Add device', async () => {
     auth.user = { id: 'u1', username: 'anna', role: 'user', org_role: 'member' };
     stubApi(() => json({ nodes: [LUCA_LAPTOP] }));
 
@@ -279,7 +279,7 @@ describe('MeRoute', () => {
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
     expect(screen.getByText('Add this phone or computer to open what was shared with you.')).toBeInTheDocument();
     // One call to action, not the empty state's plus a fixed bar repeating it.
-    const links = screen.getAllByRole('link', { name: 'Add a device' });
+    const links = screen.getAllByRole('link', { name: 'Add device' });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', '/me/add');
   });
@@ -433,7 +433,7 @@ describe('MeRoute', () => {
     await renderMe();
 
     await screen.findByRole('list', { name: 'Your devices' });
-    const link = screen.getByRole('link', { name: 'Add a device' });
+    const link = screen.getByRole('link', { name: 'Add device' });
     expect(link).toHaveAttribute('href', '/me/add');
     expect(link.className).toContain('h-11');
   });

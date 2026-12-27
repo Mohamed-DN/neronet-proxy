@@ -1,7 +1,7 @@
 {
   "title": "Groups",
   "description": "Users and devices under one name. When the group changes, it changes in every service and rule. Devices in hidden segments don't appear.",
-  "create": "Create a group",
+  "create": "Create group",
   "loadFailed": "Couldn't load the groups.",
   "saving": "Saving…",
   "empty": {
@@ -24,7 +24,7 @@
     "rules": "Rules",
     "unseen": "Also used by something you can't see."
   },
-  "createTitle": "Create a group",
+  "createTitle": "Create group",
   "createSave": "Create",
   "renameTitle": "Rename {{name}}",
   "renameSave": "Save",

@@ -50,7 +50,7 @@ describe('AlertsRoute', () => {
       ]
     });
     const now = within(await screen.findByRole('list', { name: 'Active' }));
-    expect(now.getByRole('link', { name: 'Answer: Access request: Photos (2)' })).toHaveAttribute('href', '/services');
+    expect(now.getByRole('link', { name: 'Review: Access request: Photos (2)' })).toHaveAttribute('href', '/services');
     expect(now.getByRole('link', { name: 'View: Device not responding: nas' })).toHaveAttribute(
       'href',
       '/nodes/node-1'

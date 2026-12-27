@@ -25,6 +25,7 @@ import {
   ConfirmDialog,
   Dialog,
   ErrorState,
+  ReloadFailed,
   FormField,
   OwnPasswordField,
   Select,
@@ -180,9 +181,12 @@ export function NewLinkDialog({ service, onClose }: { service: NetworkService; o
         )
       }
     >
+      {!result && links.isError && links.data && (
+        <ReloadFailed title={t('loadFailed')} error={links.error} onRetry={() => void links.refetch()} />
+      )}
       {result ? (
         <Handover {...result} />
-      ) : links.isError ? (
+      ) : links.isError && !links.data ? (
         <ErrorState title={t('loadFailed')} error={links.error} onRetry={() => void links.refetch()} />
       ) : !links.data ? (
         <Skeleton lines={4} />
@@ -348,7 +352,7 @@ export function EntranceCard() {
   const links = useLinks();
   const [choosing, setChoosing] = useState(false);
   const { data, error } = links;
-  if (error) {
+  if (error && !data) {
     // An older server has no links.
     if (error instanceof ApiError && error.status === 404) return null;
     return (
@@ -375,6 +379,7 @@ export function EntranceCard() {
     <Card id={ENTRANCE_CARD} tabIndex={-1} data-testid="entrance">
       <CardHeader as="h2" title={t('entrance.title')} hint={t('entrance.opens')} />
       <div className="space-y-3 text-body text-content">
+        {error && <ReloadFailed title={t('loadFailed')} error={error} onRetry={() => void links.refetch()} />}
         {entrance ? (
           <p className="flex items-center gap-2">
             <Globe aria-hidden="true" className="h-4 w-4 shrink-0" />

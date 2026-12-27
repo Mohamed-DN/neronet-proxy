@@ -1,0 +1,59 @@
+import { onlineManager } from '@tanstack/react-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { ApiError } from '../apiClient';
+import { because, changeFailed } from '../because';
+import { createQueryClient } from './client';
+
+describe('a change sent while offline', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('fails at once, and does not run by itself when the network is back', async () => {
+    onlineManager.setOnline(false);
+    const send = vi.fn(async () => {
+      throw new ApiError('Failed to fetch', 0);
+    });
+    const client = createQueryClient();
+    const change = client.getMutationCache().build(client, { mutationFn: send });
+    const outcome = change.execute(undefined).catch((error: unknown) => error);
+
+    await vi.waitFor(() => expect(change.state.status).toBe('error'), { timeout: 200 });
+    expect(change.state.isPaused).toBe(false);
+    await expect(outcome).resolves.toBeInstanceOf(ApiError);
+
+    onlineManager.setOnline(true);
+    await client.resumePausedMutations();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a change whose answer is lost', () => {
+  const run = async (error: ApiError) => {
+    const client = createQueryClient();
+    const reread = vi.spyOn(client, 'invalidateQueries');
+    const change = client.getMutationCache().build(client, {
+      mutationFn: async () => {
+        throw error;
+      }
+    });
+    await change.execute(undefined).catch(() => {});
+    return reread;
+  };
+
+  it('has the lists read again, and is not called "not made"', async () => {
+    for (const error of [new ApiError('gone quiet', 0), new ApiError('HTTP error 504', 504)]) {
+      expect(await run(error)).toHaveBeenCalled();
+      expect(changeFailed('It was not created.', error)).toBe(
+        'The server did not answer. Before you try again, check whether it worked.'
+      );
+    }
+  });
+
+  it('is left as it was when the server said no', async () => {
+    for (const error of [new ApiError('taken', 409), new ApiError('no', 502, 'telegram_no_answer')]) {
+      expect(await run(error)).not.toHaveBeenCalled();
+      expect(changeFailed('It was not created.', error)).toBe(because('It was not created.', error));
+    }
+  });
+});

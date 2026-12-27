@@ -4,7 +4,7 @@
   "unreachable": "Impossibile contattare il server della rete. Riprova tra poco.",
   "staleWarning": "I dati del traffico potrebbero non essere aggiornati.",
   "openMap": "Apri la mappa",
-  "addDevice": "Aggiungi un dispositivo",
+  "addDevice": "Aggiungi dispositivo",
   "map": {
     "title": "Mappa della rete",
     "noSubnet": "Senza segmento",
@@ -44,9 +44,10 @@
   },
   "timeseriesTitle": "Traffico",
   "timeseriesDesc": "Quantità di dati che entrano e escono dalla rete, misurata ogni minuto.",
+  "range7d": "7g",
   "traffic_measured": "Dati completi",
   "traffic_partial": "Dati parziali",
-  "traffic_stale": "Dati vecchi",
+  "traffic_stale": "Dati non aggiornati",
   "traffic_unknown": "Non ancora disponibili",
   "trafficCoverage": "{{measured}} dispositivi su {{total}}, ultimi {{seconds}} s",
   "noTraffic": "Nessun traffico registrato in questo periodo",
@@ -184,7 +185,7 @@
         "body": "Una parte dei dati è rimasta esclusa. Conserva l'ultimo backup valido."
       },
       "backup-unknown": {
-        "title": "Nessun backup configurato",
+        "title": "Nessun backup rilevato",
         "body": "NeroFS non ne conosce nessuno. Configurali, così un disco guasto non ti fa perdere i dati."
       },
       "snapshots-stopped": {

@@ -43,7 +43,7 @@
     },
     "accessRules": {
       "term": "Regole di accesso",
-      "body": "L'elenco che decide quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che consente, tutto il resto è bloccato. Senza, decide la \"Regola predefinita\" nelle Impostazioni."
+      "body": "L'elenco che decide quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che consente, tutto il resto è bloccato. Senza, vale la \"Regola predefinita\" nella pagina Regole di accesso."
     },
     "path": {
       "term": "Percorso",

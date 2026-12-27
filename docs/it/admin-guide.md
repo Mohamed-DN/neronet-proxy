@@ -134,7 +134,7 @@ indirizzo overlay da `100.64.0.0/10` e una propria credenziale per tutto il rest
 
 ### Aggiungere un server Linux dalla console
 
-Dispositivi, **Aggiungi un dispositivo**, **Server Linux sempre acceso**. Scrivi il
+Dispositivi, **Aggiungi dispositivo**, **Server Linux sempre acceso**. Scrivi il
 nome e incolla i due comandi sul server: il primo prepara l'immagine del nodo, il secondo la
 avvia con una chiave fatta per quel server. La chiave vale una volta, entro 24 ore, e la
 finestra avvisa quando il server è entrato. Il server deve avere Docker e poter aprire
@@ -338,7 +338,7 @@ cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate 
 
 Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. È spento finché un
 amministratore di piattaforma non lo attiva, in **Nero Nuke > Dead man switch**. Servono la sua password e una frase, che
-serve poi a ogni conferma; il tempo va da 7 a 366 giorni. **Cambia** e **Disattiva** sono nello stesso posto. Ogni
+serve poi a ogni conferma; il tempo va da 7 a 366 giorni. **Modifica** e **Disattiva** sono nello stesso posto. Ogni
 amministratore di piattaforma vede chi l'ha impostato e fino a quando, riceve un avviso quando qualcuno lo imposta o lo
 spegne, e uno al giorno quando sta per scadere, al massimo da una settimana prima. Lo dice in rosso anche la panoramica. Se ne va con l'account di chi l'ha impostato. Una volta
 scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Prima della scadenza, il tempo in cui il server è rimasto spento per più di cinque minuti
@@ -454,7 +454,7 @@ funzionare; una modifica che la romperebbe viene rifiutata.
 - Prima di salvare, segna i dispositivi che una persona usa da sola. La pagina mostra chi raggiungerà chi. Se ora passa anche ciò che non
   ha una regola, puoi chiuderlo nello stesso passo. Fallo prima che entrino persone da fuori casa.
 - Un dispositivo aggiunto dopo resta fuori finché la sua persona non lo conferma in **I miei dispositivi** con un codice del secondo
-  passaggio, o finché non indichi tu di chi è nella pagina del dispositivo. Scegli "Si raggiungono, conferma un amministratore" se devi farlo solo
+  passaggio, o finché non indichi tu di chi è nella pagina del dispositivo. Scegli "Consentito, con conferma di un amministratore" se devi farlo solo
   tu. Chi non ha un secondo passaggio deve chiederlo a te.
 - La persona riceve un avviso quando un suo dispositivo è stato fatto entrare, e lo toglie con un tocco.
 - Un'uscita, un gateway o un dispositivo che apre una rete di casa si può raggiungere, ma non raggiunge gli altri per questa via. Chi
@@ -511,7 +511,7 @@ copia la chiave nel programma: si vede una volta sola.
 - Possono comparire campi e tipi nuovi: il programma deve ignorare quello che non conosce.
 - Una chiave non apre nessun dispositivo e non cambia niente. Quello che sta in un segmento nascosto non si dice a
   nessuna chiave.
-- Chi ha la chiave dei dispositivi e guarda a lungo può capire chi è in casa. Se perdi una chiave, premi **Chiudi**.
+- Chi ha la chiave dei dispositivi e guarda a lungo può capire chi è in casa. Se perdi una chiave, premi **Revoca**.
 - L'accensione vale per le cose di una rete di casa con l'accensione spuntata nel loro servizio.
 - Una chiave finisce alla sua data, dopo un anno al massimo, e quando chi l'ha creata viene bloccato, tolto o non gestisce più
   la rete. Un avviso lo dice due settimane prima della data.
@@ -540,7 +540,7 @@ quella.
 
 Sotto ogni servizio c'è **Risoluzione problemi**. Dice in quattro righe se un loro dispositivo è collegato, se hanno il permesso, se il
 computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). Con un pulsante lo
-mandano a te: lo trovi in cima a **Servizi**, finché premi «Fatto».
+mandano a te: lo trovi in cima a **Servizi**, finché premi «Risolto».
 
 Per guardare tu, premi **Verifica accesso** sulla mappa e scegli una persona e un servizio. Una linea mostra la strada fermata per
 fermata, dove finisce, e un pulsante che la ripara ([ADR 0093](../adr/0093-can-it-be-reached.md), in inglese).
@@ -569,7 +569,7 @@ che dai al servizio, e puoi scriverne un altro.
 
 Un accesso può valere solo in certi giorni e orari, per esempio il computer dell'ufficio dal lunedì al venerdì, dalle 9 alle 17
 ([ADR 0091](../adr/0091-hours-of-an-access.md), in inglese). Quando dai un accesso, o accetti una richiesta, alla voce
-**Quando** scegli «In certi giorni e orari», poi i **Giorni**, **Dalle** e **Alle**. Se non scegli niente vale sempre.
+**Quando** scegli «In giorni e orari specifici», poi i **Giorni**, **Dalle** e **Alle**. Se non scegli niente vale sempre.
 
 - Conta l'orologio del posto dove sei quando dai l'accesso, anche con il cambio dell'ora.
 - Se «Alle» viene prima di «Dalle», si va oltre la mezzanotte e vale il giorno di inizio: domenica 22:00-06:00 finisce lunedì
@@ -598,7 +598,7 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    `neronet-door` accanto al nodo con un utente tutto suo, e il nodo con `SOVEREIGN_DOOR_SOCKET`,
    `SOVEREIGN_DOOR_SERVICES` e, per i programmi di quel server stesso, `SOVEREIGN_LAN_OWN_PROGRAMS=127.0.0.1:2342`.
    Con `-certificates` dai a `neronet-door` una cartella che solo il suo utente può aprire.
-2. In **Accesso > Servizi**, alla voce «Pagine con https», scegli il dispositivo e conferma con la tua password. Chi lo
+2. In **Accesso > Servizi**, alla voce «Pagine HTTPS», scegli il dispositivo e conferma con la tua password. Chi lo
    amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
 3. Lì sotto premi **Ottieni automaticamente** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), solo per questo, dove
    NeroNet scrive la prova che i nomi sono tuoi, e un suo token con «Can create domains» e «Can manage tokens». NeroNet usa
@@ -608,7 +608,7 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    rinnovarlo, o il dispositivo non fa la sua parte, ti avvisa.
    Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non richiedere più certificati**, altrimenti
    ricevi avvisi per un certificato che nessuno usa.
-4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
+4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Apri con HTTPS, senza avvisi del browser». Si apre con
    `https://foto.casa.example.com`, e non più alla porta del suo programma. Chi scrive il nome senza `https` arriva lì lo stesso.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
@@ -679,8 +679,7 @@ suo accesso, lo chiede anche a lui. Un link si apre al massimo su **3 browser**.
 Non vede il contenuto né il link: la cifratura finisce a casa. Chi gestisce quel server vede le stesse cose.
 
 **Come finisce.** Alla sua ora. Con **Revoca**, o **Rimuovi** se qualcuno l'ha già usato, si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
-la elimini o la porti a un altro programma, se chi l'ha creato non gestisce più la rete, se cambi ingresso o scegli «Nessuno,
-niente link», e con il ripristino di una copia. Il dispositivo che era l'ingresso resta allora bloccato, finché non lo
+la elimini o la porti a un altro programma, se chi l'ha creato non gestisce più la rete, se cambi ingresso o scegli «Nessuno (link disattivati)», e con il ripristino di una copia. Il dispositivo che era l'ingresso resta allora bloccato, finché non lo
 sblocchi in **Dispositivi**.
 
 **Se il server è spento**, i link valgono fino alla loro ora, che il dispositivo delle pagine conosce, ma non puoi ritirarli. Per
@@ -707,8 +706,7 @@ Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volt
    casa». Finché non lo fai è spento. Su un altro nodo imposta `SOVEREIGN_LAN_NETWORKS`, per
    esempio a `192.168.1.0/24`.
 2. Nel router dai alla stampante o alla telecamera un indirizzo fisso.
-3. In **Accesso > Servizi** aggiungi un servizio, scegli il dispositivo, poi «Altrove nella
-   sua rete di casa», e scrivi quell'indirizzo.
+3. In **Accesso > Servizi** aggiungi un servizio, scegli il dispositivo, poi «Altrove nella sua rete locale», e scrivi quell'indirizzo.
 
 Si apre solo quella cosa, solo per le persone che scegli. Prima cambia la password con cui la
 telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il telefono non
@@ -719,7 +717,7 @@ in **I miei dispositivi**.
 
 1. Nel tuo DNS crea un nome che porta all'indirizzo che ha in casa, per esempio `file.example.org` a `192.168.1.178`. Ogni
    servizio può avere il suo.
-2. Modifica il servizio e spunta «Usa lo stesso nome anche fuori casa». È spento finché non lo fai.
+2. Modifica il servizio e spunta «Stesso nome anche fuori dalla rete locale». È spento finché non lo fai.
 
 A casa, con la VPN spenta, il nome porta dritto lì. Fuori, con la VPN accesa, NeroNet porta lo stesso nome al servizio. Sui
 dispositivi con l'app WireGuard non cambi nulla, nemmeno quando aggiungi un servizio. Più servizi sulla stessa macchina
@@ -740,7 +738,7 @@ possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'el
   fermo sull'indirizzo di lì.
 - Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver messo la spunta o cambiato indirizzo o dispositivo.
 
-**Un computer che va a dormire.** Modifica il suo servizio e spunta «Sveglialo quando qualcuno lo apre». Da quel momento chi può
+**Un computer che va a dormire.** Modifica il suo servizio e spunta «Riattiva con Wake-on-LAN quando viene aperto». Da quel momento chi può
 aprirlo lo sveglia aprendolo. È spento finché non metti la spunta.
 
 1. Sul computer consenti il Wake-on-LAN: nelle impostazioni del BIOS o UEFI, e in Windows sulla scheda di rete, alla voce
@@ -772,7 +770,7 @@ case con gli stessi indirizzi possono essere aperte insieme.
 
 Le persone che scegli raggiungono tutto quello che c'è, anche quello senza password. Il
 dispositivo che apre la rete invece resta chiuso. Un secondo dispositivo nello stesso posto può
-fare da riserva: apri anche la sua rete e rispondi «Nello stesso posto». Scegli solo dispositivi
+fare da riserva: apri anche la sua rete e rispondi «Nella stessa sede di …». Scegli solo dispositivi
 che restano sempre lì: in un'altra casa gli stessi indirizzi sono di qualcun altro. La riserva
 subentra solo se esce su Internet dallo stesso indirizzo del primo; se non può, la scheda lo dice.
 Se il router ha cambiato indirizzo mentre il primo era spento, nessuno subentra finché non torna. A
@@ -856,9 +854,8 @@ niente. È spento finché non scegli, per ogni gateway o uscita:
 
 - **Elenchi di blocco di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
   server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se un sito non si apre,
-  scrivi il suo nome in "Da non bloccare mai": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
-  funziona male, il nome bloccato è un altro che lei usa: togli "Più severo", oppure scegli per un momento "Non bloccare
-  niente" per capire se dipende dal filtro.
+  scrivi il suo nome in "Domini consentiti": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
+  funziona male, il nome bloccato è un altro che lei usa: togli "Protezione rigorosa", oppure scegli per un momento "Nessun filtro" per capire se dipende dal filtro.
 - **Server DNS personalizzato**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
   `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
   casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
@@ -961,7 +958,7 @@ risposto; su un computer lo dice `neronet-appctl status`, in inglese.
 quando. Può leggerla chiunque abbia un account, anche dal menu dell'account. Il super-admin
 decide due cose:
 
-- **Per quanto si conserva il registro**: 30 giorni, 90 giorni, 1 anno o sempre. Un server
+- **Conservazione**: 30 giorni, 90 giorni, 1 anno o sempre. Un server
   nuovo parte da 90 giorni. Un server che al momento dell'aggiornamento aveva già un registro
   lo conserva per sempre finché non scegli. Un termine più breve cancella subito e non si può
   annullare. Il controllo di integrità continua a coprire ciò che resta.

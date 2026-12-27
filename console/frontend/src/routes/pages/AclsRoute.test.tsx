@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -871,5 +871,27 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(body).toMatchObject({ source_group_id: 'agr-1', destination_cidr: '100.64.10.1/32' });
     expect(body).not.toHaveProperty('source_cidr');
     expect(JSON.stringify(impactAsked.at(-1))).toContain('"source_group_id":"agr-1"');
+  });
+
+  it('5c. Shows the rules of a device in the words of the list, not ACCEPT, DROP and ALL', async () => {
+    const [rule] = mockCompiledPolicy.outbound_rules;
+    const before = mockCompiledPolicy.outbound_rules;
+    mockCompiledPolicy.outbound_rules = [
+      { ...rule!, protocol: 'ALL', port_ranges: [{ start: 0, end: 65535 }], action: 'DROP' }
+    ];
+    vi.stubGlobal('fetch', setupFetchMock());
+    const user = userEvent.setup();
+    renderAcls();
+
+    await user.click(await screen.findByTestId('preview-simulator-button'));
+    await user.click(await screen.findByRole('combobox', { name: /Choose the device/ }));
+    await user.click((await screen.findAllByRole('option'))[0]!);
+
+    const dialog = screen.getByRole('dialog');
+    expect(await within(dialog).findByText('Block')).toBeInTheDocument();
+    expect(within(dialog).getByText('Allow')).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Everything');
+    expect(dialog).not.toHaveTextContent(/ACCEPT|DROP|\bALL\b/);
+    mockCompiledPolicy.outbound_rules = before;
   });
 });

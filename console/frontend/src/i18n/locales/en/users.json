@@ -6,7 +6,7 @@
   "tabDirectory": "Accounts",
   "tabOrganizations": "Organizations",
   "tabSso": "Single sign-on",
-  "btnProvision": "Create an account",
+  "btnProvision": "Create account",
   "tableTitle": "Accounts",
   "searchPlaceholder": "Search by name, e-mail or role",
   "colUsername": "Name",
