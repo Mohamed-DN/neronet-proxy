@@ -277,5 +277,6 @@
     "USER_": "Account",
     "VAULT_": "Gruppi nascosti",
     "APP_TOKEN_REUSE_DETECTED": "App forse copiata: scollegata"
-  }
+  },
+  "hidden": "Qualcosa di nascosto"
 }

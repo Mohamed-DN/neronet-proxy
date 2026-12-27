@@ -1674,6 +1674,9 @@ components:
         target_type: { type: string, nullable: true }
         target_id: { type: string, nullable: true }
         target_name: { type: string, nullable: true }
+        hidden:
+          type: boolean
+          description: About something hidden from the reader, so the sentence, the target and the details are left out
         message: { type: string }
         created_at: { type: string }
         chain_hash: { type: string }

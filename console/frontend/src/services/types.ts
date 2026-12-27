@@ -427,6 +427,8 @@ export interface AuditEvent {
   target_type?: string | null;
   /** The name of what it is about; null when it has none, or when nothing wrote it down before it went. */
   target_name?: string | null;
+  /** About something hidden from the reader: the server says nothing more of it. */
+  hidden?: boolean;
   message: string;
   ip_address?: string;
   details?: Record<string, unknown>;

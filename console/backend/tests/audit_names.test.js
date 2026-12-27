@@ -93,4 +93,60 @@ describe('GET /api/audit/events', () => {
   it('keeps the entries of another organization away', async () => {
     assert.equal((await read({ sign_ins: '0' }, 'ownerB')).length, 0);
   });
+
+  it('tells who has not unlocked it nothing of what is hidden, also once it is deleted', async () => {
+    await db.pool.query(
+      `INSERT INTO nodes (id, user_id, organization_id, compartment_id, name, public_key, overlay_ipv4, overlay_ipv6)
+       VALUES ('nod-dark', 'usr-sec-owner', $1, $2, 'Dark box', 'dark-key', '100.64.77.77', 'fd7a::77:77')`,
+      [ORG_A, HIDDEN_COMPARTMENT]
+    );
+    await db.pool.query(
+      `INSERT INTO services (id, organization_id, node_id, name, protocol, port)
+       VALUES ('svc-dark', $1, 'nod-dark', 'Dark photos', 'TCP', 80), ('svc-dark-2', $1, 'nod-dark', 'Dark films', 'TCP', 81)`,
+      [ORG_A]
+    );
+    await db.pool.query('TRUNCATE audit_events, audit_checkpoints');
+    await write('NODE_REGISTER', 'node', 'nod-dark', {
+      message: 'Node Dark box (nod-dark) created by x',
+      actorUsername: 'Dark box',
+      ipAddress: '203.0.113.9'
+    });
+    // About something visible, with the hidden device in the sentence or in the details.
+    await write('ACL_RULE_CREATE', 'acl_rule', 'rule-1', { message: 'ACL rule rule-1 created: from nod-dark.' });
+    await write('ACL_RULE_CREATE', 'acl_rule', 'rule-2', { metadata: { after: { devices: ['nod-dark'] } } });
+    await write('SERVICE_MOVED', 'service', 'svc-seen', { metadata: { 'nod-dark': 'Dark box' } });
+    await write('SERVICE_DELETED', 'service', 'svc-dark', { metadata: { before: { name: 'Dark photos' } } });
+    await write('SERVICE_DELETED', 'service', 'svc-dark-2', { metadata: { before: { name: 'Dark films' } } });
+    // An address or a name that somebody only tried says nothing of whether there is one.
+    await write('ACL_RULE_CREATE', 'acl_rule', 'rule-3', {
+      message: 'ACL rule rule-3 created: 100.64.77.77/32 -> Dark box'
+    });
+    await write('NODE_APPROVE', 'node', NODES.v1.id, { message: `Device ${NODES.v1.id} approved` });
+    await settleAuditWrites();
+
+    const rows = (await read()).reverse();
+    assert.deepEqual(
+      rows.map((row) => row.hidden === true),
+      [true, true, true, true, true, true, false, false]
+    );
+    assert.doesNotMatch(JSON.stringify(rows.slice(0, 6)), /dark|203\.0\.113\.9/i);
+    assert.deepEqual(
+      [rows[0].event_type, rows[0].target_type, rows[0].message],
+      ['NODE_REGISTER', 'node', 'About something hidden']
+    );
+    assert.equal(rows[7].target_name, 'NAS');
+    const all = (await read({}, 'rootOwner')).reverse();
+    assert.ok(all.every((row) => row.hidden === undefined));
+    assert.match(all[0].message, /Dark box/);
+    // One service alone, the other with its device.
+    await db.pool.query("DELETE FROM services WHERE id = 'svc-dark'");
+    await db.pool.query("DELETE FROM nodes WHERE id = 'nod-dark'");
+    const gone = await db.pool.query('SELECT id FROM hidden_gone ORDER BY id');
+    assert.deepEqual(
+      gone.rows.map((row) => row.id),
+      ['nod-dark', 'svc-dark', 'svc-dark-2']
+    );
+    const after = (await read()).reverse();
+    for (const at of [0, 1, 4, 5]) assert.equal(after[at].hidden, true, String(at));
+  });
 });

@@ -13,7 +13,7 @@ const NetmapService = require('../services/NetmapService');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
 const PastStates = require('../services/PastStates');
-const { namesOf } = require('../services/AuditNames');
+const { forReader } = require('../services/AuditNames');
 const PrivacyService = require('../services/PrivacyService');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
@@ -692,6 +692,9 @@ router.post('/topology/link', async (req, res, next) => {
 // 5. Audit Logs / Events
 const SIGN_INS = "'AUTH_LOGIN', 'AUTH_SSO_LOGIN_SUCCESS', 'AUTH_LOGOUT'";
 
+/** What is told of an entry about something that is hidden from the reader. */
+const UNTOLD = { target_id: null, message: 'About something hidden', metadata_json: null, ip_address: null };
+
 async function auditLogsHandler(req, res, next) {
   try {
     // Was a hardcoded 100 with the caller's ?limit ignored, so a console asking for
@@ -720,7 +723,7 @@ async function auditLogsHandler(req, res, next) {
       );
       rows = qRes.rows;
     }
-    const names = await namesOf(
+    const { names, hidden } = await forReader(
       rows,
       req.user.compartment_access || req.user.access_tier || 'standard',
       { organizationId: req.user.role === 'super-admin' ? undefined : req.user.organization_id || 'org-default' },
@@ -734,7 +737,12 @@ async function auditLogsHandler(req, res, next) {
         ? { sequence_num: Number(r.sequence_num), prev_hash: r.prev_hash, entry_hash: r.entry_hash }
         : {};
 
-    const logs = rows.map((r) => ({
+    // The entry stays as it is, with its place in the chain. Only what this reader is told of it changes.
+    // A device that did something itself stands there with its name.
+    const told = (r) =>
+      hidden.has(r.id) ? { ...r, ...UNTOLD, actor_username: r.actor_user_id ? r.actor_username : null } : r;
+
+    const logs = rows.map(told).map((r) => ({
       ...chain(r),
       id: `audit-${r.id.toString().padStart(4, '0')}`,
       timestamp: r.created_at,
@@ -754,6 +762,7 @@ async function auditLogsHandler(req, res, next) {
       target_type: r.target_type,
       // Null when it has none, or when it is gone and nothing wrote its name down.
       target_name: names.get(r.id) ?? null,
+      ...(hidden.has(r.id) ? { hidden: true } : {}),
       severity: r.severity,
       status: r.severity === 'error' ? 'failed' : 'success',
       message: r.message,

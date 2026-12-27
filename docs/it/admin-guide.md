@@ -923,6 +923,9 @@ decide due cose:
   Gli indirizzi delle sessioni aperte si cancellano subito; quelli già nel registro spariscono
   quando le loro voci scadono.
 
+Una voce che riguarda qualcosa in un gruppo nascosto dice **Qualcosa di nascosto**, senza nomi, a chi non ha aperto i gruppi
+nascosti. La voce e il suo posto nella catena non cambiano.
+
 Non si cancella nulla se un'organizzazione ha un blocco legale sui dati, o se la parte vecchia
 del registro è stata alterata: in quel caso controllala prima nella pagina Registro. Le copie di
 sicurezza, i registri scaricati e le copie inviate a un SIEM non vengono toccati.

@@ -291,6 +291,7 @@ export default function AuditRoute() {
         cell: (e) => (
           <span className="flex flex-col">
             <span className="text-content">{what(e.event_type)}</span>
+            {e.hidden && <span className="text-caption text-muted">{t('hidden')}</span>}
             {/* Somebody who signs in is in the column "Who" already. */}
             {e.target_name && e.target_name !== e.actor_username && (
               <span className="[overflow-wrap:anywhere] text-caption text-muted">{e.target_name}</span>
