@@ -6,7 +6,7 @@ import { ChevronRight, Search, ShieldAlert, ShieldCheck, Zap } from 'lucide-reac
 import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 
-import { formatRelativeTime } from '../../i18n/format';
+import { formatReading, formatRelativeTime } from '../../i18n/format';
 import { PageFrame } from '../PageFrame';
 import { DeviceConnectionOrderCard } from './DeviceConnectionOrderCard';
 import { DeviceConnectionCard } from './nodes/DeviceConnectionCard';
@@ -96,7 +96,7 @@ function ProbeOutcome({ view, now }: { view: ProbeView | null; now: number }) {
       return (
         <span role="status" className="text-body font-medium text-success">
           {t('detail.test.replied', {
-            rtt: view.rttMs < 10 ? view.rttMs.toFixed(2) : view.rttMs.toFixed(1),
+            rtt: formatReading(i18n.language, view.rttMs, view.rttMs < 10 ? 2 : 1),
             when: ago(view.answeredAt) ?? t('detail.test.justNow')
           })}
         </span>

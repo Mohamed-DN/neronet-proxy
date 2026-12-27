@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import i18n from '../i18n';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import { LineChart } from './LineChart';
 
@@ -22,6 +23,22 @@ describe('LineChart', () => {
     expect(rows).toHaveLength(4);
     expect(within(rows[2] as HTMLElement).getByRole('cell', { name: '—' })).toBeInTheDocument();
     expect(within(rows[3] as HTMLElement).getByRole('cell', { name: '30' })).toBeInTheDocument();
+  });
+
+  it("writes a decimal with the language's comma", async () => {
+    await i18n.changeLanguage('it');
+    renderUI(
+      <LineChart
+        title="Traffico"
+        labels={labels}
+        unit="MB/s"
+        series={[{ id: 'rx', label: 'In', values: [1.25, 2, 3.5], tone: 'chart-1' }]}
+      />
+    );
+    const table = screen.getByRole('table', { name: 'Traffico' });
+    expect(within(table).getByRole('cell', { name: '3,5' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: '2' })).toBeInTheDocument();
+    await i18n.changeLanguage('en');
   });
 
   it('draws in real pixels with fixed-size text, so the viewBox never scales it', () => {

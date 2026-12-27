@@ -42,6 +42,12 @@ export function formatNumber(
   return numberFormat(locale, options).format(value);
 }
 
+/** A reading with up to so many decimals, none when it is whole, with the language's comma. */
+export function formatReading(locale: string, value: number, decimals: number): string {
+  const places = Number.isInteger(value) ? 0 : decimals;
+  return numberFormat(locale, { minimumFractionDigits: places, maximumFractionDigits: places }).format(value);
+}
+
 export function formatPercent(locale: string, value: number | null | undefined, fractionDigits = 0): string | null {
   if (missing(value)) return null;
   return numberFormat(locale, {

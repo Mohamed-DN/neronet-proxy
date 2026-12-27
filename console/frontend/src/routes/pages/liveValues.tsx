@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { formatRelativeTime } from '../../i18n/format';
+import { formatReading, formatRelativeTime } from '../../i18n/format';
 import type { ClientTransport } from '../../services/types';
 
 /**
@@ -95,7 +95,7 @@ export function ResponseValue({ rttMs, measuredAt, now }: ResponseProps) {
   if (!measuredAt || !when) return <span className="text-muted">{t('live.responseNotMeasured')}</span>;
   if (rttMs === null || rttMs === undefined)
     return <span className="text-muted">{t('live.responseNoReply', { when })}</span>;
-  return <>{t('live.responseValue', { rtt: rttMs < 10 ? rttMs.toFixed(2) : rttMs.toFixed(1), when })}</>;
+  return <>{t('live.responseValue', { rtt: formatReading(i18n.language, rttMs, rttMs < 10 ? 2 : 1), when })}</>;
 }
 
 interface ConnectionProps {

@@ -5,6 +5,9 @@
  * sit in a visually hidden table with the title as its caption.
  */
 
+import { useTranslation } from 'react-i18next';
+
+import { formatReading } from '../i18n/format';
 import { useMeasuredWidth } from './useMeasuredWidth';
 
 export interface LineSeries {
@@ -30,10 +33,6 @@ const TEXT_PX = 12;
 const PAD_TOP = 12;
 const PAD_BOTTOM = 26;
 
-function formatValue(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
-
 function yMax(series: LineSeries[]): number {
   let max = 0;
   for (const s of series) {
@@ -57,6 +56,8 @@ function pathFor(values: Array<number | null>, x: (i: number) => number, y: (v: 
 }
 
 export function LineChart({ title, labels, series, unit, height = 200 }: LineChartProps) {
+  const { i18n } = useTranslation();
+  const formatValue = (value: number) => formatReading(i18n.language, value, 1);
   const [frameRef, width] = useMeasuredWidth<HTMLDivElement>(FALLBACK_WIDTH);
   const max = yMax(series);
   const innerH = height - PAD_TOP - PAD_BOTTOM;
