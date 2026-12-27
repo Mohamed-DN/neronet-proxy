@@ -12,6 +12,7 @@ const AclPolicyGuard = require('../services/AclPolicyGuard');
 const NetmapService = require('../services/NetmapService');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
+const PastStates = require('../services/PastStates');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
 const PeerPaths = require('../services/PeerPaths');
@@ -204,6 +205,21 @@ async function timeseriesHandler(req, res, next) {
 
 router.get('/bandwidth', timeseriesHandler);
 router.get('/timeseries', timeseriesHandler);
+
+// The map of yesterday (ADR 0091): the changes of state of each visible device between ?from and ?to.
+router.get('/past', async (req, res, next) => {
+  try {
+    const window = PastStates.readWindow(req.query);
+    if (!window) {
+      return res.status(400).json({ error: `from and to must be times, at most ${PastStates.MAX_HOURS} hours apart` });
+    }
+    const scope = await resolveMetricsScope(req.user, req.query.org_id);
+    const tier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    return res.set('Cache-Control', 'no-store').json(await PastStates.read(tier, scope, window));
+  } catch (err) {
+    next(err);
+  }
+});
 
 // 3. Geographic Distribution
 //

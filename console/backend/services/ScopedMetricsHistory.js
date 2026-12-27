@@ -1,6 +1,13 @@
 const { getPgPool } = require('../db');
 const { nodeVisibility } = require('./FleetVisibility');
 
+/** Which samples `s` of a visible device `n` count: those of its organization and person of today, and not one taken while hidden. */
+function sampleVisibility(accessTier) {
+  return `s.organization_id=COALESCE(n.organization_id, 'org-default')
+          AND s.user_id IS NOT DISTINCT FROM n.user_id
+          ${accessTier === 'root' ? '' : 'AND s.is_hidden=FALSE'}`;
+}
+
 async function readMetricHistory(accessTier, scope, hours) {
   const visible = nodeVisibility(accessTier, scope, 1);
   const rows = await getPgPool().query(
@@ -15,9 +22,7 @@ async function readMetricHistory(accessTier, scope, hours) {
               LAG(s.native_tx_bytes) OVER source AS previous_tx
          FROM node_metric_samples s JOIN nodes n ON n.id=s.node_id ${visible.join}
         WHERE s.sampled_at > NOW() - make_interval(hours => $1) AND ${visible.where}
-          AND s.organization_id=COALESCE(n.organization_id, 'org-default')
-          AND s.user_id IS NOT DISTINCT FROM n.user_id
-          ${accessTier === 'root' ? '' : 'AND s.is_hidden=FALSE'}
+          AND ${sampleVisibility(accessTier)}
        WINDOW source AS (PARTITION BY s.node_id ORDER BY s.sampled_at)
      ), source_rates AS (
        SELECT *,
@@ -104,4 +109,4 @@ function trafficCoverage(row) {
   };
 }
 
-module.exports = { readMetricHistory, counterRates, sameSources, trafficCoverage };
+module.exports = { sampleVisibility, readMetricHistory, counterRates, sameSources, trafficCoverage };
