@@ -75,7 +75,7 @@ function Guarded({ page, children }: { page: PageId; children: React.ReactNode }
  * A phone page. The portal frame has no Suspense boundary of its own (the
  * console shell has one), so a lazily loaded portal page brings its own.
  */
-function portalPage(path: string, element: React.ReactNode, titleKey: string): RouteObject {
+function portalPage(path: string, element: React.ReactNode, titleKey?: string): RouteObject {
   return {
     path,
     element: <Suspense fallback={<Skeleton lines={6} />}>{element}</Suspense>,
@@ -160,7 +160,8 @@ export const routes: RouteObject[] = [
           portalPage(PORTAL_PRIVACY_PATH, <PrivacyRoute readOnly />, 'nav.items.privacy'),
           portalPage(PORTAL_SHEET_PATH, <FamilySheetRoute />, 'nav.items.me'),
           portalPage(ROUTES.drop, <DropRoute />, 'nav.items.drop'),
-          portalPage(APP_CONNECT_PATH, <AppConnectRoute />, 'nav.items.me')
+          // It names itself.
+          portalPage(APP_CONNECT_PATH, <AppConnectRoute />)
         ]
       },
       {

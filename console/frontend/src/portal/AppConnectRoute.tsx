@@ -120,7 +120,7 @@ export default function AppConnectRoute() {
   // A code that arrives in the address fragment is read once and taken out of it, so it does not
   // linger in the history or on a shared screen.
   useEffect(() => {
-    document.title = t('title');
+    document.title = t('chrome:page.title', { page: t('title') });
     const fromLink = new URLSearchParams(location.hash.replace(/^#/, '')).get('code');
     if (location.hash) navigate({ pathname: APP_CONNECT_PATH, search: location.search }, { replace: true });
     if (fromLink) void look(fromLink);

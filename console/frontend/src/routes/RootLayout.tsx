@@ -1,6 +1,6 @@
-import { Suspense, lazy, useContext, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, matchRoutes, useLocation } from 'react-router';
+import { Outlet } from 'react-router';
 
 import ConnectionStatus from '../components/ConnectionStatus';
 import { BottomTabBar } from '../components/BottomTabBar';
@@ -8,7 +8,7 @@ import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
 import { Skeleton, SkipLink, cn, useLayoutSize } from '../ui';
-import { RouteTableContext } from './routeTable';
+import { usePageTitle } from './pageTitle';
 import { useShell } from './shell';
 
 /*
@@ -17,24 +17,6 @@ import { useShell } from './shell';
  */
 const AddDeviceDialog = lazy(() => import('../devices/AddDeviceDialog'));
 const PasswordNote = lazy(() => import('../components/PasswordNote'));
-
-/** Set on a route to name the page in the document title. */
-export interface RouteHandle {
-  titleKey?: string;
-}
-
-function usePageTitle(): void {
-  const { t } = useTranslation('chrome');
-  const matches = matchRoutes(useContext(RouteTableContext), useLocation()) ?? [];
-  const titleKey = matches
-    .map((match) => (match.route.handle as RouteHandle | undefined)?.titleKey)
-    .filter(Boolean)
-    .pop();
-
-  useEffect(() => {
-    document.title = titleKey ? t('page.title', { page: t(titleKey) }) : 'NeroNet';
-  }, [titleKey, t]);
-}
 
 /**
  * The shell every page is drawn inside.
@@ -67,7 +49,7 @@ export function RootLayout() {
     observer.observe(bar);
     return () => observer.disconnect();
   }, [size]);
-  usePageTitle();
+  usePageTitle('NeroNet');
   // One socket for the whole console, held for as long as there is a session.
   useLiveUpdates(true);
 

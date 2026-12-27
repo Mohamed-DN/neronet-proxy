@@ -227,7 +227,7 @@ describe('the shell', () => {
     renderAt([ROUTES.overview]);
 
     await screen.findByRole('heading', { name: label('nav.items.overview') });
-    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} - NeroNet`));
+    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} · NeroNet`));
   });
 
   it('leaves focus at the top of the document on the first page, where the skip link is', async () => {
@@ -237,7 +237,7 @@ describe('the shell', () => {
 
     // Moving focus into the content on load would put the whole top bar behind
     // the operator, with no skip link ahead of them to get back to it.
-    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} - NeroNet`));
+    await waitFor(() => expect(document.title).toBe(`${label('nav.items.overview')} · NeroNet`));
     expect(heading).not.toHaveFocus();
   });
 
@@ -369,6 +369,13 @@ describe('the real routes by role', () => {
   afterEach(() => {
     clearSession();
     vi.unstubAllGlobals();
+  });
+
+  it('names the tab of a page of the portal too', async () => {
+    stubSignedInAs({ id: 'u2', username: 'mina', role: 'user', org_role: 'member' });
+    renderRealRoutes([ROUTES.me]);
+
+    await waitFor(() => expect(document.title).toBe(`${label('nav.items.me')} · NeroNet`));
   });
 
   it('a member opening /overview lands on /me', async () => {

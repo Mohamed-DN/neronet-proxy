@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
+import { usePageTitle } from '../routes/pageTitle';
 import { PORTAL_PRIVACY_PATH, PORTAL_SHEET_PATH, ROUTES } from '../routes/paths';
 import { effectiveRole, roleTier } from '../services/roles';
 import { cn } from '../ui/cn';
@@ -35,6 +36,7 @@ export default function PortalLayout() {
   const { pathname } = useLocation();
   const isSelf = roleTier(effectiveRole(user)) === 'self';
   const name = user?.username ?? '';
+  usePageTitle();
 
   async function signOut() {
     await logout();

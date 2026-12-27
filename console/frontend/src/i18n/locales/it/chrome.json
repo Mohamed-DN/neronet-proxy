@@ -59,7 +59,7 @@
     "throughput": "Traffico totale della rete",
     "rx": "Ricevuto",
     "tx": "Inviato",
-    "signOut": "Esci dalla console",
+    "signOut": "Esci",
     "accountMenu": "Menu dell’account"
   },
   "connection": {
@@ -82,12 +82,12 @@
     "errorIdHint": "Cita questo codice quando segnali l’errore."
   },
   "notFound": {
-    "title": "Pagina inesistente",
+    "title": "Pagina non trovata",
     "body": "Questa pagina non esiste. Forse è stata rinominata, o l'indirizzo è sbagliato.",
-    "back": "Vai alla panoramica"
+    "back": "Torna all'inizio"
   },
   "page": {
-    "title": "{{page}} - NeroNet",
+    "title": "{{page}} · NeroNet",
     "loading": "Caricamento della pagina"
   },
   "login": {

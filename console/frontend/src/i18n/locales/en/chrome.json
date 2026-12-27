@@ -59,7 +59,7 @@
     "throughput": "Total network traffic",
     "rx": "Received",
     "tx": "Sent",
-    "signOut": "Sign out of the console",
+    "signOut": "Sign out",
     "accountMenu": "Account menu"
   },
   "connection": {
@@ -82,12 +82,12 @@
     "errorIdHint": "Quote this code when you report the error."
   },
   "notFound": {
-    "title": "No such page",
+    "title": "Page not found",
     "body": "This page does not exist. It may have been renamed, or the address is wrong.",
-    "back": "Go to the overview"
+    "back": "Back to the start"
   },
   "page": {
-    "title": "{{page}} - NeroNet",
+    "title": "{{page}} · NeroNet",
     "loading": "Loading the page"
   },
   "login": {
