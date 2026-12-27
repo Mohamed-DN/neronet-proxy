@@ -242,7 +242,7 @@
     "checkApp": "Check the name and the person."
   },
   "key": {
-    "title": "Key",
+    "title": "Device key",
     "never": "The key does not expire.",
     "renews": "Good until {{date}}. The date moves forward every time the device is heard from.",
     "fixed": "Good until {{date}}. After that the device needs a new approval.",

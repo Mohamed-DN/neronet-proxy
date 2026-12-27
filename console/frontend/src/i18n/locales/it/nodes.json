@@ -242,7 +242,7 @@
     "checkApp": "Controlla il nome e la persona."
   },
   "key": {
-    "title": "Chiave",
+    "title": "Chiave del dispositivo",
     "never": "La chiave non scade.",
     "renews": "Vale fino al {{date}}. La data si sposta in avanti ogni volta che il dispositivo si fa sentire.",
     "fixed": "Vale fino al {{date}}. Dopo servirà una nuova approvazione.",

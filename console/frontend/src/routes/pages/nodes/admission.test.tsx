@@ -126,10 +126,10 @@ describe('deciding about a device', () => {
     });
     show(<DeviceKeyCard device={device} mayChange />);
     expect(screen.getByText(/Good until Jun 20(, 2027)?. The date moves forward/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save: Key' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save: Device key' })).toBeDisabled();
     await user.click(screen.getByRole('combobox', { name: 'Expires after a silence of' }));
     await user.click(await screen.findByRole('option', { name: 'Never' }));
-    await user.click(screen.getByRole('button', { name: 'Save: Key' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Device key' }));
     await waitFor(() => expect(sent).toEqual([['PUT /api/nodes/new/key-expiry', { expires_at: null }]]));
   });
 
