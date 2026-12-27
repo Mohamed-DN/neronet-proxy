@@ -1,20 +1,20 @@
 {
-  "title": "Virtual computers",
-  "description": "Virtual computers and the company domains that point to them; remote viewing does not connect yet.",
+  "title": "Virtual machines",
+  "description": "Virtual machines and the company domains that point to them; remote viewing isn't available yet.",
   "tabs": {
-    "label": "Virtual computers and domains",
-    "computers": "Virtual computers ({{count}})",
+    "label": "Virtual machines and domains",
+    "computers": "Virtual machines ({{count}})",
     "domains": "Domains ({{count}})",
-    "computersPlain": "Virtual computers",
+    "computersPlain": "Virtual machines",
     "domainsPlain": "Domains"
   },
   "primary": {
-    "linkDomain": "Link a domain"
+    "linkDomain": "Add domain"
   },
   "resources": {
     "cpu": "Processors (vCPU)",
     "ram": "Memory (RAM)",
-    "disk": "Fast disk (NVMe)",
+    "disk": "Disk (NVMe)",
     "gpu": "Graphics card",
     "gpuAvailable": "Available",
     "gb": "{{value}} GB"
@@ -29,7 +29,7 @@
   },
   "link": {
     "title": "Access link for {{name}}",
-    "preparing": "Preparing the access link...",
+    "preparing": "Creating the access link…",
     "created": "Access link created.",
     "notConnecting": "The link will not connect yet: the streaming service is not running.",
     "viewerLabel": "Access link",
@@ -41,13 +41,13 @@
     "code": "Access code",
     "format": "Requested video format",
     "close": "Close",
-    "error": "The access link could not be created.",
-    "description": "Share this link only with people who should reach this computer."
+    "error": "Couldn't create the access link.",
+    "description": "Share this link only with users who should reach this computer."
   },
   "domains": {
     "columns": {
       "domain": "Domain",
-      "computer": "Virtual computer",
+      "computer": "Virtual machine",
       "status": "Domain and certificate status",
       "access": "Access protection",
       "actions": "Actions"
@@ -55,45 +55,45 @@
     "pointsTo": "Points to {{target}}",
     "dns": "DNS: {{status}}",
     "tls": "Certificate (TLS): {{status}}",
-    "sso": "Company sign-in (SSO) required",
-    "noSso": "No company sign-in required",
-    "mfa": "+ App code required",
-    "verify": "Check link",
-    "verifyFor": "Check the link for {{domain}}",
-    "remove": "Remove link",
-    "removeFor": "Remove the link for {{domain}}",
-    "removeTitle": "Remove the link for {{domain}}?",
-    "removeBody": "The domain stops pointing to that computer.",
-    "removeConfirm": "Remove link",
-    "removed": "The link for {{domain}} was removed.",
-    "verified": "{{domain}} is linked correctly.",
+    "sso": "Single sign-on (SSO) required",
+    "noSso": "Single sign-on not required",
+    "mfa": "+ Verification code required",
+    "verify": "Check domain",
+    "verifyFor": "Check the domain {{domain}}",
+    "remove": "Remove domain",
+    "removeFor": "Remove the domain {{domain}}",
+    "removeTitle": "Remove the domain {{domain}}?",
+    "removeBody": "The domain stops pointing to that virtual machine.",
+    "removeConfirm": "Remove domain",
+    "removed": "The domain {{domain}} was removed.",
+    "verified": "{{domain}} is set up correctly.",
     "notVerified": "{{domain}} did not pass the check: {{reason}}",
     "checkFailed": "the check did not pass",
     "empty": {
-      "title": "No domains linked",
-      "body": "Link a company domain to a virtual computer to reach it by name."
+      "title": "No domains",
+      "body": "Add a company domain to a virtual machine to reach it by name."
     },
-    "linked": "{{domain}} is linked."
+    "linked": "{{domain}} was added."
   },
   "addDomain": {
-    "title": "Link a domain",
+    "title": "Add domain",
     "domainLabel": "Domain",
     "placeholder": "desktop.company.com",
-    "computerLabel": "Virtual computer",
-    "noComputers": "There are no virtual computers to link to yet.",
-    "sso": "Require company sign-in (SSO)",
-    "mfa": "Require a code from the phone (MFA)",
-    "submit": "Link domain",
+    "computerLabel": "Virtual machine",
+    "noComputers": "There are no virtual machines to add it to yet.",
+    "sso": "Require single sign-on (SSO)",
+    "mfa": "Require a verification code (MFA)",
+    "submit": "Add domain",
     "cancel": "Cancel",
-    "error": "The domain was not linked.",
-    "description": "The domain will point to the virtual computer you choose."
+    "error": "Couldn't add the domain.",
+    "description": "The domain will point to the virtual machine you choose."
   },
   "empty": {
-    "title": "No virtual computers",
-    "body": "Virtual computers appear here when an administrator creates one."
+    "title": "No virtual machines",
+    "body": "Virtual machines appear here when an administrator creates one."
   },
   "error": {
-    "load": "The virtual computers could not be loaded",
-    "action": "That did not work."
+    "load": "Couldn't load the virtual machines",
+    "action": "The action failed."
   }
 }

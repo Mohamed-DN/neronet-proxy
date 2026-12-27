@@ -127,7 +127,7 @@ afterEach(() => {
 describe('whether a person gets to a service', () => {
   it('fills every stop and says one line when all is well, and marks the way on the map', async () => {
     const { container } = show();
-    expect(await screen.findByText('Gets through')).toBeInTheDocument();
+    expect(await screen.findByText('Access allowed')).toBeInTheDocument();
     expect(await states()).toEqual(['device:passed', 'access:passed', 'computer:passed', 'program:passed']);
     expect(within(await line()).queryByRole('button')).not.toBeInTheDocument();
     expect(posted('/services/svc-1/checks')[0]!.body).toEqual({ person: 'usr-anna' });
@@ -139,14 +139,7 @@ describe('whether a person gets to a service', () => {
 
   const nas = { id: 'nas', name: 'NAS' };
   it.each<[string, Partial<PersonsWay>, string, RegExp, string | null, string?]>([
-    [
-      'no device',
-      { devices: [], via: null },
-      'device',
-      /No device is known to belong to anna/,
-      'Open devices',
-      '/nodes'
-    ],
+    ['no device', { devices: [], via: null }, 'device', /No device is assigned to anna/, 'Open devices', '/nodes'],
     [
       'device away',
       { devices: [{ ...PHONE, connected: false, heard: new Date(Date.now() - 7_200_000).toISOString() }] },
@@ -176,8 +169,8 @@ describe('whether a person gets to a service', () => {
       'sub-networks',
       { allowed: false, reason: 'subnet' },
       'access',
-      /Phone and NAS are in sub-networks/,
-      'Open sub-networks',
+      /Phone and NAS are in network segments/,
+      'Open network segments',
       '/subnets'
     ],
     [
@@ -188,7 +181,7 @@ describe('whether a person gets to a service', () => {
       'Open devices'
     ],
     ['hours', { allowed: false, reason: 'hours' }, 'access', /outside its hours/, 'Open services', '/services'],
-    ['a reason of a newer server', { allowed: false, reason: 'moon' }, 'access', /access is closed/, 'Open the rules'],
+    ['a reason of a newer server', { allowed: false, reason: 'moon' }, 'access', /Access is blocked/, 'Open the rules'],
     [
       'computer off',
       { computer: { ...nas, on: false }, program: 'unknown' },
@@ -216,7 +209,7 @@ describe('whether a person gets to a service', () => {
       .filter((s) => s.dataset.state === 'end');
     expect(ending.map((s) => s.dataset.stop)).toEqual([stop]);
     expect(ending[0]).toHaveTextContent(words);
-    expect(screen.queryByText('Gets through')).not.toBeInTheDocument();
+    expect(screen.queryByText('Access allowed')).not.toBeInTheDocument();
     const buttons = within(await line()).queryAllByRole('button');
     expect(buttons.map((b) => b.textContent)).toEqual(button ? [button] : []);
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
@@ -238,7 +231,7 @@ describe('whether a person gets to a service', () => {
     expect(question).toHaveTextContent('1 week');
     expect(posted('/access')).toEqual([]);
     await user.click(within(question).getByRole('button', { name: 'Allow' }));
-    expect(await screen.findByText('Gets through')).toBeInTheDocument();
+    expect(await screen.findByText('Access allowed')).toBeInTheDocument();
     expect(posted('/services/svc-1/access').map((c) => c.body)).toEqual([
       { subject: 'user', id: 'usr-anna', minutes: 10_080 }
     ]);
@@ -253,10 +246,10 @@ describe('whether a person gets to a service', () => {
     expect(await screen.findByText(/NAS is trying/)).toBeInTheDocument();
     expect(await states()).toEqual(['device:passed', 'access:passed', 'computer:passed', 'program:open']);
     later = WELL;
-    expect(await screen.findByText('Gets through', undefined, { timeout: 4_000 })).toBeInTheDocument();
+    expect(await screen.findByText('Access allowed', undefined, { timeout: 4_000 })).toBeInTheDocument();
   });
 
-  it('wakes what sleeps and looks again by itself', async () => {
+  it('turns on what sleeps and looks again by itself', async () => {
     const asleep = { computer: { ...WELL.computer, beside: true, wakes: true }, program: 'silent' } as const;
     answers = [asleep, asleep, WELL];
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -270,7 +263,7 @@ describe('whether a person gets to a service', () => {
     expect(posted('/checks')).toHaveLength(2);
     expect(screen.getByText(/Waking up/)).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(8_100));
-    expect(await screen.findByText('Gets through')).toBeInTheDocument();
+    expect(await screen.findByText('Access allowed')).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(20_000));
     expect(posted('/checks')).toHaveLength(3);
   });
@@ -278,17 +271,17 @@ describe('whether a person gets to a service', () => {
   it('keeps the choice in the address, asks again when one changes, and Back undoes it', async () => {
     const user = userEvent.setup();
     show('/topology');
-    const open = await screen.findByRole('button', { name: 'Gets through?' });
+    const open = await screen.findByRole('button', { name: 'Test access' });
     expect(open).toHaveAttribute('aria-expanded', 'false');
     await user.click(open);
-    await user.click(await screen.findByRole('combobox', { name: 'Person' }));
+    await user.click(await screen.findByRole('combobox', { name: 'User' }));
     await user.click(await screen.findByRole('option', { name: 'anna' }));
     expect(posted('/checks')).toHaveLength(0);
     await user.click(screen.getByRole('combobox', { name: 'Service' }));
     await user.click(await screen.findByRole('option', { name: 'Photos' }));
     expect(where()).toBe('/topology?person=usr-anna&service=svc-1');
     await line();
-    await user.click(screen.getByRole('combobox', { name: 'Person' }));
+    await user.click(screen.getByRole('combobox', { name: 'User' }));
     await user.click(await screen.findByRole('option', { name: 'bruno' }));
     expect(where()).toBe('/topology?person=usr-bruno&service=svc-1');
     await waitFor(() =>
@@ -297,9 +290,9 @@ describe('whether a person gets to a service', () => {
     await user.click(screen.getByRole('button', { name: 'history back' }));
     expect(where()).toBe('/topology?person=usr-anna&service=svc-1');
     await waitFor(() => expect(posted('/checks')).toHaveLength(3));
-    await user.click(screen.getByRole('button', { name: 'Gets through?' }));
+    await user.click(screen.getByRole('button', { name: 'Test access' }));
     expect(where()).toBe('/topology');
-    expect(screen.queryByRole('combobox', { name: 'Person' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'User' })).not.toBeInTheDocument();
   });
 
   it('looks again at a press, and says a refusal', async () => {
@@ -309,7 +302,7 @@ describe('whether a person gets to a service', () => {
     expect(await screen.findByText(/^The check failed\. ./)).toHaveAttribute('role', 'alert');
     refused = null;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Gets through')).toBeInTheDocument();
+    expect(await screen.findByText('Access allowed')).toBeInTheDocument();
     expect(screen.queryByText(/could not be checked/)).not.toBeInTheDocument();
   });
 
@@ -317,13 +310,13 @@ describe('whether a person gets to a service', () => {
     answers = [{ person: undefined, devices: undefined }];
     show();
     expect(await screen.findByText(/^The check failed/)).toBeInTheDocument();
-    expect(screen.queryByText('Gets through')).not.toBeInTheDocument();
+    expect(screen.queryByText('Access allowed')).not.toBeInTheDocument();
   });
 
   it('is not there for who may not ask, whatever the address says', async () => {
     show(undefined, 'network_admin');
     expect(await screen.findByRole('button', { name: 'List' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Gets through?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Test access' })).not.toBeInTheDocument();
     expect(posted('/checks')).toHaveLength(0);
   });
 

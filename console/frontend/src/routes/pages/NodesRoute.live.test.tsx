@@ -135,7 +135,7 @@ describe('device page: location, response time and the connection test', () => {
 
   const clickTest = async () => {
     const page = await screen.findByTestId('device-page');
-    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test' }));
+    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
     return page;
   };
 
@@ -237,8 +237,8 @@ describe('device page: location, response time and the connection test', () => {
     mount('member', plane({ probe: { first: { state: 'not_connected', last_contact_at: null }, reads: [] } }));
     const pages = await screen.findAllByTestId('device-page');
     page = pages[pages.length - 1]!;
-    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test' }));
-    expect(await within(page).findByText(/never been in contact/)).toBeInTheDocument();
+    await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
+    expect(await within(page).findByText(/This device has never connected/)).toBeInTheDocument();
   });
 
   it('gateway not reachable and an unsupported device are said plainly', async () => {
@@ -313,7 +313,7 @@ describe('device page: location, response time and the connection test', () => {
       })
     );
     card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
-    expect(within(card).queryByText('Exit')).not.toBeInTheDocument();
+    expect(within(card).queryByText('Exit node')).not.toBeInTheDocument();
   });
 
   it('shows nothing about the connection when the console did not give it (a reader who may not see it, or no report)', async () => {
@@ -343,7 +343,7 @@ describe('device page: location, response time and the connection test', () => {
     );
     let card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
     expect(within(card).getByText(/Tramite relay, UDP ha smesso di rispondere/)).toBeInTheDocument();
-    expect(within(card).getByText('Uscita')).toBeInTheDocument();
+    expect(within(card).getByText('Nodo di uscita')).toBeInTheDocument();
     expect(within(card).getByText('Non risponde')).toBeInTheDocument();
     first.unmount();
 

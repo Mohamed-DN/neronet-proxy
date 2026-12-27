@@ -59,7 +59,7 @@ poteva confermare la presenza, e uno già scaduto cancellerebbe il server ripris
 anche gli account con una data di eliminazione. Questi restano come sono, e quello con la data già passata viene
 eliminato all'avvio.
 
-Chiude inoltre tutti gli [accessi per programmi](admin-guide.md#accessi-per-programmi), tutti gli inviti aperti, tutti i pass per i visitatori e
+Chiude inoltre tutte le [chiavi API](admin-guide.md#chiavi-api), tutti gli inviti aperti, tutti i pass per i visitatori e
 tutte le [pre-auth key](admin-guide.md#iscrivere-un-nodo) ancora valide: ciò che è stato usato o chiuso dopo la copia
 funzionerebbe di nuovo. Creane di nuovi nella console. Ognuno accede di nuovo alla console. La chiave scritta nella
 configurazione del server (`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), i dispositivi e le app vanno avanti. Lo stesso succede quando si

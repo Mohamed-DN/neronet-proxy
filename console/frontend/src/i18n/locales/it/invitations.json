@@ -1,14 +1,14 @@
 {
   "panel": {
     "title": "Inviti",
-    "description": "Invia un link a chi deve entrare. Sceglie da sé nome utente e password, da qualsiasi rete.",
-    "invite": "Invita una persona",
+    "description": "Invia un link a chi deve accedere. Sceglie da sé nome utente e password, da qualsiasi rete.",
+    "invite": "Invita utente",
     "organisation": "Organizzazione",
     "tableCaption": "Inviti di questa organizzazione",
     "colName": "Per",
     "colRole": "Ruolo",
     "colStatus": "Stato",
-    "colExpires": "Valido fino al",
+    "colExpires": "Scadenza",
     "colCreatedBy": "Creato da",
     "colActions": "Azioni",
     "noName": "Senza nome",
@@ -17,10 +17,10 @@
       "used": "Usato da {{name}}",
       "usedUnknown": "Usato",
       "expired": "Scaduto",
-      "revoked": "Ritirato"
+      "revoked": "Revocato"
     },
-    "withdraw": "Ritira",
-    "withdrawLabel": "Ritira l'invito per {{name}}",
+    "withdraw": "Revoca",
+    "withdrawLabel": "Revoca l'invito per {{name}}",
     "empty": {
       "title": "Nessun invito"
     },
@@ -28,49 +28,49 @@
     "noOrganisation": "Non gestisci nessuna organizzazione, quindi non puoi invitare nessuno."
   },
   "withdraw": {
-    "title": "Ritirare l'invito per {{name}}?",
-    "body": "Il link e il codice smettono subito di funzionare. Chi li ha non può più entrare.",
-    "confirm": "Ritira l'invito",
-    "done": "Invito ritirato.",
-    "failed": "L'invito non è stato ritirato."
+    "title": "Revocare l'invito per {{name}}?",
+    "body": "Il link e il codice smettono subito di funzionare. Chi li ha non può più accedere.",
+    "confirm": "Revoca invito",
+    "done": "Invito revocato.",
+    "failed": "L'invito non è stato revocato."
   },
   "create": {
-    "title": "Invita una persona",
-    "description": "Ricevi un link e un codice da mandare. La persona sceglie da sé nome utente e password.",
-    "name": "Per chi è",
+    "title": "Invita utente",
+    "description": "Ricevi un link e un codice da inviare. L'utente sceglie da sé nome utente e password.",
+    "name": "Destinatario",
     "nameHint": "Facoltativo. Lo vedi solo tu, per riconoscere l'invito nell'elenco.",
     "email": "E-mail",
-    "emailHint": "Facoltativo. L'account avrà questo indirizzo e la persona potrà accedere anche con quello. Non può cambiarlo da sé.",
-    "emailTaken": "Questo indirizzo appartiene già a qualcuno che può entrare: invitalo con un altro, o lascia vuoto.",
+    "emailHint": "Facoltativo. L'account avrà questo indirizzo e l'utente potrà accedere anche con quello. Non può cambiarlo da sé.",
+    "emailTaken": "Questo indirizzo appartiene già a un utente esistente: usane un altro, o lascia vuoto.",
     "emailInvalid": "Questo non è un indirizzo e-mail valido.",
     "role": "Ruolo",
     "lifetime": "Valido per",
     "days_one": "{{count}} giorno",
     "days_other": "{{count}} giorni",
-    "submit": "Crea l'invito",
+    "submit": "Crea invito",
     "working": "Creazione…",
     "cancel": "Annulla",
     "failed": "L'invito non è stato creato.",
     "forbidden": "Non puoi invitare qualcuno con questo ruolo.",
-    "removedHere": "Questa persona era già qui ed è stata tolta. La trovi in \"Nella rete\", sotto \"Persone tolte\": premi Rimetti."
+    "removedHere": "Questo utente era già qui ed è stato rimosso. Lo trovi in \"Membri della rete\", sotto \"Utenti rimossi\": premi Ripristina."
   },
   "result": {
     "title": "Invito pronto",
     "warning": "Manda adesso il link o il codice: quando chiudi questa finestra non potrai più vederli.",
     "linkLabel": "Link",
     "codeLabel": "Codice da digitare",
-    "codeHint": "Se il link non si apre, la persona va su {{address}} e digita questo codice.",
+    "codeHint": "Se il link non si apre, l'utente va su {{address}} e digita questo codice.",
     "copyLink": "Copia il link",
     "copyCode": "Copia il codice",
     "copied": "Copiato.",
     "qrAlt": "Codice QR del link d'invito",
-    "qrHint": "Oppure fallo inquadrare con la fotocamera del telefono.",
-    "expires": "Valido fino al {{date}}, per una sola persona.",
+    "qrHint": "Oppure fai inquadrare il codice con la fotocamera del telefono.",
+    "expires": "Valido fino al {{date}}, per un solo utente.",
     "done": "Fatto"
   },
   "accept": {
-    "title": "Entra in NeroNet",
-    "subtitle": "Qualcuno ti ha invitato. Scegli il nome utente e la password con cui entrerai.",
+    "title": "Unisciti a NeroNet",
+    "subtitle": "Qualcuno ti ha invitato. Scegli il nome utente e la password con cui accederai.",
     "fromLink": "Il tuo invito è nel link che hai aperto.",
     "code": "Codice d'invito",
     "codeHint": "12 lettere e numeri, per esempio 7K3M-Q9TD-X2WA. Lo trovi nel messaggio di chi ti ha invitato.",
@@ -84,22 +84,22 @@
     "errors": {
       "codeRequired": "Digita il codice d'invito.",
       "usernameFormat": "Usa da 3 a 64 caratteri: lettere, numeri, punto, trattino o trattino basso, iniziando con una lettera o un numero.",
-      "usernameTaken": "Questo nome utente è già preso. Scegline un altro.",
+      "usernameTaken": "Questo nome utente è già in uso. Scegline un altro.",
       "passwordRequired": "Scegli una password.",
       "mismatch": "Le due password non sono uguali.",
-      "invalid": "Questo invito non funziona: potrebbe essere scaduto, già usato o ritirato. Chiedine uno nuovo a chi te l'ha mandato.",
+      "invalid": "Questo invito non funziona: potrebbe essere scaduto, già usato o revocato. Chiedine uno nuovo a chi te l'ha inviato.",
       "tooMany": "Troppi tentativi da questa rete. Riprova tra 15 minuti.",
       "unreachable": "Il server non risponde. Controlla la connessione e riprova.",
       "generic": "L'account non è stato creato."
     },
     "ready": {
       "title": "Il tuo account è pronto",
-      "mfa": "Il tuo ruolo richiede un'app di autenticazione sul telefono. Entra e segui i passaggi per configurarla.",
-      "plain": "Entra con il nome utente e la password che hai appena scelto.",
-      "signIn": "Entra"
+      "mfa": "Il tuo ruolo richiede un'app di autenticazione sul telefono. Accedi e segui i passaggi per configurarla.",
+      "plain": "Accedi con il nome utente e la password che hai appena scelto.",
+      "signIn": "Accedi"
     },
     "signedIn": {
-      "body": "Sei dentro come {{name}}. Per usare questo invito con un nuovo account, prima esci.",
+      "body": "Hai effettuato l'accesso come {{name}}. Per usare questo invito con un nuovo account, prima esci.",
       "signOut": "Esci"
     }
   }

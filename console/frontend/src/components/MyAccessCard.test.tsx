@@ -52,40 +52,40 @@ const refused = { status: 400, body: { error: 'no', code: 'second_factor_invalid
 describe('one’s own access', () => {
   it('replaces the code app after a lost phone, and counts it only once the new one was typed', async () => {
     const { container } = show();
-    await press('Change app or phone');
+    await press('Change device');
     await press('I no longer have the phone');
     await userEvent.type(screen.getByLabelText(/Your password/, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.type(screen.getByLabelText(/Recovery code/, { selector: 'input, textarea, select' }), ' old-1 ');
     answers = [refused, { status: 200, body: ENROLMENT }];
     await press('Continue');
-    expect(await screen.findByText(/recovery code is not right/)).toBeInTheDocument();
+    expect(await screen.findByText(/This recovery code isn't right, or was already used/)).toBeInTheDocument();
     await press('Continue');
     expect(await screen.findByText('two-2')).toBeInTheDocument();
     expect(sent[1]).toEqual(['/auth/mfa/setup', { current_password: 'mine', recovery_code: 'old-1' }]);
     await expectNoAxeViolations(container);
 
     await userEvent.type(
-      screen.getByLabelText(/Code of the new app/, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code from the new app/, { selector: 'input, textarea, select' }),
       '123 456'
     );
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await userEvent.click(screen.getByRole('checkbox'));
     answers = [refused, { status: 200, body: { token: 't2', user: { id: 'usr-1', role: 'user' } } }];
     await press('Confirm');
-    expect(await screen.findByText(/The code is not right/)).toBeInTheDocument();
+    expect(await screen.findByText(/That code isn't right/)).toBeInTheDocument();
     expect(auth.refreshUser).not.toHaveBeenCalled();
     await press('Confirm');
-    expect(await screen.findByText(/The authenticator app is connected/)).toBeInTheDocument();
+    expect(await screen.findByText(/The authenticator app is set up/)).toBeInTheDocument();
     expect(sent[3]).toEqual(['/auth/mfa/verify', { code: '123456' }]);
     expect(auth.refreshUser).toHaveBeenCalledTimes(1);
   });
 
   it('asks for the password, and for a code of the old app while there is one', async () => {
     const { unmount } = show();
-    await press('Change app or phone');
+    await press('Change device');
     await userEvent.type(screen.getByLabelText(/Your password/, { selector: 'input, textarea, select' }), 'mine');
     await userEvent.type(
-      screen.getByLabelText(/Code the app shows now/, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Current verification code/, { selector: 'input, textarea, select' }),
       '654321'
     );
     answers = [{ status: 200, body: ENROLMENT }];
@@ -96,31 +96,31 @@ describe('one’s own access', () => {
 
     auth.user = { ...auth.user, totp_enabled: false };
     show();
-    await press('Turn on');
+    await press('Set up');
     await userEvent.type(screen.getByLabelText(/Your password/, { selector: 'input, textarea, select' }), 'mine');
     answers = [{ status: 400, body: { error: 'no', code: 'own_password_wrong' } }];
     await press('Continue');
     expect(sent[1]).toEqual(['/auth/mfa/setup', { current_password: 'mine' }]);
     expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
-    expect(screen.queryByText(/Nothing changed/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No changes were made/)).not.toBeInTheDocument();
   });
 
   it('changes the password, but offers it to nobody who has none', async () => {
     const { unmount } = show();
-    await press('Change the password');
+    await press('Change password');
     expect(screen.getByLabelText(/New password/, { selector: 'input, textarea, select' })).toBeInTheDocument();
     unmount();
     hasPassword = false;
     show();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Change the password' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument());
   });
 
   it('leaves every place, this one too, after asking', async () => {
     show();
-    await press('Sign out everywhere');
+    await press('Sign out of all sessions');
     expect(sent).toEqual([]);
-    const dialog = await screen.findByRole('dialog', { name: 'Sign out everywhere?' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Sign out everywhere' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Sign out of all sessions?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Sign out of all sessions' }));
     await waitFor(() => expect(auth.logout).toHaveBeenCalledTimes(1));
     expect(sent).toEqual([['/users/usr-1/revoke-sessions', null]]);
   });

@@ -1,11 +1,11 @@
 {
-  "title": "Altre reti",
-  "description": "Collega questa rete a un'altra rete indipendente scambiando un codice firmato con il suo amministratore.",
+  "title": "Peering tra reti",
+  "description": "Connetti questa rete a un'altra rete indipendente scambiando un codice firmato con il suo amministratore.",
   "actions": {
     "create": "Crea un codice"
   },
   "tabs": {
-    "label": "Quali collegamenti mostrare",
+    "label": "Quali peering mostrare",
     "active": "Attivi ({{n}})",
     "waiting": "In attesa ({{n}})",
     "paste": "Incolla un codice"
@@ -27,15 +27,15 @@
   "status": {
     "pending": "In attesa",
     "active": "Attivo",
-    "revoked": "Tolto",
+    "revoked": "Rimosso",
     "expired": "Scaduto"
   },
   "revoke": {
-    "action": "Togli collegamento",
-    "title": "Togliere il collegamento con {{name}}?",
+    "action": "Rimuovi peering",
+    "title": "Rimuovere il peering con {{name}}?",
     "body": "La rete remota perde subito l'accesso.",
-    "done": "Collegamento tolto.",
-    "failed": "Il collegamento non è stato tolto: la rete remota ha ancora accesso."
+    "done": "Peering rimosso.",
+    "failed": "Impossibile rimuovere il peering: la rete remota ha ancora accesso."
   },
   "create": {
     "title": "Crea un codice",
@@ -59,7 +59,7 @@
     "result": "Codice da copiare:",
     "copy": "Copia",
     "copied": "Copiato",
-    "failed": "Il codice non è stato creato.",
+    "failed": "Impossibile creare il codice.",
     "done": "Fatto"
   },
   "paste": {
@@ -68,18 +68,18 @@
     "placeholder": "Incolla qui il codice…",
     "submit": "Accetta il codice",
     "invalid": "Il codice non è valido o è danneggiato. Chiedi all'altra rete di inviarne uno nuovo.",
-    "failed": "Il collegamento non è stato accettato.",
-    "accepted": "Codice accettato: il collegamento è stato creato.",
+    "failed": "Impossibile accettare il codice.",
+    "accepted": "Codice accettato: peering creato.",
     "fingerprintTitle": "Impronta dell'altra rete",
     "fingerprintBody": "Chiedi all'altro amministratore di leggerti questa impronta al telefono o di persona. Accetta solo se coincide.",
     "fingerprintConfirm": "L'impronta coincide, accetta il codice",
     "label": "Codice"
   },
   "empty": {
-    "title": "Nessuna rete collegata",
+    "title": "Nessuna rete in peering",
     "body": "Crea un codice e invialo all'amministratore dell'altra rete."
   },
   "error": {
-    "load": "Impossibile caricare i collegamenti"
+    "load": "Impossibile caricare i peering"
   }
 }

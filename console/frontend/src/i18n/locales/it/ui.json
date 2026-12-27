@@ -29,8 +29,8 @@
     "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
   },
   "featureOff": {
-    "title": "Questa funzione è spenta",
-    "body": "Su questo server i computer virtuali in cloud non sono attivi."
+    "title": "Funzione disattivata",
+    "body": "Su questo server le macchine virtuali nel cloud non sono attive."
   },
   "notImplemented": {
     "title": "Non implementato",
@@ -74,7 +74,7 @@
     "label": "Tema",
     "light": "Chiaro",
     "dark": "Scuro",
-    "system": "Come il dispositivo"
+    "system": "Sistema"
   },
   "language": {
     "label": "Lingua",
@@ -83,11 +83,11 @@
   },
   "filteredEmpty": {
     "title": "Nessun risultato con questi filtri",
-    "body": "Cambia o togli i filtri per vedere di più.",
-    "reset": "Togli i filtri"
+    "body": "Cambia o rimuovi i filtri per vedere di più.",
+    "reset": "Rimuovi filtri"
   },
   "compartment": {
-    "default": "Sotto-rete principale"
+    "default": "Segmento principale"
   },
   "live": {
     "locationUnknown": "Posizione sconosciuta",
@@ -97,7 +97,7 @@
     "responseNoReply": "Nessuna risposta, {{when}}",
     "responseNotMeasured": "Non misurato",
     "connectionTerm": "Connessione",
-    "exitTerm": "Uscita",
+    "exitTerm": "Nodo di uscita",
     "connectionUdp": "Diretta (UDP)",
     "connectionRelay": "Tramite relay",
     "connectionSince": "da {{when}}",
@@ -110,22 +110,22 @@
     "exit": {
       "answering": "Risponde",
       "not_answering": "Non risponde",
-      "waiting": "In attesa dell’uscita",
-      "active": "Non ancora verificata"
+      "waiting": "In attesa del nodo di uscita",
+      "active": "Non ancora verificato"
     }
   },
   "ownPassword": {
     "label": "La tua password, per conferma",
-    "hint": "Se entri con l'accesso della tua azienda, lasciala vuota.",
+    "hint": "Se accedi con l'account aziendale, lasciala vuota.",
     "own_password_needed": "Scrivi la tua password.",
     "own_password_wrong": "La tua password non è giusta.",
-    "sign_in_again": "Esci, entra di nuovo e ripeti entro 5 minuti.",
-    "authority_too_recent": "Entrambe le persone devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
+    "sign_in_again": "Esci, accedi di nuovo e ripeti entro 5 minuti.",
+    "authority_too_recent": "Entrambi gli utenti devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
     "too_many": "Troppi tentativi. Aspetta 15 minuti."
   },
   "passwordNote": {
     "title": "Qualcun altro ha scelto la tua password",
-    "body": "È successo il {{date}}. Finché non ne scegli una tua, quella persona può entrare al posto tuo. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
+    "body": "È successo il {{date}}. Finché non ne scegli una tua, chi l'ha scelta può accedere al posto tuo. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
     "now": "La tua password attuale",
     "chosen": "Nuova password",
     "hint": "Almeno 8 caratteri. Devi conoscerla solo tu.",
@@ -136,23 +136,23 @@
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
-    "session": "Sessione finita. Entra di nuovo.",
+    "session": "Sessione scaduta. Accedi di nuovo.",
     "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
-    "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
+    "gone": "L'elemento non esiste più, oppure il tuo ruolo non può vederlo. Ricarica la pagina.",
     "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",
     "refused": "Il server non ha accettato la richiesta. Controlla quello che hai inserito.",
     "many": "Troppi tentativi. Riprova tra qualche minuto.",
     "manyFor_one": "Troppi tentativi. Riprova tra {{count}} minuto.",
     "manyFor_other": "Troppi tentativi. Riprova tra {{count}} minuti.",
-    "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
-    "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
+    "fault": "Errore del server. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
+    "page": "Operazione non riuscita nel browser. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
   },
-  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare.",
+  "acceptNoSignIn": "Il tuo account è stato creato, ma l'accesso non è riuscito.",
   "unsaved": {
-    "what": "Da salvare: {{what}}",
-    "title": "Lasciare la pagina?",
+    "what": "Modifiche non salvate: {{what}}",
+    "title": "Abbandonare la pagina?",
     "change": "Le modifiche non sono salvate.",
     "running": "C’è un’operazione in corso: se lasci la pagina si ferma.",
-    "leave": "Lascia la pagina"
+    "leave": "Abbandona la pagina"
   }
 }

@@ -52,7 +52,7 @@ describe('RequireRole', () => {
 
     renderAt('/users', USERS);
 
-    expect(screen.getByText('Your role cannot open this')).toBeInTheDocument();
+    expect(screen.getByText("Your role can't open this page")).toBeInTheDocument();
     expect(screen.queryByText('Users page')).toBeNull();
   });
 
@@ -66,8 +66,8 @@ describe('RequireRole', () => {
       </RequireRole>
     );
 
-    expect(screen.getByText('This function is off')).toBeInTheDocument();
-    expect(screen.queryByText('Your role cannot open this')).toBeNull();
+    expect(screen.getByText('Feature turned off')).toBeInTheDocument();
+    expect(screen.queryByText("Your role can't open this page")).toBeNull();
     expect(screen.queryByText('Cloud page')).toBeNull();
   });
 

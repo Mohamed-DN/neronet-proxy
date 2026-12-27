@@ -88,7 +88,7 @@ describe('privacy page', () => {
   it('keeps the log longer without asking', async () => {
     const user = userEvent.setup();
     await open();
-    await user.click(term('No end'));
+    await user.click(term('Unlimited'));
     await waitFor(() => expect(sent).toEqual([{ history_days: null, record_addresses: true, show_past: true }]));
   });
 
@@ -97,7 +97,7 @@ describe('privacy page', () => {
     await open();
     answer.status = 500;
     await user.click(screen.getByRole('switch', { name: 'Network addresses' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save the change");
     const addresses = () => screen.getByRole('switch', { name: 'Network addresses' });
     expect(addresses()).toBeChecked();
     answer.status = 200;
@@ -109,10 +109,10 @@ describe('privacy page', () => {
   it('turns the past on the map off, and tells it to who only reads', async () => {
     const user = userEvent.setup();
     const view = await open();
-    const past = () => screen.getByRole('switch', { name: 'Past' });
+    const past = () => screen.getByRole('switch', { name: 'Connection history' });
     answer.status = 500;
     await user.click(past());
-    expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save the change");
     expect(past()).toBeChecked();
     answer.status = 200;
     await user.click(past());
@@ -123,8 +123,8 @@ describe('privacy page', () => {
     data = { ...data, may_change: false };
     await open();
     expect(screen.queryByRole('switch')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Traffic and times connected/ }));
-    expect(await screen.findAllByText(/“Past” is off: nobody sees/)).not.toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: /Traffic and connection times/ }));
+    expect(await screen.findAllByText(/“Connection history” is off/)).not.toHaveLength(0);
   });
 
   it('says why nothing was deleted', async () => {
@@ -147,6 +147,6 @@ describe('privacy page', () => {
     await open();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.getByText(/Only the person who runs the server/)).toBeInTheDocument();
+    expect(screen.getByText(/Only whoever runs the server can change this/)).toBeInTheDocument();
   });
 });

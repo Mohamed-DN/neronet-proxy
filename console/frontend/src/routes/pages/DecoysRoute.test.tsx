@@ -99,13 +99,13 @@ describe('DecoysRoute', () => {
   it('places the first decoy on a device that can hold one', async () => {
     data.decoys = [];
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Place a decoy' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add honeypot' }));
     await userEvent.click(screen.getByRole('combobox', { name: 'Device' }));
     expect(screen.queryByRole('option', { name: 'phone' })).toBeNull();
     await userEvent.click(await screen.findByRole('option', { name: 'nas' }));
     await choose(/^Type/, 'Shared folder');
     await expectNoAxeViolations(document.body);
-    await userEvent.click(screen.getByRole('button', { name: 'Place' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() =>
       expect(sent).toEqual([{ method: 'POST', path: '/decoys', body: { node_id: 'n-nas', kind: 'files' } }])
     );
@@ -115,12 +115,12 @@ describe('DecoysRoute', () => {
   it('asks for the port of something else, and says why the server refused', async () => {
     renderPage();
     refuse = { status: 409, body: { error: 'x', code: 'port_has_service' } };
-    await userEvent.click(await screen.findByRole('button', { name: 'Place a decoy' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add honeypot' }));
     await choose(/^Device/, 'nas');
-    await choose(/^Type/, 'Something else');
-    expect(screen.getByRole('button', { name: 'Place' })).toBeDisabled();
+    await choose(/^Type/, 'Other');
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
     await userEvent.type(screen.getByRole('spinbutton', { name: /Port/ }), '9100');
-    await userEvent.click(screen.getByRole('button', { name: 'Place' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(await within(screen.getByRole('dialog')).findByText(/has a service/)).toBeInTheDocument();
     expect(sent[0]?.body).toEqual({ node_id: 'n-nas', kind: 'other', port: 9100 });
   });
@@ -128,8 +128,8 @@ describe('DecoysRoute', () => {
   it('says that no device can hold one instead of offering a form that cannot work', async () => {
     data = { ...data, decoys: [], devices: data.devices.slice(1) };
     renderPage();
-    expect(await screen.findByText(/None of your devices can hold one yet/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Place a decoy' })).toBeNull();
+    expect(await screen.findByText(/None of your devices can host one yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add honeypot' })).toBeNull();
   });
 
   it('leads to the devices when none can hold a decoy', async () => {
@@ -174,7 +174,7 @@ describe('DecoysRoute', () => {
         {
           method: 'POST',
           path: '/nodes/n-laptop/action',
-          body: { action: 'quarantine', params: { reason: 'Tried to use a decoy on nas' } }
+          body: { action: 'quarantine', params: { reason: 'Tried to use a honeypot on nas' } }
         }
       ])
     );
@@ -184,9 +184,9 @@ describe('DecoysRoute', () => {
     data.touches = [touch({})];
     data.expected = [{ id: 'n-scan', name: 'scanner' }];
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: /^Looked at: laptop/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Reviewed: laptop/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Ignore laptop from now on' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Watch scanner again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Monitor scanner again' }));
     await waitFor(() =>
       expect(sent).toEqual([
         { method: 'POST', path: '/decoys/touches/t-1/review', body: { expected: false } },

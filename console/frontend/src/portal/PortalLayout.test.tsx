@@ -49,7 +49,7 @@ describe('PortalLayout', () => {
     expect(screen.getByRole('link', { name: 'NeroNet, my devices' })).toHaveAttribute('href', '/me');
     const nav = screen.getByRole('navigation', { name: 'Navigation' });
     expect(within(nav).getByRole('link', { name: 'My devices' })).toHaveAttribute('href', '/me');
-    expect(within(nav).getByRole('link', { name: 'Send a file' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'File transfer' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'My devices' })).not.toHaveAttribute('aria-current');
   });
 
@@ -59,8 +59,8 @@ describe('PortalLayout', () => {
     renderLayout('/me');
     drop.data.available = true;
     const nav = screen.getByRole('navigation', { name: 'Navigation' });
-    expect(within(nav).queryByRole('link', { name: 'Send a file' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Send a file' })).toHaveAttribute('href', '/drop');
+    expect(within(nav).queryByRole('link', { name: 'File transfer' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'File transfer' })).toHaveAttribute('href', '/drop');
   });
 
   it('keeps "My devices" marked on the add page, which is part of it', () => {

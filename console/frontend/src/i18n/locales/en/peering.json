@@ -1,11 +1,11 @@
 {
-  "title": "Other networks",
-  "description": "Link this network to another independent network by exchanging a signed code with its administrator.",
+  "title": "Network peering",
+  "description": "Peer this network with another independent network by exchanging a signed code with its administrator.",
   "actions": {
     "create": "Create a code"
   },
   "tabs": {
-    "label": "Which links to show",
+    "label": "Which peerings to show",
     "active": "Active ({{n}})",
     "waiting": "Waiting ({{n}})",
     "paste": "Paste a code"
@@ -31,11 +31,11 @@
     "expired": "Expired"
   },
   "revoke": {
-    "action": "Remove link",
-    "title": "Remove the link with {{name}}?",
+    "action": "Remove peering",
+    "title": "Remove the peering with {{name}}?",
     "body": "The other network loses access immediately.",
-    "done": "Link removed.",
-    "failed": "The link was not removed: the other network still has access."
+    "done": "Peering removed.",
+    "failed": "Couldn't remove the peering: the other network still has access."
   },
   "create": {
     "title": "Create a code",
@@ -59,7 +59,7 @@
     "result": "Code to copy:",
     "copy": "Copy",
     "copied": "Copied",
-    "failed": "The code was not created.",
+    "failed": "Couldn't create the code.",
     "done": "Done"
   },
   "paste": {
@@ -68,18 +68,18 @@
     "placeholder": "Paste the code here…",
     "submit": "Accept the code",
     "invalid": "This code is invalid or damaged. Ask the other network to send a new one.",
-    "failed": "The link was not accepted.",
-    "accepted": "Code accepted: the link has been created.",
+    "failed": "Couldn't accept the code.",
+    "accepted": "Code accepted: peering created.",
     "fingerprintTitle": "Fingerprint of the other network",
     "fingerprintBody": "Ask the other administrator to read this fingerprint to you by phone or in person. Accept only if it matches.",
     "fingerprintConfirm": "The fingerprint matches, accept the code",
     "label": "Code"
   },
   "empty": {
-    "title": "No networks linked",
+    "title": "No peered networks",
     "body": "Create a code and send it to the administrator of the other network."
   },
   "error": {
-    "load": "The links could not be loaded"
+    "load": "Couldn't load the peerings"
   }
 }

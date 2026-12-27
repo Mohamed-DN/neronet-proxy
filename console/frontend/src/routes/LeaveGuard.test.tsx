@@ -51,7 +51,7 @@ describe('leaving a page with a change that is not saved', () => {
     open();
     await user.click(screen.getByText('To the form'));
     await user.type(screen.getByLabelText('Name'), 'x');
-    expect(screen.getByText('To save: Name')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes: Name')).toBeInTheDocument();
     expect(closing()).toBe(true);
 
     await user.click(screen.getByText('Other'));

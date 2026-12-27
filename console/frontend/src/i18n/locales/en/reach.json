@@ -1,9 +1,9 @@
 {
-  "person": "Person",
+  "person": "User",
   "service": "Service",
   "choose": "Choose…",
   "again": "Try again",
-  "failed": "The check failed.",
+  "failed": "The check failed. Try again.",
   "way": "From {{who}} to {{name}}",
   "stop": {
     "device": "Device",
@@ -12,9 +12,9 @@
     "program": "Service"
   },
   "state": {
-    "passed": "passes",
-    "end": "ends here",
-    "open": "not known yet",
+    "passed": "passed",
+    "end": "stops here",
+    "open": "unknown",
     "later": "not reached"
   },
   "from": {
@@ -25,17 +25,17 @@
   },
   "none": "None",
   "why": {
-    "noDevice": "No device is known to belong to {{who}}. Open one and choose its person.",
+    "noDevice": "No device is assigned to {{who}}. Open one and choose its user.",
     "isolated": "{{device}} is blocked.",
     "waiting": "{{device}} waits for an administrator to approve it.",
     "away": "{{device}} is not connected. Turn on NeroNet or the WireGuard app there.",
     "noAccess": "{{who}} may not use {{name}}.",
     "rule": "An access rule blocks it.",
     "namedRule": "The rule “{{rule}}” blocks it.",
-    "subnet": "{{device}} and {{computer}} are in sub-networks that are not connected.",
+    "subnet": "{{device}} and {{computer}} are in network segments that are not connected.",
     "outdated": "Update NeroNet on {{devices}} first.",
     "hours": "The service is outside its hours.",
-    "closed": "The access is closed. Check the rules.",
+    "closed": "Access is blocked. Check the rules.",
     "held": "{{computer}} is blocked or waits for approval.",
     "off": "{{computer}} is off or has no Internet.",
     "asleep": "No answer. It may be in standby.",
@@ -43,23 +43,23 @@
     "silent": "No answer. Restart the program on {{computer}}.",
     "asked": "{{computer}} is trying. This takes at most 25 seconds.",
     "waking": "Waking up. This can take a minute.",
-    "partly": "Some rules close a part of this network.",
-    "unseen": "It cannot be seen from here whether it answers.",
-    "well": "Gets through"
+    "partly": "Some rules block part of this network.",
+    "unseen": "Can't tell from here whether it answers.",
+    "well": "Access allowed"
   },
   "heard": "Last contact {{ago}}.",
   "do": {
     "devices": "Open devices",
     "device": "Open the device",
     "rules": "Open the rules",
-    "subnets": "Open sub-networks",
+    "subnets": "Open network segments",
     "services": "Open services",
     "allow": "Allow",
     "wake": "Wake"
   },
   "allow": {
     "title": "Allow {{who}} to use {{name}}?",
-    "body": "The access lasts 1 week. It can be changed or removed in Services."
+    "body": "Access lasts 1 week. It can be changed or revoked in Services."
   },
-  "wakeFailed": "Waking failed."
+  "wakeFailed": "Couldn't wake the computer. Try again."
 }

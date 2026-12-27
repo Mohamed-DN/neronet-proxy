@@ -72,7 +72,7 @@ describe('FilteredEmptyState and forbidden ErrorState', () => {
     const onReset = vi.fn();
     renderUI(<FilteredEmptyState onReset={onReset} />);
 
-    expect(screen.getByText('Nothing matches these filters')).toBeInTheDocument();
+    expect(screen.getByText('No results match these filters')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(onReset).toHaveBeenCalledOnce();
   });
@@ -80,7 +80,7 @@ describe('FilteredEmptyState and forbidden ErrorState', () => {
   it('ErrorState shows forbidden copy for a 403 and no retry', () => {
     renderUI(<ErrorState error={new ApiError('forbidden', 403)} onRetry={() => {}} />);
 
-    expect(screen.getByText('Your role cannot open this')).toBeInTheDocument();
+    expect(screen.getByText("Your role can't open this page")).toBeInTheDocument();
     expect(screen.getByText(/^Your role does not allow it\. Ask an administrator/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });

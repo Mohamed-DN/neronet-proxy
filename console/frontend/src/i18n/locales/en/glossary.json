@@ -22,7 +22,7 @@
       "body": "A code that identifies a device and lets others check it really is that device."
     },
     "posture": {
-      "term": "Security checks",
+      "term": "Device posture",
       "body": "Checks on the device's state, such as encrypted disk, firewall and system version."
     },
     "notReported": {
@@ -38,19 +38,19 @@
       "body": "The device leaves the network and its key stops working: this cannot be undone."
     },
     "subnetwork": {
-      "term": "Sub-network",
-      "body": "A separate group of devices: those in the same sub-network can see each other; others cannot until they are connected."
+      "term": "Network segment",
+      "body": "A separate group of devices: those in the same segment can see each other; others can't until the segments are connected."
     },
     "accessRules": {
       "term": "Access rules",
-      "body": "The list that decides which devices may talk to each other, and for what. With at least one rule that allows, everything else is blocked. Without one, \"Traffic with no rule\" in Settings decides."
+      "body": "The list that decides which devices may talk to each other, and for what. With at least one rule that allows, everything else is blocked. Without one, the \"Default rule\" in Settings decides."
     },
     "path": {
       "term": "Path",
       "body": "The route data follows from one device to another, through the network or a relay."
     },
     "networkLink": {
-      "term": "Link between networks",
+      "term": "Network peering",
       "body": "An agreement between two independent networks that lets some of their devices communicate."
     },
     "signedCode": {
@@ -79,19 +79,19 @@
     },
     "relay": {
       "term": "Relay",
-      "body": "A device that bridges two that cannot talk to each other directly."
+      "body": "A device that forwards traffic between two that can't talk to each other directly."
     },
     "internetExit": {
-      "term": "Internet exit",
+      "term": "Exit node",
       "body": "A device that sends network traffic out to the public internet."
     },
     "userDevice": {
-      "term": "A person’s device",
-      "body": "A device a person uses to connect, which does not forward traffic for others."
+      "term": "User device",
+      "body": "A device a user connects with, which doesn't forward traffic for others."
     },
     "onion": {
-      "term": "Three-stop route",
-      "body": "Traffic passes through three stops and none knows both sender and destination. Not active in NeroNet yet."
+      "term": "Multi-hop route",
+      "body": "Traffic passes through three hops and none knows both sender and destination. Not active in NeroNet yet."
     },
     "keyExchange": {
       "term": "Key exchange",
@@ -130,7 +130,7 @@
       "body": "The device runs the software without the system's highest permissions, which limits damage if it is breached."
     },
     "zeroTrust": {
-      "term": "Zero-trust",
+      "term": "Zero Trust",
       "body": "A device is not trusted just for being on the network: every connection must be allowed."
     },
     "packetTest": {
@@ -138,28 +138,28 @@
       "body": "A test that says whether a single data packet would pass, without actually sending it."
     },
     "compiledPolicy": {
-      "term": "Translated rules",
-      "body": "The rules already translated into the format each device applies."
+      "term": "Compiled rules",
+      "body": "The rules already converted into the format each device applies."
     },
     "policyVersion": {
-      "term": "Epoch (policy version)",
+      "term": "Policy version",
       "body": "A number that goes up with each rule change and shows which one each device has."
     },
     "auditChain": {
-      "term": "Log chain",
-      "body": "Each log entry contains the fingerprint of the one before, so a change shows up."
+      "term": "Audit log chain",
+      "body": "Each audit log entry contains the fingerprint of the one before, so a change shows up."
     },
     "checkpoint": {
-      "term": "Checkpoint (signed snapshot)",
-      "body": "A signed photograph of the log's state, to compare with later."
+      "term": "Signed checkpoint",
+      "body": "A signed snapshot of the audit log's state, to compare with later."
     },
     "siem": {
       "term": "SIEM",
       "body": "An external security monitoring system that receives and analyses events."
     },
     "mfa": {
-      "term": "MFA / TOTP",
-      "body": "A second check to sign in: the 6-digit code from the app on your phone, which changes every 30 seconds."
+      "term": "Two-factor authentication (MFA)",
+      "body": "A second check at sign-in: the 6-digit verification code from your authenticator app, which changes every 30 seconds."
     },
     "recoveryCode": {
       "term": "Recovery code",
@@ -171,14 +171,14 @@
     },
     "dualAuthorization": {
       "term": "Dual authorization (four eyes)",
-      "body": "A sensitive action needs the approval of two different people."
+      "body": "A sensitive action needs the approval of two different users."
     },
     "legalHold": {
       "term": "Legal hold",
       "body": "A legal duty: while it lasts, the organization’s data is not erased."
     },
     "deadMansSwitch": {
-      "term": "Countdown",
+      "term": "Dead man's switch",
       "body": "If no platform administrator confirms in time that they are there, the server erases itself."
     },
     "warrantCanary": {
@@ -186,7 +186,7 @@
       "body": "A signed statement that is renewed: if it stops, something may have happened. NeroNet publishes none by itself."
     },
     "splitTunneling": {
-      "term": "Apps outside the VPN",
+      "term": "VPN exclusions (split tunneling)",
       "body": "Apps that connect to the Internet directly, without going through the protected network."
     },
     "netmap": {
@@ -194,8 +194,8 @@
       "body": "The list of devices and rules a device keeps, and how long it uses it without reaching the network."
     },
     "sso": {
-      "term": "SSO / OIDC",
-      "body": "The person signs in with their work account, without a separate console password."
+      "term": "Single sign-on (SSO / OIDC)",
+      "body": "Users sign in with their work account, without a separate console password."
     },
     "dns": {
       "term": "DNS / CNAME / TLS / FQDN",
@@ -203,10 +203,10 @@
     },
     "vcpu": {
       "term": "vCPU / NVMe / GPU",
-      "body": "Virtual processors, a type of fast disk, a virtual computer's graphics card."
+      "body": "Virtual processors, a type of fast disk, a virtual machine's graphics card."
     },
     "preAuthKey": {
-      "term": "Pre-auth key",
+      "term": "Auth key",
       "body": "A one-time key that authorizes a device to join the network."
     },
     "wireguardConfig": {
@@ -233,27 +233,27 @@
     },
     "admin": {
       "term": "Administrator",
-      "body": "Manages people, devices and rules in the organization."
+      "body": "Manages users, devices and rules in the organization."
     },
     "network_admin": {
       "term": "Network administrator",
-      "body": "Manages devices, access rules and registration keys, but not people."
+      "body": "Manages devices, access rules and auth keys, but not users."
     },
     "auditor": {
-      "term": "Viewer",
-      "body": "Sees devices, rules and the log, and changes nothing."
+      "term": "Read-only",
+      "body": "Sees devices, rules and the audit log, and changes nothing."
     },
     "member": {
-      "term": "Person",
+      "term": "User",
       "body": "Uses the network and sees their own devices."
     },
     "user": {
-      "term": "Person",
+      "term": "User",
       "body": "Uses the network and sees their own devices."
     }
   },
   "deviceType": {
-    "EXIT_BRIDGE": "Internet exit",
+    "EXIT_BRIDGE": "Exit node",
     "CLIENT_ORIGIN": "With NeroNet",
     "RELAY": "Forwards traffic",
     "HYBRID": "Mixed",
@@ -263,10 +263,10 @@
   },
   "page": {
     "title": "Glossary",
-    "description": "Plain explanations of the technical words used in this console.",
+    "description": "Plain explanations of the technical terms used in this console.",
     "search": "Search the glossary",
-    "none": "No word found",
-    "noneBody": "Try another word.",
+    "none": "No terms found",
+    "noneBody": "Try another term.",
     "clear": "Clear the search"
   }
 }

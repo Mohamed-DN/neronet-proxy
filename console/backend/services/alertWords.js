@@ -35,8 +35,8 @@ const ALERTS = {
       'NeroNet did not ask for it. Open NeroNet to see which one it is.'
     ],
     'key-ends': [
-      'The access of a program is about to end',
-      'The program stops then. Create a new one in NeroNet in time.'
+      'An API key is about to expire',
+      'The application that uses it stops then. Create a new one in NeroNet in time.'
     ],
     'link-used': [
       'A link to a page of yours was opened',
@@ -98,8 +98,8 @@ const ALERTS = {
       'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
     ],
     'key-ends': [
-      "L'accesso di un programma sta per scadere",
-      'Poi quel programma si ferma. Creane uno nuovo in NeroNet prima di allora.'
+      'Una chiave API sta per scadere',
+      "Poi l'applicazione che la usa si ferma. Creane una nuova in NeroNet prima di allora."
     ],
     'link-used': [
       'Qualcuno ha aperto un link a una tua pagina',

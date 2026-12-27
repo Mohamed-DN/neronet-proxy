@@ -126,13 +126,13 @@ describe('Sub-networks page', () => {
     expect(within(lab).getByText('Berlin')).toBeInTheDocument();
     expect(within(lab).getByText('Paris')).toBeInTheDocument();
     expect(within(lab).getByText('2 devices')).toBeInTheDocument();
-    expect(within(lab).getByText('Main sub-network')).toBeInTheDocument();
+    expect(within(lab).getByText('Main segment')).toBeInTheDocument();
 
     expect(within(card('Guests')).getByText('Isolated')).toBeInTheDocument();
     // The default sub-network comes first and cannot be deleted.
     const regions = screen.getAllByRole('heading', { level: 2 }).map((h) => h.closest('li') as HTMLElement);
-    expect(within(regions[0]!).getByRole('heading', { name: 'Main sub-network' })).toBeInTheDocument();
-    expect(within(regions[0]!).queryByRole('button', { name: 'Delete sub-network' })).not.toBeInTheDocument();
+    expect(within(regions[0]!).getByRole('heading', { name: 'Main segment' })).toBeInTheDocument();
+    expect(within(regions[0]!).queryByRole('button', { name: 'Delete segment' })).not.toBeInTheDocument();
 
     await expectNoAxeViolations(container);
   });
@@ -142,10 +142,10 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Lab' });
 
-    await user.click(screen.getByRole('button', { name: 'Create a sub-network' }));
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
     await user.type(screen.getByPlaceholderText('E.g. Lab, Rome office, Guests'), 'Office');
     await user.click(screen.getByLabelText('Rome, IT'));
-    await user.click(screen.getByRole('button', { name: 'Create sub-network' }));
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
 
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[0]).toMatchObject({ method: 'POST', body: { name: 'Office' } });
@@ -159,10 +159,10 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Lab' });
 
-    await user.click(screen.getByRole('button', { name: 'Create a sub-network' }));
-    await user.click(screen.getByRole('button', { name: 'Create sub-network' }));
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
 
-    expect(await screen.findByText('Enter a name for the sub-network.')).toBeInTheDocument();
+    expect(await screen.findByText('Enter a name for the segment.')).toBeInTheDocument();
     expect(calls).toHaveLength(0);
   });
 
@@ -172,14 +172,14 @@ describe('Sub-networks page', () => {
     await screen.findByRole('heading', { name: 'Guests' });
 
     await user.click(within(card('Guests')).getByRole('button', { name: 'Connect' }));
-    await user.click(screen.getByRole('button', { name: 'Connect the networks' }));
+    await user.click(screen.getByRole('button', { name: 'Connect segments' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({
       method: 'POST',
       body: { src_compartment_id: 'cmp-guests', dst_compartment_id: 'cmp-org-default', policy: 'allow' }
     });
 
-    await user.click(within(card('Lab')).getByRole('button', { name: 'Disconnect from Main sub-network' }));
+    await user.click(within(card('Lab')).getByRole('button', { name: 'Disconnect from Main segment' }));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1]).toMatchObject({ method: 'DELETE' });
     expect(calls[1]!.url).toContain('/api/compartments/peerings/peer-1');
@@ -190,7 +190,7 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Lab' });
 
-    await user.click(within(card('Lab')).getByRole('button', { name: 'Move Berlin to the main sub-network' }));
+    await user.click(within(card('Lab')).getByRole('button', { name: 'Move Berlin to the main segment' }));
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ method: 'POST', body: { node_ids: ['n2'] } });
     expect(calls[0]!.url).toContain('/api/compartments/cmp-org-default/members');
@@ -201,9 +201,9 @@ describe('Sub-networks page', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Guests' });
 
-    await user.click(within(card('Guests')).getByRole('button', { name: 'Delete sub-network' }));
+    await user.click(within(card('Guests')).getByRole('button', { name: 'Delete segment' }));
     expect(calls).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Delete sub-network' }));
+    await user.click(screen.getByRole('button', { name: 'Delete segment' }));
 
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toMatchObject({ method: 'DELETE' });
@@ -211,7 +211,7 @@ describe('Sub-networks page', () => {
   });
 });
 
-describe('Sub-networks: plain language and honest failures', () => {
+describe('Network segments: plain language and honest failures', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('an empty network offers Add device and says what to do', async () => {
@@ -231,7 +231,7 @@ describe('Sub-networks: plain language and honest failures', () => {
 
     expect(await screen.findByRole('button', { name: 'Add a device' })).toBeInTheDocument();
     expect(
-      screen.getByText('No devices registered yet. Register the first device to create a sub-network.')
+      screen.getByText('No devices registered yet. Register the first device to create a segment.')
     ).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
@@ -261,11 +261,11 @@ describe('Sub-networks: plain language and honest failures', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Guests' });
 
-    await user.click(within(card('Guests')).getByRole('button', { name: 'Delete sub-network' }));
+    await user.click(within(card('Guests')).getByRole('button', { name: 'Delete segment' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete Guests?' });
 
     expect(
-      within(dialog).getByText('Its devices return to the main sub-network and its links are removed.')
+      within(dialog).getByText('Its devices return to the main segment and its connections are removed.')
     ).toBeInTheDocument();
     expect(dialog.textContent).not.toMatch(/cannot be undone|non si può annullare/i);
   });
@@ -284,16 +284,16 @@ describe('Sub-networks: plain language and honest failures', () => {
     renderSubnets();
     await screen.findByRole('heading', { name: 'Guests' });
 
-    await user.click(within(card('Guests')).getByRole('button', { name: 'Delete sub-network' }));
+    await user.click(within(card('Guests')).getByRole('button', { name: 'Delete segment' }));
     await user.click(
       within(await screen.findByRole('dialog', { name: 'Delete Guests?' })).getByRole('button', {
-        name: 'Delete sub-network'
+        name: 'Delete segment'
       })
     );
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Nothing was changed')).toBeInTheDocument();
-    expect(within(alert).getByText(/^The server has a fault/)).toBeInTheDocument();
+    expect(within(alert).getByText(/^Server error/)).toBeInTheDocument();
     expect(within(alert).queryByText(/Compartment has members/)).not.toBeInTheDocument();
   });
 

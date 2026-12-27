@@ -88,7 +88,7 @@ describe('MyServices', () => {
 
   it('says what is missing instead of offering a link that cannot work', async () => {
     renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
-    expect(await screen.findByText('Say which device is yours')).toBeInTheDocument();
+    expect(await screen.findByText('Identify your device')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -110,9 +110,9 @@ describe('MyServices', () => {
     const { fetchMock } = renderWith([
       { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false }
     ]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask to use Films' }));
-    await userEvent.type(screen.getByRole('textbox', { name: /Why/ }), 'Movie night');
-    await userEvent.click(screen.getByRole('button', { name: 'Send the request' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Request access to Films' }));
+    await userEvent.type(screen.getByRole('textbox', { name: /Reason/ }), 'Movie night');
+    await userEvent.click(screen.getByRole('button', { name: 'Send request' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const [path, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST')!;
     expect(String(path)).toContain('/services/svc-2/requests');
@@ -124,8 +124,8 @@ describe('MyServices', () => {
       { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: true }
     ]);
     expect(await screen.findByText('Request sent')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ask to use Films' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Take back the request' }));
+    expect(screen.queryByRole('button', { name: 'Request access to Films' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'DELETE')).toBe(true));
     const [path] = fetchMock.mock.calls.find(([, i]) => i?.method === 'DELETE')!;
     expect(String(path)).toMatch(/\/services\/svc-2\/requests$/);
@@ -135,19 +135,19 @@ describe('MyServices', () => {
     renderWith([
       { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false, refused: true }
     ]);
-    expect(await screen.findByText('Your request was turned down.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Ask to use Films' }));
-    expect(screen.getByRole('dialog', { name: 'Ask to use Films' })).toBeInTheDocument();
+    expect(await screen.findByText('Your request was rejected.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Request access to Films' }));
+    expect(screen.getByRole('dialog', { name: 'Request access to Films' })).toBeInTheDocument();
   });
 
   it('tells an administrator that nobody has to answer, and asks them no reason', async () => {
     renderWith([
       { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false, at_once: true }
     ]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask to use Films' }));
-    expect(screen.getByText('You are an administrator: you get in at once.')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: /Why/ })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Come in' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Request access to Films' }));
+    expect(screen.getByText("You're an administrator: you get access at once.")).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Reason/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Get access' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -157,7 +157,7 @@ describe('MyServices', () => {
     expect(container.querySelector('section')).toBeNull();
     unmount();
     renderWith(null);
-    expect(await screen.findByText(/^Your services could not be loaded\. \S/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Couldn't load your services\. \S/)).toBeInTheDocument();
   });
 });
 
@@ -190,6 +190,6 @@ describe('the address of a service', () => {
 
   it('says that opening a computer that sleeps wakes it', async () => {
     renderWith([{ ...PHOTOS, kind: 'files_smb', at_home: true, wakes: true }]);
-    expect(await screen.findByText(/If it is asleep, opening it wakes it/)).toBeInTheDocument();
+    expect(await screen.findByText(/If it's asleep, opening it wakes it/)).toBeInTheDocument();
   });
 });

@@ -49,14 +49,17 @@ describe('AlertsRoute', () => {
         }
       ]
     });
-    const now = within(await screen.findByRole('list', { name: 'To see to' }));
+    const now = within(await screen.findByRole('list', { name: 'Active' }));
     expect(now.getByRole('link', { name: 'Answer: Access request: Photos (2)' })).toHaveAttribute('href', '/services');
-    expect(now.getByRole('link', { name: 'Look: Device not answering: nas' })).toHaveAttribute('href', '/nodes/node-1');
+    expect(now.getByRole('link', { name: 'View: Device not responding: nas' })).toHaveAttribute(
+      'href',
+      '/nodes/node-1'
+    );
     expect(now.getAllByText(/^Since .*\d{2}:\d{2}$/)).toHaveLength(3);
     expect(now.getByText('Other alert')).toBeInTheDocument();
     // What is over needs nobody.
-    const past = within(screen.getByRole('list', { name: 'Last 7 days' }));
-    expect(past.getByText('Device not answering: pc')).toBeInTheDocument();
+    const past = within(screen.getByRole('list', { name: 'Resolved, last 7 days' }));
+    expect(past.getByText('Device not responding: pc')).toBeInTheDocument();
     expect(past.getByText(/Dec.* \d{2}:\d{2} – \d{2}:\d{2}$/)).toBeInTheDocument();
     expect(past.queryByRole('link')).toBeNull();
     await expectNoAxeViolations(container);
@@ -64,12 +67,12 @@ describe('AlertsRoute', () => {
 
   it('says that there is nothing, and why silent devices are missing only when the past is off', async () => {
     const { unmount } = show({ now: [], past: [] });
-    expect(await screen.findByText('Nothing to do')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Last 7 days/ })).toBeNull();
+    expect(await screen.findByText('No active alerts')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Resolved, last 7 days/ })).toBeNull();
     unmount();
     show({ now: [{ kind: 'silent', count: 1, name: 'nas' }], past: [] }, { past: false });
-    expect(await screen.findByRole('button', { name: /Last 7 days/ })).toBeInTheDocument();
-    expect(await screen.findByText('Device not answering: nas')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Resolved, last 7 days/ })).toBeInTheDocument();
+    expect(await screen.findByText('Device not responding: nas')).toBeInTheDocument();
     expect(screen.queryByText(/^Since/)).toBeNull();
   });
 

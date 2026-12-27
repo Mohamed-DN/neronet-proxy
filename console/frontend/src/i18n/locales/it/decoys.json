@@ -1,12 +1,12 @@
 {
-  "title": "Trappole",
-  "description": "Porte finte sui tuoi dispositivi. Nessuno ha motivo di aprirle, quindi chi ci prova merita un’occhiata.",
-  "place": "Metti una trappola",
-  "loadFailed": "Impossibile caricare le trappole",
+  "title": "Honeypot",
+  "description": "Servizi falsi sui tuoi dispositivi. Nessuno ha motivo di usarli, quindi ogni tentativo è da controllare.",
+  "place": "Aggiungi honeypot",
+  "loadFailed": "Impossibile caricare gli honeypot",
   "empty": {
-    "title": "Nessuna trappola",
-    "body": "Mettine una su un dispositivo sempre acceso, per esempio il server di casa. Se un programma entrato in uno dei tuoi dispositivi comincia a curiosare, lo vedi qui.",
-    "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può tenere una trappola.",
+    "title": "Nessun honeypot",
+    "body": "Aggiungine uno su un dispositivo sempre acceso, per esempio il server di casa. Se un programma entrato in uno dei tuoi dispositivi inizia a esplorare la rete, lo vedi qui.",
+    "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può ospitare un honeypot.",
     "toDevices": "Vai a Dispositivi"
   },
   "kind": {
@@ -23,12 +23,12 @@
     "ssh": "il finto terminale",
     "database": "il finto database",
     "web": "la finta pagina web",
-    "other": "la trappola"
+    "other": "l'honeypot"
   },
   "state": {
     "waiting": "In attesa della conferma del dispositivo.",
-    "active": "Attiva",
-    "in_use": "Non attiva: un programma vero usa questa porta, quindi il dispositivo l'ha lasciata stare."
+    "active": "Attivo",
+    "in_use": "Non attivo: un programma reale usa questa porta, quindi il dispositivo l'ha lasciata libera."
   },
   "list": {
     "title": "Dispositivi",
@@ -37,21 +37,21 @@
     "port": "porta {{port}}"
   },
   "form": {
-    "title": "Metti una trappola",
-    "body": "La incontrano solo i dispositivi che già raggiungono questo. Su Internet non si apre nulla.",
+    "title": "Aggiungi honeypot",
+    "body": "Lo vedono solo i dispositivi che già raggiungono questo. Su Internet non si apre nulla.",
     "device": "Dispositivo",
-    "deviceHint": "I telefoni e i dispositivi con un NeroNet vecchio non possono tenere una trappola.",
+    "deviceHint": "I telefoni e i dispositivi con un NeroNet vecchio non possono ospitare un honeypot.",
     "kind": "Tipo",
     "kindHint": "Scegli qualcosa che questo dispositivo non ha davvero.",
     "port": "Porta",
     "choose": "Scegli…",
-    "save": "Metti",
-    "saving": "Un momento…",
+    "save": "Aggiungi",
+    "saving": "Aggiunta…",
     "cancel": "Annulla"
   },
   "attempts": {
-    "title_one": "{{count}} tentativo da guardare",
-    "title_other": "{{count}} tentativi da guardare",
+    "title_one": "{{count}} tentativo da controllare",
+    "title_other": "{{count}} tentativi da controllare",
     "serious": "Se non sai perché un dispositivo l'ha fatto, prima bloccalo e poi controllalo.",
     "looks": "Qui qualcuno ha solo guardato. Lo fanno anche i programmi che elencano i dispositivi di una rete.",
     "used": "{{who}} ha provato a usare {{kind}} su {{device}}",
@@ -60,48 +60,48 @@
     "times_one": "{{count}} volta",
     "times_other": "{{count}} volte",
     "somebody": "Un indirizzo sconosciuto",
-    "stranger": "nessuno dei dispositivi a cui è collegato",
+    "stranger": "nessuno dei dispositivi a cui è connesso",
     "lastAddress": "ultimo indirizzo {{address}}",
     "blocked": "Bloccato",
     "expected": "Ignora questo dispositivo",
     "expectedNamed": "Ignora {{who}} da ora in poi",
-    "done": "Visto",
-    "doneNamed": "Visto: {{who}}, {{kind}} su {{device}}"
+    "done": "Controllato",
+    "doneNamed": "Controllato: {{who}}, {{kind}} su {{device}}"
   },
   "block": {
     "button": "Blocca il dispositivo",
     "named": "Blocca {{who}}",
     "title": "Bloccare {{who}}?",
     "body": "Esce dalla rete in pochi secondi. Puoi sbloccarlo da Dispositivi.",
-    "reason": "Ha provato a usare una trappola su {{device}}",
+    "reason": "Ha provato a usare un honeypot su {{device}}",
     "done": "{{who}} bloccato."
   },
   "expected": {
     "title": "Dispositivi ignorati",
-    "body": "Di questi non si conserva nulla, per esempio un programma che controlla la rete per te.",
-    "again": "Controlla di nuovo",
-    "againNamed": "Controlla di nuovo {{name}}"
+    "body": "Per questi dispositivi non si conserva nulla, per esempio un programma che monitora la rete per te.",
+    "again": "Monitora di nuovo",
+    "againNamed": "Monitora di nuovo {{name}}"
   },
   "past": {
-    "title_one": "{{count}} già visto",
-    "title_other": "{{count}} già visti"
+    "title_one": "{{count}} già controllato",
+    "title_other": "{{count}} già controllati"
   },
   "remove": {
-    "named": "Togli: {{kind}} su {{device}}",
-    "title": "Togliere questa trappola?",
-    "body": "Sparisce anche l'elenco di chi l'ha provata. Il registro resta com'è.",
-    "confirm": "Togli"
+    "named": "Rimuovi: {{kind}} su {{device}}",
+    "title": "Rimuovere questo honeypot?",
+    "body": "Viene eliminato anche l'elenco di chi l'ha usato. Il registro attività resta com'è.",
+    "confirm": "Rimuovi"
   },
   "errors": {
-    "failed": "Non è cambiato nulla.",
-    "device_cannot": "Questo dispositivo non può tenere una trappola. Prima aggiorna il suo NeroNet.",
+    "failed": "Nessuna modifica apportata.",
+    "device_cannot": "Questo dispositivo non può ospitare un honeypot. Prima aggiorna il suo NeroNet.",
     "port_has_service": "Questa porta del dispositivo ha un servizio. Scegli un altro tipo o un'altra porta.",
-    "port_has_decoy": "Questo dispositivo ha già quella trappola.",
-    "too_many_decoys": "Questo dispositivo ha già tutte le trappole che può tenere.",
+    "port_has_decoy": "Questo dispositivo ha già quell'honeypot.",
+    "too_many_decoys": "Questo dispositivo ha già il numero massimo di honeypot.",
     "port_in_passing": "Scegli una porta sotto 32768: quelle sopra servono al dispositivo per le sue connessioni.",
     "invalid_port": "La porta è un numero intero da 1 a 65535.",
-    "no_such_device": "Quel dispositivo non c'è più.",
-    "no_such_decoy": "Quella trappola non c'è più.",
-    "no_such_touch": "Qualcuno l'ha già guardato."
+    "no_such_device": "Il dispositivo non esiste più.",
+    "no_such_decoy": "Quell'honeypot non esiste più.",
+    "no_such_touch": "Qualcuno l'ha già controllato."
   }
 }

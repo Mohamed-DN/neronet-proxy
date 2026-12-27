@@ -89,8 +89,8 @@ function setUp({
 describe('alerts on this browser', () => {
   it('says why an account that is no member of the organization cannot turn them on', async () => {
     const { isSubscribed } = setUp({ notMember: true });
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on alerts here' }));
-    expect(await screen.findByText(/not part of this organization/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
+    expect(await screen.findByText(/isn't part of the organization, so it would/)).toBeInTheDocument();
     expect(isSubscribed()).toBe(false);
   });
 
@@ -101,36 +101,36 @@ describe('alerts on this browser', () => {
 
   it('turns them on, tries them and turns them off', async () => {
     const { sent, container, isSubscribed } = setUp();
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on alerts here' }));
-    expect(await screen.findByText('Alerts are on here.')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
+    expect(await screen.findByText('On for this device.')).toBeInTheDocument();
     expect(sent[0]).toMatch(/^PUT \/alerts\/browser .*"keys":\{"p256dh":"k","auth":"a"\}.*"language":"en"/);
     await expectNoAxeViolations(container);
-    await userEvent.click(screen.getByRole('button', { name: 'Send a trial' }));
-    expect(await screen.findByRole('status')).toHaveTextContent(/^Sent/);
-    await userEvent.click(screen.getByRole('button', { name: /^Turn off alerts on/ }));
-    expect(await screen.findByRole('button', { name: 'Turn on alerts here' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send test notification' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent/);
+    await userEvent.click(screen.getByRole('button', { name: /^Turn off notifications on/ }));
+    expect(await screen.findByRole('button', { name: 'Turn on for this device' })).toBeInTheDocument();
     await waitFor(() => expect(isSubscribed()).toBe(false));
     expect(sent.slice(1)).toEqual(['POST /alerts/browser/alr-1/trial', 'DELETE /alerts/browser/alr-1']);
   });
 
   it('says that the browser said no', async () => {
     const { sent } = setUp({ permission: 'refused' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on alerts here' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('did not allow them');
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("the browser didn't allow them");
     expect(sent).toEqual([]);
   });
 
   it('does not blame the browser, nor leave it subscribed, when the server refuses it', async () => {
     const { isSubscribed } = setUp({ refusing: true });
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on alerts here' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/^Alerts could not be turned on/);
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn't turn on notifications/);
     expect(isSubscribed()).toBe(false);
   });
 
   it('says that a trial did not leave', async () => {
     setUp({ browsers: [browser('alr-1', 'Firefox', await hashOf(ENDPOINT))], outcome: 'failed' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Send a trial' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('was not sent');
+    await userEvent.click(await screen.findByRole('button', { name: 'Send test notification' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't send it");
   });
 
   it('explains what is missing where it cannot work', async () => {
@@ -138,15 +138,15 @@ describe('alerts on this browser', () => {
     expect(await screen.findByText(/blocks notifications/)).toBeInTheDocument();
     unmount();
     setUp({ worker: false });
-    expect(await screen.findByText(/must be open over HTTPS/)).toBeInTheDocument();
+    expect(await screen.findByText(/This browser can't show notifications from this page/)).toBeInTheDocument();
     expect(actionButtons()).toEqual([]);
   });
 
   it('lists the other browsers, with one that did not get its last alert', async () => {
     const phone = { ...browser('alr-2', 'Safari (iPhone)', 'other'), failed_at: '2026-12-21T10:00:00Z' };
     const { sent } = setUp({ browsers: [phone] });
-    expect(await screen.findByText('The last alert did not arrive')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Safari (iPhone)' }));
+    expect(await screen.findByText('Last notification not delivered')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off notifications on Safari (iPhone)' }));
     await waitFor(() => expect(sent).toEqual(['DELETE /alerts/browser/alr-2']));
   });
 
@@ -156,7 +156,7 @@ describe('alerts on this browser', () => {
     expect(await screen.findByText(/no longer an administrator/)).toBeInTheDocument();
     expect(actionButtons()).toHaveLength(1);
     await expectNoAxeViolations(container);
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Firefox' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off notifications on Firefox' }));
     await waitFor(() => expect(screen.queryByRole('heading')).not.toBeInTheDocument());
     expect(sent).toEqual(['DELETE /alerts/browser/alr-1']);
   });

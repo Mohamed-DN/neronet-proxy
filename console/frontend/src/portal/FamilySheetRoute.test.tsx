@@ -70,7 +70,7 @@ describe('FamilySheetRoute', () => {
 
   it('is not printed with a part missing', async () => {
     show(false, 500);
-    expect(await screen.findByText('The sheet cannot be prepared now.')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't prepare the sheet. Try again.")).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
   });
 });

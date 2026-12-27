@@ -59,7 +59,7 @@ meanwhile, and an overdue one would erase the restored server a minute after it 
 the platform tells is taken off, since this may be a copy beside the real server: set the switch again if it should stay. It prints the accounts with a
 date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
 
-And it ends every [access for a program](admin-guide.md#access-for-programs), every open invitation, every pass for a visitor and every
+And it ends every [API key](admin-guide.md#api-keys), every open invitation, every pass for a visitor and every
 [pre-auth key](admin-guide.md#enrolling-a-node) that still works: one that was used or ended after the backup was made would
 work again. Make new ones in the console. Everybody signs in to the console again. The key in the server's own configuration
 (`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), the devices and the apps go on. Moving a server to another machine does the same, because

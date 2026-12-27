@@ -118,7 +118,7 @@ function renderPage(at = '/nodes', role = 'admin') {
 }
 
 const openDialog = async () => {
-  await userEvent.click(await screen.findByRole('button', { name: 'New pass' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'New temporary access' }));
   return screen.findByRole('dialog');
 };
 
@@ -162,7 +162,7 @@ describe('a pass for a visitor', () => {
   });
 
   it.each([
-    ['no_gateway', /choose in Settings the computer that is always on/],
+    ['no_gateway', /gateway in Settings, the always-on computer they go/],
     ['signed_list', /waits for the owner's signature/]
   ])('says why none can be made, and what to do: %s', async (reason, words) => {
     can = { can_make: false, reason };
@@ -179,18 +179,18 @@ describe('a pass for a visitor', () => {
     await userEvent.type(await within(dialog).findByRole('textbox', { name: /^Name/ }), 'Plumber');
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Photos' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
-    expect(await within(dialog).findByText(/Take one back first/)).toHaveAttribute('role', 'alert');
+    expect(await within(dialog).findByText(/Revoke one first/)).toHaveAttribute('role', 'alert');
     expect(within(dialog).getByRole('checkbox', { name: 'Photos' })).toBeChecked();
   });
 
   it('stands in the list of devices with its end, and is offered to nobody who may not make one', async () => {
     const { unmount } = renderPage();
-    expect(await screen.findByText(/ends in 2 hours/)).toBeInTheDocument();
-    expect(screen.getByText('Pass')).toBeInTheDocument();
+    expect(await screen.findByText(/expires in 2 hours/)).toBeInTheDocument();
+    expect(screen.getByText('Temporary')).toBeInTheDocument();
     unmount();
     renderPage('/nodes', 'network_admin');
-    await screen.findByText(/ends in 2 hours/);
-    expect(screen.queryByRole('button', { name: 'New pass' })).toBeNull();
+    await screen.findByText(/expires in 2 hours/);
+    expect(screen.queryByRole('button', { name: 'New temporary access' })).toBeNull();
   });
 
   it('is removed, and not taken back, once the visitor came in', async () => {
@@ -198,16 +198,16 @@ describe('a pass for a visitor', () => {
     renderPage('/nodes/n-pass');
     await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     expect(await screen.findByRole('dialog', { name: 'Remove Plumber?' })).toHaveTextContent(
-      'Their phone is out at once'
+      'Their phone disconnects at once'
     );
   });
 
   it('can only get another end, or be taken back', async () => {
     renderPage('/nodes/n-pass');
     expect(await screen.findByText('Photos')).toBeInTheDocument();
-    for (const name of [/^Block/, /^Remove/, /^Test/, /^Save/])
+    for (const name of [/^Block/, /^Remove/, /^Test connection/, /^Save/])
       expect(screen.queryByRole('button', { name })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Change the end' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change expiration' }));
     await userEvent.click(screen.getByRole('combobox', { name: /^Duration/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Another date' }));
     const save = screen.getByRole('button', { name: 'Save' });
@@ -220,10 +220,10 @@ describe('a pass for a visitor', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sent[0]).toEqual({ method: 'PUT', path: '/passes/n-pass/end', body: { minutes: 7 * 24 * 60 } });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Take back' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Take back the pass of Plumber?' });
-    await userEvent.click(within(confirm).getByRole('button', { name: 'Take back' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    const confirm = await screen.findByRole('dialog', { name: "Revoke Plumber's access?" });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Revoke' }));
     await waitFor(() => expect(sent[1]).toMatchObject({ method: 'DELETE', path: '/passes/n-pass' }));
-    expect(await screen.findByRole('button', { name: 'New pass' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'New temporary access' })).toBeInTheDocument();
   });
 });

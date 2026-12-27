@@ -123,7 +123,7 @@ describe('InvitationsPanel', () => {
   it('lists the invitations of the organization with what each became', async () => {
     renderPanel();
     expect(await screen.findByText('Zia Carla')).toBeInTheDocument();
-    expect(screen.getByText(/waiting/i)).toBeInTheDocument();
+    expect(screen.getByText(/pending/i)).toBeInTheDocument();
     expect(screen.getByText(/used by nonno/i)).toBeInTheDocument();
     expect(calls('GET', '/api/organizations/org-a/invitations')).toHaveLength(1);
   });
@@ -134,13 +134,13 @@ describe('InvitationsPanel', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: /invite a person/i }));
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
-      within(dialog).getByLabelText(/who is it for/i, { selector: 'input, textarea, select' }),
+      within(dialog).getByLabelText(/Recipient/i, { selector: 'input, textarea, select' }),
       'Cugino Piero'
     );
-    await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
 
     const link = `${window.location.origin}/invito#${TOKEN}`;
     expect(await within(dialog).findByText(link)).toBeInTheDocument();
@@ -167,20 +167,20 @@ describe('InvitationsPanel', () => {
     await user.click(within(dialog).getByRole('button', { name: /^done$/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByText(CODE)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /invite a person/i }));
-    expect(await screen.findByRole('button', { name: /create the invitation/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Invite user/i }));
+    expect(await screen.findByRole('button', { name: /Create invitation/i })).toBeInTheDocument();
   });
 
   it('binds the invitation to an email when one is typed, and sends none otherwise', async () => {
     const user = userEvent.setup();
     renderPanel();
-    await user.click(await screen.findByRole('button', { name: /invite a person/i }));
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
       within(dialog).getByLabelText(/^e-mail/i, { selector: 'input, textarea, select' }),
       'piero@example.com'
     );
-    await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
     await within(dialog).findByText(/you will not see them again/i);
     const [, init] = calls('POST', '/api/organizations/org-a/invitations')[0]!;
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
@@ -193,7 +193,7 @@ describe('InvitationsPanel', () => {
   it('offers only the roles at or below the caller’s own, never owner', async () => {
     const user = userEvent.setup();
     renderPanel(authAs('user', 'admin'));
-    await user.click(await screen.findByRole('button', { name: /invite a person/i }));
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     await user.click(await screen.findByRole('combobox', { name: /role/i }));
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent ?? '');
     expect(options).toHaveLength(4);
@@ -204,13 +204,13 @@ describe('InvitationsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByText('Zia Carla');
-    const withdrawButtons = screen.getAllByRole('button', { name: /withdraw/i });
+    const withdrawButtons = screen.getAllByRole('button', { name: /Revoke/i });
     expect(withdrawButtons).toHaveLength(1);
 
     await user.click(withdrawButtons[0]!);
     const confirm = await screen.findByRole('dialog');
     expect(confirm).toHaveTextContent(/zia carla/i);
-    await user.click(within(confirm).getByRole('button', { name: /withdraw the invitation/i }));
+    await user.click(within(confirm).getByRole('button', { name: /Revoke invitation/i }));
     await waitFor(() => expect(calls('DELETE', '/api/organizations/org-a/invitations/inv-1')).toHaveLength(1));
   });
 
@@ -237,9 +237,9 @@ describe('InvitationsPanel', () => {
     const { container } = renderPanel();
     await screen.findByText('Zia Carla');
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole('button', { name: /invite a person/i }));
+    await user.click(screen.getByRole('button', { name: /Invite user/i }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
     await within(dialog).findByText(CODE);
     await expectNoAxeViolations(document.body);
   });

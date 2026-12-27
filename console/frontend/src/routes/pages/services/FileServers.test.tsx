@@ -81,13 +81,13 @@ describe('FileServers', () => {
 
   it('connects a file server, with the word on backups, and shows the token once', async () => {
     const sent = renderWith([]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Add a file server' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add file server' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/does not copy these files/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/NeroNet doesn't back up these files/)).toBeInTheDocument();
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Home');
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Address/ }), 'FS.example.org');
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'mine');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Add a file server' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add file server' }));
     expect(await screen.findByText(TOKEN)).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs-spaces connect https://console.example.org')).toBeInTheDocument();
     expect(sent()).toEqual([
@@ -115,15 +115,15 @@ describe('FileServers', () => {
 
   it('answers a request', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, status: 'waiting', reason: 'photos' }] }]);
-    expect(await screen.findByText('anna would like the space anna with 20 GB on Home')).toBeInTheDocument();
+    expect(await screen.findByText('anna requests the 20 GB space anna on Home')).toBeInTheDocument();
     expect(screen.getByText('«photos»')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Approve the space anna for anna' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve space anna for anna' }));
     await waitFor(() => expect(sent()).toEqual([['POST', '/spc-1/decision', { approve: true }]]));
   });
 
   it('shows who waits for a new password, with the command that makes it', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, password_asked_at: '2026-12-25T10:00:00Z' }] }]);
-    expect(await screen.findByText('anna waits for a new password for the space anna on Home')).toBeInTheDocument();
+    expect(await screen.findByText('anna is waiting for a new password for space anna on Home')).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs-smb-bridge space-password anna')).toBeInTheDocument();
     await expectNoAxeViolations(sent.container);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -156,10 +156,10 @@ describe('FileServers', () => {
     };
     const sent = renderWith([{ ...SERVER, spaces: [stuck, missing] }]);
     expect(await screen.findByText('sudo nerofs space close anna --id 1900000000')).toBeInTheDocument();
-    expect(screen.getByText(/NeroNet cannot close it/)).toBeInTheDocument();
-    expect(screen.getByText(/does not know it any more/)).toBeInTheDocument();
+    expect(screen.getByText(/NeroNet can't close it, and it may still/)).toBeInTheDocument();
+    expect(screen.getByText(/The file server no longer knows it/)).toBeInTheDocument();
     expect(screen.getByText(/anna, account deleted/)).toBeInTheDocument();
-    expect(screen.queryByText(/How to open it again/)).toBeNull();
+    expect(screen.queryByText(/How to reopen it, on the file server/)).toBeNull();
     const [first] = screen.getAllByRole('button', { name: 'Remove from the list' });
     await userEvent.click(first!);
     expect(sent()).toEqual([['DELETE', '/spc-1/request', null]]);
@@ -168,14 +168,14 @@ describe('FileServers', () => {
 
   it('shows how to close what is open there and unknown here', async () => {
     const { container } = renderWith([{ ...SERVER, unknown: [{ number: 1900000005, name: 'bruno' }] }]);
-    expect(await screen.findByText(/NeroNet does not know them/)).toBeInTheDocument();
+    expect(await screen.findByText(/If they aren't needed, close them there/)).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs space close bruno --id 1900000005')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
   it('asks for the own password only when the place changes', async () => {
     const sent = renderWith([SERVER]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByLabelText(/password/i)).toBeNull();
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Address/ }), '2');
@@ -190,7 +190,7 @@ describe('FileServers', () => {
 
   it('changes a file server where everybody may ask, without a password', async () => {
     const sent = renderWith([{ ...SERVER, everyone_may_ask: true }]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
     const dialog = screen.getByRole('dialog');
     const name = within(dialog).getByRole('textbox', { name: /^Name/ });
     await userEvent.clear(name);
@@ -202,31 +202,31 @@ describe('FileServers', () => {
 
   it('says a refusal about the password when no field for it is shown', async () => {
     renderWith([SERVER], true, { error: 'Current password is required', code: 'own_password_needed' }, 400);
-    await userEvent.click(await screen.findByRole('button', { name: 'Change Home' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Home' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/^Nothing was changed\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^No changes were made\./)).toBeInTheDocument();
   });
 
   it('gives and takes rights', async () => {
     const sent = renderWith([SERVER]);
-    expect(await screen.findByText('anna: 1 space without a yes, up to 50 GB')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Take the right away from anna' }));
+    expect(await screen.findByText('anna: 1 space without approval, up to 50 GB')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Revoke permission for anna' }));
     await waitFor(() => expect(sent()).toEqual([['DELETE', '/providers/spp-1/people/usr-anna', null]]));
   });
 
   it('refuses a right of spaces without a size, or the other way round', async () => {
     const sent = renderWith([SERVER]);
-    await userEvent.click(await screen.findByRole('button', { name: /^Add a person/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Add user/ }));
     const dialog = within(screen.getByRole('dialog'));
     await userEvent.click(dialog.getByRole('combobox'));
     await userEvent.click(await screen.findByRole('option', { name: 'ben' }));
-    const [count, size] = [/^Spaces/, /^GB/].map((name) => dialog.getByRole('textbox', { name }));
+    const [count, size] = [/^Spaces/, /^Total GB/].map((name) => dialog.getByRole('textbox', { name }));
     const save = dialog.getByRole('button', { name: 'Save' });
     expect(save).toBeEnabled();
     await userEvent.clear(count!);
     await userEvent.type(count!, '1');
     expect(save).toBeDisabled();
-    expect(size).toHaveAccessibleDescription('Put 0 in both fields, or in neither.');
+    expect(size).toHaveAccessibleDescription('Enter 0 in both fields, or in neither.');
     await userEvent.clear(size!);
     await userEvent.type(size!, '20');
     await userEvent.click(save);
@@ -239,7 +239,7 @@ describe('FileServers', () => {
     const { container } = renderWith([{ ...SERVER, last_seen_at: null }], false);
     expect(await screen.findByText('Not connected yet.')).toBeInTheDocument();
     expect(actionButtons()).toEqual([]);
-    expect(screen.getByText('Administrators may ask, and the people you choose.')).toBeInTheDocument();
+    expect(screen.getByText('Administrators and the users you choose can make requests.')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 });

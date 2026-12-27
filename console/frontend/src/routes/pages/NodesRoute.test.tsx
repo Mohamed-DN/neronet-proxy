@@ -213,7 +213,7 @@ describe('Devices page', () => {
     const phoneRow = within(listTable()).getByText('Owner iPhone').closest('tr') as HTMLElement;
     expect(within(gwRow).getByText('Gateway')).toBeInTheDocument();
     expect(within(phoneRow).getByText('With the WireGuard app')).toBeInTheDocument();
-    expect(within(listTable()).queryByText('A person’s device')).toBeNull();
+    expect(within(listTable()).queryByText('User device')).toBeNull();
   });
 
   it('judges a WireGuard-app device by the handshake its gateway reported', async () => {
@@ -316,7 +316,7 @@ describe('Devices page', () => {
     expect(revoke).toBeDisabled();
     expect(
       within(page).getByText(
-        'Phones and computers go through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.'
+        'Phones and computers connect through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.'
       )
     ).toBeInTheDocument();
   });
@@ -458,7 +458,7 @@ describe('Devices page', () => {
     for (const english of ['Encrypted', 'Plaintext', 'Active', 'Inactive', 'Yes', 'Rootless']) {
       expect(text).not.toContain(english);
     }
-    expect(text).toContain('Collegato');
+    expect(text).toContain('Connesso');
   });
 
   it('writes dashes, not zeros, on the filters when the list cannot be read', async () => {
@@ -483,7 +483,7 @@ describe('Devices page', () => {
     );
     renderNodes(['/nodes/svrn-node-gone']);
 
-    await screen.findByText('The device could not be loaded');
+    await screen.findByText("Couldn't load the device");
     expect(screen.queryByText('svrn-node-gone')).toBeNull();
   });
 

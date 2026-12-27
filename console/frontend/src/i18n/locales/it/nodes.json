@@ -1,13 +1,13 @@
 {
   "title": "Dispositivi",
-  "description": "Tutti i dispositivi registrati nella rete, con i controlli di sicurezza, se rispondono e se sono bloccati.",
+  "description": "Tutti i dispositivi registrati nella rete, con la conformità, se rispondono e se sono bloccati.",
   "addDevice": "Aggiungi un dispositivo",
   "searchPlaceholder": "Cerca dispositivi",
   "filter": {
     "all": "Tutti",
-    "reachable": "Collegati",
+    "reachable": "Connessi",
     "blocked": "Bloccati",
-    "unverified": "Controlli non ricevuti",
+    "unverified": "Conformità non ricevuta",
     "highRisk": "Rischio alto",
     "label": "Filtra i dispositivi"
   },
@@ -15,7 +15,7 @@
     "device": "Dispositivo",
     "address": "Indirizzo di rete",
     "type": "Tipo",
-    "checks": "Controlli di sicurezza",
+    "checks": "Conformità",
     "risk": "Rischio",
     "actions": "Azioni",
     "location": "Posizione",
@@ -30,10 +30,10 @@
     "unverified": "Non ricevuti"
   },
   "reachability": {
-    "online": "Collegato",
-    "offline": "Non collegato",
+    "online": "Connesso",
+    "offline": "Non connesso",
     "blocked": "Bloccato",
-    "lastConnected": "Ultimo collegamento {{when}}",
+    "lastConnected": "Ultima connessione {{when}}",
     "notMeasured": "Non misurato"
   },
   "kind": {
@@ -51,16 +51,16 @@
     "reset": "Cancella i filtri"
   },
   "loadFailed": {
-    "title": "Dispositivi non caricati"
+    "title": "Impossibile caricare i dispositivi"
   },
-  "actionFailed": "L'operazione non è stata completata.",
+  "actionFailed": "Impossibile completare l'operazione. Riprova.",
   "detail": {
-    "pick": "Scegli un dispositivo per vederne qui i dettagli.",
+    "pick": "Seleziona un dispositivo per vederne i dettagli.",
     "list": "Dispositivi",
-    "gatewayLocked": "Da questo dispositivo passano telefoni e computer: toglierlo li scollega. Prima spostali su un altro gateway e toglilo dai gateway in Impostazioni.",
+    "gatewayLocked": "Da questo dispositivo passano telefoni e computer: rimuoverlo li disconnette. Prima spostali su un altro gateway e rimuovi questo dai gateway in Impostazioni.",
     "alert": "Questo dispositivo è bloccato e non può comunicare con nessun altro dispositivo della rete.",
     "reason": "Motivo del blocco",
-    "securityChecks": "Sicurezza",
+    "securityChecks": "Conformità del dispositivo",
     "diskEncrypted": "Disco cifrato",
     "firewall": "Firewall attivo",
     "os": "Sistema operativo",
@@ -74,23 +74,23 @@
     "kind": "Tipo",
     "publicKey": "Chiave pubblica",
     "address": "Indirizzo di rete",
-    "subnet": "Sotto-rete",
-    "defaultSubnet": "Sotto-rete principale",
-    "testButton": "Prova",
+    "subnet": "Segmento di rete",
+    "defaultSubnet": "Segmento principale",
+    "testButton": "Verifica connessione",
     "testing": "Verifica in corso…",
     "testFailed": "Verifica non riuscita: il dispositivo non ha risposto. Riprova.",
     "actions": "Azioni",
     "block": "Blocca",
     "unblock": "Sblocca dispositivo",
-    "revoke": "Togli",
+    "revoke": "Rimuovi",
     "blockTitle": "Bloccare questo dispositivo?",
-    "blockBody": "Il dispositivo non comunica con la rete finché non lo sblocchi. Non viene cancellato. Scrivi il motivo (facoltativo):",
+    "blockBody": "Il dispositivo non comunica con la rete finché non lo sblocchi. Non viene eliminato. Motivo (facoltativo):",
     "blockReason": "Motivo (facoltativo)",
     "blockDefaultReason": "Blocco manuale",
-    "revokeTitle": "Togliere {{name}} dalla rete?",
+    "revokeTitle": "Rimuovere {{name}} dalla rete?",
     "revokeBody": "Il dispositivo esce subito dalla rete e la sua chiave non vale più. Non si può annullare.",
-    "revokeConfirm": "Togli",
-    "revokeDefaultReason": "Tolto da un amministratore",
+    "revokeConfirm": "Rimuovi",
+    "revokeDefaultReason": "Rimosso da un amministratore",
     "close": "Chiudi",
     "loadFailed": "Impossibile caricare il dispositivo",
     "title": "Dettagli del dispositivo",
@@ -99,15 +99,15 @@
       "label": "Paese",
       "choose": "Scegli un paese",
       "save": "Salva",
-      "clear": "Togli il paese",
+      "clear": "Rimuovi paese",
       "saved": "Posizione salvata.",
-      "failed": "La posizione non è stata salvata.",
+      "failed": "Impossibile salvare la posizione. Riprova.",
       "notice": "Nulla misura dove si trova un dispositivo. Il paese compare solo se lo ha indicato un amministratore o chi gestisce il dispositivo."
     },
     "response": {
       "title": "Tempo di risposta",
       "deviceAnswer": "Dal gateway",
-      "deviceAnswerHelp": "Il gateway che serve questo dispositivo lo contatta con un ping attraverso il tunnel circa ogni 30 secondi. Nessuna risposta non significa scollegato: Windows blocca il ping per impostazione predefinita.",
+      "deviceAnswerHelp": "Il gateway che serve questo dispositivo lo contatta con un ping attraverso il tunnel circa ogni 30 secondi. Nessuna risposta non significa disconnesso: Windows blocca il ping per impostazione predefinita.",
       "meshNotMeasured": "Non misurato. Solo i dispositivi che usano l’app WireGuard vengono contattati dal loro gateway.",
       "consoleLink": "Dalla console",
       "consoleLinkValue": "{{ms}} ms, {{when}}",
@@ -118,37 +118,37 @@
       "measuring": "Misurazione in corso…",
       "replied": "Ha risposto in {{rtt}} ms (ICMP), {{when}}.",
       "justNow": "adesso",
-      "noReply": "Nessuna risposta entro 3 secondi, ma il dispositivo è collegato: ultimo contatto {{ago}}. Windows blocca il ping per impostazione predefinita, quindi un dispositivo collegato può non rispondere.",
-      "notConnected": "Non collegato. Ultimo contatto {{ago}}.",
-      "neverConnected": "Non collegato. Questo dispositivo non si è mai collegato.",
+      "noReply": "Nessuna risposta entro 3 secondi, ma il dispositivo è connesso: ultimo contatto {{ago}}. Windows blocca il ping per impostazione predefinita, quindi un dispositivo connesso può non rispondere.",
+      "notConnected": "Non connesso. Ultimo contatto {{ago}}.",
+      "neverConnected": "Non connesso. Questo dispositivo non si è mai connesso.",
       "gatewayUnreachable": "Il gateway che serve questo dispositivo non ha risposto. Riprova tra poco.",
       "unsupported": "Questo dispositivo non si può provare da qui: solo i dispositivi che usano l’app WireGuard vengono contattati dal loro gateway.",
       "rateLimited": "Attendi un momento prima di riprovare."
     },
     "appConnection": {
       "title": "Connessione dell’app",
-      "method": "Come si collega",
-      "exit": "Uscita",
+      "method": "Protocollo di connessione",
+      "exit": "Nodo di uscita",
       "note": "Riportato dall’app stessa, {{when}}. La console non lo ha misurato."
     }
   },
   "gateway": {
     "title": "Gateway",
-    "current": "Si collega attraverso {{name}} su {{endpoint}}",
+    "current": "Si connette tramite {{name}} su {{endpoint}}",
     "none": "Nessun gateway serve questo dispositivo. Aggiungine uno in Impostazioni.",
     "moveTo": "Sposta su",
     "move": "Sposta dispositivo",
     "keep": "Lascia il gateway attuale",
     "confirmTitle": "Spostare {{device}} su {{gateway}}?",
-    "warning": "Dopo lo spostamento questo dispositivo non può collegarsi finché il suo profilo WireGuard non viene sostituito. Un profilo WireGuard indica un solo gateway, quindi la persona deve importare un nuovo profilo sul dispositivo.",
-    "done": "{{device}} ora passa da {{gateway}}. Finché il profilo non viene sostituito non può collegarsi. Chiedi alla persona di aggiungere di nuovo il dispositivo dalla sua pagina, oppure di cambiare il peer del tunnel nell'app WireGuard con:",
+    "warning": "Dopo lo spostamento questo dispositivo non può connettersi finché il suo profilo WireGuard non viene sostituito. Un profilo WireGuard indica un solo gateway, quindi l'utente deve importare un nuovo profilo sul dispositivo.",
+    "done": "{{device}} ora passa da {{gateway}}. Finché il profilo non viene sostituito non può connettersi. Chiedi all'utente di aggiungere di nuovo il dispositivo dalla sua pagina, oppure di cambiare il peer del tunnel nell'app WireGuard con:",
     "publicKey": "Chiave pubblica",
     "endpoint": "Endpoint",
     "unchanged": "{{device}} passa già da {{gateway}}. Nessuna modifica.",
-    "failed": "Il dispositivo non è stato spostato.",
+    "failed": "Impossibile spostare il dispositivo. Riprova.",
     "noOther": "Non ci sono altri gateway. Aggiungine uno in Impostazioni.",
     "onlyAdmin": "Solo un amministratore può spostare un dispositivo su un altro gateway.",
-    "loadFailed": "Non è stato possibile caricare i gateway."
+    "loadFailed": "Impossibile caricare i gateway. Riprova."
   },
   "risk": {
     "low": "basso",
@@ -160,16 +160,16 @@
     "label": "Nome",
     "save": "Salva",
     "saved": "Nome salvato.",
-    "dns": "Nome da usare dagli altri dispositivi",
+    "dns": "Nome DNS",
     "inUse": "Un altro dispositivo ha già questo nome. Scegline uno diverso.",
-    "invalid": "Scrivi un nome da 1 a 64 caratteri, con almeno una lettera o una cifra.",
-    "failed": "Il nome non è stato salvato."
+    "invalid": "Inserisci un nome da 1 a 64 caratteri, con almeno una lettera o una cifra.",
+    "failed": "Impossibile salvare il nome. Riprova."
   },
   "connection": {
-    "title": "Collegamento",
+    "title": "Connessione",
     "state": {
-      "service": "Collegato",
-      "interrupted": "Non collegato",
+      "service": "Connesso",
+      "interrupted": "Non connesso",
       "blocked": "Bloccato"
     },
     "lastContact": "Ultimo contatto: {{when}}.",
@@ -177,76 +177,76 @@
     "reason": {
       "connected": "Il dispositivo è in rete.",
       "blocked": "Un amministratore ha bloccato questo dispositivo, quindi gli altri non lo accettano.",
-      "gatewayDown": "Il gateway da cui passa questo dispositivo non risponde. Il dispositivo potrebbe essere a posto.",
-      "noGateway": "Nessun gateway serve questo dispositivo, quindi non ha niente a cui collegarsi.",
-      "appNever": "Il profilo è stato creato, ma l'app WireGuard non si è mai collegata con questo profilo.",
-      "appStopped": "L'app WireGuard ha smesso di collegarsi. Spesso il telefono è spento, o il tunnel è stato spento nell'app.",
-      "agentNever": "Il dispositivo è registrato, ma non ha mai parlato con la console.",
-      "agentStopped": "Il dispositivo ha smesso di parlare con la console. Può essere spento, senza internet, oppure NeroNet si è fermato.",
-      "pending_approval": "Il dispositivo ha chiesto di entrare e aspetta che un amministratore lo approvi.",
+      "gatewayDown": "Il gateway da cui passa questo dispositivo non risponde. Il dispositivo potrebbe funzionare correttamente.",
+      "noGateway": "Nessun gateway serve questo dispositivo, quindi non ha niente a cui connettersi.",
+      "appNever": "Il profilo è stato creato, ma l'app WireGuard non si è mai connessa con questo profilo.",
+      "appStopped": "L'app WireGuard ha smesso di connettersi. Spesso il telefono è spento, o il tunnel è stato disattivato nell'app.",
+      "agentNever": "Il dispositivo è registrato, ma non ha mai contattato la console.",
+      "agentStopped": "Il dispositivo ha smesso di contattare la console. Può essere spento, senza internet, oppure NeroNet si è fermato.",
+      "pending_approval": "Il dispositivo ha chiesto di connettersi alla rete e attende l'approvazione di un amministratore.",
       "key_expired": "Il dispositivo è rimasto in silenzio più a lungo della durata della sua chiave, quindi serve una nuova approvazione.",
       "rejected": "Un amministratore ha rifiutato questo dispositivo. Si può ancora approvare."
     },
     "try": {
       "blocked": {
-        "1": "Se il blocco non serve più, toglilo in fondo a questa pagina."
+        "1": "Se il blocco non serve più, sblocca il dispositivo in fondo a questa pagina."
       },
       "gatewayDown": {
-        "1": "Apri la pagina del gateway e controlla perché non è collegato.",
-        "2": "Se resta spento, sposta questo dispositivo su un altro gateway più in basso in questa pagina."
+        "1": "Apri la pagina del gateway e controlla perché non è connesso.",
+        "2": "Se resta non connesso, sposta questo dispositivo su un altro gateway più in basso in questa pagina."
       },
       "noGateway": {
         "1": "Scegli un gateway nelle Impostazioni."
       },
       "appNever": {
         "1": "Apri l'app WireGuard sul dispositivo e controlla che il tunnel NeroNet sia nell'elenco. Se non c'è, aggiungi di nuovo il dispositivo e inquadra il nuovo codice.",
-        "2": "Accendi il tunnel nell'app.",
+        "2": "Attiva il tunnel nell'app.",
         "3": "Prova da un'altra rete, per esempio i dati del telefono: alcune reti bloccano le VPN."
       },
       "appStopped": {
-        "1": "Apri l'app WireGuard, spegni il tunnel e riaccendilo.",
+        "1": "Apri l'app WireGuard, disattiva il tunnel e riattivalo.",
         "2": "Controlla che il dispositivo riesca ad aprire un sito.",
         "3": "Prova da un'altra rete, per esempio i dati del telefono: alcune reti bloccano le VPN."
       },
       "agentNever": {
-        "1": "Su un server con Docker leggi che cosa dice: sudo docker logs neronet-node. Su un portatile controlla che NeroNet sia avviato.",
+        "1": "Su un server con Docker controlla il log del server: sudo docker logs neronet-node. Su un portatile controlla che NeroNet sia avviato.",
         "2": "Controlla che il dispositivo riesca ad aprire l’indirizzo di questa console.",
         "3": "Controlla che data e ora del dispositivo siano giuste."
       },
       "agentStopped": {
         "1": "Controlla che il dispositivo sia acceso e riesca ad aprire un sito.",
         "2": "Riavvia NeroNet. Con Docker: sudo docker start neronet-node",
-        "3": "Con Docker, leggi che cosa dice: sudo docker logs --tail 50 neronet-node"
+        "3": "Con Docker, controlla il log del server: sudo docker logs --tail 50 neronet-node"
       }
     }
   },
   "admission": {
-    "waitingTitle_one": "Da approvare",
-    "waitingTitle_other": "Da approvare ({{count}})",
-    "waitingBody": "Finché non lo approvi, un dispositivo non raggiunge niente nella rete. Fai entrare solo quelli che riconosci.",
+    "waitingTitle_one": "In attesa di approvazione",
+    "waitingTitle_other": "In attesa di approvazione ({{count}})",
+    "waitingBody": "Finché non lo approvi, un dispositivo non raggiunge niente nella rete. Approva solo quelli che riconosci.",
     "hold": {
       "pending_approval": "In attesa di approvazione",
       "key_expired": "Chiave scaduta",
       "rejected": "Rifiutato"
     },
-    "state": "Non ammesso",
+    "state": "Non approvato",
     "fingerprint": "Il dispositivo la scrive all’avvio, riga «Key fingerprint». Con Docker: sudo docker logs neronet-node.",
     "approve": "Approva",
     "reject": "Rifiuta",
     "askAdmin": "Deve decidere un amministratore.",
-    "alreadyDecided": "Qualcuno ha già deciso per questo dispositivo. Ora la pagina mostra l'esito.",
-    "personBlocked": "La persona che lo usa è bloccata: sblocca prima lei, in Persone.",
-    "fingerprintApp": "L’app WireGuard non la mostra: nome e persona devono essere quelli che aspetti.",
+    "alreadyDecided": "Questo dispositivo è già stato approvato o rifiutato. La pagina mostra l'esito.",
+    "personBlocked": "L'utente del dispositivo è bloccato: sbloccalo prima, in Utenti.",
+    "fingerprintApp": "L’app WireGuard non la mostra: nome e utente devono essere quelli che aspetti.",
     "fingerprintTitle": "Impronta della chiave",
     "check": "Confrontala con quella sul dispositivo.",
-    "checkApp": "Controlla il nome e la persona."
+    "checkApp": "Controlla il nome e l'utente."
   },
   "key": {
     "title": "Chiave del dispositivo",
     "never": "La chiave non scade.",
-    "renews": "Vale fino al {{date}}. La data si sposta in avanti ogni volta che il dispositivo si fa sentire.",
+    "renews": "Vale fino al {{date}}. La data si sposta in avanti a ogni contatto del dispositivo.",
     "fixed": "Vale fino al {{date}}. Dopo servirà una nuova approvazione.",
-    "lifetime": "Scade dopo un silenzio di",
+    "lifetime": "Scadenza della chiave",
     "choose": "Scegli",
     "days_one": "{{count}} giorno",
     "days_other": "{{count}} giorni",
@@ -255,48 +255,48 @@
     "saved": "Salvato.",
     "gatewayInUse": "Altri dispositivi passano da questo, quindi la sua chiave non può scadere. Prima spostali.",
     "changed": "Sostituita il {{date}}.",
-    "replace": "Sostituisci la chiave ora",
-    "replaceHint": "Il dispositivo si fa da solo una chiave nuova. I collegamenti cadono per un attimo e tornano; nome e indirizzo restano.",
-    "asked": "È stata chiesta una chiave nuova. Il dispositivo la crea la prossima volta che si fa sentire.",
+    "replace": "Sostituisci chiave ora",
+    "replaceHint": "Il dispositivo genera da solo una nuova chiave. Le connessioni si interrompono per un attimo e riprendono; nome e indirizzo restano.",
+    "asked": "È stata richiesta una nuova chiave. Il dispositivo la genera al prossimo contatto.",
     "gateway": "La chiave di questo dispositivo è scritta nei profili dei telefoni che serve, quindi non si può sostituire.",
     "signedTitle": "Sostituire una chiave che è nell'elenco firmato?",
     "signedBody": "I dispositivi sono in un elenco firmato dal proprietario. Con una chiave nuova, questo viene rifiutato finché il proprietario non firma un elenco nuovo.",
     "signedConfirm": "Sostituisci la chiave"
   },
   "router": {
-    "title": "Porta sul router",
+    "title": "Apertura porta sul router",
     "label": "Chiedi al router di aprire la porta",
-    "hint": "I dispositivi su rete mobile raggiungono questo in modo diretto e non attraverso un ponte. Chiede solo la porta di WireGuard, che non risponde a chi non ha una chiave. È pensato per un computer che resta a casa, perché chiede al router di ogni rete privata in cui entra.",
-    "off": "Spento: al router non viene chiesto nulla.",
-    "silent": "Il dispositivo non ha ancora detto che cosa ha risposto il router.",
-    "asking": "Sto chiedendo al router.",
+    "hint": "I dispositivi su rete mobile raggiungono questo in modo diretto e non tramite un relay. Chiede solo la porta di WireGuard, che non risponde a chi non ha una chiave. È pensato per un computer che resta a casa, perché invia la richiesta al router di ogni rete privata a cui si connette.",
+    "off": "Non attivo: al router non viene chiesto nulla.",
+    "silent": "Il dispositivo non ha ancora comunicato la risposta del router.",
+    "asking": "Richiesta al router in corso…",
     "open": "Aperta: porta UDP {{port}} ({{with}}).",
-    "refused": "Il router ha detto di no ({{with}}, codice {{code}}). Cerca UPnP o NAT-PMP nelle sue impostazioni.",
+    "refused": "Il router ha rifiutato la richiesta ({{with}}, codice {{code}}). Cerca UPnP o NAT-PMP nelle sue impostazioni.",
     "none": "Nessuna risposta dal router. Cerca UPnP o NAT-PMP nelle sue impostazioni.",
     "inside": "La porta non porterebbe da nessuna parte: c'è un secondo router, oppure l'operatore usa un solo indirizzo per più case."
   },
   "person": {
-    "title": "Persona",
-    "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di chi dargli i file.",
+    "title": "Utente",
+    "none": "Di nessuno: i servizi che lo chiedono, come NeroFS, non sanno di quale utente dargli i file.",
     "assigned": "Scelto da un amministratore.",
-    "declared": "{{name}} l'ha aggiunto e ha detto di essere l'unica persona a usarlo. Se salvi qui, vale la tua scelta.",
-    "signedIn": "È di {{name}}, che è entrato da qui.",
-    "shared": "Da qui sono entrati {{names}}: vale come condiviso e non è di nessuno.",
-    "conflict": "È stato scelto {{name}}, ma da qui è entrato {{other}}: finché non coincidono non è di nessuno.",
+    "declared": "{{name}} l'ha aggiunto e ha detto di essere l'unico utente a usarlo. Se salvi qui, vale la tua scelta.",
+    "signedIn": "È di {{name}}, che ha eseguito l'accesso da qui.",
+    "shared": "Da qui hanno eseguito l'accesso {{names}}: vale come condiviso e non è di nessuno.",
+    "conflict": "È stato scelto {{name}}, ma da qui ha eseguito l'accesso {{other}}: finché non coincidono non è di nessuno.",
     "inactive": "È stato scelto {{name}}, che non è più attivo in questa organizzazione: non è di nessuno.",
-    "label": "Persona",
-    "hint": "Questo dispositivo potrà aprire i file di quella persona. Scegli nessuno per un server o un dispositivo condiviso.",
-    "kept": "Di nessuno: lo ha scelto un amministratore, o la persona scelta non c'è più. Chi entra dall'app da qui non apre nulla di suo.",
-    "whoSignsIn": "Chi entra dall'app",
+    "label": "Utente",
+    "hint": "Questo dispositivo potrà aprire i file dell'utente scelto. Scegli Nessuno per un server o un dispositivo condiviso.",
+    "kept": "Di nessuno: lo ha scelto un amministratore, o l'utente scelto non c'è più. Chi accede dall'app da qui non apre nulla di suo.",
+    "whoSignsIn": "Chi accede dall'app",
     "nobody": "Nessuno",
     "save": "Salva",
-    "saved": "Salvato. Gli altri dispositivi lo sanno entro pochi secondi.",
-    "failed": "La persona non è stata salvata."
+    "saved": "Salvato. Gli altri dispositivi si aggiornano entro pochi secondi.",
+    "failed": "Impossibile salvare l'utente. Riprova."
   },
   "pass": {
-    "new": "Nuovo pass",
-    "badge": "Pass",
-    "hint": "Per un ospite, senza account. Apre solo i servizi che scegli e finisce da solo.",
+    "new": "Nuovo accesso temporaneo",
+    "badge": "Temporaneo",
+    "hint": "Per un ospite, senza account. Dà accesso solo ai servizi scelti e scade da solo.",
     "name": "Nome",
     "nameExample": "Idraulico",
     "services": "Servizi",
@@ -313,38 +313,38 @@
       "own": "Un'altra data"
     },
     "make": "Crea",
-    "for": "Pass per {{name}}",
+    "for": "Accesso temporaneo per {{name}}",
     "once": "Questo codice si vede una volta sola.",
     "step": {
       "install": "Sul telefono dell'ospite installa l'app gratuita «WireGuard».",
-      "scan": "Nell'app tocca +, scegli la voce del codice QR e inquadra questo:",
-      "open": "Accendi il collegamento nell'app, poi apri:"
+      "scan": "Nell'app tocca +, scegli l'opzione del codice QR e scansiona questo codice:",
+      "open": "Attiva la connessione nell'app, poi apri:"
     },
     "code": "Codice QR per {{name}}",
-    "noCode": "Non è stato possibile disegnare il codice. Ritira questo pass e creane un altro.",
+    "noCode": "Impossibile creare il codice. Revoca questo accesso temporaneo e creane un altro.",
     "done": "Fatto",
-    "ends": "finisce {{when}}",
-    "endsAt": "Il pass finisce il {{when}}.",
-    "move": "Cambia la scadenza",
-    "takeBack": "Ritira",
-    "takeBackTitle": "Ritirare il pass di {{name}}?",
-    "takeBackBody": "Il codice non funziona più. Per far entrare l'ospite serve un nuovo pass.",
-    "noServices": "Non ci sono ancora servizi. Aggiungine uno in Accesso, Servizi, poi crea il pass.",
+    "ends": "scade {{when}}",
+    "endsAt": "Scadenza accesso: {{when}}.",
+    "move": "Cambia scadenza",
+    "takeBack": "Revoca",
+    "takeBackTitle": "Revocare l'accesso di {{name}}?",
+    "takeBackBody": "Il codice non funziona più. Per riammettere l'ospite serve un nuovo accesso.",
+    "noServices": "Non ci sono ancora servizi. Aggiungine uno in Accesso, Servizi, poi crea l'accesso temporaneo.",
     "error": {
       "invalid_name": "Scegli un nome con almeno una lettera o un numero.",
-      "invalid_minutes": "Scegli una fine tra 15 minuti e 30 giorni da adesso.",
-      "no_profile_gateway": "I telefoni non si possono ancora collegare. Prima scegli in Impostazioni il computer sempre acceso da cui passano.",
-      "too_many_passes": "Ci sono troppi pass. Prima ritirane uno.",
-      "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un pass non aprirebbe nulla.",
+      "invalid_minutes": "Scegli una scadenza tra 15 minuti e 30 giorni da adesso.",
+      "no_profile_gateway": "I telefoni non si possono ancora connettere. Prima scegli un gateway in Impostazioni, il computer sempre acceso da cui passano.",
+      "too_many_passes": "Ci sono troppi accessi temporanei. Prima revocane uno.",
+      "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un accesso temporaneo non aprirebbe nulla.",
       "no_such_service": "Uno di questi servizi non c'è più. Chiudi e scegli di nuovo.",
-      "gateway_too_old": "Il computer da cui passano i telefoni ha una versione vecchia di NeroNet, che non saprebbe far finire un pass. Prima aggiornalo.",
-      "service_closed": "{{name}} non si aprirebbe: lo chiude una regola, o sta in una sotto-rete separata. Togli la spunta o cambia la regola.",
-      "not_for_a_pass": "Lo schermo di un computer non si può dare con un pass. Togli la spunta."
+      "gateway_too_old": "Il computer da cui passano i telefoni ha una versione vecchia di NeroNet, che non saprebbe far scadere un accesso temporaneo. Prima aggiornalo.",
+      "service_closed": "{{name}} non si aprirebbe: lo chiude una regola, o sta in un segmento separato. Deselezionalo o cambia la regola.",
+      "not_for_a_pass": "Lo schermo di un computer non si può condividere con un accesso temporaneo. Deselezionalo."
     },
     "length": "Durata",
     "cancel": "Annulla",
-    "remove": "Togli",
-    "removeTitle": "Togliere {{name}}?",
-    "removeBody": "Il suo telefono esce subito. Per farlo rientrare serve un nuovo pass."
+    "remove": "Rimuovi",
+    "removeTitle": "Rimuovere {{name}}?",
+    "removeBody": "Il telefono si disconnette subito. Per farlo rientrare serve un nuovo accesso."
   }
 }

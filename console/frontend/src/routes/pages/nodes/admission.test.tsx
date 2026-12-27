@@ -77,7 +77,7 @@ describe('deciding about a device', () => {
 
   it('shows the fingerprint to compare and approves', async () => {
     const { container } = show(<WaitingDevices nodes={[held()]} mayDecide />);
-    expect(screen.getByRole('heading', { name: 'To approve' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pending approval' })).toBeInTheDocument();
     expect(screen.getByText(FINGERPRINT)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
@@ -90,15 +90,15 @@ describe('deciding about a device', () => {
     expect(screen.getByText(/The device writes it when it starts/)).toBeInTheDocument();
     unmount();
     show(<WaitingDevices nodes={[held({ device_kind: 'profile' })]} mayDecide />);
-    expect(screen.getByText('Check the name and the person.')).toBeVisible();
-    expect(screen.getByText(/The WireGuard app does not show it/)).toBeInTheDocument();
+    expect(screen.getByText('Check the name and the user.')).toBeVisible();
+    expect(screen.getByText(/The WireGuard app doesn't show it/)).toBeInTheDocument();
   });
 
   it('says when somebody else has already decided', async () => {
     answer = { status: 409, body: { error: 'x', code: 'already_rejected' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);
-    await userEvent.click(screen.getByRole('button', { name: 'Refuse' }));
-    expect(await screen.findByText(/Somebody has already decided/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText(/This device has already been approved or rejected/)).toBeInTheDocument();
   });
 
   it('sends whoever approves a device of a blocked person to the person', async () => {
@@ -125,9 +125,9 @@ describe('deciding about a device', () => {
       key_lifetime_days: 180
     });
     show(<DeviceKeyCard device={device} mayChange />);
-    expect(screen.getByText(/Good until Jun 20(, 2027)?. The date moves forward/)).toBeInTheDocument();
+    expect(screen.getByText(/Valid until Jun 20(, 2027)?. The date moves forward/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save: Device key' })).toBeDisabled();
-    await user.click(screen.getByRole('combobox', { name: 'Expires after a silence of' }));
+    await user.click(screen.getByRole('combobox', { name: 'Key expiry' }));
     await user.click(await screen.findByRole('option', { name: 'Never' }));
     await user.click(screen.getByRole('button', { name: 'Save: Device key' }));
     await waitFor(() => expect(sent).toEqual([['PUT /api/nodes/new/key-expiry', { expires_at: null }]]));
@@ -141,12 +141,12 @@ describe('deciding about a device', () => {
       <DeviceKeyCard device={replaceable({ key_rotated_at: '2026-11-02T12:00:00Z' })} mayChange />
     );
     expect(screen.getByText(/Replaced on Nov 2(, 2026)?/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key now' }));
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/rotate-key', {}]]));
     unmount();
     show(<DeviceKeyCard device={replaceable({ key_rotation_requested: true })} mayChange />);
-    expect(screen.getByText(/A new key was asked for/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    expect(screen.getByText(/A new key was requested/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace key now' })).not.toBeInTheDocument();
   });
 
   it('moves focus to the text that takes the place of the button', async () => {
@@ -160,16 +160,16 @@ describe('deciding about a device', () => {
       );
     }
     show(<Page />);
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key now' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'the list was read again' }));
-    await waitFor(() => expect(screen.getByText(/A new key was asked for/)).toHaveFocus());
+    await waitFor(() => expect(screen.getByText(/A new key was requested/)).toHaveFocus());
   });
 
   it('warns before it replaces a key on the signed list', async () => {
     answer = { status: 409, body: { error: 'x', code: 'signed_list_in_use' } };
     show(<DeviceKeyCard device={replaceable()} mayChange />);
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key now' }));
     await screen.findByText(/refused until the owner signs a new list/);
     answer = { status: 202, body: {} };
     await userEvent.click(screen.getByRole('button', { name: 'Replace the key' }));
@@ -179,7 +179,7 @@ describe('deciding about a device', () => {
 
   it('offers no new key where the server would refuse it or the role may not ask', () => {
     const { unmount } = show(<DeviceKeyCard device={replaceable()} mayChange={false} />);
-    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace key now' })).not.toBeInTheDocument();
     unmount();
     show(
       <DeviceKeyCard
@@ -187,12 +187,12 @@ describe('deciding about a device', () => {
         mayChange
       />
     );
-    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace key now' })).not.toBeInTheDocument();
     expect(screen.getByText(/written in the profiles of the phones it serves/)).toBeInTheDocument();
   });
 
   it('shows no key card for a control plane that sends none of it', () => {
     show(<DeviceKeyCard device={{ id: 'old' } as MeshNode} mayChange />);
-    expect(screen.queryByText('Key')).not.toBeInTheDocument();
+    expect(screen.queryByText('Legend')).not.toBeInTheDocument();
   });
 });

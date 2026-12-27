@@ -60,17 +60,19 @@ describe('ProgramsCard', () => {
       ]
     });
     const { container } = show();
-    expect(await screen.findByText(/devices, wakes NAS · until .*\d{1,2}.* · last used on/)).toBeInTheDocument();
-    expect(screen.getByText(/who made it no longer runs the network/)).toBeInTheDocument();
-    expect(screen.getByText(/when a backup was restored/)).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /^End the access of/ })).toHaveLength(1);
+    expect(
+      await screen.findByText(/devices, turns on NAS · expires on .*\d{1,2}.* · last used on/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/its creator is no longer an administrator/)).toBeInTheDocument();
+    expect(screen.getByText(/because a backup was restored/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Revoke the API key/ })).toHaveLength(1);
     await expectNoAxeViolations(container);
   });
 
   it('is only for who runs the network', () => {
     const fetch = answer();
     show({ role: 'user', org_role: 'member' } as Partial<ConsoleUser>);
-    expect(screen.queryByText('Access for programs')).toBeNull();
+    expect(screen.queryByText('API keys')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -78,14 +80,14 @@ describe('ProgramsCard', () => {
     const user = userEvent.setup();
     const fetch = answer({ keys: [], services: [{ id: 's1', name: 'NAS', wake: 'off' }] });
     show();
-    await user.click(await screen.findByRole('button', { name: 'New access' }));
+    await user.click(await screen.findByRole('button', { name: 'Create API key' }));
     const dialog = await screen.findByRole('dialog');
-    const make = within(dialog).getByRole('button', { name: 'New access' });
+    const make = within(dialog).getByRole('button', { name: 'Create API key' });
     for (const box of within(dialog).getAllByRole('checkbox')) expect(box).not.toBeChecked();
-    expect(within(dialog).queryByRole('checkbox', { name: 'Wake a computer' })).toBeNull();
-    await user.type(within(dialog).getByLabelText(/Name of the program/), 'Dashboard');
+    expect(within(dialog).queryByRole('checkbox', { name: 'Turn on a computer' })).toBeNull();
+    await user.type(within(dialog).getByLabelText(/^Program name/), 'Dashboard');
     expect(make).toBeDisabled();
-    await user.click(within(dialog).getByRole('checkbox', { name: /names of the devices/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Read devices/ }));
     await user.type(within(dialog).getByLabelText(/your own password/i, { selector: 'input' }), 'secret');
     await user.click(make);
 
@@ -99,7 +101,7 @@ describe('ProgramsCard', () => {
     // Escape would lose what cannot be shown again.
     await user.keyboard('{Escape}');
     expect(screen.getByText(SECRET)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'I have copied it' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByText(SECRET)).toBeNull());
   });
 
@@ -110,15 +112,15 @@ describe('ProgramsCard', () => {
       post: { status: 400, body: { error: 'no', code: 'second_factor_invalid' } }
     });
     show({ totp_enabled: true });
-    await user.click(await screen.findByRole('button', { name: 'New access' }));
+    await user.click(await screen.findByRole('button', { name: 'Create API key' }));
     const dialog = await screen.findByRole('dialog');
-    const make = within(dialog).getByRole('button', { name: 'New access' });
-    await user.type(within(dialog).getByLabelText(/Name of the program/), 'Panel');
-    await user.click(await within(dialog).findByRole('checkbox', { name: 'Wake a computer' }));
+    const make = within(dialog).getByRole('button', { name: 'Create API key' });
+    await user.type(within(dialog).getByLabelText(/^Program name/), 'Panel');
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'Turn on a computer' }));
     expect(make).toBeDisabled();
-    await user.click(within(dialog).getByRole('combobox', { name: /Which computer/ }));
+    await user.click(within(dialog).getByRole('combobox', { name: /Computer/ }));
     await user.click(await screen.findByRole('option', { name: 'NAS' }));
-    await user.type(within(dialog).getByLabelText(/authenticator app|code of/i), '123 456');
+    await user.type(within(dialog).getByLabelText(/verification code/i), '123 456');
     await user.click(make);
     expect(await within(dialog).findByText(/That code|code is not right|code does not/i)).toBeInTheDocument();
     expect(JSON.parse(String(sent(fetch, 'POST')[0]?.[1]?.body))).toMatchObject({
@@ -132,10 +134,10 @@ describe('ProgramsCard', () => {
     const user = userEvent.setup();
     const fetch = answer();
     show();
-    await user.click(await screen.findByRole('button', { name: 'End the access of Home automation' }));
-    expect(await screen.findByText(/no longer gets in/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Revoke the API key Home automation' }));
+    expect(await screen.findByText(/The program loses access at once/)).toBeInTheDocument();
     expect(sent(fetch, 'DELETE')).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'End' }));
+    await user.click(screen.getByRole('button', { name: 'Revoke' }));
     await waitFor(() => expect(sent(fetch, 'DELETE')[0]?.[0]).toMatch(/\/connect-keys\/cnk-1$/));
   });
 });

@@ -147,9 +147,10 @@ describe('Overview page: the network as a map', () => {
       'data-station',
       'interchange'
     );
-    expect(
-      view.getByRole('button', { name: 'Exit, exit to the internet, Connected' }).querySelector('svg')
-    ).toHaveAttribute('data-station', 'terminus');
+    expect(view.getByRole('button', { name: 'Exit, exit node, Connected' }).querySelector('svg')).toHaveAttribute(
+      'data-station',
+      'terminus'
+    );
     expect(view.getByRole('button', { name: 'Down, Not connected' }).querySelector('svg')).toHaveAttribute(
       'data-station',
       'interrupted'
@@ -210,7 +211,7 @@ describe('Overview page: the network as a map', () => {
     const view = await map();
     expect(await view.findByRole('button', { name: 'Lab, 50 devices, Connected' })).toBeInTheDocument();
     expect(view.getAllByRole('button')).toHaveLength(2);
-    expect(screen.getByText(/each sub-network is a single stop/)).toBeInTheDocument();
+    expect(screen.getByText(/devices, so each segment is a single node/)).toBeInTheDocument();
     expect(screen.getByText('65 devices connected, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
@@ -219,7 +220,7 @@ describe('Overview page: the network as a map', () => {
     renderOverview();
 
     const view = await map();
-    expect(await view.findByText('Main sub-network')).toBeInTheDocument();
+    expect(await view.findByText('Main segment')).toBeInTheDocument();
     expect(view.queryByText('Default Compartment')).toBeNull();
   });
 
@@ -243,7 +244,7 @@ describe('Overview page: the network as a map', () => {
 
     const view = await map();
     expect(await view.findByRole('button', { name: 'Only, Connected' })).toBeInTheDocument();
-    expect(view.getByText('No sub-network')).toBeInTheDocument();
+    expect(view.getByText('No segment')).toBeInTheDocument();
     expect(container.querySelectorAll('path[data-cap]')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Add a device' })).toBeInTheDocument();
     expect(screen.getByText('1 device connected, none disconnected, none blocked.')).toBeInTheDocument();
@@ -266,7 +267,7 @@ describe('Overview page: the network as a map', () => {
 
     const view = await map();
     const gate = await view.findByRole('button', { name: 'Gate, gateway, Connected' });
-    const door = view.getByRole('button', { name: 'Door, exit to the internet, Connected' });
+    const door = view.getByRole('button', { name: 'Door, exit node, Connected' });
     expect(gate).toHaveAttribute('data-shared', 'true');
     expect(door).toHaveAttribute('data-shared', 'true');
     expect(view.getAllByRole('button', { name: 'Gate, gateway, Connected' })).toHaveLength(1);
@@ -283,7 +284,7 @@ describe('Overview page: the network as a map', () => {
     const link = await screen.findByRole('link', { name: 'Open the map' });
     expect(link).toHaveAttribute('href', '/topology');
     expect(screen.queryByRole('button', { name: /open the (full|network) map/i })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Map' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Network map' })).toBeNull();
   });
 
   it('has no old figures list, progress bar or sketch', async () => {

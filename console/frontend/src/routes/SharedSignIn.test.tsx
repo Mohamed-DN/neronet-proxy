@@ -197,7 +197,7 @@ describe('the button on the sign-in page', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
     left('sign_in', '/drop');
     const { container } = back('first-1');
-    expect(await screen.findByText(/^This is your first time here with NeroID/)).toHaveAttribute('role', 'status');
+    expect(await screen.findByText(/^This is your first sign-in from NeroID/)).toHaveAttribute('role', 'status');
     await expectNoAxeViolations(container);
     await userEvent.click(await screen.findByRole('button', { name: 'Create a new account' }));
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ is_new: true }]));
@@ -209,7 +209,7 @@ describe('the button on the sign-in page', () => {
     answers['/auth/login'] = { body: { token: 'session', user: USER } };
     left('sign_in', '/drop');
     back('first-2');
-    await screen.findByText(/^This is your first time/);
+    await screen.findByText(/^This is your first sign-in from NeroID/);
     await userEvent.type(screen.getByLabelText(/name/i), 'anna');
     await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'secret');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -258,7 +258,7 @@ describe('coming back from NeroID', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'no_access' } };
     left('sign_in', '/drop?a=1#key');
     back('two');
-    expect(await screen.findByRole('alert')).toHaveTextContent('you have no role in NeroNet yet');
+    expect(await screen.findByRole('alert')).toHaveTextContent("you don't have a role in NeroNet yet");
     const { search, hash } = router.location;
     expect([new URLSearchParams(search).get('next'), hash]).toEqual(['/drop?a=1', '#key']);
     await userEvent.click(await neroId());
@@ -284,7 +284,7 @@ describe('coming back from NeroID', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x' } };
     left('sign_in', '/nodes');
     back('three');
-    expect(await screen.findByRole('alert')).toHaveTextContent('NeroID did not confirm the sign-in');
+    expect(await screen.findByRole('alert')).toHaveTextContent("NeroID didn't confirm the sign-in");
   });
 
   it('goes through the second step of NeroNet', async () => {
@@ -292,7 +292,7 @@ describe('coming back from NeroID', () => {
     answers['/auth/mfa/verify'] = { body: { token: 'session', user: USER } };
     left('sign_in', '/nodes');
     back('four');
-    await userEvent.type(await screen.findByLabelText(/App code/), '123456{Enter}');
+    await userEvent.type(await screen.findByLabelText(/Verification code/), '123456{Enter}');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
     expect(bodies('/auth/mfa/verify')).toEqual([{ mfa_token: 'm1', code: '123456' }]);
   });
@@ -301,7 +301,7 @@ describe('coming back from NeroID', () => {
     // What the refused renewal notes: browserSession.test.ts.
     setArrival({ problem: 'provider_session_over' });
     open(LOGIN_PATH);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your sign-in with NeroID has ended');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your NeroID session has ended');
   });
 });
 
@@ -315,7 +315,7 @@ describe('connecting an account', () => {
     expect(screen.getByText(/you sign in with NeroID only/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.type(screen.getByLabelText(/Your NeroNet password/), 'mine');
-    await userEvent.click(screen.getByRole('button', { name: 'Go on to NeroID' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to NeroID' }));
     await waitFor(() => expect(browser.go).toHaveBeenCalledWith(NEROID));
     expect(bodies('/shared-sign-in/account/connect')).toEqual([{ current_password: 'mine' }]);
     expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'connect', next: ROUTES.me });

@@ -6,11 +6,12 @@ import it_ from '../i18n/locales/it/portal.json';
 /**
  * A member is not an administrator. These words describe how the network works
  * and mean nothing to someone adding a phone, so they stay out of every string a
- * member reads. The advanced keys are for the few people who need them (a
+ * member reads. Gateway, exit node and VPN are the exception: they are the
+ * standard names, and the same on every page. The advanced keys are for the few people who need them (a
  * network that blocks VPNs) and sit behind a closed section.
  */
 const FORBIDDEN =
-  /\b(keys?|chiav[ei]|cidr|endpoint|handshake|gateway|wstunnel|powershell|port|porta|exit|uscit[ae]|nodo|nodi|nodes?|tunnels?|vpns?|access codes?|codice di accesso|codici di accesso)\b/i;
+  /\b(keys?|chiav[ei]|cidr|endpoint|handshake|wstunnel|powershell|port|porta|tunnels?|access codes?|codice di accesso|codici di accesso)\b/i;
 
 /** In English the real setting is called "Exclude private IPs" and the person has to find it by that name. */
 const RAW_SETTING = /exclude private ips/i;

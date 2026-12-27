@@ -14,7 +14,7 @@ import { RequireAuth } from './RequireAuth';
 // A session that ends by itself is said on the sign-in page, and the page that was asked for comes back.
 
 const USER = { id: 'u1', username: 'anna', role: 'admin' };
-const LINE = 'Session over. Sign in again.';
+const LINE = 'Session expired. Sign in again.';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

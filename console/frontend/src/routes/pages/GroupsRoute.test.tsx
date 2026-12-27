@@ -121,7 +121,7 @@ describe('the groups page', () => {
     expect(screen.queryByRole('button', { name: /Take|Add|Delete|Rename|Create/ })).toBeNull();
   });
 
-  it('makes a group with the people and devices chosen', async () => {
+  it('makes a group with the people and devices selected', async () => {
     groups = [];
     renderPage();
     const user = userEvent.setup();
@@ -130,7 +130,7 @@ describe('the groups page', () => {
     const save = within(dialog).getByRole('button', { name: 'Create' });
     expect(save).toBeDisabled();
     await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), ' Family ');
-    await user.click(await within(dialog).findByRole('checkbox', { name: 'bruno (person)' }));
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'bruno (user)' }));
     await user.click(await within(dialog).findByRole('checkbox', { name: 'tv (device)' }));
     await user.click(save);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -148,8 +148,8 @@ describe('the groups page', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add to Family' }));
     const dialog = await screen.findByRole('dialog');
-    const bruno = await within(dialog).findByRole('checkbox', { name: 'bruno (person)' });
-    expect(within(dialog).queryByRole('checkbox', { name: 'anna (person)' })).toBeNull();
+    const bruno = await within(dialog).findByRole('checkbox', { name: 'bruno (user)' });
+    expect(within(dialog).queryByRole('checkbox', { name: 'anna (user)' })).toBeNull();
     await user.click(bruno);
     expect(await within(dialog).findByText('phone')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Add' }));
@@ -163,12 +163,12 @@ describe('the groups page', () => {
   it('says what somebody taken out reaches, and why a change was refused', async () => {
     renderPage();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Take anna out of Family' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove anna from Family' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('nas')).toBeInTheDocument();
     refuse = { status: 404, body: { error: 'x', code: 'no_such_member' } };
-    await user.click(within(dialog).getByRole('button', { name: 'Take out' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('They are not in the group any more.');
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("They're no longer in the group.");
     expect(changes()).toEqual([{ method: 'DELETE', path: '/groups/agr-1/members/m-1', body: undefined }]);
   });
 
@@ -176,8 +176,8 @@ describe('the groups page', () => {
     groups = [family({ uses: unused })];
     renderPage();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Take tv out of Family' }));
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take out' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove tv from Family' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sent.map((s) => s.path)).toEqual(['/groups/agr-1/members/m-2']);
   });
@@ -227,8 +227,8 @@ describe('the groups page', () => {
       connection = connected;
       groups = [empty, family({ id: 'agr-2', name: 'Full' })];
       const { unmount } = renderPage('admin', 'super-admin');
-      expect(await screen.findByRole('button', { name: /^Fill from NeroID ?: Family/ })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^Fill from NeroID ?: Full/ })).toBeNull();
+      expect(await screen.findByRole('button', { name: /^Sync from NeroID ?: Family/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Sync from NeroID ?: Full/ })).toBeNull();
       unmount();
       renderPage('admin');
       await screen.findByTestId('group-agr-1');
@@ -240,16 +240,16 @@ describe('the groups page', () => {
       groups = [empty];
       const { container } = renderPage('admin', 'super-admin');
       const user = userEvent.setup();
-      await user.click(await screen.findByRole('button', { name: /^Fill from NeroID ?: Family/ }));
+      await user.click(await screen.findByRole('button', { name: /^Sync from NeroID ?: Family/ }));
       const dialog = await screen.findByRole('dialog');
-      expect(dialog).toHaveTextContent('never let your own way in depend on it');
-      await user.click(within(dialog).getByRole('textbox', { name: /^Name of the key/ }));
+      expect(dialog).toHaveTextContent('never let your own access depend on it');
+      await user.click(within(dialog).getByRole('textbox', { name: /^Role name in NeroID/ }));
       await user.paste('nero_neronet_open_photos@id.test');
       await user.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
       await expectNoAxeViolations(container);
       refuse = { status: 409, body: { error: 'x', code: 'provider_group_taken' } };
-      await user.click(within(dialog).getByRole('button', { name: 'Fill from NeroID' }));
-      expect(await within(dialog).findByText(/Another group is filled from that key/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'Sync from NeroID' }));
+      expect(await within(dialog).findByText(/Another group is already synced from that role/)).toBeInTheDocument();
       expect(sent.at(-1)).toEqual({
         method: 'PUT',
         path: '/shared-sign-in/groups/agr-1',
@@ -261,11 +261,11 @@ describe('the groups page', () => {
       groups = [family({ provider: provider('silent') })];
       renderPage('admin', 'super-admin');
       const card = await screen.findByTestId('group-agr-1');
-      expect(card).toHaveTextContent('Filled from NeroID: photos');
-      expect(card).toHaveTextContent(/NeroID has not said who has the key since .*\d{2}:\d{2}/);
+      expect(card).toHaveTextContent('Synced from NeroID: photos');
+      expect(card).toHaveTextContent(/NeroID hasn't said who has the role since .*\d{2}:\d{2}/);
       expect(within(card).queryByRole('button', { name: /Take|Add/ })).toBeNull();
       const user = userEvent.setup();
-      await user.click(within(card).getByRole('button', { name: /^No longer from NeroID ?: Family/ }));
+      await user.click(within(card).getByRole('button', { name: /^Stop syncing ?: Family/ }));
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Empty the group' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
