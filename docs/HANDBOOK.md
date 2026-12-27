@@ -65,6 +65,10 @@ the system). With it on:
   ([ADR 0050](adr/0050-hybrid-post-quantum-handshake.md));
 - without the control plane a node goes on with its last netmap, and drops every peer once that is too old.
 
+A visitor can get a pass, a WireGuard profile that reaches a few services until a time
+([ADR 0090](adr/0090-a-pass-for-a-visitor.md)), and an access can have hours
+([ADR 0091](adr/0091-hours-of-an-access.md)). Nodes hold to both ends by their own clock. Not yet tried on a real phone.
+
 ### 2.1 Components
 
 ```

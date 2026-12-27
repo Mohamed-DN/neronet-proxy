@@ -47,6 +47,9 @@ Implemented behavior:
 - **Node identity.** Registration requires proof of possession of the node's X25519
   key. After enrolment, which needs the fleet token or a single-use pre-auth key, each
   node authenticates with its own credential. A revoked key cannot register again.
+- **Passes and hours.** A visitor reaches a few chosen services until a time with the WireGuard app
+  ([ADR 0090](docs/adr/0090-a-pass-for-a-visitor.md)), and an access can hold at some hours only
+  ([ADR 0091](docs/adr/0091-hours-of-an-access.md)). Not yet tried on a real iPhone or Android phone.
 - **Node proxies.** A node runs a local SOCKS5 and HTTP CONNECT proxy with optional
   authentication. It answers success only once the outbound connection is established,
   resolves names over DNS-over-HTTPS and refuses private address ranges.

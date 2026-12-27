@@ -492,6 +492,24 @@ is made from the name you give the service, and you can write another.
   after a change. A web page opened by name still
   shows the browser's warning when its certificate is for another name, unless it opens over https as below.
 
+#### Hours of an access
+
+An access can hold only on chosen days and hours, for example the office computer from Monday to Friday, 9 to 17
+([ADR 0091](../adr/0091-hours-of-an-access.md)). When you give an access, or approve a request, choose **On days and hours**
+under **When**, then the **Days**, **From** and **To**. Choose nothing and it holds always.
+
+- The clock of the place where you are when you give it counts, also across the change to summer time.
+- A "To" before "From" goes over midnight and belongs to the day it began: Sunday 22:00 to 06:00 ends on Monday morning. When
+  both are the same, it is a whole day from that time.
+- The end date stays, and goes on counting.
+- Outside the hours nobody gets in by that access, also in an open network. Whoever has another access without hours still gets
+  in. The list shows **Closed now**.
+- The person reads in **My devices** when it is open, for example "Open Mon-Fri 9:00-17:00", and not that they have no access.
+- At the closing hour open connections stop too, within seconds.
+- **While the server is off**, devices still close at the right hour, by their own clock. Opening again needs the server. This
+  holds for devices updated to this version, including the gateway of phones with the WireGuard app: an older one keeps the
+  access open until it hears from the server again, or for a day at most.
+
 #### Web pages over https
 
 One device can open the web pages of its services, and of the things in its home network, with the padlock and without
@@ -641,6 +659,40 @@ that one computer: the address of another machine of the home, such as a NAS, cl
 write the network itself, at its real size: with a `/16` in place of a `/24` the node does not know
 the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
 server does all that for you.
+
+### A pass for a visitor
+
+A visitor wants to print, or to look at the photos of a party for a week. With a **pass** they need no account
+([ADR 0090](../adr/0090-a-pass-for-a-visitor.md)). An owner or an administrator makes it.
+
+1. Under **Devices** press **New pass**. Write a name, tick 1 to 20 services and choose **Until**: from 3 hours to a week, or
+   another date, from 15 minutes to 30 days.
+2. Press **Create**. **The code is shown only once.**
+3. The visitor installs the free app "WireGuard", presses +, chooses the entry for a QR code and points the camera at the first
+   code.
+4. They switch the connection on and open the service: its address is below and, for web pages, a second code.
+
+**What it reaches.** Only the chosen services, also in an open network. Nothing reaches the visitor's phone. A rule that blocks
+always wins: if one closes a chosen service, the pass is not made. A whole home network and the screen of a computer cannot be
+given.
+
+The visitor opens services by address, not by name: the pass does not change the DNS of their phone. The padlock of
+[pages with https](#web-pages-over-https) belongs to the names, so they do not get it.
+
+**How it ends.** At its time, by itself. Before that, open the pass under **Devices** and use **Change the end** or **Take back**.
+It also ends when whoever made it does not run the network any more, and restoring a backup ends all passes. Nothing else about
+it changes: for other services, take it back and make a new one.
+
+**While the server is off** the pass still ends: the gateway of the phones knows the end. So the computer that phones go through
+has to be updated to this version, or the console does not make the pass. Making, taking back or changing a pass needs the
+server.
+
+To know:
+
+- Whoever has the code, or the profile, has the pass. It can be passed on.
+- At most 20 passes at a time.
+- With the [signed device list](#a-device-list-the-server-cannot-change) there are no passes.
+- It has not been tried with a real iPhone or Android phone yet.
 
 ### Decoys
 

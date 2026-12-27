@@ -512,6 +512,24 @@ che dai al servizio, e puoi scriverne un altro.
   aperta con il nome mostra ancora l'avviso del browser se il suo certificato è per un altro nome, a meno che si apra con
   https come spiegato sotto.
 
+#### Orari di un accesso
+
+Un accesso può valere solo in certi giorni e orari, per esempio il computer dell'ufficio dal lunedì al venerdì, dalle 9 alle 17
+([ADR 0091](../adr/0091-hours-of-an-access.md), in inglese). Quando dai un accesso, o accetti una richiesta, alla voce
+**Quando** scegli «In certi giorni e orari», poi i **Giorni**, **Dalle** e **Alle**. Se non scegli niente vale sempre.
+
+- Conta l'orologio del posto dove sei quando dai l'accesso, anche con il cambio dell'ora.
+- Se «Alle» viene prima di «Dalle», si va oltre la mezzanotte e vale il giorno di inizio: domenica 22:00-06:00 finisce lunedì
+  mattina. Se sono uguali, è un giorno intero a partire da quell'ora.
+- La scadenza resta e continua a valere.
+- Fuori orario non entra nessuno attraverso quell'accesso, anche in una rete aperta. Chi ha un altro accesso senza orari entra
+  lo stesso. L'elenco mostra «Ora chiuso».
+- La persona vede in **I miei dispositivi** quando è aperto, per esempio «Aperto lun-ven 9:00-17:00», e non «nessun accesso».
+- All'ora di chiusura si fermano anche i collegamenti già aperti, entro pochi secondi.
+- **Se il server è spento**, i dispositivi chiudono lo stesso all'ora giusta, con il loro orologio. Per riaprire serve il server.
+  Vale per i dispositivi aggiornati a questa versione, compreso il gateway dei telefoni con l'app WireGuard: uno vecchio tiene
+  aperto finché non risente il server, o per un giorno al massimo.
+
 #### Pagine web con https
 
 Un dispositivo può aprire le pagine web dei suoi servizi, e delle cose nella sua rete di casa, con il lucchetto e senza
@@ -666,6 +684,39 @@ aperto e che lì non c'è si chiude. Scrivi solo quel computer: l'indirizzo di u
 NAS, chiude i servizi di quella macchina. Poi scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
 l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
 del server fa tutto questo per te.
+
+### Un pass per un ospite
+
+Un ospite vuole stampare, o guardare le foto della festa per una settimana. Con un **pass** non gli serve un account
+([ADR 0090](../adr/0090-a-pass-for-a-visitor.md), in inglese). Lo crea un proprietario o un amministratore.
+
+1. In **Dispositivi** premi **Nuovo pass**. Scrivi un nome, spunta da 1 a 20 servizi e scegli **Fino a**: da 3 ore a una
+   settimana, oppure un'altra data, da 15 minuti a 30 giorni.
+2. Premi **Crea**. **Il codice si vede una volta sola.**
+3. L'ospite installa l'app gratuita «WireGuard», tocca +, sceglie il codice QR e inquadra il primo codice.
+4. Accende il collegamento e apre il servizio: sotto ci sono l'indirizzo e, per le pagine web, un secondo codice.
+
+**Che cosa raggiunge.** Solo i servizi scelti, anche in una rete aperta. Nessuno raggiunge il telefono dell'ospite. Una regola
+che blocca vince sempre: se una chiude un servizio scelto, il pass non viene creato. Una rete intera e lo schermo di un computer
+non si possono dare.
+
+L'ospite apre i servizi con l'indirizzo, non con il nome: il pass non cambia il DNS del suo telefono. Il lucchetto delle
+[pagine con https](#pagine-web-con-https) vale per i nomi, quindi per lui non c'è.
+
+**Come finisce.** Alla sua ora, da solo. Prima, nella pagina del pass in **Dispositivi**, puoi usare **Cambia la scadenza**
+o **Ritira**. Finisce anche se chi l'ha creato non gestisce più la rete, e il ripristino di una copia chiude tutti i pass.
+Non si cambia in altro: per altri servizi ritiralo e creane uno nuovo.
+
+**Se il server è spento**, il pass finisce lo stesso: il gateway dei telefoni conosce l'ora di fine. Perciò il computer da cui
+passano i telefoni deve essere aggiornato a questa versione, altrimenti la console non crea il pass. Per creare, ritirare o
+cambiare un pass serve il server.
+
+Da sapere:
+
+- Chi ha il codice, o il profilo, ha il pass. Si può passare ad altri.
+- Al massimo 20 pass alla volta.
+- Con la [lista firmata dei dispositivi](#un-elenco-dei-dispositivi-che-il-server-non-può-cambiare) non ci sono pass.
+- Non è ancora stato provato con un iPhone o un Android veri.
 
 ### Trappole
 
