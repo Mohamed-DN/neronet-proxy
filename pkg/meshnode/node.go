@@ -84,6 +84,10 @@ type Params struct {
 	// DoorSocket and DoorServices are the absolute paths of the socket of the https door on this computer and of the file
 	// with its pages (door.go). Both empty means there is none.
 	DoorSocket, DoorServices string
+	// EntranceSocket is the absolute path of a unix socket on which neronet-entrance on this computer brings visitors from
+	// the internet (entrance.go); empty means there is none. EntranceGroup is the group that may open it besides the node's
+	// own account.
+	EntranceSocket, EntranceGroup string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -559,7 +563,9 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			declared.Capabilities = append(declared.Capabilities, RouterPortCapability)
 		}
 		if p.DoorSocket != "" {
-			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
+			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability, DoorLinksCapability)
+		} else if p.EntranceSocket != "" { // never both (UseEntrance)
+			declared.Capabilities = append(declared.Capabilities, WebEntranceCapability)
 		}
 	}
 	storage := p.listenForStorage(ctx)
@@ -1318,6 +1324,8 @@ func (p Params) operatorOptions() dataplaneOptions {
 		WhoisSocket:     p.WhoisSocket,
 		DoorSocket:      p.DoorSocket,
 		DoorServices:    p.DoorServices,
+		EntranceSocket:  p.EntranceSocket,
+		EntranceGroup:   p.EntranceGroup,
 		WhoisGroup:      p.WhoisGroup,
 		WhoisUID:        p.WhoisUID,
 		NoEndpoints:     p.NoEndpoints,

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
@@ -29,6 +30,9 @@ import (
 // HTTPSDoorCapability tells the control plane that this node has a door.
 const HTTPSDoorCapability = "https-door-v1"
 
+// DoorLinksCapability tells it that the door opens pages to who comes through an entrance with a link (ADR 0092).
+const DoorLinksCapability = "door-links-v1"
+
 // doorway holds what the node knows of its door. Nil on a node without one.
 type doorway struct {
 	// socket is where the door takes connections, list the file it reads its pages from.
@@ -46,10 +50,16 @@ type doorway struct {
 	name    string            // the certificate is for
 	pages   []string          // ids of the document
 	left    map[string]string // those of them that the door never hears of, and the state they have
+	links   []control.DoorLink
+	// linked are the pages with a link that has not ended, opens the ids of those links.
+	linked, opens map[string]bool
 }
 
 // maxDoorPages is as many as a node reports on.
 const maxDoorPages = 256
+
+// maxDoorLinks is as many as the contract allows.
+const maxDoorLinks = 256
 
 func newDoorway(socket, list string, policy *acl.NetstackFilter, whois *whoisState) (*doorway, error) {
 	if socket == "" && list == "" {
@@ -62,17 +72,27 @@ func newDoorway(socket, list string, policy *acl.NetstackFilter, whois *whoisSta
 }
 
 // may asks the policy of this node about the program behind a page. A device that is nobody, because its key was revoked or
-// the gateway in front of it is gone, opens none.
-func (w *doorway) may(from netip.Addr, page dataplane.ServiceAddress) bool {
-	return w.whois.device(from) != "" && w.policy.PortCanBeOpenedBy(from.AsSlice(), acl.ProtocolTCP, page.Node.Port())
+// the gateway in front of it is gone, opens none. An entrance opens those alone that have a link.
+func (w *doorway) may(from netip.Addr, page dataplane.ServiceAddress, entrance bool) bool {
+	return w.whois.device(from) != "" && w.policy.PortCanBeOpenedBy(from.AsSlice(), acl.ProtocolTCP, page.Node.Port()) &&
+		(!entrance || w.hasLink(page.Page))
 }
 
-func (w *doorway) bring(ctx context.Context, from netip.Addr, page string, plain bool) (net.Conn, error) {
-	device := w.whois.device(from)
+func (w *doorway) hasLink(page string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.linked[page]
+}
+
+func (w *doorway) bring(ctx context.Context, v dataplane.PageVisit) (net.Conn, error) {
+	device := w.whois.device(v.From)
 	if device == "" {
 		return nil, errors.New("nobody has this address")
 	}
-	line, err := json.Marshal(door.Visit{Service: page, Device: device, From: from, Plain: plain})
+	if v.Entrance {
+		device = "" // the entrance is not who comes. A door from before links refuses this.
+	}
+	line, err := json.Marshal(door.Visit{Service: v.Page, Device: device, From: v.From, Plain: v.Plain, Entrance: v.Entrance})
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +214,57 @@ func (w *doorway) request() *control.DoorRequest {
 		Signature: base64.StdEncoding.EncodeToString(said.Signature), InUse: said.InUse}
 }
 
+// writeLinks gives the door the links that have not ended by this time, which is better than the door's own clock where that
+// starts in the past. It says whether a page has got its first one or lost its last.
+func (w *doorway) writeLinks(now time.Time) (changed bool, err error) {
+	w.mu.Lock()
+	links := w.links
+	w.mu.Unlock()
+	list, linked, opens := []door.Link{}, map[string]bool{}, map[string]bool{}
+	for _, l := range links {
+		end, err := time.Parse(time.RFC3339, l.EndsAt)
+		if err != nil || !now.Before(end) {
+			continue
+		}
+		list = append(list, door.Link{ID: l.ID, Service: l.ServiceID, Name: l.Name, SecretSHA256: l.SecretSHA256, EndsAt: end.UTC()})
+		linked[l.ServiceID], opens[l.ID] = true, true
+	}
+	raw, err := json.MarshalIndent(list, "", " ")
+	if err != nil {
+		return false, err
+	}
+	w.mu.Lock()
+	changed = !maps.Equal(linked, w.linked)
+	w.linked, w.opens = linked, opens
+	w.mu.Unlock()
+	return changed, w.put(filepath.Join(filepath.Dir(w.list), door.LinksFile), raw)
+}
+
+// linkUses asks the door when the links were last used. Only those of the list count, whatever it says.
+func (w *doorway) linkUses() []control.LinkUse {
+	w.mu.Lock()
+	opens := w.opens
+	w.mu.Unlock()
+	if len(opens) == 0 {
+		return nil
+	}
+	var said []door.LinkUse
+	if err := w.ask(door.Visit{Uses: true}, &said); err != nil {
+		return nil // also a door from before links
+	}
+	last := map[string]time.Time{}
+	for _, u := range said {
+		if y := u.At.UTC().Year(); opens[u.ID] && u.At.After(last[u.ID]) && y >= 2000 && y < 9999 {
+			last[u.ID] = u.At
+		}
+	}
+	out := make([]control.LinkUse, 0, len(last))
+	for _, id := range slices.Sorted(maps.Keys(last)) {
+		out = append(out, control.LinkUse{ID: id, At: last[id].UTC().Truncate(time.Minute).Format(time.RFC3339)})
+	}
+	return out
+}
+
 // states asks the door how its pages are doing. Only those of the list count, whatever it says.
 func (w *doorway) states() []control.DoorPageState {
 	w.mu.Lock()
@@ -255,6 +326,7 @@ func (w *doorway) ask(what door.Visit, answer any) error {
 
 // installPages tells the door what it serves. Callers hold applyMu.
 func (m *netmapManager) installPages(doc *control.NetmapResponse) {
+	m.noteLinks(doc)
 	if m.door == nil {
 		return
 	}
@@ -268,6 +340,60 @@ func (m *netmapManager) installPages(doc *control.NetmapResponse) {
 	}
 	if err := m.door.write(pages); err != nil {
 		log.Printf("[SOVEREIGN-NODE] Door: its list of pages could not be written: %v", err)
+	}
+}
+
+// noteLinks takes the links and the entrances of a document. The old entrances stay ones beside the new until the policy of
+// the document is in force (settleEntrances): the one before may still let them in. Callers hold applyMu.
+func (m *netmapManager) noteLinks(doc *control.NetmapResponse) {
+	var links []control.DoorLink
+	if doc != nil {
+		links = doc.Self.DoorLinks
+		m.setEntrances(append(entrancesOf(doc), m.entrances...))
+	}
+	if m.door != nil {
+		m.door.mu.Lock()
+		m.door.links = links[:min(len(links), maxDoorLinks)]
+		m.door.mu.Unlock()
+	}
+	if doc == nil {
+		m.judgeLinks(time.Now())
+	}
+}
+
+// settleEntrances leaves only the entrances of the document in force. Callers hold applyMu.
+func (m *netmapManager) settleEntrances(doc *control.NetmapResponse) {
+	m.entrances = entrancesOf(doc)
+	m.setEntrances(m.entrances)
+}
+
+func (m *netmapManager) setEntrances(from []netip.Addr) {
+	if m.dev != nil {
+		m.dev.SetEntrances(from)
+	}
+}
+
+func entrancesOf(doc *control.NetmapResponse) []netip.Addr {
+	var out []netip.Addr
+	for _, raw := range doc.Self.DoorEntrances {
+		if a, err := netip.ParseAddr(raw); err == nil {
+			out = append(out, a.Unmap())
+		}
+	}
+	return out
+}
+
+// judgeLinks tells the door which links hold at this time. Callers hold applyMu.
+func (m *netmapManager) judgeLinks(now time.Time) {
+	if m.door == nil {
+		return
+	}
+	changed, err := m.door.writeLinks(now)
+	if err != nil {
+		log.Printf("[SOVEREIGN-NODE] Door: its list of links could not be written: %v", err)
+	}
+	if changed && m.judgePages != nil {
+		m.judgePages()
 	}
 }
 

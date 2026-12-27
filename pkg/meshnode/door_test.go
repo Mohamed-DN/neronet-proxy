@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/control"
@@ -85,7 +86,7 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 		page := func(port uint16) dataplane.ServiceAddress {
 			return dataplane.ServiceAddress{Page: "svc-1", Node: netip.AddrPortFrom(netip.MustParseAddr("100.64.0.2"), port)}
 		}
-		if !w.may(phone, page(2342)) || w.may(phone, page(80)) || w.may(other, page(2342)) {
+		if !w.may(phone, page(2342), false) || w.may(phone, page(80), false) || w.may(other, page(2342), false) {
 			t.Error("the wrong ones may come in")
 		}
 		l, err := net.Listen("unix", socket)
@@ -93,7 +94,7 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = l.Close() }()
-		c, err := w.bring(context.Background(), phone, "svc-1", true)
+		c, err := w.bring(context.Background(), dataplane.PageVisit{From: phone, Page: "svc-1", Plain: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,10 +110,10 @@ func TestTheDoorOfThisComputer(t *testing.T) {
 			t.Errorf("the door is told %s", line)
 		}
 		whois.publish(nil, nil)
-		if w.may(phone, page(2342)) {
+		if w.may(phone, page(2342), false) {
 			t.Error("a device that is gone may come in")
 		}
-		if _, err := w.bring(context.Background(), phone, "svc-1", false); err == nil {
+		if _, err := w.bring(context.Background(), dataplane.PageVisit{From: phone, Page: "svc-1"}); err == nil {
 			t.Error("a device that is gone was brought")
 		}
 	})
@@ -282,5 +283,85 @@ func TestTheNodeCarriesTheRequestAndTheCertificateOfItsDoor(t *testing.T) {
 	says.Store(nil)
 	if got := w.request(); got != nil {
 		t.Errorf("a door that asks for nothing asks for %+v", got)
+	}
+}
+
+func TestAnEntranceOpensWhatHasALink(t *testing.T) {
+	dir := t.TempDir()
+	policy, whois := acl.NewNetstackFilter(), newWhoisState()
+	w, err := newDoorway(filepath.Join(dir, "door.sock"), filepath.Join(dir, "pages.json"), policy, whois)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := netip.MustParseAddr("100.64.0.9")
+	policy.UpdatePolicy(&acl.CompiledPeerPolicy{NodeID: "nas", OverlayIPv4: net.ParseIP("100.64.0.2"), Epoch: 1, InboundRules: []acl.CompiledFilterRule{{
+		AllowedPeerVIP: net.IP(server.AsSlice()), Protocol: acl.ProtocolTCP, PortRanges: []acl.PortRange{{Start: 2342, End: 2342}}, Action: acl.ActionAccept}}})
+	whois.publish([]whoisDevice{{NodeID: "node-server", Addresses: []string{server.String()}}}, nil)
+	page := dataplane.ServiceAddress{Page: "svc-1", Node: netip.MustParseAddrPort("100.64.0.2:2342")}
+	other := page
+	other.Page = "svc-2"
+	now := time.Now().Truncate(time.Second)
+	link := control.DoorLink{ID: "l1", ServiceID: "svc-1", Name: "photos.home.example.org", SecretSHA256: strings.Repeat("0a", 32), EndsAt: now.Add(time.Hour).UTC().Format(time.RFC3339)}
+	bad := link
+	bad.ID, bad.EndsAt = "l2", "tomorrow"
+	written := func() string {
+		raw, err := os.ReadFile(filepath.Join(dir, door.LinksFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	if w.may(server, page, true) {
+		t.Error("an entrance opens a page that has no link")
+	}
+	w.links = []control.DoorLink{link, bad}
+	if changed, err := w.writeLinks(now); err != nil || !changed {
+		t.Fatalf("%v %v", changed, err)
+	}
+	var got []door.Link
+	if json.Unmarshal([]byte(written()), &got) != nil || len(got) != 1 || got[0].Service != "svc-1" || !got[0].EndsAt.Equal(now.Add(time.Hour)) {
+		t.Errorf("the door is told %s", written())
+	}
+	if !w.may(server, page, true) || w.may(server, other, true) {
+		t.Error("the wrong pages are open")
+	}
+	if changed, _ := w.writeLinks(now); changed {
+		t.Error("the same links are a change")
+	}
+
+	l, err := net.Listen("unix", w.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	told := make(chan string, 4)
+	at := now.Add(-90 * time.Second)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(c).ReadString('\n')
+			told <- line
+			_ = json.NewEncoder(c).Encode([]door.LinkUse{{ID: "l1", At: at.Add(-time.Hour)}, {ID: "l1", At: at}, {ID: "stranger", At: at}, {ID: "l2", At: at}})
+			_ = c.Close()
+		}
+	}()
+	c, err := w.bring(context.Background(), dataplane.PageVisit{From: server, Page: "svc-1", Entrance: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = c.Close()
+	if line := <-told; line != `{"service":"svc-1","device":"","from":"100.64.0.9","entrance":true}`+"\n" {
+		t.Errorf("the door is told %s", line)
+	}
+	want := []control.LinkUse{{ID: "l1", At: at.UTC().Truncate(time.Minute).Format(time.RFC3339)}}
+	if got := w.linkUses(); !slices.Equal(got, want) {
+		t.Errorf("uses %v, want %v", got, want)
+	}
+
+	if changed, _ := w.writeLinks(now.Add(time.Hour)); !changed || written() != "[]\n" || w.may(server, page, true) || w.linkUses() != nil {
+		t.Errorf("after its end the link is there: %s", written())
 	}
 }

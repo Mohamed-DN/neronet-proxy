@@ -216,6 +216,8 @@ func (m *netmapManager) EnforceEnds() time.Duration {
 		return math.MaxInt64
 	}
 	now := m.passTime(m.passes)
+	m.judgeLinks(now)
+	m.entrance.settle()
 	ended, next := m.passes.ended(now)
 	if ended != m.ended {
 		if err := m.install(m.membership.admit(m.passes.withoutEnded(now)), m.revokedKeys()); err != nil {

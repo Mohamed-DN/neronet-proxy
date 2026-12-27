@@ -51,8 +51,10 @@ type dataplaneOptions struct {
 	WhoisSocket string
 	// DoorSocket and DoorServices lead to the https door of this computer (door.go).
 	DoorSocket, DoorServices string
-	WhoisGroup               string
-	WhoisUID                 int
+	// EntranceSocket and EntranceGroup are for the entrance of this computer (entrance.go).
+	EntranceSocket, EntranceGroup string
+	WhoisGroup                    string
+	WhoisUID                      int
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
@@ -313,6 +315,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		// Its pages stay closed. The mesh goes on.
 		log.Printf("[SOVEREIGN-NODE] Door: %v", err)
 	}
+	if err := manager.UseEntrance(opts.EntranceSocket, opts.EntranceGroup, opts.DoorSocket != ""); err != nil {
+		log.Printf("[SOVEREIGN-NODE] Entrance: %v", err)
+	}
+	undo = append(undo, manager.entrance.close)
 	if !opts.MeshDNS {
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}
@@ -454,6 +460,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	return func() {
 		stopLoops()
+		manager.entrance.close()
 		stopVLESS()
 		pskManager.Stop()
 		if echo != nil {

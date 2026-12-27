@@ -144,6 +144,10 @@ type netmapManager struct {
 	setServices func(*dataplane.ServiceTable)
 	// door is the https door of this computer (door.go), nil without one. judgePages closes what may no longer be open.
 	door *doorway
+	// entrances are the devices from which nobody opens a page here without a link (door.go). Guarded by applyMu.
+	entrances []netip.Addr
+	// entrance takes visitors from the internet on this computer (entrance.go), nil without one. Set once, as door.
+	entrance *gate
 	// filter holds what the names outside the mesh meet here (namefilter.go), nil on a node that cannot filter. Set once,
 	// as lan.
 	filter     *nameFilter
@@ -631,6 +635,7 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 		return err
 	}
 	m.passes, m.ended = passes, ended
+	m.judgeLinks(m.passTime(passes))
 	m.Confirm(documentTime(netmap, fetchedAt))
 
 	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
@@ -686,6 +691,8 @@ func (m *netmapManager) install(netmap *control.NetmapResponse, revoked map[stri
 	// still move nothing, because this is the policy the filter enforces.
 	m.netfilter.SetIPv6(owners)
 	m.netfilter.UpdatePolicy(netmap.ACL)
+	m.settleEntrances(netmap)
+	m.entrance.set(netmap.Self.EntrancePages)
 	m.lan.add(netmap.Self.LANShares)
 
 	m.mu.Lock()
@@ -906,6 +913,7 @@ func (m *netmapManager) failClosedLocked() error {
 	// First, and also when the peers cannot be removed yet: a thing has no list of people without a document.
 	m.lan.keep(nil)
 	m.router.want(false)
+	m.entrance.set(nil)
 	m.installLAN(nil, nil, nil)
 	m.installServices(nil, nil)
 	if err := m.setPeers(nil); err != nil {
@@ -1447,6 +1455,7 @@ func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 		if m.door != nil {
 			request.DoorPages = m.door.states()
 			request.DoorRequest = m.door.request()
+			request.LinkUses = m.door.linkUses()
 		}
 	}
 }
