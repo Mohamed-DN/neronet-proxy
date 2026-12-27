@@ -16,3 +16,15 @@ END $$;
 DROP TRIGGER IF EXISTS nodes_entrance_leaves ON nodes;
 CREATE TRIGGER nodes_entrance_leaves BEFORE UPDATE OF organization_id ON nodes
     FOR EACH ROW WHEN (OLD.organization_id IS DISTINCT FROM NEW.organization_id) EXECUTE FUNCTION entrance_leaves();
+
+-- ADR 0095: a device that is deleted while it is hidden leaves no alert behind. AlertLog.keep forgets those of hidden devices, and
+-- could not tell any more that this one was.
+CREATE OR REPLACE FUNCTION forget_alerts_of_hidden() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM alert_log WHERE node_id = OLD.id AND EXISTS (
+        SELECT 1 FROM compartments h WHERE h.is_hidden
+           AND h.id = COALESCE(OLD.compartment_id, 'cmp-' || COALESCE(OLD.organization_id, 'org-default')));
+    RETURN OLD;
+END $$;
+DROP TRIGGER IF EXISTS nodes_alerts_of_hidden ON nodes;
+CREATE TRIGGER nodes_alerts_of_hidden BEFORE DELETE ON nodes FOR EACH ROW EXECUTE FUNCTION forget_alerts_of_hidden();

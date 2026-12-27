@@ -1495,10 +1495,10 @@ components:
   schemas:
     LoggedAlert:
       type: object
-      required: [kind, since]
+      required: [kind]
       properties:
         kind: { type: string }
-        since: { type: string, format: date-time }
+        since: { type: string, format: date-time, description: "Missing in `now` for a silent device while the past of the devices is turned off" }
         ended_at: { type: string, format: date-time }
         count: { type: integer }
         name: { type: string }

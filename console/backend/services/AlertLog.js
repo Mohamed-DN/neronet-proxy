@@ -18,6 +18,9 @@ const SAME_MINUTES = 60;
 /** The device of a row is in a hidden group. */
 const HIDDEN = `EXISTS (SELECT 1 FROM nodes n WHERE n.id = l.node_id AND NOT (${AlertService.visible}))`;
 
+/** What there is now, without what only the person of a hidden device is told (own-device). */
+const SHOWN_NOW = `SELECT l.* FROM (${AlertService.OPEN}) l WHERE NOT ${HIDDEN}`;
+
 /** Writes down what began and what is over. Safe from every instance at once. */
 async function keep({ settled = true } = {}) {
   if (!isPostgres()) return;
@@ -26,7 +29,7 @@ async function keep({ settled = true } = {}) {
   await pool.query(
     `DELETE FROM alert_log l WHERE l.ended_at < NOW() - INTERVAL '${KEEP_DAYS} days' OR (l.node_id IS NOT NULL AND ${HIDDEN})`
   );
-  const { rows: open } = await pool.query(AlertService.OPEN, [settled, AlertService.EXIT_ROLES]);
+  const { rows: open } = await pool.query(SHOWN_NOW, [settled, AlertService.EXIT_ROLES]);
   const subjects = open.map((o) => o.subject);
   await pool.query(
     `UPDATE alert_log l SET ended_at = NOW()
@@ -101,7 +104,7 @@ async function read(userId, organizationId) {
 
   const { rows: open } = await pool.query(
     `SELECT o.*, COALESCE(l.began_at, NOW()) AS since
-       FROM (${AlertService.OPEN}) o LEFT JOIN alert_log l ON l.subject = o.subject AND l.ended_at IS NULL`,
+       FROM (${SHOWN_NOW}) o LEFT JOIN alert_log l ON l.subject = o.subject AND l.ended_at IS NULL`,
     [await AlertService.silenceIsKnown(), AlertService.EXIT_ROLES]
   );
   // When a device did not answer is the past of a device, which can be turned off (ADR 0094).
@@ -125,11 +128,13 @@ async function read(userId, organizationId) {
     now: [...together.values()]
       .map((of) => ({
         kind: of[0].kind,
-        since: new Date(Math.min(...of.map((f) => f.since))),
+        ...((showsPast || !of[0].kind.startsWith('silent')) && {
+          since: new Date(Math.min(...of.map((f) => f.since)))
+        }),
         count: of.length,
         ...place(of[0])
       }))
-      .sort((a, b) => b.since - a.since),
+      .sort((a, b) => (b.since ?? 0) - (a.since ?? 0)),
     past: past.map((f) => ({ kind: f.kind, since: f.began_at, ended_at: f.ended_at, ...place(f) }))
   };
 }

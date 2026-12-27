@@ -183,6 +183,48 @@ describe('the page of the alerts', () => {
     assert.deepStrictEqual((await seen('admin')).past, ['request -', 'device -']);
   });
 
+  it('forgets a device that is hidden and deleted at once, and keeps the lines of any other', async () => {
+    const add = (id) =>
+      pool.query(
+        `INSERT INTO nodes (id, user_id, name, public_key, organization_id, overlay_ipv4, overlay_ipv6, last_heartbeat)
+         VALUES ($1, 'usr-log-owner', $1, $2, '${ORG}', '100.90.1.9', 'fd90::1:9', NOW())`,
+        [id, crypto.randomBytes(32).toString('hex')]
+      );
+    for (const [id, group] of [
+      ['log-secret', 'cmp-log'],
+      ['log-plain', null]
+    ]) {
+      await add(id);
+      await hold(id);
+      await AlertLog.keep();
+      await pool.query('UPDATE nodes SET compartment_id = $2 WHERE id = $1', [id, group]);
+      await pool.query('DELETE FROM nodes WHERE id = $1', [id]);
+    }
+    await AlertLog.keep();
+    assert.deepStrictEqual((await seen('admin')).past, ['device -']);
+    const { rows } = await pool.query('SELECT node_id FROM alert_log');
+    assert.deepStrictEqual(rows, [{ node_id: 'log-plain' }]);
+  });
+
+  it('shows a person their own new device, and no line while it is hidden, though that rings', async () => {
+    await pool.query(
+      `INSERT INTO own_devices (node_id, user_id, public_key_hex, by_administrator)
+       SELECT id, 'usr-log-admin', public_key, FALSE FROM nodes WHERE id = 'log-nas'`
+    );
+    try {
+      assert.deepStrictEqual((await seen('admin')).now, ['own-device log-nas 1']);
+      assert.deepStrictEqual((await seen('owner')).now, []);
+      await pool.query("UPDATE nodes SET compartment_id = 'cmp-log' WHERE id = 'log-nas'");
+      await AlertLog.keep();
+      assert.deepStrictEqual(await seen('admin'), { now: [], past: [] });
+      assert.strictEqual((await pool.query('SELECT 1 FROM alert_log')).rowCount, 0);
+      const { rows } = await pool.query(AlertService.OPEN, [true, AlertService.EXIT_ROLES]);
+      assert.ok(rows.some((f) => f.kind === 'own-device'));
+    } finally {
+      await pool.query('DELETE FROM own_devices');
+    }
+  });
+
   it('leaves out when a device was silent while the past of the devices is off, and what was before', async (t) => {
     t.mock.method(AlertService, 'silenceIsKnown', async () => true);
     await silent('log-exit');
@@ -192,6 +234,14 @@ describe('the page of the alerts', () => {
       `INSERT INTO privacy_settings (show_past) VALUES (FALSE) ON CONFLICT (only_row) DO UPDATE SET show_past = FALSE`
     );
     assert.strictEqual((await seen('admin')).now.length, 2, 'what needs a hand now is said all the same');
+    const { body } = await get('admin');
+    assert.deepStrictEqual(
+      body.now.map((n) => [n.kind, 'since' in n]),
+      [
+        ['device', true],
+        ['silent', false]
+      ]
+    );
     await silent('log-exit', false);
     await hold('log-nas', false);
     await AlertLog.keep();

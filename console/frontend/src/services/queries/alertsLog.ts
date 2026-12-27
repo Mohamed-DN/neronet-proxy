@@ -6,7 +6,8 @@ import { queryKeys } from './keys';
 export interface LoggedAlert {
   /** One of the kinds in alertWords.js; a newer server may know more of them. */
   kind: string;
-  since: string;
+  /** Not of a silent device while “Past” is turned off. */
+  since?: string;
   ended_at?: string;
   count?: number;
   /** What it is about, where it still exists and is not hidden; with `target`, or not at all. */

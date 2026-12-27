@@ -49,7 +49,7 @@ function span(from: string | null, to: string | null) {
 
 function Alert({ alert }: { alert: LoggedAlert }) {
   const { t, i18n } = useTranslation('alerts');
-  const at = (when: string) => formatDateTime(i18n.language, when);
+  const at = (when?: string) => (when ? formatDateTime(i18n.language, when) : null);
   const kind = i18n.exists(`alerts:kinds.${alert.kind}`) ? alert.kind : 'other';
   const what = [t(`kinds.${kind}`), alert.name].filter(Boolean).join(': ');
   const title = (alert.count ?? 1) > 1 ? `${what} (${alert.count})` : what;
@@ -58,7 +58,11 @@ function Alert({ alert }: { alert: LoggedAlert }) {
   return (
     <Row
       title={<span className="whitespace-normal">{title}</span>}
-      meta={alert.ended_at ? span(at(alert.since), at(alert.ended_at)) : t('since', { date: at(alert.since) })}
+      meta={
+        alert.ended_at
+          ? span(at(alert.since), at(alert.ended_at))
+          : alert.since && t('since', { date: at(alert.since) })
+      }
       actions={
         to &&
         !alert.ended_at && (

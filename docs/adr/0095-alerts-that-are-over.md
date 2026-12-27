@@ -26,8 +26,10 @@ sees the line about themselves becoming an administrator, and who had their pass
 
 - The table holds no names. A name is looked up when somebody reads, for what still exists and is not hidden.
 - What is in a hidden group is neither in `now` nor in `past`, also if the device was hidden later. Within a minute its
-  lines are deleted, so they are gone when it is shown again.
-- That a device did not answer tells when it was off. While "Past" is turned off on the Privacy page those lines are not shown,
+  lines are deleted, so they are gone when it is shown again, and at once if it is deleted meanwhile. One alert rings all the same: that a
+  device of one's own was let in, to the person whose it is.
+- That a device did not answer tells when it was off. While "Past" is turned off on the Privacy page those lines are not shown, `now` says that
+  it is silent and not since when,
   and after it is turned on again only those that began since, as on the map.
 
 ## How much is kept

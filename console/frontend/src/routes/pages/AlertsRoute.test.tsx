@@ -67,8 +67,10 @@ describe('AlertsRoute', () => {
     expect(await screen.findByText('Nothing to do')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Last 7 days/ })).toBeNull();
     unmount();
-    show({ now: [], past: [] }, { past: false });
+    show({ now: [{ kind: 'silent', count: 1, name: 'nas' }], past: [] }, { past: false });
     expect(await screen.findByRole('button', { name: /Last 7 days/ })).toBeInTheDocument();
+    expect(await screen.findByText('Device not answering: nas')).toBeInTheDocument();
+    expect(screen.queryByText(/^Since/)).toBeNull();
   });
 
   it('tells whoever works in an organization that alerts them of nothing', async () => {
