@@ -232,6 +232,10 @@ node and restart it. After a move to another computer the guide has it switched 
 | Lift quarantine | `POST /api/nodes/{id}/action` `{"action":"lift_quarantine"}` | It comes back |
 | Revoke | `DELETE /api/nodes/{id}` | The key is revoked and delivered to every node; the node cannot register again with it |
 
+Whoever has a device that a person put in quarantine cannot add others, in any way, until an administrator lifts it.
+This includes an enrolment key used on several computers: the refusal shows only on the new computer. It does not apply
+to administrators, nor to a quarantine that NeroNet set by itself.
+
 `scripts/dev/scenarios/overlay.sh quarantine` and `revoke` show both on a running
 stack with real traffic.
 

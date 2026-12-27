@@ -238,6 +238,10 @@ oppure togli l'impostazione sul nodo e riavvialo. Dopo il passaggio a un altro c
 | Fine quarantena | `POST /api/nodes/{id}/action` `{"action":"lift_quarantine"}` | Rientra |
 | Revoca | `DELETE /api/nodes/{id}` | La chiave è revocata e comunicata a tutti i nodi; il nodo non può registrarsi di nuovo con essa |
 
+Chi ha un dispositivo messo in quarantena da una persona non può aggiungerne altri, in nessun modo, finché un
+amministratore non la toglie. Vale anche per una chiave di iscrizione usata su più computer: il rifiuto si vede solo sul
+computer nuovo. Non vale per gli amministratori, né per la quarantena decisa da NeroNet da solo.
+
 `scripts/dev/scenarios/overlay.sh quarantine` e `revoke` le mostrano su uno stack
 avviato, con traffico vero.
 
