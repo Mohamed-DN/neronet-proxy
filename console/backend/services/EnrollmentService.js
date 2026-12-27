@@ -27,7 +27,19 @@ async function transaction(operation) {
   return result;
 }
 
-async function authorizeOwner(client, ownerId, organizationId, { consoleActor = false } = {}) {
+// The provider clause of runs_organisation() (migration 146), for people of any role: members own keys too.
+async function refusedByProvider(client, userId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM users u JOIN organization_oidc_configs c ON c.id = u.oidc_idp_id AND c.strict
+      WHERE u.id = $1 AND u.role <> 'super-admin' AND u.provider_refused_at IS NOT NULL AND u.oidc_sub IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM memberships o
+                         WHERE o.user_id = u.id AND o.role = 'owner' AND o.organization_id = c.organization_id)`,
+    [userId]
+  );
+  return rowCount > 0;
+}
+
+async function authorizeOwner(client, ownerId, organizationId, { consoleActor = false, newDevice = true } = {}) {
   const organization = await client.query(
     // FOR UPDATE also excludes a new membership through its foreign key. An
     // absent legacy membership cannot become read-only after authorization but
@@ -44,6 +56,10 @@ async function authorizeOwner(client, ownerId, organizationId, { consoleActor = 
   );
   const user = result.rows[0];
   if (!user || user.status !== 'active') throw denied(403, 'Enrollment owner is not active');
+  // Only for a new device: a block at the provider does not remove the enrolled ones.
+  if (newDevice && (await refusedByProvider(client, ownerId))) {
+    throw denied(403, 'Enrollment owner has no access at the identity provider');
+  }
   const membership = await client.query(
     'SELECT role FROM memberships WHERE user_id = $1 AND organization_id = $2 FOR UPDATE',
     [ownerId, organizationId]
