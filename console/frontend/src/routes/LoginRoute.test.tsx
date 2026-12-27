@@ -174,7 +174,7 @@ describe('sign-in with MFA', () => {
     await user.type(await screen.findByLabelText(L('login.mfa.codeLabel')), '000000');
     await user.click(screen.getByRole('button', { name: L('login.mfa.submit') }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('login.mfa.failed', { ns: 'chrome' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Code is wrong. Try again.');
     expect(screen.queryByText('Invalid TOTP code')).not.toBeInTheDocument();
     expect(screen.getByLabelText(L('login.mfa.codeLabel'))).toBeInTheDocument();
     expect(readAccessToken()).toBeNull();
@@ -252,7 +252,7 @@ describe('sign-in errors in plain words', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Try again in 10 minutes.');
   });
 
-  it('says sign-in failed, not the raw server text, for a wrong password', async () => {
+  it('says the name or the password is wrong, not the raw server text', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -263,8 +263,29 @@ describe('sign-in errors in plain words', () => {
     renderLogin();
 
     await submitPassword();
-    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('login.failed', { ns: 'chrome' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Username or password is wrong. Try again.');
     expect(screen.queryByText('Invalid username or password')).not.toBeInTheDocument();
+  });
+});
+
+describe('a refusal that is not a wrong password', () => {
+  afterEach(() => {
+    clearSession();
+    vi.unstubAllGlobals();
+  });
+
+  it('does not say that the password is wrong', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/auth/login'
+          ? json({ error: 'Account is suspended or revoked' }, 403)
+          : json({ error: 'Missing token for refresh' }, 401)
+      ) as unknown as typeof fetch
+    );
+    renderLogin();
+    await submitPassword();
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('login.failed', { ns: 'chrome' }));
   });
 });
 

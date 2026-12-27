@@ -98,6 +98,7 @@
     "submit": "Sign in",
     "working": "Signing in",
     "failed": "Sign-in failed. Check your username and password and try again. If it keeps happening, tell an administrator.",
+    "wrong": "Username or password is wrong. Try again.",
     "mfa": {
       "prompt": "Type the 6-digit code from the app on your phone.",
       "codeLabel": "App code",
@@ -118,7 +119,8 @@
       "discardWarning": "Going back discards these codes. New ones will be made next time, and the ones shown here will not work.",
       "discardConfirm": "Discard the codes and go back",
       "enrolSubmit": "Confirm the code and sign in",
-      "failed": "That code did not work. Check the six digits and try again."
+      "failed": "That code did not work. Check the six digits and try again.",
+      "wrong": "Code is wrong. Try again."
     },
     "unreachable": "Cannot reach the server. Check your connection and try again."
   },

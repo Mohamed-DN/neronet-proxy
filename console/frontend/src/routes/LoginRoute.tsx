@@ -39,6 +39,10 @@ function plainError(err: unknown, fallback: string, t: (key: string) => string):
   return { message: fallback, detail: null };
 }
 
+/** The server looked at what was typed and said no: only then is it "wrong". */
+const wrongPassword = (err: unknown) => err instanceof ApiError && err.status === 401;
+const wrongCode = (err: unknown) => wrongPassword(err) && /^Invalid (TOTP|recovery) code$/.test((err as Error).message);
+
 function PlainErrorAlert({ error }: { error: PlainError }) {
   return (
     <p role="alert" className="rounded-control bg-danger-subtle p-3.5 text-body text-danger">
@@ -134,7 +138,7 @@ export default function LoginRoute() {
       } else if (err instanceof ApiError && ['use_shared_sign_in', 'blocked_there'].includes(err.code ?? '')) {
         setProblem(err.code);
       } else {
-        setError(plainError(err, t('login.failed'), t));
+        setError(plainError(err, t(wrongPassword(err) ? 'login.wrong' : 'login.failed'), t));
       }
     } finally {
       setSubmitting(false);
@@ -150,7 +154,7 @@ export default function LoginRoute() {
       const proof = useRecovery ? { recovery_code: code.trim() } : { code: code.replace(/\s+/g, '') };
       await completeMfaSignIn(mfa.token, proof);
     } catch (err) {
-      setError(plainError(err, t('login.mfa.failed'), t));
+      setError(plainError(err, t(wrongCode(err) ? 'login.mfa.wrong' : 'login.mfa.failed'), t));
     } finally {
       setSubmitting(false);
     }

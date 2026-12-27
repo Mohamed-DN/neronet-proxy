@@ -98,6 +98,7 @@
     "submit": "Entra",
     "working": "Accesso in corso",
     "failed": "Non sei entrato. Controlla nome utente e password e riprova. Se continua, avvisa un amministratore.",
+    "wrong": "Nome utente o password sbagliati. Riprova.",
     "mfa": {
       "prompt": "Scrivi il codice di 6 cifre dell'app sul telefono.",
       "codeLabel": "Codice dell'app",
@@ -118,7 +119,8 @@
       "discardWarning": "Tornando indietro questi codici vengono scartati. La prossima volta ne verranno creati di nuovi e quelli mostrati qui non funzioneranno.",
       "discardConfirm": "Scarta i codici e torna indietro",
       "enrolSubmit": "Conferma il codice ed entra",
-      "failed": "Il codice non funziona. Controlla le sei cifre e riprova."
+      "failed": "Il codice non funziona. Controlla le sei cifre e riprova.",
+      "wrong": "Codice sbagliato. Riprova."
     },
     "unreachable": "Impossibile raggiungere il server. Controlla la connessione e riprova."
   },
