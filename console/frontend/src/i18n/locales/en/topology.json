@@ -1,6 +1,7 @@
 {
   "title": "Map",
   "description": "Pick a device to see what it reaches, and by which way.",
+  "reach": "Gets through?",
   "searchPlaceholder": "Search by name, ID or network address…",
   "columns": {
     "node": "Device",

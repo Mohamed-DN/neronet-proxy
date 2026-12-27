@@ -1,8 +1,10 @@
-import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
-import { History, KeyRound, List, Lock, Network, Plus, Search, ShieldAlert } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { History, KeyRound, List, Lock, Network, Plus, Route, Search, ShieldAlert } from 'lucide-react';
 
+import AuthContext from '../../context/AuthContext';
+import { mayDecideAccess } from '../../services/roles';
 import { because, refusedSecret } from '../../services/because';
 import { PageFrame } from '../PageFrame';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
@@ -71,6 +73,9 @@ import { buildTransit, type StationStatusKind } from './transitModel';
 import { drawTransit } from './transitDrawing';
 import './TopologyRoute.css';
 import { Hint } from '../../ui/Hint';
+import type { ReachMark } from './mesh/Reach';
+
+const Reach = lazy(() => import('./mesh/Reach'));
 
 // Read only when somebody looks back (ADR 0091).
 const PastSign = lazy(() => import('./mesh/PastBar').then((module) => ({ default: module.PastSign })));
@@ -119,6 +124,21 @@ export function TopologyRoute() {
   const [statusFilter, setStatusFilter] = useState<StationStatusKind | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedLink, setSelectedLink] = useState<SelectedLink | null>(null);
+
+  // "Gets through?" (ADR 0090): the person and the service stand in the address, and what they concern on the map.
+  const [params, setParams] = useSearchParams();
+  const mayReach = mayDecideAccess(useContext(AuthContext)?.user ?? null);
+  const reachOpen = mayReach && (params.has('person') || params.has('service'));
+  const [reach, setReach] = useState<ReachMark | null>(null);
+  const toggleReach = () => {
+    const next = new URLSearchParams(params);
+    // The question is about now, so it leaves the past.
+    next.delete('at');
+    next.delete('service');
+    if (reachOpen && !isPast) next.delete('person');
+    else next.set('person', '');
+    setParams(next);
+  };
 
   const [linkActionError, setLinkActionError] = useState<string | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
@@ -353,8 +373,10 @@ export function TopologyRoute() {
               branches.flatMap((branch) => branch.stops.filter((s) => s.state === 'relayed').map((s) => s.node.id))
             )
           }
-        : undefined,
-    [selectedNodeId, branches, editor.active, t]
+        : reach && !selectedLink && !editor.active
+          ? { id: reach.from, stopped: new Set(reach.closed ? [reach.to] : []), stoppedLabel: t('route.stopped') }
+          : undefined,
+    [selectedNodeId, selectedLink, branches, reach, editor.active, t]
   );
   const isSelectedLink = (link: TopologyLink) =>
     Boolean(
@@ -435,7 +457,11 @@ export function TopologyRoute() {
     setLinkActionError(null);
     setLinkNotice(null);
   }, []);
-  const selectedWay = selectedLink ? wayId(selectedLink.source, selectedLink.target) : undefined;
+  const selectedWay = selectedLink
+    ? wayId(selectedLink.source, selectedLink.target)
+    : reach && !selectedNodeId
+      ? wayId(reach.from, reach.to)
+      : undefined;
   const openWay = (id: string) => {
     const link = links.find((candidate) => wayId(candidate.source, candidate.target) === id);
     if (link) selectLink(link);
@@ -721,6 +747,11 @@ export function TopologyRoute() {
               {!(topologyQuery.isSuccess && noNodesAtAll) && !editor.active && !isPast && <MapEditorBar api={editor} />}
               {!(topologyQuery.isSuccess && noNodesAtAll) && (
                 <>
+                  {mayReach && (
+                    <Button size="sm" icon={Route} aria-expanded={reachOpen && !isPast} onClick={toggleReach}>
+                      {t('reach')}
+                    </Button>
+                  )}
                   <Button
                     variant={viewMode === 'CANVAS' && !isPast ? 'primary' : 'secondary'}
                     size="sm"
@@ -794,6 +825,17 @@ export function TopologyRoute() {
             </div>
           }
         />
+
+        {reachOpen && !isPast && (
+          <Suspense fallback={<Skeleton lines={3} />}>
+            <Reach
+              onMark={setReach}
+              colourOf={(id) =>
+                mapLines.find((line) => line.stations.some((station) => station.id === id))?.colour ?? 'blue'
+              }
+            />
+          </Suspense>
+        )}
 
         {topology?.policy_is_open && !isPast && (
           <div className="mesh-summary">

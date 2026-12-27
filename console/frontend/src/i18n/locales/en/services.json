@@ -437,6 +437,8 @@
     "sentTitle_one": "{{count}} service does not open",
     "sentTitle_other": "{{count}} services do not open",
     "sent": "{{who}} cannot open {{name}}",
+    "map": "See on the map",
+    "mapNamed": "See on the map: {{who}}, {{name}}",
     "settle": "Done",
     "settleNamed": "{{name}} is settled for {{who}}"
   }

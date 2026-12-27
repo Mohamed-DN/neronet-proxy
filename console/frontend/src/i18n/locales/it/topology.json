@@ -1,6 +1,7 @@
 {
   "title": "Mappa",
   "description": "Scegli un dispositivo per vedere che cosa raggiunge e per quale via.",
+  "reach": "Arriva?",
   "searchPlaceholder": "Cerca per nome, numero o indirizzo di rete…",
   "columns": {
     "node": "Dispositivo",

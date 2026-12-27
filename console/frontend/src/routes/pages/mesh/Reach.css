@@ -1,0 +1,84 @@
+/* The way of a person to a service: a line with four stops, lying on a wide screen and upright on a phone. */
+.reach {
+  display: flex;
+}
+.reach-stop {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding-right: 1rem;
+}
+/* The words of the stop where it ends need more room. */
+.reach-stop[data-state='end'],
+.reach-stop[data-state='open'] {
+  flex-grow: 1.6;
+}
+.reach-track {
+  display: flex;
+  margin-bottom: 0.5rem;
+}
+/* The piece of line to the next stop: full where the way goes on, dotted where nobody got. */
+.reach-stop:not(:last-child) .reach-track::after {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 28px;
+  right: 0;
+  border-top: 5px solid currentColor;
+  transform-origin: left top;
+}
+.reach-stop:not([data-state='passed']) .reach-track::after {
+  border-top-style: dotted;
+}
+.reach-stop:not([data-state='passed']) .reach-track::after,
+.reach-stop[data-state='later'] .reach-track {
+  color: rgb(var(--color-border-strong));
+}
+.reach-end {
+  margin-top: 0.5rem;
+  max-width: 34ch;
+}
+
+@media (max-width: 767px) {
+  .reach {
+    flex-direction: column;
+  }
+  .reach-stop {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0 0 1.25rem;
+  }
+  .reach-track {
+    margin: 0;
+  }
+  .reach-stop:not(:last-child) .reach-track::after {
+    top: 28px;
+    bottom: 0;
+    left: 11px;
+    right: auto;
+    border-top: 0;
+    border-left: 5px solid currentColor;
+  }
+  .reach-stop:not([data-state='passed']) .reach-track::after {
+    border-left-style: dotted;
+  }
+}
+
+/* Laid once, stop after stop. */
+@media (prefers-reduced-motion: no-preference) {
+  .reach-stop[data-state='passed'] .reach-track::after {
+    animation: reach-lay 260ms ease-out backwards;
+  }
+  .reach-stop:nth-child(2) .reach-track::after {
+    animation-delay: 260ms;
+  }
+  .reach-stop:nth-child(3) .reach-track::after {
+    animation-delay: 520ms;
+  }
+  @keyframes reach-lay {
+    from {
+      transform: scale(0);
+    }
+  }
+}

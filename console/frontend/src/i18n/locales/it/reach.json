@@ -1,0 +1,65 @@
+{
+  "person": "Persona",
+  "service": "Servizio",
+  "choose": "Scegli…",
+  "again": "Riprova",
+  "failed": "Non è stato possibile controllare.",
+  "way": "Da {{who}} a {{name}}",
+  "stop": {
+    "device": "Dispositivo",
+    "access": "Accesso",
+    "computer": "Computer",
+    "program": "Servizio"
+  },
+  "state": {
+    "passed": "passa",
+    "end": "si ferma qui",
+    "open": "non si sa ancora",
+    "later": "non raggiunto"
+  },
+  "from": {
+    "user": "Con il suo nome",
+    "group": "Gruppo {{name}}",
+    "everyone": "Tutti",
+    "device": "Solo {{name}}"
+  },
+  "none": "Nessuno",
+  "why": {
+    "noDevice": "Nessun dispositivo risulta di {{who}}. Aprine uno e scegli la persona.",
+    "isolated": "{{device}} è bloccato.",
+    "waiting": "{{device}} aspetta l'approvazione di un amministratore.",
+    "away": "{{device}} non è collegato. Accendi lì NeroNet o l'app WireGuard.",
+    "noAccess": "{{who}} non può usare {{name}}.",
+    "rule": "Lo blocca una regola di accesso.",
+    "namedRule": "Lo blocca la regola «{{rule}}».",
+    "subnet": "{{device}} e {{computer}} sono in sotto-reti non collegate tra loro.",
+    "outdated": "Prima aggiorna NeroNet su {{devices}}.",
+    "hours": "Il servizio adesso è fuori orario.",
+    "closed": "L'accesso c'è, ma è chiuso.",
+    "held": "{{computer}} è bloccato o aspetta un'approvazione.",
+    "off": "{{computer}} è spento o senza Internet.",
+    "asleep": "Non risponde: forse dorme.",
+    "beside": "Non risponde. Controlla che sia acceso e collegato alla rete di casa.",
+    "silent": "Non risponde. Avvialo di nuovo su {{computer}}.",
+    "asked": "{{computer}} sta provando. Ci vogliono al massimo 25 secondi.",
+    "waking": "Si sta svegliando. Può volerci un minuto.",
+    "partly": "Alcune regole chiudono una parte di questa rete.",
+    "unseen": "Da qui non si vede se risponde.",
+    "well": "Arriva"
+  },
+  "heard": "Ultime notizie {{ago}}.",
+  "do": {
+    "devices": "Apri i dispositivi",
+    "device": "Apri il dispositivo",
+    "rules": "Apri le regole",
+    "subnets": "Apri le sotto-reti",
+    "services": "Apri i servizi",
+    "allow": "Consenti",
+    "wake": "Sveglia"
+  },
+  "allow": {
+    "title": "Consentire a {{who}} di usare {{name}}?",
+    "body": "L'accesso dura 1 settimana. Si può cambiare o togliere in Servizi."
+  },
+  "wakeFailed": "Non è stato possibile svegliarlo."
+}
