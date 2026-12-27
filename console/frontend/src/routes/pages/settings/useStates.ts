@@ -69,7 +69,7 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
         : gateway.online
           ? { text: gateway.name }
           : warn(t('state.silent', { name: gateway.name }))),
-    methods: open === undefined ? undefined : open ? { text: t('state.live', { count: open }) } : onOff(false),
+    methods: open === undefined ? undefined : open ? { text: t('state.protocols', { count: open }) } : onOff(false),
     order: order?.own && { text: t(order.own.order ? 'connection:mode.custom' : 'connection:org.automatic') },
     quantum: organization.require_hybrid
       ? { text: t('state.required') }
@@ -92,7 +92,7 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
         : neroid.trouble
           ? warn(t(`state.neroid.${neroid.trouble === 'new_key' ? 'new_key' : 'client_refused'}`))
           : onOff(neroid.enabled)),
-    programs: keys && { text: live ? t('state.live', { count: live }) : t('state.none') },
+    programs: keys && { text: live ? t('state.live', { count: live }) : t('state.noKeys') },
     alone: plain(formatDuration(i18n.language, organization.max_netmap_staleness_seconds, 'long')),
     level: { text: t(organization.profile === 'regulated' ? 'profileRegulated' : 'profileStandard') }
   };

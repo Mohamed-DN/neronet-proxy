@@ -1,35 +1,35 @@
 {
   "title": "Privacy",
-  "description": "What this server keeps about people and devices, and for how long.",
-  "loadFailed": "This page could not be loaded",
+  "description": "What this server keeps about users and devices, and for how long.",
+  "loadFailed": "Couldn't load this page. Try again.",
   "history": {
-    "title": "Log",
+    "title": "Audit log",
     "body": "Who signed in and who changed what. An entry past its time is deleted, and nobody can alter the rest without it showing.",
-    "term": "Duration",
+    "term": "Retention",
     "d30": "30 days",
     "d90": "90 days",
     "d365": "1 year",
-    "forever": "No end",
+    "forever": "Unlimited",
     "count_one": "{{count}} entry, {{date}}",
     "count_other": "{{count}} entries since {{date}}",
     "since": "Since {{date}}",
     "addresses": "Network addresses",
-    "addressesBody": "The address somebody signs in or changes something from. It helps you recognize an intruder.",
-    "onlyOwner": "Only the person who runs the server can change this.",
+    "addressesBody": "The address a user signs in or changes something from. It helps you recognize an intruder.",
+    "onlyOwner": "Only whoever runs the server can change this.",
     "stopped": {
       "legal_hold": "Nothing is being deleted: an organization has asked to keep its data.",
-      "other": "Nothing is being deleted: the old part of the log was altered. Check it on the Log page first."
+      "other": "Nothing is being deleted: the old part of the log was altered. Check it on the Audit log page first."
     }
   },
   "confirm": {
     "title": "Delete the older entries?",
-    "body": "Log entries older than {{term}} are deleted now, and from then on as they get old. They cannot be brought back.",
+    "body": "Log entries older than {{term}} are deleted now, and from then on as they get old. They can't be recovered.",
     "button": "Delete and keep {{term}}"
   },
   "map": {
-    "title": "Map",
-    "past": "Past",
-    "pastBody": "Whoever runs the network sees when each device was connected, minute by minute, for the last 7 days. Turned off, nobody sees it. Turned on again, it shows only what comes after."
+    "title": "Network map",
+    "past": "Connection history",
+    "pastBody": "Whoever runs the network sees when each device was connected, minute by minute, for the last 7 days. When off, nobody sees it. When turned on again, it shows only what comes after."
   },
   "keeps": {
     "title": "Kept",
@@ -37,24 +37,24 @@
     "personBody": "As long as the account exists. The password only in a form that cannot be read back.",
     "device": "Devices",
     "deviceBody": "Name, key, last contact and address, as long as the device is in the network.",
-    "traffic": "Traffic and times connected",
-    "trafficBody": "Of the traffic only the amount, not with whom or what.",
+    "traffic": "Traffic and connection times",
+    "trafficBody": "Only the amount of traffic, not with whom or what.",
     "pastShown": "Whoever runs the network sees on the map when each device was connected, minute by minute.",
-    "pastHidden": "“Past” is off: nobody sees on the map when a device was connected.",
+    "pastHidden": "“Connection history” is off: nobody sees on the map when a device was connected.",
     "session": "Sign-ins",
     "apps": "Connected apps",
     "appsBody": "Device name and system. Counted from when you disconnect them; 1 year if you never do.",
     "requests": "Invitations and requests",
-    "decoys": "Decoys touched",
+    "decoys": "Honeypot access",
     "alerts": "Past alerts",
     "alertsBody": "What it was, when it began and when it was over.",
     "spaces": "Spaces",
     "spacesBody": "Whose each space is. The name stays after the account, as long as the files may be there.",
-    "log": "Log",
-    "server": "Technical logs",
+    "log": "Audit log",
+    "server": "Server logs",
     "serverBody": "Which page was asked for and when, without who asked.",
     "serverTerm": "The latest 30 MB",
-    "forever": "No end",
+    "forever": "Unlimited",
     "whileThere": "Until removed",
     "sessionBody": "Counted from when they end.",
     "requestsBody": "Counted from when they are closed.",
@@ -69,10 +69,10 @@
   "outside": {
     "title": "Outside this server",
     "backup": "Backups",
-    "copies_one": "The log is also copied to {{count}} other system, which follows its own rules.",
-    "copies_other": "The log is also copied to {{count}} other systems, which follow their own rules.",
+    "copies_one": "The audit log is also copied to {{count}} other system, which follows its own rules.",
+    "copies_other": "The audit log is also copied to {{count}} other systems, which follow their own rules.",
     "alerts": "Alerts",
-    "exported": "Downloaded logs",
+    "exported": "Exported logs",
     "names": "Names of sites",
     "backupBody": "A backup keeps what was deleted here until you delete the backup.",
     "alertsBody": "They go through the maker of that browser, who sees that your server sent one and when, not what it says.",
@@ -80,7 +80,7 @@
     "namesBody": "Its proxy asks Cloudflare or Quad9 for them, encrypted. NeroNet writes none of them down."
   },
   "errors": {
-    "failed": "The change was not saved."
+    "failed": "Couldn't save the change. Try again."
   },
   "saved": "Saved"
 }

@@ -1,7 +1,7 @@
 {
-  "title": "Collega un'app",
-  "description": "Approva l'app NeroNet che hai appena installato. Entra con il tuo account senza vedere mai la tua password.",
-  "working": "Un attimo",
+  "title": "Connetti un'app",
+  "description": "Approva l'app NeroNet che hai appena installato. Accede con il tuo account senza vedere mai la tua password.",
+  "working": "Attendere…",
   "platform": {
     "windows": "Windows",
     "macos": "Mac",
@@ -17,31 +17,31 @@
   "review": {
     "title": "Richiesta di accesso",
     "device": "Nome del dispositivo",
-    "platform": "Funziona su",
+    "platform": "Piattaforma",
     "address": "Richiesta da",
     "unknownAddress": "Indirizzo sconosciuto",
     "warning": "Approva solo se l'hai avviata tu, ora, sul tuo dispositivo. Se non la riconosci, rifiuta.",
-    "totp": "Codice di 6 cifre dell'app sul telefono",
-    "totpHint": "Sei cifre. Serve perché il tuo account usa un secondo passaggio.",
+    "totp": "Codice di verifica (6 cifre)",
+    "totpHint": "Sei cifre. Richiesto perché il tuo account usa l'autenticazione a due fattori.",
     "approve": "Approva",
     "deny": "Rifiuta",
     "selfDeclared": "Dichiarato dall'app, non verificato",
-    "scopesTitle": "Permessi",
-    "confirmCode": "Scrivi il codice mostrato nell'app",
+    "scopesTitle": "Autorizzazioni",
+    "confirmCode": "Inserisci il codice mostrato nell'app",
     "confirmCodeHint": "Leggilo dallo schermo dell'app. Se l'app non mostra un codice, o ne mostra un altro, rifiuta.",
     "recovery": "Codice di recupero",
     "recoveryHint": "Uno dei codici di recupero che hai salvato.",
     "useRecovery": "Usa invece un codice di recupero",
-    "useAuthenticator": "Usa invece il codice dell'app"
+    "useAuthenticator": "Usa invece il codice di verifica"
   },
   "done": {
     "approved": {
-      "title": "L'app è collegata",
-      "body": "Si aprono i tuoi servizi. Torna all'app: finisce da sola in pochi secondi."
+      "title": "App connessa",
+      "body": "L'app può accedere ai tuoi servizi. Torna all'app: completa da sola in pochi secondi."
     },
     "denied": {
-      "title": "Hai rifiutato",
-      "body": "Non è stato collegato nulla. Il codice non vale più."
+      "title": "Richiesta rifiutata",
+      "body": "Non è stato connesso nulla. Il codice non vale più."
     },
     "back": "Torna ai miei dispositivi"
   },
@@ -50,47 +50,47 @@
     "notFound": "Nessuna app aspetta quel codice. Controllalo con lo schermo dell'app.",
     "expired": "Quel codice è scaduto. Riparti dall'app per averne uno nuovo.",
     "used": "Quel codice è già stato usato. Riparti dall'app per averne uno nuovo.",
-    "mfaRequired": "Scrivi il codice dell'app sul telefono per approvare.",
+    "mfaRequired": "Inserisci il codice di verifica per approvare.",
     "mfaInvalid": "Quel codice non è giusto. Prova quello attuale.",
-    "mfaSetup": "Prima di approvare un'app serve il codice sul telefono: configuralo.",
+    "mfaSetup": "Per approvare un'app configura prima l'autenticazione a due fattori.",
     "blocked": "Uno dei tuoi dispositivi è bloccato. Un amministratore deve sbloccarlo prima che tu aggiunga un'app.",
-    "installation": "Questa installazione non può essere collegata. Reinstalla l'app e riprova.",
+    "installation": "Impossibile connettere questa installazione. Reinstalla l'app e riprova.",
     "tooMany": "Troppi tentativi. Aspetta qualche minuto e riprova.",
     "unreachable": "Il server non risponde. Controlla la connessione e riprova.",
-    "generic": "Non ha funzionato.",
-    "codeRequired": "Scrivi il codice mostrato nell'app per confermare.",
+    "generic": "Operazione non riuscita. Riprova.",
+    "codeRequired": "Inserisci il codice mostrato nell'app per confermare.",
     "codeMismatch": "Quel codice non corrisponde a quello dell'app. Se non l'hai avviata tu, rifiuta.",
     "recoveryRequired": "Inserisci un codice di recupero per approvare.",
     "forbiddenRole": "Il tuo ruolo non può aggiungere dispositivi, quindi non può approvare un'app. Chiedi a un amministratore."
   },
   "list": {
-    "title": "App collegate",
-    "connect": "Collega un'app",
-    "empty": "Nessuna",
+    "title": "App connesse",
+    "connect": "Connetti un'app",
+    "empty": "Nessuna app",
     "lastUsed": "Ultimo uso {{when}}",
     "neverUsed": "Non ancora usata",
-    "signOut": "Fai uscire",
+    "signOut": "Disconnetti",
     "confirm": {
-      "title": "Far uscire {{name}}?",
-      "body": "L'app esce e si scollega subito dalla rete. Per usarla di nuovo devi entrare con un nuovo codice.",
-      "confirm": "Fai uscire",
-      "done": "{{name}} non è più collegata.",
-      "failed": "Non ha funzionato."
+      "title": "Disconnettere {{name}}?",
+      "body": "L'app esce e si disconnette subito dalla rete. Per usarla di nuovo devi accedere con un nuovo codice.",
+      "confirm": "Disconnetti",
+      "done": "{{name}} è stata disconnessa.",
+      "failed": "Impossibile disconnettere l'app."
     },
     "suspended": "Scaduta",
-    "suspendedNote": "L'approvazione è finita. Apri l'app ed entra di nuovo, oppure toglila per sempre.",
-    "removeForGood": "Togli per sempre",
+    "suspendedNote": "L'approvazione è scaduta. Apri l'app e accedi di nuovo, oppure eliminala.",
+    "removeForGood": "Elimina",
     "forGood": {
-      "title": "Togliere {{name}} per sempre?",
+      "title": "Eliminare {{name}}?",
       "body": "L'app viene rimossa dal tuo account e il suo dispositivo dalla rete, e questa installazione non potrà più accedere. Per usare NeroNet su di essa devi installare di nuovo l'app.",
-      "confirm": "Sì, toglila",
-      "done": "{{name}} è stata tolta."
+      "confirm": "Sì, elimina",
+      "done": "{{name}} è stata eliminata."
     }
   },
   "scopes": {
     "appSelf": "Vedere con quale account ha effettuato l'accesso",
     "devicesRead": "Vedere i tuoi dispositivi",
-    "exitSelect": "Scegliere quale uscita usa il tuo traffico",
+    "exitSelect": "Scegliere il nodo di uscita del tuo traffico",
     "dropUse": "Inviare e ricevere file con NeroDrop",
     "unknown": "Qualcosa che questa pagina non riconosce: rifiuta"
   }

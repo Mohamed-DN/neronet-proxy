@@ -4,11 +4,11 @@
     "account": "Account",
     "nav": "Navigazione",
     "navDevices": "I miei dispositivi",
-    "navDrop": "Invia un file",
+    "navDrop": "Trasferimento file",
     "adminConsole": "Console di amministrazione",
     "signOut": "Esci",
     "privacy": "Privacy",
-    "sheet": "Foglio per la famiglia"
+    "sheet": "Scheda di emergenza"
   },
   "me": {
     "title": "I miei dispositivi",
@@ -18,52 +18,52 @@
     "unnamed": "Dispositivo senza nome",
     "empty": {
       "title": "Nessun dispositivo",
-      "body": "Aggiungi questo telefono o computer: da lì aprirai quello che ti hanno dato."
+      "body": "Aggiungi questo telefono o computer per aprire ciò che è stato condiviso con te."
     },
     "error": {
-      "title": "Dispositivi non caricati"
+      "title": "Impossibile caricare i dispositivi"
     },
-    "namesSeen": "Su {{devices}} i nomi dei siti che apri passano da un filtro in casa di qualcuno. Chi lo gestisce può vederli.",
+    "namesSeen": "Su {{devices}} i nomi dei siti che apri passano da un filtro DNS in casa di qualcuno. Chi lo gestisce può vederli.",
     "blocked_one": "{{count}} dei tuoi dispositivi è bloccato. Chiedi il motivo a un amministratore.",
     "blocked_other": "{{count}} dei tuoi dispositivi sono bloccati. Chiedi il motivo a un amministratore.",
     "row": {
       "reachableAs": "Raggiungibile come",
-      "rebuild": "Rifai il collegamento",
-      "rebuildLabel": "Rifai il collegamento di {{name}}",
-      "remove": "Togli",
-      "removeLabel": "Togli {{name}}"
+      "rebuild": "Riconfigura",
+      "rebuildLabel": "Riconfigura {{name}}",
+      "remove": "Rimuovi",
+      "removeLabel": "Rimuovi {{name}}"
     },
     "status": {
       "blocked": "Bloccato",
-      "profile": "Non ancora collegato",
-      "connected": "Collegato",
-      "lastSeen": "Visto {{when}}",
-      "never": "Mai collegato",
-      "waiting": "Da approvare",
+      "profile": "Non ancora connesso",
+      "connected": "Connesso",
+      "lastSeen": "Ultima attività: {{when}}",
+      "never": "Mai connesso",
+      "waiting": "In attesa di approvazione",
       "expired": "Scaduto"
     },
     "remove": {
-      "title": "Togliere {{name}}?",
+      "title": "Rimuovere {{name}}?",
       "body": "{{name}} esce subito dalla rete. Per usarlo di nuovo dovrai aggiungerlo come nuovo dispositivo. Non si può annullare.",
-      "confirm": "Togli dispositivo",
-      "done": "{{name}} tolto.",
-      "failed": "{{name}} non è stato tolto.",
-      "gatewayInUse": "{{name}} serve a collegare gli altri dispositivi e non si può togliere da qui. Chiedi a un amministratore.",
-      "deviceBlocked": "Questo dispositivo è bloccato: chiedi a un amministratore di sbloccarlo o toglierlo."
+      "confirm": "Rimuovi dispositivo",
+      "done": "{{name}} rimosso.",
+      "failed": "{{name}} non rimosso. Riprova.",
+      "gatewayInUse": "I tuoi altri dispositivi si connettono tramite {{name}}, quindi non può essere rimosso da qui. Chiedi a un amministratore.",
+      "deviceBlocked": "Questo dispositivo è bloccato: chiedi a un amministratore di sbloccarlo o rimuoverlo."
     },
     "onlyMe": {
       "label": "Solo io uso {{name}}",
-      "yes": "Lo usi solo tu: ciò che è aperto a te per nome si apre anche qui.",
-      "no": "Lo usano anche altri: ciò che è aperto a te per nome qui non si apre.",
-      "namedByAdmin": "Un amministratore ha indicato chi lo usa. Chiedi a lui di cambiarlo.",
-      "failed": "La modifica non è stata salvata.",
+      "yes": "Lo usi solo tu: l'accesso concesso al tuo utente vale anche qui.",
+      "no": "Lo usano anche altri: l'accesso concesso al tuo utente qui non vale.",
+      "namedByAdmin": "Un amministratore ha indicato chi lo usa. Per cambiarlo, chiedi a un amministratore.",
+      "failed": "Impossibile salvare la modifica. Riprova.",
       "short": "Solo mio"
     },
     "why": {
-      "waiting": "Prima un amministratore deve farlo entrare nella rete.",
-      "expired": "Il suo collegamento è finito. Rifallo per usarlo ancora.",
+      "waiting": "Un amministratore deve prima approvarlo.",
+      "expired": "La sua connessione è scaduta. Riconfiguralo per usarlo ancora.",
       "blocked": "L'ha bloccato un amministratore.",
-      "byItself": "L'ha bloccato NeroNet da solo, perché si comportava in modo insolito. Chiedi a un amministratore."
+      "byItself": "Bloccato automaticamente da NeroNet per un comportamento anomalo. Chiedi a un amministratore."
     }
   },
   "downloads": {
@@ -77,7 +77,7 @@
     },
     "ourApp": "NeroNet per {{platform}}, versione {{version}}, {{size}}",
     "download": "Scarica per {{platform}}",
-    "checksum": "Codice di controllo (SHA-256): {{sha}}",
+    "checksum": "Checksum (SHA-256): {{sha}}",
     "ios": "Su iPhone e iPad installa l'app ufficiale WireGuard, poi aggiungi il dispositivo da qui.",
     "wireguard": "L'app ufficiale WireGuard funziona su ogni tipo di dispositivo.",
     "link": {
@@ -98,7 +98,7 @@
       "linux": "Linux",
       "thisOne": "Quello che stai usando",
       "required": "Scegli il dispositivo.",
-      "limits": "Passa sempre dal tuo server, anche quando l'altro dispositivo è vicino. È collegato solo quando l'app è accesa."
+      "limits": "Passa sempre dal tuo server, anche quando l'altro dispositivo è vicino. È connesso solo quando l'app è attiva."
     },
     "defaultName": {
       "ios": "iPhone di {{user}}",
@@ -110,12 +110,12 @@
     "name": "Nome",
     "nameHint": "Lo vedrai nell'elenco. Puoi cambiarlo.",
     "nameRequired": "Scrivi un nome da 1 a 64 caratteri.",
-    "submit": "Crea il collegamento",
-    "working": "Sto creando il collegamento…",
+    "submit": "Crea connessione",
+    "working": "Creazione della connessione…",
     "cancel": "Annulla",
     "result": {
-      "title": "Collega {{device}}",
-      "warning": "Il QR e il file sono il tuo collegamento personale. Si vedono una volta sola: non condividerli.",
+      "title": "Connetti {{device}}",
+      "warning": "Il codice QR e il file sono la tua connessione personale. Vengono mostrati una sola volta: non condividerli.",
       "install": "Installa l'app WireGuard su {{device}}, se non l'hai già.",
       "installLink": "Scarica WireGuard",
       "scan": "Inquadra con l'app WireGuard sul telefono.",
@@ -127,7 +127,7 @@
       "copy": "Copia il testo",
       "copied": "Copiato.",
       "back": "Fatto",
-      "later": "Lo faccio dopo",
+      "later": "Più tardi",
       "getFileApple": "Scarica il file e passalo al Mac o iPhone con AirDrop, un cavo o una chiavetta. Non per e-mail."
     },
     "how": {
@@ -135,65 +135,65 @@
       "ios": {
         "import": "Apri WireGuard, tocca + in alto a destra e scegli \"Create from file or archive\". Seleziona il file che hai appena scaricato e conferma quando iPhone te lo chiede.",
         "scan": "Sul telefono apri WireGuard, tocca + in alto a destra e scegli \"Create from QR code\". Poi inquadra il codice qui sotto, dagli un nome e conferma quando iPhone te lo chiede.",
-        "activate": "Attiva l'interruttore accanto al collegamento."
+        "activate": "Attiva l'interruttore accanto alla connessione."
       },
       "android": {
         "import": "Apri WireGuard, tocca + e scegli \"Import from file or archive\". Seleziona il file che hai appena scaricato (di solito è nella cartella Download).",
         "scan": "Sul telefono apri WireGuard, tocca + e scegli \"Scan from QR code\". Poi inquadra il codice qui sotto e dagli un nome.",
-        "activate": "Attiva l'interruttore accanto al collegamento e conferma la richiesta di Android."
+        "activate": "Attiva l'interruttore accanto alla connessione e conferma la richiesta di Android."
       },
       "windows": {
         "import": "Apri WireGuard, clicca \"Add Tunnel\" in basso a sinistra e scegli il file che hai appena scaricato (di solito è nella cartella Download).",
-        "activate": "Seleziona il collegamento nell'elenco e clicca \"Activate\"."
+        "activate": "Seleziona la connessione nell'elenco e clicca \"Activate\"."
       },
       "macos": {
         "import": "Apri WireGuard dalla barra dei menu in alto, scegli \"Manage tunnels\", clicca + in basso a sinistra e \"Import tunnel(s) from file\", poi scegli il file che hai appena scaricato.",
-        "activate": "Seleziona il collegamento nell'elenco e clicca \"Activate\"."
+        "activate": "Seleziona la connessione nell'elenco e clicca \"Activate\"."
       }
     },
     "wait": {
       "title": "In attesa del tuo dispositivo…",
-      "body": "Appena attivi il collegamento lo vediamo qui, senza che tu debba fare altro.",
-      "slow": "Non lo vediamo ancora. Controlla di aver attivato il collegamento nell'app WireGuard. Se non ci riesci, puoi rifare il collegamento dall'elenco dei dispositivi.",
-      "connected": "Collegato",
+      "body": "Appena attivi la connessione compare qui, senza che tu debba fare altro.",
+      "slow": "Non risulta ancora connesso. Controlla di aver attivato la connessione nell'app WireGuard. Se non ci riesci, puoi riconfigurarla dall'elenco dei dispositivi.",
+      "connected": "Connesso",
       "connectedBody": "{{name}} ora è nella tua rete."
     },
     "trouble": {
-      "title": "Problemi",
+      "title": "Risoluzione dei problemi",
       "body": "Prova a copiare il testo del file e a incollarlo nell’app WireGuard, oppure scarica il file.",
       "file": "Scarica di nuovo il file"
     },
     "linux": {
       "show": "Mostra i passaggi per Linux",
-      "intro": "Metti il file nella cartella di WireGuard e attiva il collegamento dal terminale:",
-      "stop": "Per spegnerlo:",
+      "intro": "Metti il file nella cartella di WireGuard e attiva la connessione dal terminale:",
+      "stop": "Per disattivarla:",
       "app": "Scarica NeroNet per Linux {{version}}"
     },
     "error": {
-      "noGateway": "Non si possono ancora aggiungere telefoni e computer: prima in Impostazioni va scelto il computer sempre acceso da cui passano. Se non sei amministratore, chiedi a chi lo è.",
-      "keyInUse": "Questo collegamento era già in uso. Riprova a crearlo.",
+      "noGateway": "Non si possono ancora aggiungere telefoni e computer: prima in Impostazioni va scelto un gateway, cioè il computer sempre acceso da cui passano. Se non sei amministratore, chiedi a chi lo è.",
+      "keyInUse": "Questa connessione era già in uso. Riprova a crearla.",
       "blockedOwner": "Hai un dispositivo bloccato: un amministratore deve sbloccarlo prima che tu ne aggiunga altri.",
-      "generic": "Il collegamento non è stato creato.",
-      "noCrypto": "Questo browser non riesce a proteggere il collegamento. Apri la pagina con una versione recente di Chrome, Firefox, Safari o Edge.",
-      "exitNotPermitted": "Solo un amministratore può far passare tutto il traffico dalla rete: chiedi a lui, oppure crea il collegamento senza questa opzione.",
-      "exitGone": "Questa opzione non è più disponibile. Riprova senza, o scegli un altro punto di passaggio.",
-      "methodGone": "Questo modo di collegarsi non è più disponibile. Scegline un altro e riprova."
+      "generic": "Impossibile creare la connessione. Riprova.",
+      "noCrypto": "Questo browser non riesce a proteggere la connessione. Apri la pagina con una versione recente di Chrome, Firefox, Safari o Edge.",
+      "exitNotPermitted": "Solo un amministratore può far passare tutto il traffico dalla rete: chiedi a un amministratore, oppure crea la connessione senza questa opzione.",
+      "exitGone": "Questa opzione non è più disponibile. Riprova senza, o scegli un altro nodo di uscita.",
+      "methodGone": "Questo protocollo di connessione non è più disponibile. Scegline un altro e riprova."
     },
     "exit": {
       "toggle": "Tutto il traffico dalla rete",
       "hint": "Anche i siti e le app che usi passano dalla rete della tua organizzazione. Utile su una Wi-Fi pubblica.",
-      "picker": "Da dove passa il traffico",
+      "picker": "Nodo di uscita",
       "offline": " (non risponde ora)",
-      "privacy": "Chi gestisce la rete può vedere a quali siti ti colleghi, ma non cosa invii nei siti protetti (HTTPS).",
+      "privacy": "Chi gestisce la rete può vedere a quali siti ti connetti, ma non cosa invii nei siti protetti (HTTPS).",
       "resultNote": "Tutto il traffico di {{name}} passa da {{place}}.",
-      "lanNote": "Per usare ancora stampanti e altri dispositivi della rete in cui ti trovi, nelle impostazioni del collegamento in WireGuard attiva l'opzione che esclude gli indirizzi privati."
+      "lanNote": "Per usare ancora stampanti e altri dispositivi della rete in cui ti trovi, nelle impostazioni della connessione in WireGuard attiva l'opzione che esclude gli indirizzi privati."
     },
     "strict": {
-      "title": "Reti che bloccano le VPN (porta 443)",
-      "intro": "Per computer. Alcune reti (alberghi, uffici, Wi-Fi per ospiti) lasciano passare solo il web. Così si passa dalla porta 443, come un sito, ma più lentamente: usalo solo se il file qui sopra non si collega.",
+      "title": "Connessione HTTPS (porta 443)",
+      "intro": "Per computer. Alcune reti (alberghi, uffici, Wi-Fi per ospiti) lasciano passare solo il web. Così si passa dalla porta 443, come un sito, ma più lentamente: usalo solo se il file qui sopra non si connette.",
       "install": "Installa wstunnel {{version}} sul computer.",
       "installLink": "Scarica wstunnel {{version}} da GitHub",
-      "run": "Avvia questo comando e lascialo aperto finché resti collegato:",
+      "run": "Avvia questo comando e lascialo aperto finché resti connesso:",
       "shell": {
         "unix": "Linux e macOS (Terminale)",
         "windows": "Windows (PowerShell, nella cartella di wstunnel.exe)"
@@ -202,27 +202,27 @@
       "copyFor": "Copia il comando per {{shell}}",
       "copied": "Comando copiato.",
       "import": "Importa nell'app WireGuard questo secondo file e attivalo al posto del primo. Usa le stesse chiavi, ma passa dal comando qui sopra.",
-      "download": "Scarica il file per reti bloccate",
+      "download": "Scarica il file per la porta 443",
       "secret": "Il comando contiene un indirizzo riservato alla tua organizzazione: non pubblicarlo e non condividerlo fuori dal team.",
       "phones": "Su iPhone e Android l'app WireGuard non può usare questo metodo."
     },
     "method": {
-      "legend": "Modo di collegarsi",
+      "legend": "Protocollo di connessione",
       "wireguard": {
-        "title": "Normale",
+        "title": "Standard (WireGuard)",
         "body": "Va bene quasi sempre: a casa, in ufficio, con i dati del telefono."
       },
       "wireguard-wss": {
-        "title": "Rete che blocca le VPN (porta 443)",
+        "title": "HTTPS (porta 443)",
         "body": "Per alberghi, uffici e Wi-Fi per ospiti che lasciano passare solo il web. È più lento e serve un programma in più sul computer."
       },
       "amneziawg": {
-        "title": "Rete che riconosce le VPN",
-        "body": "Per le reti che riconoscono e fermano i collegamenti come questo. Usa l'app AmneziaWG al posto di WireGuard."
+        "title": "Offuscato (AmneziaWG)",
+        "body": "Per le reti che riconoscono e fermano le connessioni VPN come questa. Usa l'app AmneziaWG al posto di WireGuard."
       },
       "vless-reality": {
-        "title": "Rete molto censurata",
-        "body": "Per i paesi e le reti che ispezionano il traffico e fermano i collegamenti come questo: somiglia al normale traffico web. Usa un'app compatibile con VLESS al posto di WireGuard."
+        "title": "Anticensura (VLESS)",
+        "body": "Per i paesi e le reti che ispezionano il traffico e fermano le connessioni come questa: somiglia al normale traffico web. Usa un'app compatibile con VLESS al posto di WireGuard."
       }
     },
     "awg": {
@@ -233,98 +233,98 @@
         "ios": {
           "import": "Apri AmneziaWG, tocca + in alto a destra e scegli \"Create from file or archive\". Seleziona il file che hai appena scaricato e conferma quando iPhone te lo chiede.",
           "scan": "Sul telefono apri AmneziaWG, tocca + in alto a destra e scegli \"Create from QR code\". Poi inquadra il codice qui sotto, dagli un nome e conferma quando iPhone te lo chiede.",
-          "activate": "Attiva l'interruttore accanto al collegamento."
+          "activate": "Attiva l'interruttore accanto alla connessione."
         },
         "android": {
           "import": "Apri AmneziaWG, tocca + e scegli \"Import from file or archive\". Seleziona il file che hai appena scaricato (di solito è nella cartella Download).",
           "scan": "Sul telefono apri AmneziaWG, tocca + e scegli \"Scan from QR code\". Poi inquadra il codice qui sotto e dagli un nome.",
-          "activate": "Attiva l'interruttore accanto al collegamento e conferma la richiesta di Android."
+          "activate": "Attiva l'interruttore accanto alla connessione e conferma la richiesta di Android."
         },
         "windows": {
           "import": "Apri AmneziaWG, clicca \"Add Tunnel\" in basso a sinistra e scegli il file che hai appena scaricato (di solito è nella cartella Download).",
-          "activate": "Seleziona il collegamento nell'elenco e clicca \"Activate\"."
+          "activate": "Seleziona la connessione nell'elenco e clicca \"Activate\"."
         },
         "macos": {
           "import": "Apri AmneziaWG dalla barra dei menu in alto, scegli \"Manage tunnels\", clicca + in basso a sinistra e \"Import tunnel(s) from file\", poi scegli il file che hai appena scaricato.",
-          "activate": "Seleziona il collegamento nell'elenco e clicca \"Activate\"."
+          "activate": "Seleziona la connessione nell'elenco e clicca \"Activate\"."
         }
       }
     },
     "vless": {
       "install": "Installa l'app {{app}} su {{device}}, se non l'hai già. WireGuard non basta: serve un'app compatibile con VLESS.",
       "installLink": "Scarica {{app}}",
-      "qrAlt": "Codice QR del collegamento di {{name}}",
-      "copyHere": "Copia il collegamento. Contiene il segreto di questo dispositivo: non condividerlo con nessuno.",
-      "copyMove": "Copia il collegamento e fallo arrivare al dispositivo, per esempio con un gestore di password. Contiene un segreto: cancellalo dopo l'uso.",
-      "copyLink": "Copia il collegamento",
+      "qrAlt": "Codice QR del link di {{name}}",
+      "copyHere": "Copia il link. Contiene il segreto di questo dispositivo: non condividerlo con nessuno.",
+      "copyMove": "Copia il link e trasferiscilo sul dispositivo, per esempio con un gestore di password. Contiene un segreto: eliminalo dopo l'uso.",
+      "copyLink": "Copia link",
       "note": "I nomi dei pulsanti dipendono dall'app e dalla sua versione: cerca la voce per importare dagli appunti o da un codice QR.",
       "how": {
         "ios": {
           "scan": "Sul telefono apri Streisand e scegli di aggiungere un profilo da un codice QR. Poi inquadra il codice qui sotto.",
-          "import": "Apri Streisand e scegli di aggiungere un profilo dagli appunti: legge il collegamento che hai appena copiato.",
-          "activate": "Seleziona il profilo e attiva il collegamento, poi conferma la richiesta di iPhone."
+          "import": "Apri Streisand e scegli di aggiungere un profilo dagli appunti: legge il link che hai appena copiato.",
+          "activate": "Seleziona il profilo e attiva la connessione, poi conferma la richiesta di iPhone."
         },
         "android": {
           "scan": "Sul telefono apri v2rayNG e scegli di aggiungere un profilo da un codice QR. Poi inquadra il codice qui sotto.",
-          "import": "Apri v2rayNG e scegli di aggiungere un profilo dagli appunti: legge il collegamento che hai appena copiato.",
-          "activate": "Seleziona il profilo e attiva il collegamento, poi conferma la richiesta di Android."
+          "import": "Apri v2rayNG e scegli di aggiungere un profilo dagli appunti: legge il link che hai appena copiato.",
+          "activate": "Seleziona il profilo e attiva la connessione, poi conferma la richiesta di Android."
         },
         "windows": {
-          "import": "Apri v2rayN e scegli di importare un collegamento dagli appunti: legge quello che hai appena copiato.",
-          "activate": "Seleziona il profilo e attiva il collegamento."
+          "import": "Apri v2rayN e scegli di importare un link dagli appunti: legge quello che hai appena copiato.",
+          "activate": "Seleziona il profilo e attiva la connessione."
         },
         "macos": {
-          "import": "Apri v2rayN e scegli di importare un collegamento dagli appunti: legge quello che hai appena copiato.",
-          "activate": "Seleziona il profilo e attiva il collegamento."
+          "import": "Apri v2rayN e scegli di importare un link dagli appunti: legge quello che hai appena copiato.",
+          "activate": "Seleziona il profilo e attiva la connessione."
         },
         "linux": {
-          "import": "Apri v2rayN e scegli di importare un collegamento dagli appunti: legge quello che hai appena copiato.",
-          "activate": "Seleziona il profilo e attiva il collegamento."
+          "import": "Apri v2rayN e scegli di importare un link dagli appunti: legge quello che hai appena copiato.",
+          "activate": "Seleziona il profilo e attiva la connessione."
         }
       },
       "scan": "Inquadra il codice con l'app sul telefono.",
       "closedSource": "Streisand è gratuita, ma il suo codice non è pubblico: ti fidi di chi la sviluppa."
     },
     "who": {
-      "legend": "Chi lo usa",
+      "legend": "Utenti del dispositivo",
       "me": "Solo io",
-      "meBody": "Ciò che è aperto a te per nome si apre anche qui.",
-      "others": "Anche altri",
-      "othersBody": "Ciò che è aperto a te per nome qui non si apre.",
+      "meBody": "L'accesso concesso al tuo utente vale anche qui.",
+      "others": "Condiviso",
+      "othersBody": "L'accesso concesso al tuo utente qui non vale.",
       "required": "Scegli chi usa il dispositivo."
     },
     "always": {
-      "title": "Collegamento automatico",
-      "ios": "In {{app}} tocca il collegamento e poi \"Edit\". In fondo, sotto \"On-Demand Activation\", accendi \"Cellular\" e \"Wi-Fi\": così non devi ricordarti di attivarlo.",
-      "android": "Nelle impostazioni di Android cerca \"VPN\", tocca l'ingranaggio accanto a {{app}} e accendi \"VPN sempre attiva\": così non devi ricordarti di attivarlo."
+      "title": "Connessione automatica",
+      "ios": "In {{app}} tocca la connessione e poi \"Edit\". In fondo, sotto \"On-Demand Activation\", attiva \"Cellular\" e \"Wi-Fi\": così non devi ricordarti di attivarla.",
+      "android": "Nelle impostazioni di Android cerca \"VPN\", tocca l'ingranaggio accanto a {{app}} e attiva \"VPN sempre attiva\": così non devi ricordarti di attivarla."
     },
     "apple": {
-      "wifi": "Dove deve restare spento? Scrivi il nome del Wi-Fi di casa",
-      "wifiHint": "Uno per riga, scritti come nell’elenco dei Wi-Fi. Altrove il collegamento si accende da solo. Scegli un nome poco comune. Se lasci vuoto è sempre acceso. I nomi non arrivano al server.",
+      "wifi": "Reti Wi-Fi in cui restare disattivata",
+      "wifiHint": "Una per riga, scritte come nell’elenco dei Wi-Fi. Altrove la connessione si attiva da sola. Scegli un nome poco comune. Se lasci vuoto è sempre attiva. I nomi non arrivano al server.",
       "install": {
         "ios": "Apri Impostazioni e tocca \"Profilo scaricato\" in alto, poi \"Installa\". Se la voce non c'è, apri prima il file dall'app File, cartella Download. Fallo entro 8 minuti e a casa: altrove iPhone può chiederti di disattivare per un momento la protezione del dispositivo rubato.",
         "macos": "Apri il file con un doppio clic. Poi in Impostazioni di Sistema cerca \"Profili\" (\"Gestione dispositivi\" sui Mac recenti), aprilo e scegli \"Installa\"."
       },
       "unsigned": "Il dispositivo scrive che il profilo non è firmato. È normale: nasce nel browser, così non passa dal server. Installalo solo se l’hai appena scaricato da qui.",
-      "finish": "Apri una volta l’app WireGuard: il collegamento è già nell’elenco. Se ne hai uno vecchio per questa rete, eliminalo. Poi cancella il file scaricato.",
-      "here": "Vuoi che si spenga da solo a casa, senza toccare queste impostazioni? Apri questa pagina dall'iPhone e crea lì il collegamento.",
+      "finish": "Apri una volta l’app WireGuard: la connessione è già nell’elenco. Se ne hai una vecchia per questa rete, eliminala. Poi elimina il file scaricato.",
+      "here": "Per disattivarla automaticamente a casa, senza modificare queste impostazioni, apri questa pagina dall'iPhone e crea lì la connessione.",
       "byHand": "Se il profilo non si installa, scarica quello normale e importalo a mano."
     },
     "replace": {
-      "first": "Il vecchio collegamento di {{name}} si toglie solo dopo aver creato il nuovo.",
-      "done": "Vecchio collegamento di {{name}} tolto.",
-      "left": "Il vecchio collegamento di {{name}} non è stato tolto.",
-      "retry": "Riprova a toglierlo"
+      "first": "La vecchia connessione di {{name}} viene rimossa solo dopo aver creato la nuova.",
+      "done": "Vecchia connessione di {{name}} rimossa.",
+      "left": "Impossibile rimuovere la vecchia connessione di {{name}}.",
+      "retry": "Riprova a rimuoverla"
     },
     "openSettings": "Apri Impostazioni",
     "noGateway": {
-      "admin": "Prima scegli il computer sempre acceso da cui passano i telefoni.",
-      "member": "Un amministratore deve prima scegliere il computer da cui passano i telefoni."
+      "admin": "Prima scegli un gateway: il computer sempre acceso da cui passano i telefoni.",
+      "member": "Un amministratore deve prima scegliere il gateway da cui passano i telefoni."
     }
   },
   "homeScreen": {
     "title": "Schermata Home",
-    "body": "Mettila sulla schermata Home: si apre a tutto schermo, con la sua icona.",
+    "body": "Aggiungi NeroNet alla schermata Home: si apre a schermo intero, con la sua icona.",
     "ios": "In Safari tocca Condividi, poi \"Aggiungi alla schermata Home\".",
     "android": "Apri il menu del browser e scegli \"Aggiungi a schermata Home\".",
     "install": "Aggiungi alla schermata Home",
@@ -335,16 +335,16 @@
     "notYou": "Non sei tu?"
   },
   "own": {
-    "section": "Si raggiungono tra loro",
-    "hint": "I dispositivi accesi qui possono aprire quello che c'è sugli altri. Quelli di altre persone restano fuori.",
-    "reach": "{{name}} raggiunge gli altri miei",
-    "title": "{{name}} raggiunge gli altri tuoi dispositivi?",
-    "body": "Chi usa questo dispositivo potrà aprire quello che c'è su tutti gli altri accesi qui. Fallo solo se lo usi solo tu.",
+    "section": "Dispositivi dello stesso utente",
+    "hint": "I dispositivi attivati qui possono aprire quello che c'è sugli altri. Quelli di altri utenti restano esclusi.",
+    "reach": "{{name}} accede ai miei dispositivi",
+    "title": "Consentire a {{name}} l'accesso ai tuoi dispositivi?",
+    "body": "Chi usa questo dispositivo potrà aprire quello che c'è su tutti gli altri attivati qui. Fallo solo se lo usi solo tu.",
     "added": "Aggiunto {{when}}.",
     "addedFrom": "Aggiunto {{when}} dall'indirizzo {{address}}.",
     "wrongCode": "Il codice non va bene o è già stato usato. Aspetta il prossimo e riprova.",
-    "failed": "La modifica non è stata salvata.",
+    "failed": "Impossibile salvare la modifica. Riprova.",
     "confirm": "Sì, è solo mio",
-    "askAdministrator": "Per accenderne uno chiedi a un amministratore."
+    "askAdministrator": "Per attivarne uno chiedi a un amministratore."
   }
 }

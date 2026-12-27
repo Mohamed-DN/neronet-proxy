@@ -1,17 +1,17 @@
 {
-  "title": "Three-stop routes",
+  "title": "Multi-hop routes",
   "banner": {
-    "title": "Not in use yet",
-    "body": "Turning a device on here only saves the choice: for now its traffic goes as usual."
+    "title": "Not active yet",
+    "body": "Turning on a device here only saves the choice: for now its traffic goes as usual."
   },
   "stats": {
-    "set": "Devices with three stops",
+    "set": "Multi-hop devices",
     "ofTotal": "of {{n}} devices",
-    "exits": "Exits available",
-    "exitsHint": "A safe route needs exits run by different people."
+    "exits": "Available exit nodes",
+    "exitsHint": "A safe route needs exit nodes run by different operators."
   },
   "table": {
-    "caption": "Devices and their stops"
+    "caption": "Devices and routes"
   },
   "columns": {
     "device": "Device",
@@ -22,19 +22,19 @@
   },
   "value": {
     "unknownCountry": "Unknown",
-    "set": "Set to three stops (saved)",
+    "set": "Set to multi-hop (saved)",
     "direct": "Direct"
   },
   "action": {
-    "toggle": "Three stops for {{name}}"
+    "toggle": "Multi-hop for {{name}}"
   },
   "empty": {
     "title": "No devices registered",
-    "body": "Register a device to set its stops."
+    "body": "Register a device to set its route."
   },
   "error": {
-    "load": "The devices could not be loaded",
-    "save": "Setting not saved.",
-    "moduleOff": "Three-stop routes are switched off for this organization. They cannot be turned on from the console: ask whoever runs the server."
+    "load": "Couldn't load the devices",
+    "save": "Couldn't save the setting.",
+    "moduleOff": "Multi-hop routes are turned off for this organization. They can't be turned on from the console: ask whoever runs the server."
   }
 }

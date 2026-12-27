@@ -10,7 +10,7 @@ export const SETTINGS_FOLDERS = {
   joining: ['admission', 'signed'],
   ways: ['gateway', 'methods', 'order', 'quantum'],
   sites: ['filter', 'ending'],
-  people: ['own', 'connection', 'programs'],
+  people: ['connection', 'own', 'programs'],
   server: ['alone', 'level']
 } as const;
 

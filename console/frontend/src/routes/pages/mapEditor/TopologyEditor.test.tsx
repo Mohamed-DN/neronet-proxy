@@ -119,7 +119,7 @@ describe('map editor on the topology page', () => {
 
     const panel = await screen.findByTestId('map-editor-panel');
     await user.click(within(panel).getByRole('checkbox', { name: 'lab-1' }));
-    expect(within(banner).getByText('1 device chosen')).toBeVisible();
+    expect(within(banner).getByText('1 device selected')).toBeVisible();
     await user.click(within(banner).getByRole('button', { name: 'Move to…' }));
     const picker = await screen.findByRole('dialog', { name: 'Move to…' });
     // The line the device is on is no place to move it to; the other one is.

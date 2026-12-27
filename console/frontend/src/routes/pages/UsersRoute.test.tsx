@@ -294,7 +294,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     const emailInput = screen.getByPlaceholderText(/name@example.org/i);
     await user.type(emailInput, 'new_field_operator@acme.corp');
     await user.type(
-      screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Initial password/i, { selector: 'input, textarea, select' }),
       'a-long-starting-pass'
     );
 
@@ -327,7 +327,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     await user.click(screen.getByRole('button', { name: /create an account/i }));
     await user.type(await screen.findByPlaceholderText(/operator_alpha/i), 'second_admin');
     await user.type(
-      screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Initial password/i, { selector: 'input, textarea, select' }),
       'a-long-starting-pass'
     );
     expect(screen.queryByLabelText(/your own password/i)).toBeNull();
@@ -364,11 +364,11 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     });
 
     // Click split tunnel button
-    const splitButtons = screen.getAllByRole('button', { name: /apps outside the vpn/i });
+    const splitButtons = screen.getAllByRole('button', { name: /VPN exclusions/i });
     await user.click(nth(splitButtons, 0));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/Apps excluded from the VPN/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /VPN exclusions/i })).toBeInTheDocument();
 
     // Add preset app
     const presetBtn = screen.getByRole('button', { name: /zoom\.us\.Zoom/i });
@@ -393,16 +393,16 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
 
     // Click revoke button
     const revokeButtons = screen.getAllByRole('button', {
-      name: /sign out everywhere/i
+      name: /Sign out of all sessions/i
     });
     await user.click(nth(revokeButtons, 1));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Sign this person out everywhere?')).toBeInTheDocument();
+    expect(screen.getByText('Sign this user out of all sessions?')).toBeInTheDocument();
 
     // Confirm revoke
     const confirmBtn = screen.getByRole('button', {
-      name: /sign out everywhere/i
+      name: /Sign out of all sessions/i
     });
     await user.click(confirmBtn);
 
@@ -415,9 +415,9 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     const user = userEvent.setup();
     renderUsers();
     await screen.findByText('secops_admin');
-    const deleteButtons = screen.getAllByRole('button', { name: /delete the account/i });
+    const deleteButtons = screen.getAllByRole('button', { name: /^delete account/i });
     await user.click(nth(deleteButtons, 0));
-    expect(await screen.findByText(/automatic erasure of the network, that goes with them/)).toBeInTheDocument();
+    expect(await screen.findByText(/automatic erasure of the network \(Dead man's switch\)/)).toBeInTheDocument();
   });
 
   it('6. Deletes a user account', async () => {
@@ -430,7 +430,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
 
     // Click delete button
     const deleteButtons = screen.getAllByRole('button', {
-      name: /delete the account/i
+      name: /^delete account/i
     });
     await user.click(nth(deleteButtons, 2));
 
@@ -440,7 +440,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
 
     // Confirm delete
     const confirmBtn = screen.getByRole('button', {
-      name: /permanently delete the account|elimina definitivamente l'account/i
+      name: /permanently delete account|elimina definitivamente l'account/i
     });
     await user.click(confirmBtn);
 
@@ -465,12 +465,12 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
         })
       );
     });
-    await user.click(nth(screen.getAllByRole('button', { name: /delete the account/i }), 0));
+    await user.click(nth(screen.getAllByRole('button', { name: /^delete account/i }), 0));
     await user.type(
       await screen.findByLabelText(/your own password/i, { selector: 'input, textarea, select' }),
       'mine'
     );
-    await user.click(screen.getByRole('button', { name: /permanently delete the account/i }));
+    await user.click(screen.getByRole('button', { name: /Permanently delete account/i }));
     expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
     expect(sent).toEqual([{ current_password: 'mine' }]);
   });
@@ -518,18 +518,18 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     await user.click(await screen.findByRole('combobox', { name: 'Role' }));
 
     const options = await screen.findAllByRole('option');
-    expect(options.map((o) => o.textContent)).toEqual(['Person', 'Platform administrator']);
+    expect(options.map((o) => o.textContent)).toEqual(['User', 'Platform administrator']);
   });
 
   it('9. Only a platform administrator can add users, and an administrator reads why', async () => {
     renderUsers(['/users'], 'admin');
 
     // The accounts of every organization are refused to them, so the page opens on the people of their own.
-    expect(await screen.findByRole('tab', { name: 'In the network' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Network members' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: /all accounts/i })).not.toBeInTheDocument();
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).not.toContain('/api/users');
     expect(screen.queryByRole('button', { name: /create an account/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Only an administrator of the platform can create accounts.')).toBeInTheDocument();
+    expect(screen.getByText('Only a platform administrator can create accounts.')).toBeInTheDocument();
   });
 
   it('10. Deleting an account names the consequence and asks first, with no native dialog', async () => {
@@ -539,11 +539,11 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('auditor_bob')).toBeInTheDocument());
-    await user.click(nth(screen.getAllByRole('button', { name: /delete the account/i }), 2));
+    await user.click(nth(screen.getAllByRole('button', { name: /^delete account/i }), 2));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete the account of auditor_bob?')).toBeInTheDocument();
-    expect(dialog).toHaveTextContent('This cannot be undone');
+    expect(dialog).toHaveTextContent("This can't be undone");
     await waitFor(() => expect(dialog).toHaveTextContent('the files stay on the file server'));
     expect(confirmSpy).not.toHaveBeenCalled();
   });
@@ -552,7 +552,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     const user = userEvent.setup();
     renderUsers();
     await waitFor(() => expect(screen.getByText('mesh_operator')).toBeInTheDocument());
-    await user.click(nth(screen.getAllByRole('button', { name: /delete the account/i }), 1));
+    await user.click(nth(screen.getAllByRole('button', { name: /^delete account/i }), 1));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('mesh_operator');
     await waitFor(() =>
@@ -571,7 +571,7 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
 
     expect(screen.getByRole('button', { name: /create the account/i })).toBeDisabled();
     await user.type(
-      screen.getByLabelText(/starting password/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Initial password/i, { selector: 'input, textarea, select' }),
       'a-long-starting-pass'
     );
     expect(screen.getByRole('button', { name: /create the account/i })).toBeEnabled();
@@ -582,9 +582,9 @@ describe('WP-410: UsersRoute (Role-Based Access Control, Organizations & Client 
     renderUsers();
 
     await waitFor(() => expect(screen.getByText('secops_admin')).toBeInTheDocument());
-    await user.click(screen.getByRole('tab', { name: /external sign-in/i }));
+    await user.click(screen.getByRole('tab', { name: /Single sign-on/i }));
 
-    expect(await screen.findByRole('heading', { name: 'External sign-in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Single sign-on' })).toBeInTheDocument();
     expect(screen.queryByText(/neronet-ops/i)).not.toBeInTheDocument();
     expect(screen.queryByText('operator')).not.toBeInTheDocument();
     expect(screen.getAllByText(/not measured/i).length).toBeGreaterThan(0);

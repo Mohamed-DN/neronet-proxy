@@ -1,19 +1,19 @@
 {
-  "title": "Sotto-reti",
-  "description": "Gruppi di dispositivi che si raggiungono tra loro; due sotto-reti comunicano solo dopo che le colleghi.",
-  "create": "Crea una sotto-rete",
+  "title": "Segmenti di rete",
+  "description": "Gruppi di dispositivi che si raggiungono tra loro; due segmenti comunicano solo dopo che li connetti.",
+  "create": "Crea segmento",
   "defaultBadge": "Principale",
-  "hiddenBadge": "Nascosta",
+  "hiddenBadge": "Nascosto",
   "devices_one": "{{count}} dispositivo",
   "devices_other": "{{count}} dispositivi",
-  "noDevices": "Nessun dispositivo. Aggiungine uno per usare questa rete.",
-  "isolated": "Isolata",
-  "connectedTo": "Collegata a",
+  "noDevices": "Nessun dispositivo. Aggiungine uno per usare questo segmento.",
+  "isolated": "Isolato",
+  "connectedTo": "Connesso a",
   "addDevices": "Aggiungi dispositivi",
-  "connectTo": "Collega",
-  "remove": "Elimina sotto-rete",
-  "disconnect": "Scollega da {{name}}",
-  "moveOut": "Sposta {{name}} nella sotto-rete principale",
+  "connectTo": "Connetti",
+  "remove": "Elimina segmento",
+  "disconnect": "Disconnetti da {{name}}",
+  "moveOut": "Sposta {{name}} nel segmento principale",
   "moreDevices": "+{{count}} altri",
   "unassigned": "Non assegnati",
   "picker": {
@@ -23,41 +23,41 @@
     "currentlyIn": "Attualmente in {{name}}"
   },
   "createDialog": {
-    "title": "Crea una sotto-rete",
-    "description": "Scegli un nome e i dispositivi da inserire. Questi dispositivi lasciano la rete in cui si trovano ora.",
+    "title": "Crea un segmento di rete",
+    "description": "Scegli un nome e i dispositivi da inserire. Questi dispositivi lasciano il segmento in cui si trovano ora.",
     "nameLabel": "Nome",
     "namePlaceholder": "Es. Laboratorio, Ufficio Roma, Ospiti",
     "devicesLabel": "Dispositivi",
-    "submit": "Crea sotto-rete",
-    "nameRequired": "Scrivi un nome per la sotto-rete."
+    "submit": "Crea segmento",
+    "nameRequired": "Scrivi un nome per il segmento."
   },
   "addDialog": {
     "title": "Aggiungi dispositivi a {{name}}",
-    "description": "I dispositivi scelti lasciano la rete in cui si trovano ora.",
+    "description": "I dispositivi scelti lasciano il segmento in cui si trovano ora.",
     "submit": "Sposta i dispositivi selezionati",
     "none": "Tutti i dispositivi sono già qui."
   },
   "connectDialog": {
-    "title": "Collega {{name}}",
-    "description": "Le due reti collegate potranno comunicare in entrambe le direzioni. Le regole di accesso restano in vigore: il collegamento non le sostituisce.",
-    "targetLabel": "Rete da collegare",
-    "submit": "Collega le reti",
-    "none": "È già collegata a tutte le altre reti."
+    "title": "Connetti {{name}}",
+    "description": "I due segmenti connessi potranno comunicare in entrambe le direzioni. Le regole di accesso restano in vigore: la connessione non le sostituisce.",
+    "targetLabel": "Segmento da connettere",
+    "submit": "Connetti segmenti",
+    "none": "È già connesso a tutti gli altri segmenti."
   },
   "deleteDialog": {
     "title": "Eliminare {{name}}?",
-    "description": "I suoi dispositivi tornano nella sotto-rete principale e i suoi collegamenti vengono tolti.",
-    "confirm": "Elimina sotto-rete"
+    "description": "I suoi dispositivi tornano nel segmento principale e le sue connessioni vengono rimosse.",
+    "confirm": "Elimina segmento"
   },
   "done": {
-    "created": "Sotto-rete {{name}} creata.",
+    "created": "Segmento {{name}} creato.",
     "moved_one": "{{count}} dispositivo spostato.",
     "moved_other": "{{count}} dispositivi spostati.",
-    "connected": "Reti collegate.",
-    "disconnected": "Collegamento tolto.",
-    "deleted": "Sotto-rete eliminata."
+    "connected": "Segmenti connessi.",
+    "disconnected": "Connessione rimossa.",
+    "deleted": "Segmento eliminato."
   },
   "failed": "Non è cambiato nulla",
-  "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare la prima sotto-rete.",
+  "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare il primo segmento.",
   "addFirst": "Aggiungi un dispositivo"
 }

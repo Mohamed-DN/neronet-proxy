@@ -117,16 +117,16 @@ describe('MembersPanel', () => {
     expect(sent).toEqual([['DELETE /api/organizations/org-1/members/usr-marco', null]]);
     await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
     expect(screen.getByText(/1 device now waits for approval/)).toBeInTheDocument();
-    expect(screen.getByText(/Their account is stopped/)).toBeInTheDocument();
+    expect(screen.getByText(/Their account is deactivated, because it belonged to/)).toBeInTheDocument();
     expect(screen.getByText(/a rule blocks: Guests\./)).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
-    await user.click(screen.getByRole('button', { name: 'Put back' }));
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
     await waitFor(() =>
       expect(sent[1]).toEqual(['POST /api/organizations/org-1/members', { user_id: 'usr-marco', role: 'auditor' }])
     );
     await waitFor(() => expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'In the network' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Network members' })).toHaveFocus());
     expect(screen.getByText(/Their devices still wait/)).toBeInTheDocument();
   });
 
@@ -151,16 +151,19 @@ describe('MembersPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Unblock marco' }));
     expect(screen.queryByRole('button', { name: 'Unblock ada' })).not.toBeInTheDocument();
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unblock' }));
-    expect(await screen.findByText('marco can come in again.')).toBeInTheDocument();
+    expect(await screen.findByText('marco can sign in again.')).toBeInTheDocument();
     expect(screen.getByText(/The space marco is still closed/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /open it again/ })).toHaveAttribute('href', '/services');
+    expect(screen.getByRole('link', { name: /How to reopen it, on the file server/ })).toHaveAttribute(
+      'href',
+      '/services'
+    );
     await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
   });
 
   it('keeps who was removed in a list, to put back at any time', async () => {
     away = [{ user_id: 'usr-luca', username: 'luca', email: null }];
     show();
-    await userEvent.click(await screen.findByRole('button', { name: 'Put luca back in the network' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore luca to the network' }));
     await waitFor(() =>
       expect(sent).toEqual([['POST /api/organizations/org-1/members', { user_id: 'usr-luca', role: 'member' }]])
     );
@@ -176,10 +179,10 @@ describe('MembersPanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: /authenticator app of marco/ }));
     expect(screen.queryByRole('button', { name: /authenticator app of ugo/, hidden: true })).not.toBeInTheDocument();
     await userEvent.type(await screen.findByLabelText(/password/i), 'mine');
-    await userEvent.type(screen.getByLabelText(/Code of your own authenticator app/), '123456');
+    await userEvent.type(screen.getByLabelText(/Your verification code/), '123456');
     answer = { status: 403, body: { error: 'no', code: 'own_authenticator_needed' } };
-    await userEvent.click(screen.getByRole('button', { name: 'Take the app away' }));
-    expect(await screen.findByText(/First turn on the authenticator app for yourself/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove app' }));
+    expect(await screen.findByText(/First set up your own authenticator app under/)).toBeInTheDocument();
     expect(sent).toEqual([
       [
         'POST /api/organizations/org-1/members/usr-marco/reset-authenticator',
@@ -191,7 +194,7 @@ describe('MembersPanel', () => {
   it.each([
     [409, 'no_active_owner', /no active owner can take them/],
     [403, 'owner_only', /Only an owner can remove an owner/],
-    [403, undefined, /Nothing was changed. Your role does not allow it/],
+    [403, undefined, /No changes were made. Your role does not allow it/],
     [404, undefined, /no longer in the network. The list now shows/]
   ])('gives the reason of a refusal %s %s', async (status, code, text) => {
     const user = userEvent.setup();
@@ -201,7 +204,7 @@ describe('MembersPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Remove from the network' }));
     expect(await screen.findByText(text)).toBeInTheDocument();
     // Nobody found: their row goes away, so the heading has the focus. Otherwise the button has it again.
-    const target = status === 404 ? screen.getByRole('heading', { name: 'In the network' }) : await remove('marco');
+    const target = status === 404 ? screen.getByRole('heading', { name: 'Network members' }) : await remove('marco');
     await waitFor(() => expect(target).toHaveFocus());
   });
 
@@ -233,14 +236,14 @@ describe('MembersPanel', () => {
     list.focus();
     await user.keyboard('o');
     const dialog = await screen.findByRole('dialog', { name: 'Change the role of marco?' });
-    expect(dialog).toHaveTextContent('From Person to Owner.');
+    expect(dialog).toHaveTextContent('From User to Owner.');
     expect(sent).toEqual([]);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(list).toHaveFocus());
     expect(sent).toEqual([]);
 
     await user.click(list);
-    await user.click(await screen.findByRole('option', { name: 'Viewer' }));
+    await user.click(await screen.findByRole('option', { name: 'Read-only' }));
     await user.click(await screen.findByRole('button', { name: 'Change the role' }));
     await waitFor(() =>
       expect(sent).toEqual([['PUT /api/organizations/org-1/members/usr-marco', { role: 'auditor' }]])
@@ -278,7 +281,7 @@ describe('MembersPanel', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Disconnect NeroID' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(sent).toEqual([['POST /api/shared-sign-in/people/usr-sara/disconnect', { current_password: 'mine' }]]);
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'In the network' })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Network members' })).toHaveFocus());
 
     sent = [];
     await user.click(await screen.findByRole('button', { name: 'Disconnect marco from NeroID' }));
@@ -312,8 +315,8 @@ describe('MembersPanel', () => {
       await user.keyboard('{Escape}');
       return names;
     };
-    expect(await roles('marco')).toEqual(['Owner', 'Viewer']);
-    expect(await roles('ada')).toEqual(['Owner', 'Person']);
+    expect(await roles('marco')).toEqual(['Owner', 'Read-only']);
+    expect(await roles('ada')).toEqual(['Owner', 'User']);
     expect(await roles('luca')).toHaveLength(5);
     expect(screen.getAllByText('NeroID decides it')).toHaveLength(1);
   });

@@ -1,18 +1,18 @@
 {
-  "title": "Cancellazione dei dati",
-  "description": "Cancella per sempre i dati di un’organizzazione: servono due amministratori e non si torna indietro.",
+  "title": "Nero Nuke",
+  "description": "Elimina definitivamente i dati di un’organizzazione: servono due amministratori e l'operazione è irreversibile.",
   "refresh": "Aggiorna",
   "tabs": {
     "label": "Sezioni",
-    "dualAuth": "Richieste",
+    "dualAuth": "Richieste di cancellazione",
     "legalHolds": "Blocchi legali",
-    "deadManSwitch": "Conto alla rovescia"
+    "deadManSwitch": "Dead man switch"
   },
   "stats": {
     "keysStatus": "Stato dei dati",
-    "keysHint": "Cifratura AES-256-GCM",
+    "keysHint": "Crittografia AES-256-GCM",
     "activeEpoch": "Dati protetti e leggibili",
-    "shredded": "Cancellati per sempre",
+    "shredded": "Cancellati definitivamente",
     "frozen": "Bloccati",
     "notMeasured": "Non misurato",
     "unknown": "Non noto",
@@ -20,12 +20,12 @@
     "holdsBlocked": "Cancellazioni bloccate dalla legge",
     "dualAuthGate": "Richieste in attesa",
     "pendingAuth": "In attesa del secondo amministratore",
-    "deadManSwitch": "Conto alla rovescia",
-    "armed": "Attivo e in controllo",
-    "disarmed": "Spento"
+    "deadManSwitch": "Dead man switch",
+    "armed": "Attivo e monitorato",
+    "disarmed": "Non attivo"
   },
   "scope": {
-    "organization": "Dati di una organizzazione",
+    "organization": "Dati di un'organizzazione",
     "global": "Dati di tutta la rete"
   },
   "filter": {
@@ -33,10 +33,10 @@
     "allStatuses": "Tutti gli stati",
     "allHolds": "Tutti i blocchi",
     "activeHolds": "Blocchi attivi",
-    "releasedHolds": "Blocchi tolti"
+    "releasedHolds": "Blocchi rimossi"
   },
   "dualAuth": {
-    "bannerTitle": "Due amministratori",
+    "bannerTitle": "Doppia approvazione",
     "bannerText": "Ogni cancellazione richiede due amministratori diversi. Chi la propone non può approvarla. Un blocco legale attivo impedisce qualunque cancellazione.",
     "requestBtn": "Richiedi la cancellazione",
     "searchPlaceholder": "Cerca richieste",
@@ -78,16 +78,16 @@
       "targetIdHint": "La tua organizzazione è {{id}}."
     },
     "approveModal": {
-      "title": "Approva e cancella i dati per sempre",
-      "warning": "Attenzione: dispositivi, regole, chiavi e gruppi di questa organizzazione vengono eliminati e le sue persone non entrano più. Il registro resta. Le copie di sicurezza già fatte conservano questi dati finché non scadono o non cambi la chiave principale. Non si torna indietro.",
-      "holdBlocked": "C’è un blocco legale attivo su questa organizzazione. Toglilo prima.",
+      "title": "Approva la cancellazione definitiva",
+      "warning": "Attenzione: dispositivi, regole, chiavi e gruppi di questa organizzazione vengono eliminati e i suoi utenti non possono più accedere. Il registro resta. I backup già fatti conservano questi dati finché non scadono o non cambi la chiave principale. L'operazione è irreversibile.",
+      "holdBlocked": "C’è un blocco legale attivo su questa organizzazione. Rimuovilo prima.",
       "initiatorLabel": "Richiesta da",
       "targetLabel": "Cosa cancellare",
       "commentLabel": "Motivo della tua approvazione",
       "commentPlaceholder": "Motivo dell'approvazione...",
       "confirmationPrompt": "Confermo di essere un amministratore diverso da chi ha fatto la richiesta e autorizzo la cancellazione definitiva.",
       "cancel": "Chiudi senza approvare",
-      "execute": "Cancella i dati per sempre"
+      "execute": "Cancella i dati definitivamente"
     },
     "inspect": {
       "title": "Richiesta",
@@ -109,7 +109,7 @@
   },
   "legalHolds": {
     "bannerTitle": "Blocchi legali",
-    "bannerText": "Un blocco legale impedisce a chi sta nell’organizzazione di cancellarne i dati. Lo toglie solo chi è autorizzato. Non ferma la cancellazione di tutto il server.",
+    "bannerText": "Un blocco legale impedisce agli utenti di un’organizzazione di cancellarne i dati. Può rimuoverlo solo chi è autorizzato. Non ferma la cancellazione di tutto il server.",
     "imposeBtn": "Applica un blocco legale",
     "searchPlaceholder": "Cerca blocchi",
     "caption": "Blocchi legali",
@@ -124,14 +124,14 @@
     },
     "status": {
       "active": "Attivo: cancellazioni bloccate",
-      "released": "Tolto"
+      "released": "Rimosso"
     },
     "actions": {
-      "release": "Togli il blocco legale"
+      "release": "Rimuovi il blocco legale"
     },
     "imposeModal": {
       "title": "Applica un blocco legale",
-      "description": "Finché non togli il blocco, nessuno può cancellare i dati di questa organizzazione da sola. Chi gestisce il server può ancora cancellare tutto.",
+      "description": "Finché non rimuovi il blocco, nessuno può cancellare i dati di questa sola organizzazione. Chi gestisce il server può ancora cancellare tutto.",
       "organizationId": "ID dell'organizzazione",
       "organizationIdPlaceholder": "Per esempio org-123",
       "reason": "Motivo legale o numero dell'ordine",
@@ -141,10 +141,10 @@
       "submit": "Applica il blocco legale"
     },
     "releaseModal": {
-      "title": "Togliere il blocco legale?",
+      "title": "Rimuovere il blocco legale?",
       "description": "Senza il blocco, i dati di questa organizzazione si possono di nuovo cancellare. Continuare?",
       "cancel": "Annulla",
-      "confirm": "Togli il blocco legale",
+      "confirm": "Rimuovi il blocco legale",
       "holdId": "Numero del blocco",
       "organization": "Organizzazione",
       "reason": "Motivo"
@@ -155,14 +155,14 @@
     "emergencyBtn": "Cancella tutti i dati",
     "emergencyModal": {
       "title": "Cancellare tutti i dati della rete?",
-      "warning": "I dati di tutte le organizzazioni verranno eliminati, anche quelli sotto blocco legale. Le copie di sicurezza già fatte restano. Non si può annullare.",
+      "warning": "I dati di tutte le organizzazioni verranno eliminati, anche quelli sotto blocco legale. I backup già fatti restano. Non si può annullare.",
       "phrasePrompt": "Scrivi esattamente {{phrase}} per confermare:",
       "phrase": "CANCELLA TUTTO PER SEMPRE",
       "passwordPrompt": "Password dell’amministratore della piattaforma:",
       "passwordPlaceholder": "Password…",
       "cancel": "Chiudi senza cancellare",
       "confirm": "Cancella tutto adesso",
-      "after": "Al riavvio il server riparte vuoto, con la prima password scritta nel suo file delle impostazioni. Mettine una nuova prima di riusarlo."
+      "after": "Al riavvio il server è vuoto, con la password iniziale scritta nel suo file di configurazione. Impostane una nuova lì prima di riusarlo."
     }
   },
   "purge": {
@@ -171,11 +171,11 @@
     "passwordRequired": "Scrivi la password dell’amministratore della piattaforma."
   },
   "errors": {
-    "request": "La richiesta non è stata inviata.",
-    "approve": "Approvazione non riuscita.",
-    "impose": "Il blocco legale non è stato applicato.",
-    "release": "Il blocco legale non è stato tolto.",
-    "reject": "La richiesta non è stata rifiutata.",
+    "request": "Impossibile inviare la richiesta. Riprova.",
+    "approve": "Approvazione non riuscita. Riprova.",
+    "impose": "Impossibile applicare il blocco legale. Riprova.",
+    "release": "Rimozione del blocco non riuscita. Riprova.",
+    "reject": "Rifiuto non riuscito. Riprova.",
     "purge": "Il server ha rifiutato la cancellazione. Controlla la password e riprova.",
     "phraseMismatch": "La frase non corrisponde. Scrivi esattamente {{phrase}}.",
     "targetRequired": "Inserisci l'ID dell'organizzazione.",
@@ -183,38 +183,38 @@
     "reasonRequired": "Inserisci il motivo legale o il numero dell'ordine."
   },
   "switch": {
-    "title": "Cancellazione automatica",
-    "hint": "Se nessun amministratore della piattaforma conferma in tempo di esserci, il server si svuota da solo. Il tempo in cui il server è spento non conta.",
-    "off": "Spento",
+    "title": "Dead man switch",
+    "hint": "Se nessun amministratore della piattaforma conferma in tempo la sua presenza, il server cancella da solo tutti i dati. Il tempo in cui il server è spento non conta.",
+    "off": "Non attivo",
     "on": "Attivo",
-    "erasing": "Sta cancellando tutto",
+    "erasing": "Cancellazione di tutto in corso",
     "setBy": "Impostato da {{name}}, {{date}}.",
     "deadline": "Senza conferma, tutto si cancella il {{deadline}}.",
-    "ranOut": "Il tempo è finito senza cancellare nulla. Ora è spento.",
-    "passphrase": "Frase per confermare",
+    "ranOut": "Il tempo è scaduto senza cancellare nulla. Ora non è attivo.",
+    "passphrase": "Frase di conferma",
     "again": "Ripeti la frase",
-    "mismatch": "Le due frasi non sono uguali.",
-    "wrong": "La frase non è giusta.",
-    "confirm": "Ci sono",
-    "confirmed": "Fatto: il conto è ripartito.",
-    "turnOn": "Accendi",
-    "change": "Cambia",
-    "turnOff": "Spegni",
+    "mismatch": "Le due frasi non corrispondono.",
+    "wrong": "Frase errata.",
+    "confirm": "Conferma presenza",
+    "confirmed": "Confermato: il conto è ripartito.",
+    "turnOn": "Attiva",
+    "change": "Modifica",
+    "turnOff": "Disattiva",
     "every": "Conferma almeno ogni",
     "days_one": "{{count}} giorno",
     "days_other": "{{count}} giorni",
-    "webhook": "Indirizzo web da avvisare quando cancella",
-    "webhookHint": "Facoltativo. Riceve un messaggio appena la cancellazione comincia.",
-    "webhookGone": "L’indirizzo di prima non resta: scrivilo di nuovo.",
-    "loses": "Se nessuno conferma in tempo, si cancellano per sempre persone, dispositivi, regole e registro di tutte le organizzazioni, anche sotto blocco legale. Le copie di sicurezza già fatte restano.",
+    "webhook": "URL webhook per la cancellazione",
+    "webhookHint": "Facoltativo. Riceve una notifica appena inizia la cancellazione.",
+    "webhookGone": "L’URL precedente non viene conservato: inseriscilo di nuovo.",
+    "loses": "Se nessuno conferma in tempo, si cancellano definitivamente utenti, dispositivi, regole e registro di tutte le organizzazioni, anche sotto blocco legale. I backup già fatti restano.",
     "keep": "Conserva bene la frase: serve a ogni conferma.",
     "saved": "Attivo. La prima conferma serve entro il {{deadline}}.",
-    "offTitle": "Spegnere la cancellazione automatica?",
-    "offBody": "Se nessuno conferma, non succede più niente. Per riaverla dovrai impostarla di nuovo.",
-    "offDone": "Spento: non si cancella più niente da solo.",
+    "offTitle": "Disattivare il Dead man switch?",
+    "offBody": "Se nessuno conferma, non succede più niente. Per riattivarlo dovrai configurarlo di nuovo.",
+    "offDone": "Non attivo: nessun dato verrà cancellato automaticamente.",
     "unheard": "Nessun amministratore riceve gli avvisi, quindi nessuno verrà avvertito prima della scadenza.",
     "unheardAction": "Attiva gli avvisi",
-    "failed": "Non è riuscito.",
+    "failed": "Operazione non riuscita. Riprova.",
     "unheardTick": "Ho capito che nessuno verrà avvertito prima della scadenza"
   }
 }

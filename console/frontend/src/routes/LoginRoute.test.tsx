@@ -174,7 +174,7 @@ describe('sign-in with MFA', () => {
     await user.type(await screen.findByLabelText(L('login.mfa.codeLabel')), '000000');
     await user.click(screen.getByRole('button', { name: L('login.mfa.submit') }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Code is wrong. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong code. Try again.');
     expect(screen.queryByText('Invalid TOTP code')).not.toBeInTheDocument();
     expect(screen.getByLabelText(L('login.mfa.codeLabel'))).toBeInTheDocument();
     expect(readAccessToken()).toBeNull();
@@ -263,7 +263,7 @@ describe('sign-in errors in plain words', () => {
     renderLogin();
 
     await submitPassword();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Username or password is wrong. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong username or password. Try again.');
     expect(screen.queryByText('Invalid username or password')).not.toBeInTheDocument();
   });
 });

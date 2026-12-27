@@ -1,13 +1,13 @@
 {
   "title": "Devices",
-  "description": "Every device registered on the network, with its security checks, whether it answers, and whether it is blocked.",
+  "description": "Every device registered on the network, with its posture, whether it answers, and whether it's blocked.",
   "addDevice": "Add a device",
   "searchPlaceholder": "Search devices",
   "filter": {
     "all": "All",
     "reachable": "Connected",
     "blocked": "Blocked",
-    "unverified": "Checks not received",
+    "unverified": "Posture not received",
     "highRisk": "High risk",
     "label": "Filter devices"
   },
@@ -15,7 +15,7 @@
     "device": "Device",
     "address": "Network address",
     "type": "Type",
-    "checks": "Security checks",
+    "checks": "Posture",
     "risk": "Risk",
     "actions": "Actions",
     "location": "Location",
@@ -51,16 +51,16 @@
     "reset": "Clear filters"
   },
   "loadFailed": {
-    "title": "Devices not loaded"
+    "title": "Couldn't load devices"
   },
-  "actionFailed": "This was not completed.",
+  "actionFailed": "Couldn't complete this. Try again.",
   "detail": {
-    "pick": "Choose a device to see its details here.",
+    "pick": "Select a device to see its details.",
     "list": "Devices",
-    "gatewayLocked": "Phones and computers go through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.",
+    "gatewayLocked": "Phones and computers connect through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.",
     "alert": "This device is blocked and cannot communicate with any other device on the network.",
     "reason": "Reason for the block",
-    "securityChecks": "Security",
+    "securityChecks": "Device posture",
     "diskEncrypted": "Disk encrypted",
     "firewall": "Firewall on",
     "os": "Operating system",
@@ -74,9 +74,9 @@
     "kind": "Type",
     "publicKey": "Public key",
     "address": "Network address",
-    "subnet": "Sub-network",
-    "defaultSubnet": "Main sub-network",
-    "testButton": "Test",
+    "subnet": "Network segment",
+    "defaultSubnet": "Main segment",
+    "testButton": "Test connection",
     "testing": "Testing…",
     "testFailed": "Test failed: the device did not respond. Try again.",
     "actions": "Actions",
@@ -84,24 +84,24 @@
     "unblock": "Unblock device",
     "revoke": "Remove",
     "blockTitle": "Block this device?",
-    "blockBody": "The device does not talk to the network until you unblock it. It is not deleted. Write the reason (optional):",
+    "blockBody": "The device can't communicate with the network until you unblock it. It isn't deleted. Reason (optional):",
     "blockReason": "Reason (optional)",
     "blockDefaultReason": "Manual block",
     "revokeTitle": "Remove {{name}} from the network?",
-    "revokeBody": "The device leaves the network at once and its key stops working. This cannot be undone.",
+    "revokeBody": "The device leaves the network immediately and its key stops working. This can't be undone.",
     "revokeConfirm": "Remove",
     "revokeDefaultReason": "Removed by an administrator",
     "close": "Close",
-    "loadFailed": "The device could not be loaded",
+    "loadFailed": "Couldn't load the device",
     "title": "Device details",
     "location": {
       "title": "Location",
       "label": "Country",
       "choose": "Choose a country",
       "save": "Save",
-      "clear": "Remove the country",
+      "clear": "Remove country",
       "saved": "Location saved.",
-      "failed": "The location was not saved.",
+      "failed": "Couldn't save the location. Try again.",
       "notice": "Nothing measures where a device is. The country appears only when an administrator or the device operator stated it."
     },
     "response": {
@@ -120,15 +120,15 @@
       "justNow": "just now",
       "noReply": "No reply within 3 seconds, but the device is connected: last contact {{ago}}. Windows blocks ping by default, so a connected device may not answer.",
       "notConnected": "Not connected. Last contact {{ago}}.",
-      "neverConnected": "Not connected. This device has never been in contact.",
+      "neverConnected": "Not connected. This device has never connected.",
       "gatewayUnreachable": "The gateway that serves this device did not answer. Try again shortly.",
       "unsupported": "This device cannot be tested from here: only devices that use the WireGuard app are pinged from their gateway.",
       "rateLimited": "Wait a moment before testing again."
     },
     "appConnection": {
       "title": "App connection",
-      "method": "How it connects",
-      "exit": "Exit",
+      "method": "Connection protocol",
+      "exit": "Exit node",
       "note": "Reported by the app itself, {{when}}. The console did not measure it."
     }
   },
@@ -140,15 +140,15 @@
     "move": "Move device",
     "keep": "Keep current gateway",
     "confirmTitle": "Move {{device}} to {{gateway}}?",
-    "warning": "After the move, this device cannot connect until its WireGuard profile is replaced. A WireGuard profile names one gateway, so the person must import a new profile on the device.",
-    "done": "{{device}} now goes through {{gateway}}. Until its profile is replaced it cannot connect. Ask the person to add the device again from their page, or to change the peer of the tunnel in the WireGuard app to:",
+    "warning": "After the move, this device can't connect until its WireGuard profile is replaced. A WireGuard profile names one gateway, so the user must import a new profile on the device.",
+    "done": "{{device}} now goes through {{gateway}}. Until its profile is replaced it can't connect. Ask the user to add the device again from their page, or to change the peer of the tunnel in the WireGuard app to:",
     "publicKey": "Public key",
     "endpoint": "Endpoint",
     "unchanged": "{{device}} already goes through {{gateway}}. Nothing changed.",
-    "failed": "The device was not moved.",
+    "failed": "Couldn't move the device. Try again.",
     "noOther": "There is no other gateway. Add one in Settings.",
     "onlyAdmin": "Only an administrator can move a device to another gateway.",
-    "loadFailed": "The gateways could not be loaded."
+    "loadFailed": "Couldn't load the gateways. Try again."
   },
   "risk": {
     "low": "low",
@@ -160,10 +160,10 @@
     "label": "Name",
     "save": "Save",
     "saved": "Name saved.",
-    "dns": "Name to use from the other devices",
+    "dns": "DNS name",
     "inUse": "Another device already has this name. Choose a different one.",
-    "invalid": "Write a name of 1 to 64 characters, with a letter or a digit.",
-    "failed": "The name was not saved."
+    "invalid": "Enter a name of 1 to 64 characters, with a letter or a digit.",
+    "failed": "Couldn't save the name. Try again."
   },
   "connection": {
     "title": "Connection",
@@ -180,73 +180,73 @@
       "gatewayDown": "The gateway this device connects through is not answering. The device itself may be fine.",
       "noGateway": "No gateway serves this device, so it has nothing to connect to.",
       "appNever": "The profile was created, but the WireGuard app has never connected with it.",
-      "appStopped": "The WireGuard app stopped connecting. Often the phone is off, or the tunnel was switched off in the app.",
+      "appStopped": "The WireGuard app stopped connecting. Often the phone is off, or the tunnel was turned off in the app.",
       "agentNever": "The device is registered, but it has never reported to the console.",
       "agentStopped": "The device stopped reporting to the console. It may be off, without internet, or NeroNet may have stopped on it.",
       "pending_approval": "The device asked to join and is waiting for an administrator to approve it.",
       "key_expired": "The device was silent for longer than its key lasts, so it needs a new approval.",
-      "rejected": "An administrator refused this device. It can still be approved."
+      "rejected": "An administrator rejected this device. It can still be approved."
     },
     "try": {
       "blocked": {
-        "1": "If the block is no longer needed, remove it at the bottom of this page."
+        "1": "If the block is no longer needed, unblock the device at the bottom of this page."
       },
       "gatewayDown": {
         "1": "Open the gateway's page and check why it is not connected.",
-        "2": "If it stays off, move this device to another gateway further down this page."
+        "2": "If it stays offline, move this device to another gateway further down this page."
       },
       "noGateway": {
         "1": "Choose a gateway in Settings."
       },
       "appNever": {
         "1": "Open the WireGuard app on the device and check that the NeroNet tunnel is in the list. If it is not, add the device again and scan the new code.",
-        "2": "Switch the tunnel on in the app.",
+        "2": "Turn the tunnel on in the app.",
         "3": "Try from another network, such as mobile data: some networks block VPNs."
       },
       "appStopped": {
-        "1": "Open the WireGuard app and switch the tunnel off and on.",
+        "1": "Open the WireGuard app and turn the tunnel off and on.",
         "2": "Check that the device can open a website.",
         "3": "Try from another network, such as mobile data: some networks block VPNs."
       },
       "agentNever": {
-        "1": "On a server with Docker, read what it says: sudo docker logs neronet-node. On a laptop, check that NeroNet is running.",
+        "1": "On a server with Docker, check the log: sudo docker logs neronet-node. On a laptop, check that NeroNet is running.",
         "2": "Check that the device can open the address of this console.",
         "3": "Check that the date and time of the device are right."
       },
       "agentStopped": {
         "1": "Check that the device is on and can open a website.",
         "2": "Restart NeroNet. With Docker: sudo docker start neronet-node",
-        "3": "With Docker, read what it says: sudo docker logs --tail 50 neronet-node"
+        "3": "With Docker, check the log: sudo docker logs --tail 50 neronet-node"
       }
     }
   },
   "admission": {
-    "waitingTitle_one": "To approve",
-    "waitingTitle_other": "To approve ({{count}})",
-    "waitingBody": "Until you approve it, a device reaches nothing on the network. Let in only the ones you recognize.",
+    "waitingTitle_one": "Pending approval",
+    "waitingTitle_other": "Pending approval ({{count}})",
+    "waitingBody": "Until you approve it, a device reaches nothing on the network. Approve only the ones you recognize.",
     "hold": {
       "pending_approval": "Waiting for approval",
       "key_expired": "Key expired",
-      "rejected": "Refused"
+      "rejected": "Rejected"
     },
-    "state": "Not let in",
+    "state": "Not approved",
     "fingerprint": "The device writes it when it starts, on the “Key fingerprint” line. With Docker: sudo docker logs neronet-node.",
     "approve": "Approve",
-    "reject": "Refuse",
+    "reject": "Reject",
     "askAdmin": "An administrator has to decide.",
-    "alreadyDecided": "Somebody has already decided about this device. The page now shows the outcome.",
-    "personBlocked": "The person who uses it is blocked: unblock them first, under People.",
-    "fingerprintApp": "The WireGuard app does not show it: the name and the person must be the ones you expect.",
+    "alreadyDecided": "This device has already been approved or rejected. The page now shows the outcome.",
+    "personBlocked": "The device's user is blocked: unblock them first, under Users.",
+    "fingerprintApp": "The WireGuard app doesn't show it: the name and the user must be the ones you expect.",
     "fingerprintTitle": "Key fingerprint",
     "check": "Compare it with the one on the device.",
-    "checkApp": "Check the name and the person."
+    "checkApp": "Check the name and the user."
   },
   "key": {
     "title": "Device key",
     "never": "The key does not expire.",
-    "renews": "Good until {{date}}. The date moves forward every time the device is heard from.",
-    "fixed": "Good until {{date}}. After that the device needs a new approval.",
-    "lifetime": "Expires after a silence of",
+    "renews": "Valid until {{date}}. The date moves forward every time the device makes contact.",
+    "fixed": "Valid until {{date}}. After that the device needs a new approval.",
+    "lifetime": "Key expiry",
     "choose": "Choose",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
@@ -255,28 +255,28 @@
     "saved": "Saved.",
     "gatewayInUse": "Other devices connect through this one, so its key cannot expire. Move them first.",
     "changed": "Replaced on {{date}}.",
-    "replace": "Replace the key now",
-    "replaceHint": "The device makes a new key by itself. Its connections drop for a moment and come back; its name and address stay.",
-    "asked": "A new key was asked for. The device makes it the next time it is heard from.",
+    "replace": "Replace key now",
+    "replaceHint": "The device generates a new key by itself. Its connections drop for a moment and come back; its name and address stay.",
+    "asked": "A new key was requested. The device generates it the next time it makes contact.",
     "gateway": "The key of this device is written in the profiles of the phones it serves, so it cannot be replaced.",
     "signedTitle": "Replace a key that is on the signed list?",
     "signedBody": "The devices are on a list signed by the owner. With a new key, this one is refused until the owner signs a new list.",
     "signedConfirm": "Replace the key"
   },
   "router": {
-    "title": "Port at the router",
+    "title": "Router port mapping",
     "label": "Ask the router to open the port",
-    "hint": "Devices on mobile networks then reach this one directly and not through a relay. It asks for the port of WireGuard only, which answers nobody without a key. It is meant for a computer that stays at home: it asks the router of every private network it joins.",
+    "hint": "Devices on mobile networks then reach this one directly and not through a relay. It asks for the WireGuard port only, which answers nobody without a key. It's meant for a computer that stays at home: it asks the router of every private network it joins.",
     "off": "Off: the router is not asked for anything.",
-    "silent": "The device has not said yet what its router answered.",
-    "asking": "Asking the router.",
+    "silent": "The device hasn't reported the router's answer yet.",
+    "asking": "Asking the router…",
     "open": "Open: UDP port {{port}} ({{with}}).",
-    "refused": "The router said no ({{with}}, code {{code}}). Look for UPnP or NAT-PMP in its settings.",
+    "refused": "The router refused the request ({{with}}, code {{code}}). Look for UPnP or NAT-PMP in its settings.",
     "none": "No answer from the router. Look for UPnP or NAT-PMP in its settings.",
     "inside": "The port would lead nowhere: there is a second router, or the provider shares one address among several homes."
   },
   "person": {
-    "title": "Person",
+    "title": "User",
     "none": "Nobody: services that ask, such as NeroFS, do not know whose files to give it.",
     "assigned": "Chosen by an administrator.",
     "declared": "{{name}} added it and said that only they use it. What you save here counts instead.",
@@ -284,26 +284,26 @@
     "shared": "{{names}} have signed in on it, so it counts as shared and belongs to nobody.",
     "conflict": "{{name}} was chosen, but {{other}} signed in on it: until they agree it belongs to nobody.",
     "inactive": "{{name}} was chosen, but is no longer active in this organization: it belongs to nobody.",
-    "label": "Person",
-    "hint": "This device will be able to open that person's files. Choose nobody for a server or a shared device.",
-    "kept": "Nobody: an administrator chose so, or the person they chose is gone. Whoever signs in with the app opens nothing of their own from here.",
+    "label": "User",
+    "hint": "This device will be able to open that user's files. Choose Nobody for a server or a shared device.",
+    "kept": "Nobody: an administrator chose so, or the user they chose is gone. Whoever signs in with the app opens nothing of their own from here.",
     "whoSignsIn": "Whoever signs in with the app",
     "nobody": "Nobody",
     "save": "Save",
-    "saved": "Saved. The other devices learn it within seconds.",
-    "failed": "The person was not saved."
+    "saved": "Saved. The other devices update within seconds.",
+    "failed": "Couldn't save the user. Try again."
   },
   "pass": {
-    "new": "New pass",
-    "badge": "Pass",
-    "hint": "For a visitor, without an account. It opens only the services you choose and ends by itself.",
+    "new": "New temporary access",
+    "badge": "Temporary",
+    "hint": "For a guest, without an account. It opens only the services you choose and expires by itself.",
     "name": "Name",
     "nameExample": "Plumber",
     "services": "Services",
     "nothing": "None",
     "until": "Until",
     "date": "Day and time",
-    "by": "Made by",
+    "by": "Created by",
     "end": {
       "hours": "3 hours",
       "today": "Today, until midnight",
@@ -313,38 +313,38 @@
       "own": "Another date"
     },
     "make": "Create",
-    "for": "Pass for {{name}}",
+    "for": "Temporary access for {{name}}",
     "once": "This code is shown only once.",
     "step": {
       "install": "On the visitor's phone, install the free app “WireGuard”.",
-      "scan": "In the app press +, choose the entry for a QR code, and point the camera at this one:",
-      "open": "Switch the connection on in the app, then open:"
+      "scan": "In the app tap +, choose the QR code option and scan this code:",
+      "open": "Turn the connection on in the app, then open:"
     },
     "code": "QR code for {{name}}",
-    "noCode": "The code could not be drawn. Take this pass back and make another.",
+    "noCode": "Couldn't draw the code. Revoke this temporary access and create another.",
     "done": "Done",
-    "ends": "ends {{when}}",
-    "endsAt": "The pass ends on {{when}}.",
-    "move": "Change the end",
-    "takeBack": "Take back",
-    "takeBackTitle": "Take back the pass of {{name}}?",
-    "takeBackBody": "The code stops working. To let the visitor in, make a new pass.",
-    "noServices": "There are no services yet. Add one under Access, Services, then make the pass.",
+    "ends": "expires {{when}}",
+    "endsAt": "Access expires on {{when}}.",
+    "move": "Change expiration",
+    "takeBack": "Revoke",
+    "takeBackTitle": "Revoke {{name}}'s access?",
+    "takeBackBody": "The code stops working. To let the guest in, create new access.",
+    "noServices": "There are no services yet. Add one under Access, Services, then create the temporary access.",
     "error": {
       "invalid_name": "Choose a name with at least one letter or number.",
-      "invalid_minutes": "Choose an end between 15 minutes and 30 days from now.",
-      "no_profile_gateway": "Phones cannot connect yet. First choose in Settings the computer that is always on and that they go through.",
-      "too_many_passes": "There are too many passes. Take one back first.",
-      "signed_list": "In this network each new device waits for the owner's signature, so a pass would not open anything.",
+      "invalid_minutes": "Choose an expiration between 15 minutes and 30 days from now.",
+      "no_profile_gateway": "Phones can't connect yet. First choose a gateway in Settings, the always-on computer they go through.",
+      "too_many_passes": "Too many temporary access entries. Revoke one first.",
+      "signed_list": "In this network each new device waits for the owner's signature, so temporary access wouldn't open anything.",
       "no_such_service": "One of these services is no longer there. Close and choose again.",
-      "gateway_too_old": "The computer that phones go through has an old version of NeroNet, which could not end a pass. Update it first.",
-      "service_closed": "{{name}} would not open: a rule closes it, or it is in a separate subnet. Untick it or change the rule.",
-      "not_for_a_pass": "The screen of a computer cannot be given with a pass. Untick it."
+      "gateway_too_old": "The computer that phones go through has an old version of NeroNet, which couldn't expire temporary access. Update it first.",
+      "service_closed": "{{name}} wouldn't open: a rule closes it, or it's in a separate segment. Clear the checkbox or change the rule.",
+      "not_for_a_pass": "A computer's screen can't be shared with temporary access. Clear the checkbox."
     },
     "length": "Duration",
     "cancel": "Cancel",
     "remove": "Remove",
     "removeTitle": "Remove {{name}}?",
-    "removeBody": "Their phone is out at once. To let it in again, make a new pass."
+    "removeBody": "Their phone disconnects at once. To let it in again, create new access."
   }
 }

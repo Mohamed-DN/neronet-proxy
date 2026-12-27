@@ -1,19 +1,19 @@
 {
-  "title": "Sub-networks",
-  "description": "Groups of devices that can reach each other; two sub-networks talk only after you connect them.",
-  "create": "Create a sub-network",
+  "title": "Network segments",
+  "description": "Groups of devices that can reach each other; two segments talk only after you connect them.",
+  "create": "Create segment",
   "defaultBadge": "Main",
   "hiddenBadge": "Hidden",
   "devices_one": "{{count}} device",
   "devices_other": "{{count}} devices",
-  "noDevices": "No devices yet. Add one to use this network.",
+  "noDevices": "No devices yet. Add one to use this segment.",
   "isolated": "Isolated",
   "connectedTo": "Connected to",
   "addDevices": "Add devices",
   "connectTo": "Connect",
-  "remove": "Delete sub-network",
+  "remove": "Delete segment",
   "disconnect": "Disconnect from {{name}}",
-  "moveOut": "Move {{name}} to the main sub-network",
+  "moveOut": "Move {{name}} to the main segment",
   "moreDevices": "+{{count}} more",
   "unassigned": "Unassigned",
   "picker": {
@@ -23,41 +23,41 @@
     "currentlyIn": "Currently in {{name}}"
   },
   "createDialog": {
-    "title": "Create a sub-network",
-    "description": "Pick a name and the devices to add. These devices leave the network they are in now.",
+    "title": "Create a network segment",
+    "description": "Pick a name and the devices to add. These devices leave the segment they are in now.",
     "nameLabel": "Name",
     "namePlaceholder": "E.g. Lab, Rome office, Guests",
     "devicesLabel": "Devices",
-    "submit": "Create sub-network",
-    "nameRequired": "Enter a name for the sub-network."
+    "submit": "Create segment",
+    "nameRequired": "Enter a name for the segment."
   },
   "addDialog": {
     "title": "Add devices to {{name}}",
-    "description": "The devices you pick leave the network they are in now.",
+    "description": "The devices you pick leave the segment they are in now.",
     "submit": "Move selected devices",
     "none": "Every device is already here."
   },
   "connectDialog": {
     "title": "Connect {{name}}",
-    "description": "The two connected networks can communicate in both directions. Access rules still apply: the link does not replace them.",
-    "targetLabel": "Network to connect",
-    "submit": "Connect the networks",
-    "none": "It is already connected to every other network."
+    "description": "The two connected segments can communicate in both directions. Access rules still apply: the connection doesn't replace them.",
+    "targetLabel": "Segment to connect",
+    "submit": "Connect segments",
+    "none": "It's already connected to every other segment."
   },
   "deleteDialog": {
     "title": "Delete {{name}}?",
-    "description": "Its devices return to the main sub-network and its links are removed.",
-    "confirm": "Delete sub-network"
+    "description": "Its devices return to the main segment and its connections are removed.",
+    "confirm": "Delete segment"
   },
   "done": {
-    "created": "Sub-network {{name}} created.",
+    "created": "Segment {{name}} created.",
     "moved_one": "{{count}} device moved.",
     "moved_other": "{{count}} devices moved.",
-    "connected": "Networks connected.",
-    "disconnected": "Link removed.",
-    "deleted": "Sub-network deleted."
+    "connected": "Segments connected.",
+    "disconnected": "Connection removed.",
+    "deleted": "Segment deleted."
   },
   "failed": "Nothing was changed",
-  "empty": "No devices registered yet. Register the first device to create a sub-network.",
+  "empty": "No devices registered yet. Register the first device to create a segment.",
   "addFirst": "Add a device"
 }

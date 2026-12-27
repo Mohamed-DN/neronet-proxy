@@ -15,78 +15,78 @@
   "noResults": "Nothing found for “{{q}}”.",
   "words": {
     "audit": "log events history who did",
-    "users": "users accounts invitations password",
+    "users": "users people accounts invitations password",
     "nodes": "phone computer pc",
     "acls": "firewall permissions",
     "privacy": "data kept past addresses",
-    "topology": "network past reach",
-    "subnets": "lan subnets vlan",
+    "topology": "map network past reach",
+    "subnets": "lan subnets sub-networks segments vlan",
     "glossary": "help words meaning",
     "me": "phone",
     "overview": "home status",
-    "account": "password authenticator sign out",
+    "account": "password authenticator two-factor local sign-in my access sign out sessions 2fa mfa",
     "alerts": "notifications problems history"
   },
   "cards": {
     "alerts": {
-      "title": "Where alerts arrive",
-      "words": "bot telegram notifications push browser chat phone server down blackout power watch from outside"
+      "title": "Notification channels",
+      "words": "where alerts arrive bot telegram notifications push browser chat phone server down blackout power watch from outside home oracle monitoring"
     },
     "admission": {
-      "title": "New devices",
-      "words": "approval approve expiry key lifetime join"
+      "title": "Device approval",
+      "words": "new devices approval approve expiry key lifetime join"
     },
     "gateway": {
       "title": "Gateways",
-      "words": "home default phones"
+      "words": "home default phones gateways gateway computers"
     },
     "filter": {
-      "title": "Site filter",
-      "words": "ads trackers adblock dns block"
+      "title": "DNS filtering",
+      "words": "site filter ads trackers adblock dns block scam blocking"
     },
     "connection": {
-      "title": "Sign-in with NeroID",
-      "words": "login single sign-on sso oidc"
+      "title": "Single sign-on (NeroID)",
+      "words": "sign-in with neroid login single sign-on sso oidc signing federation"
     },
     "policy": {
-      "title": "Traffic with no rule",
-      "words": "default open closed deny"
+      "title": "Default rule",
+      "words": "traffic with no rule default open closed deny"
     },
     "own": {
-      "title": "Devices of the same person",
-      "words": "my devices each other"
+      "title": "Same-user devices",
+      "words": "same person my devices each other everyone reaches their of the"
     },
     "ending": {
-      "title": "Names in the network",
-      "words": "domain dns suffix addresses"
+      "title": "Network domain",
+      "words": "names in the network domain dns suffix addresses instead"
     },
     "methods": {
-      "title": "Networks that block VPNs",
-      "words": "ways to connect wireguard blocked censorship amnezia vless hotel 443"
+      "title": "Connection protocols",
+      "words": "networks that block vpns ways to connect wireguard blocked censorship amnezia vless hotel 443 where protocol"
     },
     "programs": {
-      "title": "Access for programs",
-      "words": "api token key keys other programs home assistant automation"
+      "title": "API keys",
+      "words": "access for programs api token key keys other home assistant automation connected integrations"
     },
     "order": {
-      "title": "Connection order",
-      "words": "connection path direct relay"
+      "title": "Protocol priority",
+      "words": "connection order path direct relay which first"
     },
     "signed": {
-      "title": "Device signature",
-      "words": "signed list signature owner"
+      "title": "Device signing",
+      "words": "device signature signed list owner"
     },
     "quantum": {
-      "title": "Quantum protection",
-      "words": "post-quantum encryption"
+      "title": "Post-quantum encryption",
+      "words": "quantum protection post-quantum encryption defense from computers"
     },
     "level": {
-      "title": "Security level",
-      "words": "profile regulated standard strict features modules active"
+      "title": "Security profile",
+      "words": "security level profile regulated standard strict features modules active"
     },
     "alone": {
-      "title": "When the server is off",
-      "words": "lifetime list disconnect offline down seconds"
+      "title": "Offline operation",
+      "words": "when the server is off lifetime list disconnect offline down seconds time without"
     }
   }
 }

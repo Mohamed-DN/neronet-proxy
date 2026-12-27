@@ -215,7 +215,7 @@ describe('MeRoute', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Your other devices connect through Anna laptop, so it cannot be removed from here. Ask an administrator.'
+      "Your other devices connect through Anna laptop, so it can't be removed from here. Ask an administrator."
     );
   });
 
@@ -238,7 +238,7 @@ describe('MeRoute', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Anna laptop' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Remove Anna laptop?' });
-    expect(dialog).toHaveTextContent('loses access to the network straight away');
+    expect(dialog).toHaveTextContent('loses access to the network immediately');
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
@@ -266,7 +266,7 @@ describe('MeRoute', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Anna phone was not removed');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't remove Anna phone");
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
@@ -277,9 +277,7 @@ describe('MeRoute', () => {
     await renderMe();
 
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('Add this phone or computer: from there you open what you were given.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Add this phone or computer to open what was shared with you.')).toBeInTheDocument();
     // One call to action, not the empty state's plus a fixed bar repeating it.
     const links = screen.getAllByRole('link', { name: 'Add a device' });
     expect(links).toHaveLength(1);
@@ -292,8 +290,8 @@ describe('MeRoute', () => {
 
     await renderMe();
 
-    expect(await screen.findByText('Devices not loaded')).toBeInTheDocument();
-    expect(screen.getByText(/^The server has a fault/)).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load devices")).toBeInTheDocument();
+    expect(screen.getByText(/^Server error/)).toBeInTheDocument();
     expect(screen.queryByText('No devices yet')).toBeNull();
   });
 
@@ -424,7 +422,7 @@ describe('MeRoute', () => {
     await renderMe();
 
     await userEvent.setup().click(screen.getByRole('switch', { name: 'Only I use Anna phone' }));
-    expect(await screen.findByText(/An administrator said who uses it/)).toBeInTheDocument();
+    expect(await screen.findByText(/An administrator set who uses it/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Only I use Anna phone' })).not.toBeChecked();
   });
 

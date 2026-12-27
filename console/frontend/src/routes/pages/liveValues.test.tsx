@@ -111,7 +111,7 @@ describe('app connection method and exit state', () => {
     rerender(<ExitStateValue state="not_answering" />);
     expect(screen.getByText('Not answering')).toHaveAttribute('data-exit-state', 'not_answering');
     rerender(<ExitStateValue state="waiting" />);
-    expect(screen.getByText('Waiting for the exit')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for the exit node')).toBeInTheDocument();
     rerender(<ExitStateValue state="active" />);
     expect(screen.getByText('Not checked yet')).toBeInTheDocument();
     rerender(<ExitStateValue state={null} />);

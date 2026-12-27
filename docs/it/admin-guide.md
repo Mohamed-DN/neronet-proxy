@@ -21,10 +21,10 @@ piattaforma e ogni owner e admin di organizzazione accedono con un codice TOTP. 
 account senza app di autenticazione viene guidato all'attivazione al primo accesso, e
 vede i codici di recupero una volta sola.
 
-**Impostazioni** ha cinque cartelle: *Ingresso nella rete*, *Collegamento*, *Siti e nomi*, *Persone e programmi*, *Server*.
+**Impostazioni** ha cinque cartelle: *Dispositivi*, *Connettività*, *DNS*, *Identità e accesso*, *Sistema*.
 Accanto a ogni voce c'è com'è impostata adesso, e ognuna ha una pagina sua, per esempio `/settings/gateway`. **Cerca**
-(Ctrl+K) le trova tutte, anche con un'altra parola. Che cosa succede al traffico senza regola si decide in **Regole di
-accesso**, e dove arrivano gli avvisi in **Avvisi**. Una pagina con una modifica non salvata lo dice e chiede prima di lasciarla.
+(Ctrl+K) le trova tutte, anche con un'altra parola. Che cosa fa la regola predefinita si decide in **Regole di
+accesso**, e i canali di notifica in **Avvisi**. Una pagina con una modifica non salvata lo dice e chiede prima di lasciarla.
 
 ## Un server senza terminale
 
@@ -53,7 +53,7 @@ Ci sono altri due pulsanti, spenti finché non li premi ([ADR 0077](../adr/0077-
 - **Uscire su Internet da questo computer.** Poi, quando aggiungi un dispositivo, spunta «Tutto il traffico dalla rete».
   Chi lo fa compare su Internet con l'indirizzo della tua linea. Se lo spegni, quei dispositivi restano
   senza Internet finché non li aggiungi di nuovo.
-- **Reti che bloccano le VPN** apre altri due ingressi, per uffici, alberghi e Paesi che fermano le VPN. Uno passa dalla
+- **Protocolli di connessione** apre altri due ingressi, per uffici, alberghi e Paesi che fermano le VPN. Uno passa dalla
   porta TCP 443 del sito e non chiede niente al router. L'altro vuole la porta UDP 51821 inoltrata al computer. La guida
   dice quando qualcuno è entrato l'ultima volta da ognuno: è l'unica prova che funziona, quindi provalo da una rete così
   o da un telefono con i dati mobili. Un server solo per la casa non ha questo pulsante.
@@ -134,7 +134,7 @@ indirizzo overlay da `100.64.0.0/10` e una propria credenziale per tutto il rest
 
 ### Aggiungere un server Linux dalla console
 
-Dispositivi, **Aggiungi un dispositivo**, **Server o computer Linux sempre acceso**. Scrivi il
+Dispositivi, **Aggiungi un dispositivo**, **Server Linux sempre acceso**. Scrivi il
 nome e incolla i due comandi sul server: il primo prepara l'immagine del nodo, il secondo la
 avvia con una chiave fatta per quel server. La chiave vale una volta, entro 24 ore, e la
 finestra avvisa quando il server è entrato. Il server deve avere Docker e poter aprire
@@ -243,7 +243,7 @@ avviato, con traffico vero.
 
 ### Dopo aver tolto una persona o un dispositivo
 
-Se usi gruppi nascosti, scegli **Gruppi nascosti** nella mappa prima di togliere una persona: altrimenti anche i
+Se usi segmenti nascosti, scegli **Mostra segmenti nascosti** nella mappa prima di togliere una persona: altrimenti anche i
 suoi dispositivi nascosti si fermano o cambiano proprietario, ma né la console né il registro lo dicono.
 
 La rimozione chiude per sempre l'account, le sue sessioni e app e le chiavi dei suoi dispositivi. Non può chiudere un
@@ -259,24 +259,24 @@ quelli che poteva conoscere.
 Chi ha avuto l'account eliminato non può rientrare dal provider di identità dell'organizzazione. Un owner toglie il
 blocco, per tutte le persone eliminate fino a quel momento, con `DELETE /api/organizations/{id}/removed-sign-ins`.
 
-### Bloccare una persona
+### Bloccare un utente
 
-**Accesso > Persone > Persone della rete > Blocca** tiene fuori una persona senza toglierla dalla rete. Le sue sessioni e
+**Accesso > Utenti > Membri della rete > Blocca** tiene fuori una persona senza toglierla dalla rete. Le sue sessioni e
 le sue app finiscono subito, i suoi dispositivi si fermano, le chiavi e gli inviti che ha creato smettono di valere, i
 suoi spazi per i file si chiudono. Uscite, relay e gateway che servono ad altri restano accesi e passano a un proprietario.
 
 **Sblocca** le permette solo di entrare di nuovo. Se l'ha bloccata un proprietario, la sblocca un proprietario. I dispositivi aspettano la tua approvazione e uno spazio chiuso si riapre
 sul server di file: la pagina dice che cosa resta da fare.
 
-Chi togli resta in **Persone tolte**, in fondo alla stessa pagina, finché non premi **Rimetti** o l'account viene
+Chi togli resta in **Utenti rimossi**, in fondo alla stessa pagina, finché non premi **Ripristina** o l'account viene
 eliminato. Lì si ritrova anche chi non puoi più invitare perché ha già un account.
 
 ### Quando qualcuno perde il telefono con i codici
 
 | Chi | Che cosa fa |
 |---|---|
-| Ha ancora un codice di recupero | Entra con quello, poi **Il mio accesso > Cambia app o telefono > Non ho più il telefono** |
-| Non ne ha più | Un proprietario apre **Persone della rete > Telefono perso** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
+| Ha ancora un codice di recupero | Entra con quello, poi **Il mio account > Accesso locale > Cambia dispositivo > Non ho più il telefono** |
+| Non ne ha più | Un proprietario apre **Membri della rete > Dispositivo smarrito** e conferma con la propria password e un codice della propria app. Prima si assicura, a voce o di persona, che sia davvero quella persona a chiederlo |
 | È un proprietario, lo era fino a ieri, o è un amministratore di piattaforma | Lo fa chi gestisce il server, con il comando qui sotto |
 
 ```
@@ -293,11 +293,11 @@ NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../
 spento finché un amministratore di piattaforma non lo accende, e anche da spento NeroNet funziona come sempre.
 
 1. Sul server di NeroID lancia `neroid-product add neronet https://IL-TUO-NERONET/oidc/callback`.
-2. Nella console, entrato con la tua password, apri **Impostazioni > Accesso con NeroID > Collega NeroID** e scrivi
+2. Nella console, entrato con la tua password, apri **Impostazioni > Single Sign-On (NeroID) > Connetti NeroID** e scrivi
    l'indirizzo che il comando ha stampato accanto a `issuer`.
 3. Confronta l'impronta della chiave con quella di `neroid-product show neronet`. Se è diversa, fermati.
 4. Copia il segreto da `/etc/neroid/neronet.secret`, poi cancella quel file.
-5. Chi ha già un account lo collega da **I miei dispositivi**, o da **Il mio accesso** sotto il suo nome in alto, con la sua password.
+5. Chi ha già un account lo collega da **I miei dispositivi**, o da **Il mio account > Accesso locale** sotto il suo nome in alto, con la sua password.
    A chi passa prima dall'accesso comune viene chiesto se ha già un account qui, così nessuno se ne ritrova due per sbaglio.
 
 - **Chi entra.** Chi ha lì uno dei due ruoli di NeroNet: amministratore dell'organizzazione, o membro. Un cambio di ruolo o
@@ -306,8 +306,8 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
 - **La tua porta resta.** Owner e amministratori di piattaforma possono sempre usare la password che hanno qui, anche
   quando l'accesso comune non risponde. Le altre persone collegate no, a meno che tu lo permetta. Perciò un blocco lì non
   ferma owner e amministratori: bloccali anche qui.
-- **Una sola persona.** A chi non riesce più a entrare da lì ridai l'accesso con la password in **Accesso > Persone >
-  Nella rete**: **Scollega NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
+- **Una sola persona.** A chi non riesce più a entrare da lì ridai l'accesso con la password in **Accesso > Utenti >
+  Membri della rete**: **Disconnetti NeroID**. Chi non ha una password qui la riceve nella stessa finestra.
 - **Togliere NeroID fa dimenticare chi aveva fermato.** Chi deve restare fuori va prima bloccato in NeroNet stesso.
 - **Una chiave nuova.** Quando l'accesso comune cambia la chiave con cui firma, non entra nessuno di nuovo finché non l'hai
   confrontata e accettata.
@@ -329,11 +329,11 @@ docker compose exec backend node scripts/unlock-administrator.js <nome utente>
 Se è attivo l'interruttore dell'uomo morto di tutta la piattaforma, nel frattempo ha continuato a correre e alla scadenza
 cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate subito la presenza, o impostatelo di nuovo.
 
-### L'interruttore dell'uomo morto di tutta la piattaforma
+### Il Dead man switch di tutta la piattaforma
 
 Cancella tutto quello che c'è sul server se nessuno conferma in tempo di essere presente. È spento finché un
-amministratore di piattaforma non lo attiva, in **Cancellazione dei dati > Conto alla rovescia**. Servono la sua password e una frase, che
-serve poi a ogni conferma; il tempo va da 7 a 366 giorni. **Cambia** e **Spegni** sono nello stesso posto. Ogni
+amministratore di piattaforma non lo attiva, in **Nero Nuke > Dead man switch**. Servono la sua password e una frase, che
+serve poi a ogni conferma; il tempo va da 7 a 366 giorni. **Cambia** e **Disattiva** sono nello stesso posto. Ogni
 amministratore di piattaforma vede chi l'ha impostato e fino a quando, riceve un avviso quando qualcuno lo imposta o lo
 spegne, e uno al giorno quando sta per scadere, al massimo da una settimana prima. Lo dice in rosso anche la panoramica. Se ne va con l'account di chi l'ha impostato. Una volta
 scaduto non si ferma più: un server spento a metà riprende quando si riaccende. Prima della scadenza, il tempo in cui il server è rimasto spento per più di cinque minuti
@@ -392,7 +392,7 @@ Cosa sapere prima di scrivere una regola:
   B può ancora aprire collegamenti verso A e riceverne le risposte. Per separare due
   dispositivi blocca entrambe le direzioni, come fa la mappa. Un nodo non ancora aggiornato
   scarta anche quelle risposte: blocca di più, mai di meno.
-- **Ordine.** Si controlla prima il numero più basso, da 1 a 65535; fra due regole con lo
+- **Priorità.** Si controlla prima il numero più basso, da 1 a 65535; fra due regole con lo
   stesso numero, la più vecchia. ICMP non ha porte.
 - **Di chi è la regola.** Una regola appartiene all'organizzazione di chi la scrive. Solo il
   super-admin della piattaforma può indicarne un'altra in `organization_id`, o `null` per
@@ -403,7 +403,7 @@ funzionare; una modifica che la romperebbe viene rifiutata.
 
 ### Dispositivi della stessa persona
 
-**Impostazioni > Dispositivi della stessa persona** fa raggiungere a ognuno i propri dispositivi senza una regola per ciascuno
+**Impostazioni > Dispositivi dello stesso utente** fa raggiungere a ognuno i propri dispositivi senza una regola per ciascuno
 ([ADR 0088](../adr/0088-devices-of-one-person.md), in inglese). È spento finché non lo scegli. Una regola che blocca vince sempre.
 
 - Prima di salvare, segna i dispositivi che una persona usa da sola. La pagina mostra chi raggiungerà chi. Se ora passa anche ciò che non
@@ -438,7 +438,7 @@ dopo è già dentro, e chi togli è subito fuori.
 
 Un amministratore di piattaforma può lasciar decidere a NeroID chi fa parte di un gruppo
 ([ADR 0089](../adr/0089-groups-from-neroid.md), in inglese). Prima lancia `neroid-product reach photos on` sul server di NeroID, per il
-programma che lì si chiama `photos`. Poi, su un gruppo vuoto, scegli **Riempi da NeroID** e scrivi il nome della
+programma che lì si chiama `photos`. Poi, su un gruppo vuoto, scegli **Sincronizza da NeroID** e scrivi il nome della
 chiave: `photos` per il gruppo `nero_neronet_open_photos`. Per questo si accede con la password che hai qui, non con NeroID.
 
 - Chi ha la chiave entra quando accede qui, o entro 15 minuti se ha già la console aperta. Gli servono anche il ruolo di membro di
@@ -449,9 +449,9 @@ chiave: `photos` per il gruppo `nero_neronet_open_photos`. Per questo si accede 
 - Nessuno si aggiunge o si toglie a mano, il gruppo non dà ruoli e non può stare in una regola che blocca.
 - Se spegni l'accesso con NeroID, o scolleghi una persona, chi c'era esce. Rientra al suo prossimo accesso.
 
-### Accessi per programmi
+### Chiavi API
 
-**Impostazioni > Accessi per programmi** permette a un altro programma, per esempio quello della domotica, di leggere un
+**Impostazioni > Chiavi API** permette a un altro programma, per esempio quello della domotica, di leggere un
 poco della rete ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Spunta che cosa può fare, scegli per quanto tempo e
 copia la chiave nel programma: si vede una volta sola.
 
@@ -464,7 +464,7 @@ copia la chiave nel programma: si vede una volta sola.
 
 - La chiave va nell'intestazione `Authorization: Bearer nnk_...`, solo con https, al massimo 60 volte al minuto.
 - Possono comparire campi e tipi nuovi: il programma deve ignorare quello che non conosce.
-- Una chiave non apre nessun dispositivo e non cambia niente. Quello che sta in una sotto-rete nascosta non si dice a
+- Una chiave non apre nessun dispositivo e non cambia niente. Quello che sta in un segmento nascosto non si dice a
   nessuna chiave.
 - Chi ha la chiave dei dispositivi e guarda a lungo può capire chi è in casa. Se perdi una chiave, premi **Chiudi**.
 - L'accensione vale per le cose di una rete di casa con l'accensione spuntata nel loro servizio.
@@ -483,7 +483,7 @@ fino a quando.
   restano fuori, anche in una rete aperta.
 - Un accesso con una scadenza si toglie da solo in pochi secondi.
 - Una regola che blocca vince sempre. Se qualcuno dell'elenco non riesce a entrare, la
-  pagina dice perché: una regola, un'altra sotto-rete, un dispositivo bloccato, o nessun
+  pagina dice perché: una regola, un altro segmento, un dispositivo bloccato, o nessun
   dispositivo che risulti suo.
 - Spunta «Su richiesta» per ricevere richieste. Tutti nell'organizzazione vedono allora che esiste.
   Le richieste compaiono in cima alla pagina.
@@ -493,11 +493,11 @@ aprirlo. Per una cartella condivisa il pulsante mostra l'indirizzo e i passi per
 della cartella sul server dei file, per esempio `NeroFS`, in «Cartella condivisa» del servizio: l'indirizzo apre subito
 quella.
 
-Sotto ogni servizio c'è **Non si apre?**. Dice in quattro righe se un loro dispositivo è collegato, se hanno il permesso, se il
+Sotto ogni servizio c'è **Risoluzione problemi**. Dice in quattro righe se un loro dispositivo è collegato, se hanno il permesso, se il
 computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). Con un pulsante lo
 mandano a te: lo trovi in cima a **Servizi**, finché premi «Fatto».
 
-Per guardare tu, premi **Arriva?** sulla mappa e scegli una persona e un servizio. Una linea mostra la strada fermata per
+Per guardare tu, premi **Verifica accesso** sulla mappa e scegli una persona e un servizio. Una linea mostra la strada fermata per
 fermata, dove finisce, e un pulsante che la ripara ([ADR 0093](../adr/0093-can-it-be-reached.md), in inglese).
 
 **Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
@@ -555,13 +555,13 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    Con `-certificates` dai a `neronet-door` una cartella che solo il suo utente può aprire.
 2. In **Accesso > Servizi**, alla voce «Pagine con https», scegli il dispositivo e conferma con la tua password. Chi lo
    amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
-3. Lì sotto premi **Prendilo da solo** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), solo per questo, dove
+3. Lì sotto premi **Ottieni automaticamente** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), solo per questo, dove
    NeroNet scrive la prova che i nomi sono tuoi, e un suo token con «Can create domains» e «Can manage tokens». NeroNet usa
    il token una volta e lo annulla; quello che conserva può scrivere solo la prova. Poi ti mostra due record da aggiungere al
    tuo dominio, una volta sola. Dopo qualche minuto il certificato c'è, e si rinnova quando gli resta un terzo del tempo.
    NeroNet non ne vede mai la chiave e non ha mai bisogno di una chiave del tuo dominio. Se per tre giorni non riesce a
    rinnovarlo, o il dispositivo non fa la sua parte, ti avvisa.
-   Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non prendere più certificati**, altrimenti
+   Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non richiedere più certificati**, altrimenti
    ricevi avvisi per un certificato che nessuno usa.
 4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Aprila con https». Si apre con
    `https://foto.casa.example.com`, e non più alla porta del suo programma. Chi scrive il nome senza `https` arriva lì lo stesso.
@@ -581,7 +581,7 @@ tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte 
 Con **Controlla ogni giorno**, sotto il certificato, NeroNet cerca in quegli elenchi un certificato per i tuoi nomi che non ha
 chiesto lui, e ti avvisa ([ADR 0070](../adr/0070-look-in-the-certificate-lists.md)). È spento finché non lo vuoi, perché lo chiede a Cert
 Spotter, un servizio esterno, che così vede la parte finale dei tuoi nomi e l'indirizzo del tuo server. Se quel certificato lo hai
-preso tu, premi **Li conosco**. Altrimenti qualcuno può scrivere nel tuo dominio: per prima cosa cambia lì la password.
+preso tu, premi **Li riconosco**. Altrimenti qualcuno può scrivere nel tuo dominio: per prima cosa cambia lì la password.
 
 Se il programma parla già https, NeroNet lo riconosce dalla sua chiave. La scheda la mostra una volta e la pagina si apre
 dopo che l'hai accettata. Se la chiave cambia, la pagina si chiude finché non l'hai guardata, e se hai attivato gli
@@ -605,7 +605,7 @@ affitto, che passa i dati senza poterli leggere.
 
 **Che cosa serve.**
 
-- Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Prendilo da solo**. Con un
+- Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Ottieni automaticamente**. Con un
   certificato tuo non ci sono link.
 - Nel tuo dominio, nessun record CAA che lasci prendere un certificato ad altri: potrebbero leggere quello che passa. NeroNet guarda una volta
   al giorno finché c'è un link, e finché ne trova uno nessun link si apre. Lo stesso se
@@ -619,10 +619,10 @@ affitto, che passa i dati senza poterli leggere.
 
 **Come si fa.** Lo fa un proprietario o un amministratore.
 
-1. In **Accesso > Servizi**, nella scheda **Ingresso per i link**, premi **Scegli il dispositivo** e conferma con la tua
+1. In **Accesso > Servizi**, nella scheda **Gateway dei link**, premi **Seleziona dispositivo** e conferma con la tua
    password. Finché è l'ingresso, quel server non raggiunge gli altri dispositivi e nessuno raggiunge lui con NeroNet: per
    amministrarlo usa un'altra strada.
-2. Nel servizio della pagina premi **Crea un link**, scegli fino a quando (da 15 minuti a 30 giorni) e conferma con la
+2. Nel servizio della pagina premi **Crea link**, scegli fino a quando (da 15 minuti a 30 giorni) e conferma con la
    password. **Il link si vede una volta sola.** Mandalo o fai inquadrare il codice.
 3. La prima volta per quella pagina, aggiungi nel tuo dominio il record che ti viene mostrato. Finché manca, il link non si apre.
    Il nome diventa visibile a tutti su Internet, e il record resta anche dopo, finché non lo togli tu.
@@ -633,7 +633,7 @@ suo accesso, lo chiede anche a lui. Un link si apre al massimo su **3 browser**.
 **Che cosa vede l'ingresso, e che cosa no.** Vede quale nome viene chiesto, da quale indirizzo, quando e quanti dati passano.
 Non vede il contenuto né il link: la cifratura finisce a casa. Chi gestisce quel server vede le stesse cose.
 
-**Come finisce.** Alla sua ora. Con **Ritira**, o **Togli** se qualcuno l'ha già usato, si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
+**Come finisce.** Alla sua ora. Con **Revoca**, o **Rimuovi** se qualcuno l'ha già usato, si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
 la elimini o la porti a un altro programma, se chi l'ha creato non gestisce più la rete, se cambi ingresso o scegli «Nessuno,
 niente link», e con il ripristino di una copia. Il dispositivo che era l'ingresso resta allora bloccato, finché non lo
 sblocchi in **Dispositivi**.
@@ -719,7 +719,7 @@ case con gli stessi indirizzi possono essere aperte insieme.
    rete di casa» nella sua guida. Per un altro server Linux spunta la casella quando lo aggiungi
    in **Dispositivi**. Se c'è già, riavvialo con `SOVEREIGN_LAN_NETWORKS=auto` e
    `SOVEREIGN_LAN_WHOLE=true`. Prima aggiorna il server.
-2. In **Accesso > Servizi**, sotto «Reti intere», premi **Apri tutta la rete**,
+2. In **Accesso > Servizi**, sotto «Reti locali», premi **Condividi tutta la rete**,
    dai un nome al posto e scegli chi può usarlo e fino a quando.
 3. La scheda mostra gli indirizzi: `192.168.1.50` in casa da fuori è, per esempio,
    `100.112.1.50`. Un telefono con l'app WireGuard non ha bisogno di un codice nuovo. Una cosa
@@ -751,12 +751,12 @@ NAS, chiude i servizi di quella macchina. Poi scrivi la rete per esteso, con la 
 l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
 del server fa tutto questo per te.
 
-### Un pass per un ospite
+### Accesso temporaneo per un ospite
 
-Un ospite vuole stampare, o guardare le foto della festa per una settimana. Con un **pass** non gli serve un account
+Un ospite vuole stampare, o guardare le foto della festa per una settimana. Con un **accesso temporaneo** (qui sotto «pass») non gli serve un account
 ([ADR 0090](../adr/0090-a-pass-for-a-visitor.md), in inglese). Lo crea un proprietario o un amministratore.
 
-1. In **Dispositivi** premi **Nuovo pass**. Scrivi un nome, spunta da 1 a 20 servizi e scegli la **Durata**: da 3 ore a una
+1. In **Dispositivi** premi **Nuovo accesso temporaneo**. Scrivi un nome, spunta da 1 a 20 servizi e scegli la **Durata**: da 3 ore a una
    settimana, oppure un'altra data, da 15 minuti a 30 giorni.
 2. Premi **Crea**. **Il codice si vede una volta sola.**
 3. L'ospite installa l'app gratuita «WireGuard», tocca +, sceglie il codice QR e inquadra il primo codice.
@@ -769,8 +769,8 @@ non si possono dare.
 L'ospite apre i servizi con l'indirizzo, non con il nome: il pass non cambia il DNS del suo telefono. Il lucchetto delle
 [pagine con https](#pagine-web-con-https) vale per i nomi, quindi per lui non c'è.
 
-**Come finisce.** Alla sua ora, da solo. Prima, nella pagina del pass in **Dispositivi**, puoi usare **Cambia la scadenza**
-o **Ritira**, che diventa **Togli** quando l'ospite è già entrato. Finisce anche se chi l'ha creato non gestisce più la rete, e il ripristino di una copia chiude tutti i pass.
+**Come finisce.** Alla sua ora, da solo. Prima, nella pagina del pass in **Dispositivi**, puoi usare **Cambia scadenza**
+o **Revoca**, che diventa **Rimuovi** quando l'ospite è già entrato. Finisce anche se chi l'ha creato non gestisce più la rete, e il ripristino di una copia chiude tutti i pass.
 Non si cambia in altro: per altri servizi ritiralo e creane uno nuovo.
 
 **Se il server è spento**, il pass finisce lo stesso: il gateway dei telefoni conosce l'ora di fine. Perciò il computer da cui
@@ -784,9 +784,9 @@ Da sapere:
 - Con la [lista firmata dei dispositivi](#un-elenco-dei-dispositivi-che-il-server-non-può-cambiare) non ci sono pass.
 - Non è ancora stato provato con un iPhone o un Android veri.
 
-### Trappole
+### Honeypot
 
-**Sicurezza > Trappole** mette una porta finta su un dispositivo: una cartella condivisa, un
+**Sicurezza > Honeypot** mette una porta finta su un dispositivo: una cartella condivisa, un
 desktop remoto, un terminale. Nessuno ha motivo di aprirla. Se un programma entrato in uno
 dei tuoi dispositivi comincia a curiosare, vedi quale dispositivo è stato. Scegli un
 dispositivo sempre acceso, e qualcosa che non ha davvero.
@@ -804,17 +804,17 @@ I telefoni e i dispositivi con un NeroNet più vecchio non possono tenere una tr
 
 ### Pubblicità, tracciatori e siti pericolosi
 
-**Impostazioni > Filtro dei siti** permette a un gateway di non aprire gli indirizzi che servono a
+**Impostazioni > Filtro DNS** permette a un gateway di non aprire gli indirizzi che servono a
 mostrare pubblicità, a seguire le persone o a truffarle. Funziona per tutte le app di un telefono o di un computer che usa
 l'app WireGuard, mentre è collegato, e per chi esce su Internet da un dispositivo della rete. Sui dispositivi non cambia
 niente. È spento finché non scegli, per ogni gateway o uscita:
 
-- **Blocca con le liste di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
+- **Elenchi di blocco di NeroNet.** Scegli che cosa: pubblicità e tracciatori, il tipo più severo, i siti pericolosi. Il
   server scarica le liste una volta al giorno e i dispositivi le prendono dal server. Se un sito non si apre,
   scrivi il suo nome in "Da non bloccare mai": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
   funziona male, il nome bloccato è un altro che lei usa: togli "Più severo", oppure scegli per un momento "Non bloccare
   niente" per capire se dipende dal filtro.
-- **Usa il filtro che ho già in casa**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
+- **Server DNS personalizzato**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
   `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
   casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
   dispositivi come uno solo, il gateway. Se è spento, passa tutto finché non torna, e la pagina lo dice.
@@ -833,7 +833,7 @@ scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 
-**Avvisi > Dove arrivano gli avvisi** ti avvisa, anche con la console
+**Avvisi > Canali di notifica** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
 da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.
@@ -859,12 +859,12 @@ detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno 
   browser (Apple, Google, Mozilla o Microsoft), che vede l'indirizzo del tuo server e quando
   è partito qualcosa.
 - Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
-- Un telefono perso continua a riceverli finché non lo disattivi in **I tuoi altri browser**.
+- Un telefono perso continua a riceverli finché non lo disattivi in **Altri browser**.
 - Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
   disattivarli.
 
 Gli stessi avvisi possono arrivare su **Telegram**, con un bot che è solo tuo ([ADR 0086](../adr/0086-alerts-on-telegram.md)). È spento finché
-chi gestisce la piattaforma non crea un bot con @BotFather e ne incolla il token in **Avvisi > Dove arrivano gli avvisi**. Poi ogni
+chi gestisce la piattaforma non crea un bot con @BotFather e ne incolla il token in **Avvisi > Canali di notifica**. Poi ogni
 amministratore collega lì la sua chat: apre il bot con il codice, tocca Avvia, e conferma in NeroNet che l'account è il suo.
 
 - Telegram può leggere questi avvisi e vede quando arrivano; quelli del browser per strada non li legge nessuno. Non contengono nomi né indirizzi.
@@ -873,7 +873,7 @@ amministratore collega lì la sua chat: apre il bot con il codice, tocca Avvia, 
 - Il bot non prende ordini e non chiede mai una password.
 - Un altro programma può usare lo stesso bot per scrivere. Non deve leggere quello che gli arriva nel momento in cui colleghi una chat.
 
-Un server senza corrente non può avvisarti. In **Avvisi > Dove arrivano gli avvisi** lo può fare un tuo
+Un server senza corrente non può avvisarti. In **Avvisi > Canali di notifica** lo può fare un tuo
 dispositivo acceso in un altro posto, per esempio un gateway su un piccolo server in affitto
 ([ADR 0085](../adr/0085-told-from-outside.md)). È spento finché chi gestisce la piattaforma non sceglie il dispositivo, con la
 sua password. Dopo 5 minuti senza risposta arriva l'avviso, e quando il server torna dice da quando a quando è mancato. Dopo averlo
@@ -881,14 +881,13 @@ scelto manda una prova. Un dispositivo nella stessa casa non serve: si spegne in
 fa partire avvisi. Prima di fermare a lungo il server a mano, esegui `node scripts/planned-stop.js` nel contenitore del backend:
 per 30 minuti non arriva niente.
 
-Questo avviso può arrivare anche su Telegram ([ADR 0087](../adr/0087-telegram-from-outside.md), in inglese). Premi lì **Anche su Telegram** e collega un secondo
+Questo avviso può arrivare anche su Telegram ([ADR 0087](../adr/0087-telegram-from-outside.md), in inglese). Premi lì **Configura Oracle bot** e collega un secondo
 bot, non quello del server: quel dispositivo deve tenerne il token. Poi collega la tua chat e manda una prova. Se il dispositivo viene rubato, venduto
 o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio token non vale più niente.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.
-Owner e amministratori possono cambiare la propria quando vogliono in **Il mio
-accesso**, sotto il loro nome. Le altre sessioni dell'account finiscono.
+Owner e amministratori possono cambiare la propria quando vogliono in **Il mio account > Accesso locale**, sotto il loro nome. Le altre sessioni dell'account finiscono.
 
 ### Come sta l'archivio NeroFS
 
@@ -925,21 +924,21 @@ decide due cose:
   Gli indirizzi delle sessioni aperte si cancellano subito; quelli già nel registro spariscono
   quando le loro voci scadono.
 
-Le voci che riguardano i gruppi nascosti si mostrano solo a chi li ha aperti: la pagina lo dice a tutti, sempre. Anche i
-numeri e le impronte della catena, il conto delle voci e l'esportazione completa vogliono i gruppi nascosti aperti. Le voci,
+Le voci che riguardano i segmenti nascosti si mostrano solo a chi li ha aperti: la pagina lo dice a tutti, sempre. Anche i
+numeri e le impronte della catena, il conto delle voci e l'esportazione completa vogliono i segmenti nascosti aperti. Le voci,
 il loro controllo e le copie inviate a un SIEM non cambiano.
 
 Non si cancella nulla se un'organizzazione ha un blocco legale sui dati, o se la parte vecchia
-del registro è stata alterata: in quel caso controllala prima nella pagina Registro. Le copie di
+del registro è stata alterata: in quel caso controllala prima nella pagina Registro attività. Le copie di
 sicurezza, i registri scaricati e le copie inviate a un SIEM non vengono toccati.
 
-**Passato**, sulla mappa, mostra a proprietari, amministratori, amministratori di rete e revisori quando ogni dispositivo era
+**Cronologia**, sulla mappa, mostra a proprietari, amministratori, amministratori di rete e revisori quando ogni dispositivo era
 collegato, minuto per minuto, negli ultimi 7 giorni. In una famiglia dice quando qualcuno era sveglio o a casa. Ognuno lo legge
-nella propria pagina Privacy. Se non deve vederlo nessuno, spegni **Passato** in quella pagina, alla voce **Mappa**: sparisce per
+nella propria pagina Privacy. Se non deve vederlo nessuno, spegni **Cronologia connessioni** in quella pagina: sparisce per
 tutti, anche per te. Riacceso, mostra solo quello che viene dopo. Le misure dietro ai grafici restano 7 giorni in ogni caso.
 
 Gli **avvisi passati** restano 7 giorni: che cos'era, quando è cominciato e quando è finito, senza nomi. Li può rileggere solo chi riceve
-quell'avviso, e di un dispositivo in un gruppo nascosto non si dice niente. Con **Passato** spento nessuno può rileggere quando un dispositivo non rispondeva
+quell'avviso, e di un dispositivo in un segmento nascosto non si dice niente. Con **Cronologia** spenta nessuno può rileggere quando un dispositivo non rispondeva
 ([ADR 0095](../adr/0095-alerts-that-are-over.md), in inglese).
 
 Il registro del server web non contiene gli indirizzi dei visitatori, e ogni servizio conserva
@@ -950,7 +949,7 @@ circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoc
 L'overlay è WireGuard (wireguard-go, in userspace di default). La chiave pre-condivisa di
 ogni coppia ruota ogni due minuti; questa rotazione è crittografia classica. L'handshake tra
 due nodi unisce X25519 e ML-KEM-768, che è post-quantum, quando entrambi lo supportano.
-**Impostazioni > Protezione quantistica** dice quali dispositivi non possono ancora, e lì un interruttore li
+**Impostazioni > Crittografia post-quantistica** dice quali dispositivi non possono ancora, e lì un interruttore li
 lascia fuori finché non sono aggiornati. Con un gateway lasciato fuori perdono gli altri dispositivi anche i telefoni che
 passano da lui. Perché un nodo lo pretenda qualunque cosa dica la console, imposta su di lui
 `SOVEREIGN_POST_QUANTUM=required`: rifiuta allora i tunnel senza questa protezione, e una console o un relay il cui TLS non la offre (il

@@ -50,8 +50,8 @@ describe('the storage servers on the overview', () => {
   it('has words for the log of who changes what, and says that changes wait for it', async () => {
     const codes = ['audit-broken', 'audit-stops-changes', 'audit-damaged', 'audit-short', 'audit-crowded', 'disk-worn'];
     show([server({ open: codes.map((code) => ({ code, severity: 'warning', since: HOUR_AGO, subject: 'a' })) })]);
-    expect(await screen.findByText(/so it makes none/)).toBeInTheDocument();
-    expect(screen.getAllByText(/^(A part of the log|A disk may fail|The log|Very much|Reading works)/)).toHaveLength(6);
+    expect(await screen.findByText(/Files can be read but not changed/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^(Audit log|Disk may fail|Many files|File changes)/)).toHaveLength(6);
     expect(screen.queryByText(/reports a problem/)).toBeNull();
   });
 
@@ -69,40 +69,40 @@ describe('the storage servers on the overview', () => {
       }),
       server({ node_id: 'n2', device_name: 'attic' })
     ]);
-    const card = within(await screen.findByRole('region', { name: 'Disks' }));
+    const card = within(await screen.findByRole('region', { name: 'Storage' }));
     const [nas, attic] = card.getAllByRole('listitem').filter((item) => within(item).queryByRole('link'));
     expect(
       within(nas!)
         .getAllByRole('listitem')
         .map((item) => item.textContent)
     ).toEqual([
-      expect.stringMatching(/^UrgentA disk gives errors1 hour ago/),
+      expect.stringMatching(/^UrgentDisk errors1 hour ago/),
       expect.stringMatching(/^WarningNeroFS reports a problem1 hour ago.*"constructor"/),
-      expect.stringMatching(/^WarningLittle room is left on a disk \(2\)1 hour ago/),
-      expect.stringMatching(/^NoteNobody checks the backups/)
+      expect.stringMatching(/^WarningLow disk space \(2\)1 hour ago/),
+      expect.stringMatching(/^InfoNo backup set up/)
     ]);
-    expect(attic).toHaveTextContent('atticAll is well');
+    expect(attic).toHaveTextContent('atticNo issues');
     await expectNoAxeViolations(container);
   });
 
   it('does not say that all is well when nothing is known', async () => {
     show([server({ state: 'unheard' })]);
-    expect(await screen.findByText('No news')).toBeInTheDocument();
-    expect(screen.getByText(/Last heard 20 minutes ago/)).toBeInTheDocument();
-    expect(screen.queryByText('All is well')).toBeNull();
+    expect(await screen.findByText('No contact')).toBeInTheDocument();
+    expect(screen.getByText(/Last contact 20 minutes ago/)).toBeInTheDocument();
+    expect(screen.queryByText('No issues')).toBeNull();
   });
 
   it('says that a server was stopped on purpose', async () => {
     show([server({ state: 'stopped' })]);
     expect(await screen.findByText('Stopped')).toBeInTheDocument();
     expect(screen.getByText(/NeroFS was stopped 20 minutes ago/)).toBeInTheDocument();
-    expect(screen.queryByText('All is well')).toBeNull();
+    expect(screen.queryByText('No issues')).toBeNull();
   });
 
   it('tells a silent server from one that is well', async () => {
     show([server({ state: 'silent' })]);
-    expect(await screen.findByText('Does not answer')).toBeInTheDocument();
+    expect(await screen.findByText('Not responding')).toBeInTheDocument();
     expect(screen.getByText(/NeroFS last answered 20 minutes ago/)).toBeInTheDocument();
-    expect(screen.queryByText('All is well')).toBeNull();
+    expect(screen.queryByText('No issues')).toBeNull();
   });
 });

@@ -57,7 +57,7 @@ describe('alerts on Telegram', () => {
       'PUT /alerts/telegram': { status: 400, error: 'x', code: 'telegram_token_refused' }
     };
     const { sent } = show(answers);
-    await userEvent.click(await screen.findByRole('button', { name: 'Connect a bot' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('link')).toHaveAttribute('href', 'https://t.me/BotFather');
     const connect = within(dialog).getByRole('button', { name: 'Connect' });
@@ -67,10 +67,10 @@ describe('alerts on Telegram', () => {
     await userEvent.type(within(dialog).getByRole('textbox'), '123 456');
     await expectNoAxeViolations(dialog);
     await userEvent.click(connect);
-    expect(await within(dialog).findByText(/does not accept the token/)).toBeVisible();
+    expect(await within(dialog).findByText(/Invalid token/)).toBeVisible();
     answers['PUT /alerts/telegram'] = { status: 502, error: 'x', code: 'telegram_no_answer' };
     await userEvent.click(connect);
-    expect(await within(dialog).findByText(/cannot reach Telegram/)).toBeVisible();
+    expect(await within(dialog).findByText(/The server can't reach Telegram/)).toBeVisible();
     answers['PUT /alerts/telegram'] = { telegram: bot };
     answers['GET /alerts'] = alerts(bot);
     await userEvent.click(connect);
@@ -87,21 +87,21 @@ describe('alerts on Telegram', () => {
       'POST /alerts/telegram/link/confirm': { id: 'alr-1', outcome: 'sent' }
     };
     const { sent, container } = show(answers, { mayManage: false });
-    expect(await screen.findByRole('button', { name: 'Link your Telegram' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove the bot' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Link your Telegram' }));
+    expect(await screen.findByRole('button', { name: 'Connect Telegram account' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove bot' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect Telegram account' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('link', { name: 'Open Telegram' })).toHaveAttribute('href', URL);
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/cannot reach Telegram/);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/The server can't reach Telegram/);
     expect(within(dialog).getByText('Telegram can read the alerts.')).toBeVisible();
     answers['GET /alerts/telegram/link'] = { state: 'came', name: 'Anna', username: 'anna_b' };
-    expect(await within(dialog).findByText('User name: @anna_b', {}, { timeout: 4000 })).toBeVisible();
-    expect(within(dialog).getByText('Name shown: Anna')).toBeVisible();
+    expect(await within(dialog).findByText('Username: @anna_b', {}, { timeout: 4000 })).toBeVisible();
+    expect(within(dialog).getByText('Display name: Anna')).toBeVisible();
     await expectNoAxeViolations(dialog);
     answers['GET /alerts'] = alerts(bot, [chat]);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, it is mine' }));
-    expect(await screen.findByText('The alerts reach you on Telegram.')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/^Sent/);
+    await userEvent.click(within(dialog).getByRole('button', { name: "Yes, it's mine" }));
+    expect(await screen.findByText('Alerts are on in Telegram.')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Test message sent/);
     expect(sent[0]).toMatch(/link \{"language":"en","time_zone":"[^"]+"\}$/);
     await expectNoAxeViolations(container);
   });
@@ -113,15 +113,15 @@ describe('alerts on Telegram', () => {
       'GET /alerts/telegram/link': { state: 'came', name: 'Somebody', username: null }
     };
     const { sent } = show(answers);
-    await userEvent.click(await screen.findByRole('button', { name: 'Link your Telegram' }));
-    expect(await screen.findByText('User name: none')).toBeVisible();
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect Telegram account' }));
+    expect(await screen.findByText('Username: none')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'No' }));
     await waitFor(() => expect(sent.at(-1)).toBe('DELETE /alerts/telegram/link'));
     expect(screen.queryByRole('dialog')).toBeNull();
     answers['GET /alerts/telegram/link'] = { state: 'none' };
     answers['POST /alerts/telegram/link'] = { url: `${URL}2` };
-    await userEvent.click(screen.getByRole('button', { name: 'Link your Telegram' }));
-    expect(await screen.findByRole('button', { name: 'New code' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect Telegram account' }));
+    expect(await screen.findByRole('button', { name: 'Generate new code' })).toBeInTheDocument();
   });
 
   it('tries the chat, turns it off, and removes the bot after asking', async () => {
@@ -130,26 +130,26 @@ describe('alerts on Telegram', () => {
       'POST /alerts/browser/alr-1/trial': { outcome: 'failed' }
     };
     const { sent } = show(answers);
-    expect(await screen.findByRole('alert')).toHaveTextContent(/does not accept the token/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Invalid token/);
     answers['GET /alerts'] = alerts(bot, [chat]);
-    await userEvent.click(screen.getByRole('button', { name: 'Send a trial' }));
-    expect(await screen.findByText('The trial did not arrive.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Send test notification' }));
+    expect(await screen.findByText('Test message not delivered.')).toBeInTheDocument();
     answers['GET /alerts'] = alerts(bot);
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off alerts on Telegram' }));
-    expect(await screen.findByRole('button', { name: 'Link your Telegram' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'New token' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off notifications on Telegram' }));
+    expect(await screen.findByRole('button', { name: 'Connect Telegram account' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace token' }));
     expect(await screen.findByRole('link')).toHaveTextContent(/\/token/);
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Remove the bot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove bot' }));
     answers['DELETE /alerts/telegram'] = { status: 400, error: 'x', code: 'own_password_wrong' };
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove the bot' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove bot' }));
     expect(await within(dialog).findAllByRole('alert')).toHaveLength(1);
     answers['DELETE /alerts/telegram'] = {};
     answers['GET /alerts'] = alerts(null);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove the bot' }));
-    expect(await screen.findByRole('button', { name: 'Connect a bot' })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove bot' }));
+    expect(await screen.findByRole('button', { name: 'Set up' })).toBeInTheDocument();
     expect(sent.at(-1)).toBe('DELETE /alerts/telegram {"current_password":"secret"}');
   });
 

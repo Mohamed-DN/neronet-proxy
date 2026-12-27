@@ -375,7 +375,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // What no rule covers is the last row, because it is decided last.
     const rows = screen.getAllByRole('row');
-    expect(rows[rows.length - 1]).toHaveTextContent('Everything else');
+    expect(rows[rows.length - 1]).toHaveTextContent('Default rule');
 
     // Verify zero axe violations
     await expectNoAxeViolations(container);
@@ -421,11 +421,11 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // Nothing is chosen for the person: a rule for nobody is refused with a reason.
     await user.click(screen.getByTestId('save-rule-button'));
-    expect(await screen.findByText(/Choose where the traffic comes from/)).toBeInTheDocument();
+    expect(await screen.findByText(/Choose the traffic source and destination/)).toBeInTheDocument();
 
-    await choose(user, 'From', 'HQ Core Gateway');
-    await choose(user, 'To', 'Branch Edge 2');
-    await choose(user, 'What for', 'Remote terminal (SSH)');
+    await choose(user, 'Source', 'HQ Core Gateway');
+    await choose(user, 'Destination', 'Branch Edge 2');
+    await choose(user, 'Service', 'Remote terminal (SSH)');
     await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
 
     // Modal should close
@@ -456,14 +456,14 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // Confirm dialog should open
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /allow traffic with no rule/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
     });
 
     // Confirm change
-    await pressWhenReady(user, () => screen.getByRole('button', { name: /allow traffic with no rule/i }));
+    await pressWhenReady(user, () => screen.getByRole('button', { name: 'Allow' }));
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /allow traffic with no rule/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
     });
   });
 
@@ -480,11 +480,11 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // Preview modal opens
     await waitFor(() => {
-      expect(screen.getByText(/^Rules received$/)).toBeInTheDocument();
+      expect(screen.getByText(/^Device rules$/)).toBeInTheDocument();
     });
 
     // Switch to simulator tab
-    await user.click(screen.getByText(/^Packet$/));
+    await user.click(screen.getByText(/^Packet test$/));
 
     await waitFor(() => {
       expect(screen.getByTestId('simulate-packet-submit')).toBeInTheDocument();
@@ -498,7 +498,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     await waitFor(() => {
       expect(screen.getByTestId('simulation-result-card')).toBeInTheDocument();
-      expect(screen.getByText(/The packet is blocked/i)).toBeInTheDocument();
+      expect(screen.getByText(/Packet blocked/i)).toBeInTheDocument();
     });
   });
 
@@ -508,7 +508,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     renderAcls();
 
     await user.click(await screen.findByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/^Packet$/));
+    await user.click(await screen.findByText(/^Packet test$/));
     const port = await screen.findByRole('spinbutton', { name: /Destination port/ });
     const send = screen.getByTestId('simulate-packet-submit');
 
@@ -540,10 +540,10 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // Confirm dialog opens
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Delete the rule' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete rule' })).toBeInTheDocument();
     });
 
-    await pressWhenReady(user, () => screen.getByRole('button', { name: 'Delete the rule' }));
+    await pressWhenReady(user, () => screen.getByRole('button', { name: 'Delete rule' }));
 
     await waitFor(() => {
       expect(screen.queryByText('100.64.10.0/24')).not.toBeInTheDocument();
@@ -561,7 +561,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(card).toHaveTextContent('ops SSH');
 
     await user.click(screen.getByTestId('run-policy-tests'));
-    expect(await screen.findByTestId('policy-tests-run-result')).toHaveTextContent('1 of 1 checks passed');
+    expect(await screen.findByTestId('policy-tests-run-result')).toHaveTextContent('1 of 1 tests passed');
     await expectNoAxeViolations(container);
   });
 
@@ -574,8 +574,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
     await user.click(screen.getByTestId('add-rule-button'));
     await screen.findByTestId('save-rule-button');
-    await choose(user, 'From', 'All devices');
-    await choose(user, 'To', 'Branch Edge 2');
+    await choose(user, 'Source', 'All devices');
+    await choose(user, 'Destination', 'Branch Edge 2');
     await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
 
     const list = await screen.findByTestId('policy-test-failures');
@@ -594,7 +594,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
     await user.click(screen.getByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/^Packet$/));
+    await user.click(await screen.findByText(/^Packet test$/));
     await user.click(await screen.findByTestId('simulate-packet-submit'));
     await screen.findByTestId('simulation-result-card');
 
@@ -624,8 +624,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     const user = userEvent.setup();
     renderAcls();
     await user.click(await screen.findByTestId('preview-simulator-button'));
-    await user.click(await screen.findByText(/^Packet$/));
-    expect(await screen.findByText(/Devices of hidden sub-networks are judged only/)).toBeInTheDocument();
+    await user.click(await screen.findByText(/^Packet test$/));
+    expect(await screen.findByText(/Devices in hidden segments are evaluated only for/)).toBeInTheDocument();
     await user.click(screen.getByTestId('simulate-packet-submit'));
     await user.click(await screen.findByTestId('save-as-policy-test'));
     expect(await screen.findByText(/one of the addresses belongs to no device you can see/)).toBeInTheDocument();
@@ -648,10 +648,10 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     renderAcls();
 
     await user.click(await screen.findByTestId('toggle-default-policy-button'));
-    await pressWhenReady(user, () => screen.getByRole('button', { name: /allow traffic with no rule/i }));
+    await pressWhenReady(user, () => screen.getByRole('button', { name: 'Allow' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The rule for traffic with no rule was not changed. The server has a fault. Try again shortly.'
+      "Couldn't change the default rule. Try again. Server error. Try again shortly."
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -708,7 +708,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await waitFor(() => expect(table).toHaveTextContent('HQ Core Gateway'));
     expect(table).toHaveTextContent('Branch Edge 2');
     expect(table).toHaveTextContent('Shared folders (SMB)');
-    expect(screen.getByText('1 more is switched off')).toBeInTheDocument();
+    expect(screen.getByText('1 more is turned off')).toBeInTheDocument();
   });
 
   it('14b. Offers to block the traffic without a rule only when that changes something', async () => {
@@ -725,7 +725,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     rulesState = [{ ...mockRules[0]!, action: 'ACCEPT', enabled: false }];
     renderAcls();
     expect(await screen.findByText(/^Open network$/)).toBeInTheDocument();
-    expect(screen.getByTestId('toggle-default-policy-button')).toHaveTextContent('Block traffic with no rule');
+    expect(screen.getByTestId('toggle-default-policy-button')).toHaveTextContent('Set to Block');
   });
 
   it('15. Shows who a new rule would cut off, by name, and says so on the save button', async () => {
@@ -741,8 +741,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(await screen.findByTestId('acl-impact')).toHaveTextContent('Fill in the rule');
     expect(impactAsked).toEqual([]);
 
-    await choose(user, 'From', 'HQ Core Gateway');
-    await choose(user, 'To', 'Branch Edge 2');
+    await choose(user, 'Source', 'HQ Core Gateway');
+    await choose(user, 'Destination', 'Branch Edge 2');
     const panel = screen.getByTestId('acl-impact');
     await waitFor(() => expect(panel).toHaveTextContent('1 connection between devices would be cut'));
     expect(panel).toHaveTextContent('Branch Edge 2toHQ Core Gatewayblocked');
@@ -791,7 +791,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     await waitFor(() => expect(screen.getByText('100.64.10.0/24')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /edit rule: Allow HTTPS/i }));
-    const address = await screen.findByLabelText(/Address \(From\)/, { selector: 'input, textarea, select' });
+    const address = await screen.findByLabelText(/Address \(Source\)/, { selector: 'input, textarea, select' });
     expect(address).toHaveValue('100.64.10.0/24');
     await user.clear(address);
     await user.type(address, '100.64.10.300');
@@ -825,8 +825,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     const user = userEvent.setup();
     renderAcls();
     await user.click(await screen.findByTestId('add-rule-button'));
-    await choose(user, 'From', 'HQ Core Gateway');
-    await choose(user, 'To', 'Branch Edge 2');
+    await choose(user, 'Source', 'HQ Core Gateway');
+    await choose(user, 'Destination', 'Branch Edge 2');
     expect(screen.getByTestId('save-rule-button')).toBeDisabled();
     answer();
     await waitFor(() => expect(screen.getByTestId('save-rule-button')).toBeEnabled());
@@ -862,8 +862,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(table).not.toHaveTextContent('100.64.0.0/32');
 
     await user.click(screen.getByTestId('add-rule-button'));
-    await choose(user, 'From', 'Group Family');
-    await choose(user, 'To', 'HQ Core Gateway');
+    await choose(user, 'Source', 'Group Family');
+    await choose(user, 'Destination', 'HQ Core Gateway');
     await pressWhenReady(user, () => screen.getByTestId('save-rule-button'));
     await waitFor(() => expect(screen.queryByTestId('save-rule-button')).not.toBeInTheDocument());
     const created = server.mock.calls.find(([url, init]) => /\/acl\/rules$/.test(url) && init?.method === 'POST');

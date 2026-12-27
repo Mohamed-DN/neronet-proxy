@@ -135,7 +135,7 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
 }
 
 /** How whoever is signed in comes in: their password, their code app, and leaving every place at once. */
-export default function MyAccessCard({ className, titled = true }: { className?: string; titled?: boolean }) {
+export default function MyAccessCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation(['access', 'ui']);
   const { user, refreshUser, logout } = useAuth();
   const { notify } = useToast();
@@ -157,7 +157,7 @@ export default function MyAccessCard({ className, titled = true }: { className?:
   return (
     <Card className={className}>
       <div ref={card} tabIndex={-1} className="focus-visible:shadow-none focus-visible:outline-none">
-        {titled && <CardHeader as="h2" title={t('title')} hint={t('body', { name: user.username })} />}
+        <CardHeader as="h2" title={t('title')} hint={t('body', { name: user.username })} />
       </div>
 
       {/* An account that came from NeroID has none, and one that somebody else chose is asked for at the top. */}
@@ -213,7 +213,7 @@ export default function MyAccessCard({ className, titled = true }: { className?:
             <h3 className="text-body font-bold text-ink">{t('leave.title')}</h3>
           </WithHint>
         </div>
-        <Button onClick={() => setLeaving(true)}>{t('leave.title')}</Button>
+        <Button onClick={() => setLeaving(true)}>{t('leave.button')}</Button>
       </div>
 
       <ConfirmDialog
@@ -221,7 +221,7 @@ export default function MyAccessCard({ className, titled = true }: { className?:
         onOpenChange={setLeaving}
         title={t('leave.confirmTitle')}
         description={t('leave.confirmBody')}
-        confirmLabel={t('leave.title')}
+        confirmLabel={t('leave.button')}
         busy={leave.isPending}
         onConfirm={() =>
           leave.mutate(user.id, {

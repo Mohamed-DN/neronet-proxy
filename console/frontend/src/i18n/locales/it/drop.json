@@ -1,29 +1,29 @@
 {
-  "title": "Invia un file",
-  "description": "Manda un file a una persona della tua organizzazione, cifrato su questo dispositivo prima di partire.",
+  "title": "Trasferimento file",
+  "description": "Invia un file a un utente della tua organizzazione, cifrato su questo dispositivo prima dell'invio.",
   "loading": "Caricamento di NeroDrop…",
   "error": {
     "title": "Impossibile caricare NeroDrop"
   },
   "unavailable": {
-    "title": "Non ancora attivo",
-    "body": "Un amministratore deve avviare la casella dei file sul gateway."
+    "title": "Non ancora configurato",
+    "body": "Un amministratore deve avviare il servizio di trasferimento file sul gateway."
   },
   "disabled": {
-    "title": "Spento per la tua organizzazione",
-    "body": "È stato spento per tutta l’organizzazione. Lo riaccende chi la amministra, con l’interruttore in fondo a questa pagina."
+    "title": "Disattivato per la tua organizzazione",
+    "body": "È stato disattivato per tutta l'organizzazione. Un amministratore può riattivarlo con l'interruttore in fondo a questa pagina."
   },
-  "readOnly": "Con il tuo ruolo puoi ricevere file ma non inviarli.",
+  "readOnly": "Il tuo ruolo consente di ricevere file ma non di inviarli.",
   "send": {
     "heading": "Invia",
     "file": "File",
     "fileHint": "Fino a {{size}}.",
     "chosen": "{{name}}, {{size}}",
     "recipient": "Invia a",
-    "recipientPlaceholder": "Scegli una persona",
-    "keep": "Per quanto resta",
-    "once": "Un solo download, poi cancellato",
-    "onceHint": "Cancellato dal server appena scaricato, o dopo 24 ore.",
+    "recipientPlaceholder": "Scegli un utente",
+    "keep": "Conservazione",
+    "once": "Un solo download, poi eliminato",
+    "onceHint": "Eliminato dal server appena scaricato, o dopo 24 ore.",
     "day": "24 ore",
     "dayHint": "Si può scaricare di nuovo fino alla scadenza.",
     "submit": "Cifra e invia",
@@ -31,23 +31,23 @@
     "encrypting": "Cifratura su questo dispositivo… {{percent}}%",
     "uploading": "Caricamento del file cifrato… {{percent}}%",
     "noFile": "Scegli un file.",
-    "noRecipient": "Scegli a chi mandarlo.",
+    "noRecipient": "Scegli il destinatario.",
     "tooLarge": "Questo file supera {{size}}. Scegline uno più piccolo.",
     "failed": "Il file non è stato inviato.",
-    "full": "La casella dei file è piena. Riprova più tardi o manda un file più piccolo.",
+    "full": "L'archivio dei file è pieno. Riprova più tardi o invia un file più piccolo.",
     "tooMany": "Hai troppi file in attesa. Aspetta che qualcuno venga scaricato o scada.",
     "noCrypto": "Questo browser non può cifrare qui. Apri la console in https con un browser aggiornato."
   },
   "result": {
     "heading": "Inviato a {{name}}",
-    "body": "Dai a {{name}} questo link, oppure fagli inquadrare il codice. La chiave che apre il file è dentro il link: mandalo solo a questa persona.",
+    "body": "Condividi con {{name}} questo link o mostra il codice QR. La chiave che apre il file è dentro il link: invialo solo a questo utente.",
     "link": "Link",
     "copy": "Copia il link",
     "copied": "Link copiato.",
     "qr": "Codice QR con il link al file per {{name}}",
     "code": "Codice breve",
     "codeHint": "{{name}} vede lo stesso codice accanto al file nei suoi file ricevuti.",
-    "expiresOnce": "Cancellato dopo il primo download, al più tardi il {{date}}.",
+    "expiresOnce": "Eliminato dopo il primo download, al più tardi il {{date}}.",
     "expiresDay": "Disponibile fino al {{date}}.",
     "another": "Invia un altro file"
   },
@@ -73,13 +73,13 @@
   "receive": {
     "heading": "File da {{name}}",
     "headingUnknown": "Un file per te",
-    "body": "Il file viene decifrato su questo dispositivo. Nessun altro può leggerlo durante il viaggio.",
+    "body": "Il file viene decifrato su questo dispositivo. Nessun altro può leggerlo durante il trasferimento.",
     "start": "Scarica e decifra",
     "busy": "Download in corso",
     "progress": "Download e decifratura… {{percent}}%",
-    "done": "Decifrato e verificato: nulla è stato cambiato durante il viaggio.",
+    "done": "Decifrato e verificato: nulla è stato modificato durante il trasferimento.",
     "save": "Salva {{name}}",
-    "onceGone": "Era un file da un solo download: ora è cancellato dal server.",
+    "onceGone": "Era un file da un solo download: ora è stato eliminato dal server.",
     "wrongLink": "Questo link non apre questo file. Chiedi a chi l'ha inviato di copiare di nuovo il link.",
     "notFound": "Questo file non è indirizzato a te, oppure non esiste più.",
     "gone": "Questo file è scaduto o è già stato scaricato.",
@@ -90,13 +90,13 @@
     "label": "Consenti NeroDrop in questa organizzazione",
     "description": "Nessuno può più inviare file, e quelli già inviati non si possono più scaricare.",
     "failed": "L'impostazione non è stata salvata.",
-    "confirmTitle": "Spegnere NeroDrop?",
-    "confirm": "Spegni"
+    "confirmTitle": "Disattivare NeroDrop?",
+    "confirm": "Disattiva"
   },
   "privacy": {
     "summary": "Come è protetto il tuo file",
     "encrypted": "Il file e il suo nome vengono cifrati in questo browser. La chiave sta solo nel link, dopo il segno #, che non arriva mai al server.",
     "path": "Il file cifrato passa dal server e resta sul gateway finché viene scaricato o scade. Lì si vede quanto è grande, chi lo manda a chi e quando scade, non il contenuto né il nome.",
-    "link": "Per scaricarlo, il destinatario deve essere entrato con il proprio account e avere il link."
+    "link": "Per scaricarlo, il destinatario deve aver effettuato l'accesso con il proprio account e avere il link."
   }
 }

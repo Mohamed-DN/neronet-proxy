@@ -1,17 +1,17 @@
 {
-  "title": "Send a file",
-  "description": "Send a file to someone in your organization, encrypted on this device before it leaves.",
+  "title": "File transfer",
+  "description": "Send a file to a user in your organization, encrypted on this device before it leaves.",
   "loading": "Loading NeroDrop…",
   "error": {
     "title": "NeroDrop could not load"
   },
   "unavailable": {
     "title": "Not set up yet",
-    "body": "An administrator has to start the file mailbox on the gateway."
+    "body": "An administrator has to start the file transfer service on the gateway."
   },
   "disabled": {
     "title": "Turned off for your organization",
-    "body": "It has been switched off for the whole organization. Whoever administers it turns it on again with the switch at the bottom of this page."
+    "body": "It has been turned off for the whole organization. An administrator can turn it on again with the switch at the bottom of this page."
   },
   "readOnly": "Your role can receive files but not send them.",
   "send": {
@@ -20,8 +20,8 @@
     "fileHint": "Up to {{size}}.",
     "chosen": "{{name}}, {{size}}",
     "recipient": "Send to",
-    "recipientPlaceholder": "Choose a person",
-    "keep": "How long it stays",
+    "recipientPlaceholder": "Choose a user",
+    "keep": "Keep for",
     "once": "One download, then deleted",
     "onceHint": "Deleted from the server as soon as it has been downloaded, or after 24 hours.",
     "day": "24 hours",
@@ -31,10 +31,10 @@
     "encrypting": "Encrypting on this device… {{percent}}%",
     "uploading": "Uploading the encrypted file… {{percent}}%",
     "noFile": "Choose a file.",
-    "noRecipient": "Choose who to send it to.",
+    "noRecipient": "Choose a recipient.",
     "tooLarge": "This file is larger than {{size}}. Choose a smaller one.",
     "failed": "The file was not sent.",
-    "full": "The file mailbox is full. Try again later or send a smaller file.",
+    "full": "File transfer storage is full. Try again later or send a smaller file.",
     "tooMany": "You have too many files waiting. Wait until some are downloaded or expire.",
     "noCrypto": "This browser cannot encrypt here. Open the console over https in an up-to-date browser."
   },
@@ -56,7 +56,7 @@
     "loading": "Loading received files…",
     "empty": {
       "title": "No files",
-      "body": "Files sent to you appear here until they expire. To open one you need the link from the person who sent it."
+      "body": "Files sent to you appear here until they expire. To open one you need the link from the sender."
     },
     "error": {
       "title": "Received files could not be loaded"
@@ -73,11 +73,11 @@
   "receive": {
     "heading": "File from {{name}}",
     "headingUnknown": "A file for you",
-    "body": "The file is decrypted on this device. Nobody else can read it on the way.",
+    "body": "The file is decrypted on this device. Nobody else can read it in transit.",
     "start": "Download and decrypt",
     "busy": "Downloading",
     "progress": "Downloading and decrypting… {{percent}}%",
-    "done": "Decrypted and checked: nothing was changed on the way.",
+    "done": "Decrypted and checked: nothing was changed in transit.",
     "save": "Save {{name}}",
     "onceGone": "This was a one-download file: it has been deleted from the server.",
     "wrongLink": "This link does not open this file. Ask the sender to copy the link again.",

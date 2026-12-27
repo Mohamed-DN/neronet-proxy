@@ -227,9 +227,9 @@ describe('Audit cache follows the accepted console session', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Sign in A' }));
     expect(await screen.findByText('auditor-a_PRIVATE_AUDIT_CONTENT')).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Filter audit events search' }), 'auditor-a');
+    await user.type(screen.getByRole('textbox', { name: 'Search audit log events' }), 'auditor-a');
     await user.click(screen.getByRole('button', { name: 'Keep current role' }));
-    expect(screen.getByRole('textbox', { name: 'Filter audit events search' })).toHaveValue('auditor-a');
+    expect(screen.getByRole('textbox', { name: 'Search audit log events' })).toHaveValue('auditor-a');
   });
 
   it('clears the retired client while preserving the replacement client data', async () => {

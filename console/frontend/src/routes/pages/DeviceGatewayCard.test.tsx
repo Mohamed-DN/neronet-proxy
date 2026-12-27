@@ -118,7 +118,7 @@ describe('DeviceGatewayCard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Move Ada phone to Branch?' });
     expect(
       within(dialog).getByText(
-        'After the move, this device cannot connect until its WireGuard profile is replaced. A WireGuard profile names one gateway, so the person must import a new profile on the device.'
+        "After the move, this device can't connect until its WireGuard profile is replaced. A WireGuard profile names one gateway, so the user must import a new profile on the device."
       )
     ).toBeInTheDocument();
     expect(moves).toEqual([]);
@@ -140,7 +140,7 @@ describe('DeviceGatewayCard', () => {
     await u.click(screen.getByRole('button', { name: 'Move device' }));
     const dialog = await screen.findByRole('dialog', { name: 'Move Ada phone to Branch?' });
     await u.click(within(dialog).getByRole('button', { name: 'Move device' }));
-    expect(await screen.findByText(/^The device was not moved\. The server has a fault/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Couldn't move the device\. Try again\. Server error/)).toBeInTheDocument();
     expect(screen.queryByText(/now goes through/)).not.toBeInTheDocument();
   });
 
@@ -161,12 +161,12 @@ describe('DeviceGatewayCard', () => {
     const u = userEvent.setup();
     await setLanguage('it');
     render();
-    await screen.findByText('Si collega attraverso HQ Gateway su gw.example.org:51820');
+    await screen.findByText('Si connette tramite HQ Gateway su gw.example.org:51820');
     await u.click(screen.getByRole('button', { name: 'Sposta dispositivo' }));
     const dialog = await screen.findByRole('dialog', { name: 'Spostare Ada phone su Branch?' });
     expect(
       within(dialog).getByText(
-        'Dopo lo spostamento questo dispositivo non può collegarsi finché il suo profilo WireGuard non viene sostituito. Un profilo WireGuard indica un solo gateway, quindi la persona deve importare un nuovo profilo sul dispositivo.'
+        "Dopo lo spostamento questo dispositivo non può connettersi finché il suo profilo WireGuard non viene sostituito. Un profilo WireGuard indica un solo gateway, quindi l'utente deve importare un nuovo profilo sul dispositivo."
       )
     ).toBeInTheDocument();
   });

@@ -67,10 +67,10 @@ describe('NameFilterCard', () => {
   it('is off, and shows no list, until somebody turns it on', async () => {
     const sent = serve(DATA, [200, withDevice({ mode: 'lists' })]);
     const { container } = show();
-    expect(await screen.findByRole('combobox', { name: 'Home' })).toHaveTextContent('Block nothing');
+    expect(await screen.findByRole('combobox', { name: 'Home' })).toHaveTextContent('No filtering');
     expect(screen.queryByRole('checkbox')).toBeNull();
-    await choose("Block with NeroNet's lists");
-    expect(await screen.findByText('The device is getting the lists')).toBeInTheDocument();
+    await choose('NeroNet blocklists');
+    expect(await screen.findByText('Downloading the blocklists')).toBeInTheDocument();
     expect(sent).toEqual([{ url: '/name-filter/devices/n-home', body: { mode: 'lists' } }]);
     expect(screen.getByRole('checkbox', { name: 'Ads and trackers' })).toBeChecked();
     await expectNoAxeViolations(container);
@@ -79,36 +79,36 @@ describe('NameFilterCard', () => {
   it('says that nothing is blocked when no list is chosen', async () => {
     serve(withDevice({ mode: 'lists', state: 'loading' }, { lists: DATA.lists.map((l) => ({ ...l, on: false })) }));
     show();
-    expect(await screen.findByText('Nothing is blocked: choose below what to block')).toBeInTheDocument();
-    expect(screen.queryByText('The device is getting the lists')).toBeNull();
+    expect(await screen.findByText('No category selected')).toBeInTheDocument();
+    expect(screen.queryByText('Downloading the blocklists')).toBeNull();
   });
 
   it('asks for the address before it uses the filter of the home', async () => {
     const sent = serve(DATA, [200, withDevice({ mode: 'own', resolver: '192.168.1.5:53', state: 'on' })]);
     show();
-    await choose('Use the filter I have at home');
+    await choose('Custom DNS server');
     expect(sent).toEqual([]);
-    await userEvent.type(screen.getByRole('textbox', { name: 'Address of the filter' }), '192.168.1.5');
-    await userEvent.click(screen.getByRole('button', { name: 'Use this filter' }));
-    expect(await screen.findByText('On: your filter answers')).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'DNS server address' }), '192.168.1.5');
+    await userEvent.click(screen.getByRole('button', { name: 'Use this DNS server' }));
+    expect(await screen.findByText('On: the DNS server is responding')).toBeInTheDocument();
     expect(sent).toEqual([{ url: '/name-filter/devices/n-home', body: { mode: 'own', resolver: '192.168.1.5' } }]);
   });
 
   it('says which address it needs', async () => {
     serve(DATA, [400, { error: 'refused', code: 'not_a_home_address' }]);
     show();
-    await choose('Use the filter I have at home');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Address of the filter' }), '9.9.9.9');
-    await userEvent.click(screen.getByRole('button', { name: 'Use this filter' }));
-    expect(await screen.findByText(/Write an address of the home network/)).toBeInTheDocument();
+    await choose('Custom DNS server');
+    await userEvent.type(screen.getByRole('textbox', { name: 'DNS server address' }), '9.9.9.9');
+    await userEvent.click(screen.getByRole('button', { name: 'Use this DNS server' }));
+    expect(await screen.findByText(/Enter a local network address, for example 192\.168\.1\.5/)).toBeInTheDocument();
   });
 
   it.each([
-    [{ mode: 'lists', state: 'on', entries: 383000 }, 'On: 383,000 addresses blocked'],
-    [{ mode: 'lists', state: 'failed' }, /Not on yet/],
-    [{ mode: 'own', state: 'silent' }, /everything passes for now/],
-    [{ mode: 'own', state: 'silent', online: false }, 'The device is not connected'],
-    [{ ready: false }, 'Update NeroNet on this device first.']
+    [{ mode: 'lists', state: 'on', entries: 383000 }, 'On: 383,000 domains blocked'],
+    [{ mode: 'lists', state: 'failed' }, /It retries automatically/],
+    [{ mode: 'own', state: 'silent' }, /filtering is paused and all traffic is allowed/],
+    [{ mode: 'own', state: 'silent', online: false }, 'Device not connected'],
+    [{ ready: false }, 'Update NeroNet on this device.']
   ] as [Partial<FilterDevice>, string | RegExp][])('says how the filter is doing: %o', async (part, words) => {
     serve(withDevice(part));
     show();
@@ -123,10 +123,10 @@ describe('NameFilterCard', () => {
     const on = { mode: 'lists', state: 'on' } as const;
     const sent = serve(withDevice(on), [200, withDevice(on, { lists: strict.lists })]);
     show();
-    await userEvent.click(await screen.findByRole('checkbox', { name: /^Stricter/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^Strict protection/ }));
     expect(sent.at(-1)?.body).toEqual({ lists: ['danger', 'ads_strict'] });
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Stricter/ })).toBeChecked());
-    await userEvent.click(screen.getByRole('checkbox', { name: /^Stricter/ }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: /^Strict protection/ })).toBeChecked());
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Strict protection/ }));
     expect(sent.at(-1)?.body).toEqual({ lists: ['danger', 'ads'] });
     await userEvent.click(screen.getByRole('checkbox', { name: 'Ads and trackers' }));
     expect(sent.at(-1)?.body).toEqual({ lists: ['danger'] });
@@ -135,12 +135,12 @@ describe('NameFilterCard', () => {
   it('saves the exceptions, one on each line', async () => {
     const sent = serve(withDevice({ mode: 'lists', state: 'on' }), [400, { error: 'refused', code: 'not_a_name' }]);
     show();
-    const field = await screen.findByRole('textbox', { name: 'Never block' });
-    expect(screen.getByRole('button', { name: 'Save the exceptions' })).toBeDisabled();
+    const field = await screen.findByRole('textbox', { name: 'Allowed domains' });
+    expect(screen.getByRole('button', { name: 'Save allowed domains' })).toBeDisabled();
     await userEvent.type(field, '\nbank.example');
-    await userEvent.click(screen.getByRole('button', { name: 'Save the exceptions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save allowed domains' }));
     expect(sent.at(-1)?.body).toEqual({ exceptions: ['shop.example', 'bank.example'] });
-    expect(await screen.findByText(/One line is not the name of a site/)).toBeInTheDocument();
+    expect(await screen.findByText(/One line isn't a valid domain/)).toBeInTheDocument();
   });
 
   it('is only read by who may not change it', async () => {
@@ -148,6 +148,6 @@ describe('NameFilterCard', () => {
     const { container } = show('auditor');
     expect(await screen.findByRole('combobox', { name: 'Home' })).toBeDisabled();
     for (const box of screen.getAllByRole('checkbox')) expect(box).toBeDisabled();
-    expect(within(container).queryByRole('button', { name: 'Save the exceptions' })).toBeNull();
+    expect(within(container).queryByRole('button', { name: 'Save allowed domains' })).toBeNull();
   });
 });

@@ -140,7 +140,7 @@ describe('the map of yesterday', () => {
     shown = false;
     open(yesterday(22));
     expect(await screen.findByRole('button', { name: 'Map' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Past' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'History' })).toBeNull());
     expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('slider', { name: 'Time' })).toBeNull();
     expect(document.querySelector('.mesh-map-panel')).not.toHaveAttribute('data-past');
@@ -151,7 +151,7 @@ describe('the map of yesterday', () => {
     open();
     await screen.findByTestId('transit-map');
     expect(asked).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Past' }));
+    await user.click(screen.getByRole('button', { name: 'History' }));
     const time = await slider();
     expect(time).toHaveFocus();
     expect(time).toHaveAttribute('aria-valuetext', '15:00');
@@ -178,7 +178,7 @@ describe('the map of yesterday', () => {
   it('never shows the states of today while the past is not read', async () => {
     refuse = true;
     open(yesterday(12));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The past is not available');
+    expect(await screen.findByRole('alert')).toHaveTextContent("History isn't available");
     expect(stop('NAS')).toHaveAccessibleName(/Not measured$/);
     expect(screen.queryByText(/No changes/)).not.toBeInTheDocument();
   });
@@ -277,7 +277,7 @@ describe('the map of yesterday', () => {
     expect(screen.queryByRole('heading', { name: /^Connections/ })).not.toBeInTheDocument();
     expect(container.querySelectorAll('[data-way]')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Edit the map' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Open rules')).not.toBeInTheDocument();
+    expect(screen.queryByText('Default rule: Allow')).not.toBeInTheDocument();
     await user.click(stop('NAS'));
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /connection/i })).not.toBeInTheDocument();
@@ -287,7 +287,7 @@ describe('the map of yesterday', () => {
     const user = userEvent.setup();
     open();
     await screen.findByTestId('transit-map');
-    const past = screen.getByRole('button', { name: 'Past' });
+    const past = screen.getByRole('button', { name: 'History' });
     const live = async () => {
       await waitFor(() => expect(screen.queryByRole('slider')).not.toBeInTheDocument());
       expect(address).toBe('');

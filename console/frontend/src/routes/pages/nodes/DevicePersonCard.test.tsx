@@ -51,7 +51,7 @@ describe('whose device it is', () => {
   it('names a person', async () => {
     const sent: unknown[] = [];
     const { container } = show(nobody, sent);
-    const save = await screen.findByRole('button', { name: 'Save: Person' });
+    const save = await screen.findByRole('button', { name: 'Save: User' });
     expect(save).toBeDisabled();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('combobox'));
@@ -68,7 +68,7 @@ describe('whose device it is', () => {
     expect(choice).toHaveTextContent('Whoever signs in with the app');
     await userEvent.click(choice);
     await userEvent.click(await screen.findByRole('option', { name: 'Nobody' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save: Person' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: User' }));
     await waitFor(() => expect(sent).toEqual([{ user_id: null }]));
   });
 
@@ -79,7 +79,7 @@ describe('whose device it is', () => {
     expect(choice).toHaveTextContent('Nobody');
     await userEvent.click(choice);
     await userEvent.click(await screen.findByRole('option', { name: 'Whoever signs in with the app' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save: Person' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: User' }));
     await waitFor(() => expect(sent).toEqual([{ user_id: null, signed_in: true }]));
   });
 

@@ -161,7 +161,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
       expect(accepts).toHaveLength(2);
       expect(accepts[1]?.body).toMatchObject({ expected_fingerprint: FINGERPRINT });
     });
-    expect(await screen.findByText('Code accepted: the link has been created.')).toBeInTheDocument();
+    expect(await screen.findByText('Code accepted: peering created.')).toBeInTheDocument();
   });
 
   it('decodeCode ignores spaces and newlines in a pasted code', () => {
@@ -178,10 +178,10 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Remove link' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Remove the link with Rete Nord?' });
+    await user.click(await screen.findByRole('button', { name: 'Remove peering' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove the peering with Rete Nord?' });
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
-    await user.click(within(dialog).getByRole('button', { name: 'Remove link' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Remove peering' }));
 
     await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/peering/peer-1')).toBe(true));
   });

@@ -142,7 +142,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // Verify Title & Stats
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Data erasure/i);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Nero Nuke/i);
     });
 
     // Check Stat cards
@@ -258,14 +258,14 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(approveBtn);
 
     // Modal opens
-    expect(screen.getByRole('heading', { name: /Approve and erase the data for good/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Approve permanent erasure/i })).toBeInTheDocument();
 
     // Check confirmation certification checkbox
     const checkbox = screen.getByRole('checkbox');
     await user.click(checkbox);
 
     // What the server does not accept is said at the password, and the dialog stays.
-    const executeBtn = screen.getByRole('button', { name: /Erase the data for good/i });
+    const executeBtn = screen.getByRole('button', { name: /Permanently erase the data/i });
     await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
     await user.click(executeBtn);
     expect(await screen.findByText(/must have been administrators/i)).toBeInTheDocument();
@@ -276,7 +276,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // Modal closes and status changes to Executed
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Erase the data for good/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Permanently erase the data/i })).not.toBeInTheDocument();
     });
   });
 
@@ -308,12 +308,12 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     // Click Reject Request
-    const rejectBtn = screen.getByRole('button', { name: /refuse the request/i });
+    const rejectBtn = screen.getByRole('button', { name: /Reject the request/i });
     await user.click(rejectBtn);
-    await user.click(await screen.findByRole('button', { name: /refuse the request/i }));
+    await user.click(await screen.findByRole('button', { name: /Reject the request/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Refused/i)).toBeInTheDocument();
+      expect(screen.getByText(/Rejected/i)).toBeInTheDocument();
     });
   });
 
@@ -430,14 +430,14 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     expect(screen.queryByText(/Transparency signal|Valid signature|SUBPOENAS|WARRANT CANARY/i)).toBeNull();
 
     // Fill passphrase and submit heartbeat
-    const passInput = screen.getByLabelText(/Phrase to confirm with/i);
+    const passInput = screen.getByLabelText(/Confirmation phrase/i);
     await user.type(passInput, 'owner-secret-passphrase-2026');
 
-    const resetBtn = screen.getByRole('button', { name: 'I am here' });
+    const resetBtn = screen.getByRole('button', { name: 'Confirm presence' });
     await user.click(resetBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('Done: the time starts again.')).toBeInTheDocument();
+      expect(screen.getByText('Confirmed: the countdown restarted.')).toBeInTheDocument();
     });
   });
 
@@ -456,10 +456,10 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await waitFor(() => expect(screen.getByText('org-shred-target')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /refuse the request/i }));
+    await user.click(screen.getByRole('button', { name: /Reject the request/i }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Refuse this erasure request?')).toBeInTheDocument();
+    expect(within(dialog).getByText('Reject this erasure request?')).toBeInTheDocument();
     expect(confirmSpy).not.toHaveBeenCalled();
   });
 
@@ -486,7 +486,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(within(releaseDialog).getByRole('button', { name: /remove the legal hold/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The legal hold was not removed. The server has a fault. Try again shortly.'
+      "Couldn't remove the hold. Try again. Server error. Try again shortly."
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -533,7 +533,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
         return jsonResponse({});
       });
       renderNuke();
-      await user.click(await screen.findByRole('tab', { name: /conto alla rovescia/i }));
+      await user.click(await screen.findByRole('tab', { name: /Dead man switch/i }));
       await user.click(screen.getByRole('button', { name: /cancella tutti i dati/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).queryByPlaceholderText('DESTROY EVERYTHING PERMANENTLY')).toBeNull();
@@ -562,7 +562,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     renderNuke();
-    await user.click(await screen.findByRole('tab', { name: /Countdown/i }));
+    await user.click(await screen.findByRole('tab', { name: /Dead man's switch/i }));
     await user.click(screen.getByRole('button', { name: /erase all data/i }));
 
     const dialog = await screen.findByRole('dialog');
@@ -638,7 +638,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       } else if (what === 'approve') {
         await user.click(screen.getByRole('button', { name: /Approve and erase the data/i }));
         await user.click(screen.getByRole('checkbox'));
-        press = screen.getByRole('button', { name: /Erase the data for good/i });
+        press = screen.getByRole('button', { name: /Permanently erase the data/i });
       } else if (what === 'request') {
         await user.click(screen.getByRole('button', { name: /request erasure/i }));
         await user.type(screen.getByPlaceholderText('For example org-123'), 'org-1');

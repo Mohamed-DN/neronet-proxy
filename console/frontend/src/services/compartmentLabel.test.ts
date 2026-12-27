@@ -11,8 +11,8 @@ describe('compartmentLabel', () => {
   });
 
   it('swaps the default for the translated words and leaves an operator-chosen name alone', () => {
-    expect(compartmentLabel({ name: DEFAULT_COMPARTMENT_NAME }, 'Sotto-rete principale')).toBe('Sotto-rete principale');
-    expect(compartmentLabel({ name: 'Lab', slug: 'lab' }, 'Sotto-rete principale')).toBe('Lab');
+    expect(compartmentLabel({ name: DEFAULT_COMPARTMENT_NAME }, 'Segmento principale')).toBe('Segmento principale');
+    expect(compartmentLabel({ name: 'Lab', slug: 'lab' }, 'Segmento principale')).toBe('Lab');
     expect(compartmentLabel({ name: null }, 'x')).toBe('');
   });
 });

@@ -1,5 +1,5 @@
 {
-  "title": "Risk",
+  "title": "Device risk",
   "description": "A score from 0 to 100 for each device based on unusual behavior; above 75 the device is blocked automatically.",
   "refresh": "Refresh",
   "band": {
@@ -12,7 +12,7 @@
   "average": "Average",
   "averageHint": "Average across all registered devices",
   "leaderboard": "Devices by score",
-  "feed": "Reports",
+  "feed": "Security events",
   "columns": {
     "device": "Device",
     "score": "Score",
@@ -20,7 +20,7 @@
     "action": "Action"
   },
   "status": {
-    "notReported": "Checks not received yet",
+    "notReported": "Posture not received yet",
     "allPassed": "All checks passed",
     "blocked": "Blocked"
   },
@@ -33,7 +33,7 @@
     "done": "Device blocked.",
     "failed": "The device was not blocked."
   },
-  "blockReason": "Blocked from the risk score page",
+  "blockReason": "Blocked from the Device risk page",
   "filters": {
     "label": "Filter devices by risk",
     "all": "All",
@@ -43,7 +43,7 @@
   },
   "filter": {
     "emptyTitle": "No devices match this filter",
-    "emptyBody": "Choose another band to see devices.",
+    "emptyBody": "Choose another level to see devices.",
     "clear": "Clear filters"
   },
   "event": {
@@ -53,9 +53,9 @@
       "NODE_QUARANTINED": "Device blocked",
       "NODE_QUARANTINE": "Device blocked",
       "NODE_LIFT_QUARANTINE": "Block removed",
-      "IMPOSSIBLE_TRAVEL_DETECTED": "Connection from places too far apart",
-      "POSTURE_VIOLATION": "Security check failed",
-      "GEO_DRIFT_DETECTED": "Location changed unexpectedly",
+      "IMPOSSIBLE_TRAVEL_DETECTED": "Impossible travel",
+      "POSTURE_VIOLATION": "Device not compliant",
+      "GEO_DRIFT_DETECTED": "Unusual location change",
       "NODE_ATTESTED": "Score reset after a check",
       "RISK_ATTESTATION": "Score reset after a check",
       "OTHER": "Other security event"
@@ -63,10 +63,10 @@
   },
   "empty": {
     "leaderboard": "No unusual behavior",
-    "feed": "No reports"
+    "feed": "No events"
   },
   "error": {
-    "load": "The risk data could not be loaded",
-    "feed": "Recent alerts could not be loaded"
+    "load": "Couldn't load the risk data",
+    "feed": "Couldn't load recent events"
   }
 }

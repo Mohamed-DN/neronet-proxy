@@ -54,12 +54,12 @@ describe('the switch for the devices of one person', () => {
     const save = await screen.findByRole('button', { name: /^Save/ });
     expect(save).toBeDisabled();
     await user.click(screen.getByRole('combobox'));
-    await user.click(await screen.findByRole('option', { name: /the person confirms/ }));
-    expect(screen.getByRole('checkbox', { name: 'Laptop, of anna' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Phone, of anna' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Shared PC, of anna' })).not.toBeChecked();
-    expect(screen.getByText(/also those of different people/)).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Block what no rule names' }));
+    await user.click(await screen.findByRole('option', { name: /Allowed, confirmed by the user/ }));
+    expect(screen.getByRole('checkbox', { name: 'Laptop, owned by anna' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Phone, owned by anna' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Shared PC, owned by anna' })).not.toBeChecked();
+    expect(screen.getByText(/can communicate now, even those of different users/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Set the default rule to Block' }));
     await waitFor(() => expect(save).toBeEnabled());
     await expectNoAxeViolations(container);
     const change = { mode: 'person', devices: ['n1', 'n2'], default_policy: 'deny' };
@@ -70,10 +70,10 @@ describe('the switch for the devices of one person', () => {
 
   it('shows who takes part, and has nothing to save until something changes', async () => {
     const { sent } = render({ mode: 'admin', devices: DEVICES.map((d) => ({ ...d, confirmed: d.id === 'n1' })) });
-    expect(await screen.findByRole('checkbox', { name: 'Laptop, of anna' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Phone, of anna' })).not.toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: 'Laptop, owned by anna' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Phone, owned by anna' })).not.toBeChecked();
     expect(screen.getByRole('button', { name: /^Save/ })).toBeDisabled();
-    expect(screen.queryByText(/also those of different people/)).toBeNull();
+    expect(screen.queryByText(/can communicate now, even those of different users/)).toBeNull();
     expect(sent).toEqual([]);
   });
 });

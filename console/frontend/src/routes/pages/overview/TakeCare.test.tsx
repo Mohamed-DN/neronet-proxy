@@ -47,11 +47,11 @@ describe('what somebody has to see to, on the overview', () => {
     });
     try {
       show({ ...mine, anybody_hears: false, phone_hears: false }, { servers: [] });
-      expect(await screen.findByText('Alerts reach nobody')).toBeInTheDocument();
+      expect(await screen.findByText('Alerts have no recipient')).toBeInTheDocument();
       expect(screen.queryByRole('alert')).toBeNull();
-      await userEvent.click(await screen.findByRole('button', { name: 'Turn on alerts here' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
       expect(asked).toHaveBeenCalledOnce();
-      expect(await screen.findByRole('alert')).toHaveTextContent(/browser did not allow/);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/the browser didn't allow them/);
     } finally {
       Reflect.deleteProperty(navigator, 'serviceWorker');
     }
@@ -60,11 +60,11 @@ describe('what somebody has to see to, on the overview', () => {
   it('shows how to turn them on on a phone, when they reach a computer only', async () => {
     show({ ...mine, anybody_hears: true, phone_hears: false }, { servers: [] });
     expect(await screen.findByText('Alerts reach no phone')).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on by phone' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for phone' }));
     const dialog = await screen.findByRole('dialog', { name: 'Alerts on the phone' });
     expect(dialog).toHaveTextContent(/Add to Home Screen/);
     expect(
-      await screen.findByRole('img', { name: `Code that opens ${window.location.origin}/alerts/where` })
+      await screen.findByRole('img', { name: `QR code to open ${window.location.origin}/alerts/where` })
     ).toBeVisible();
     await expectNoAxeViolations(dialog);
   });
@@ -72,7 +72,7 @@ describe('what somebody has to see to, on the overview', () => {
   it('says when the server could not be reached, and offers what tells of it meanwhile', async () => {
     const stop = { stopped_at: '2026-12-25T02:12:00Z', back_at: '2026-12-25T02:40:00Z' };
     const { unmount } = show({ anybody_hears: true }, { server_stop: stop, server_watch: null });
-    expect(await screen.findByRole('link', { name: 'Be told while it is off, too' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: "Get alerted while it's off, too" })).toHaveAttribute(
       'href',
       '/alerts/where'
     );
@@ -85,7 +85,7 @@ describe('what somebody has to see to, on the overview', () => {
     expect(screen.queryByRole('link')).toBeNull();
     next();
     show({ anybody_hears: true }, { server_watch: { ended: true } });
-    expect(await screen.findByText('No device watches the server from outside any more')).toBeInTheDocument();
+    expect(await screen.findByText('No device monitors the server from outside anymore')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Choose a device again' })).toHaveAttribute('href', '/alerts/where');
   });
 
@@ -100,7 +100,9 @@ describe('what somebody has to see to, on the overview', () => {
 
   it('says when everything on the server is erased, and where to stop that', async () => {
     show({ anybody_hears: true }, { servers: [], erases_at: '2026-12-27T10:00:00Z' });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Everything on this server is erased on .*\d{2}:\d{2}/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /all data on this server will be erased on .*\d{2}:\d{2}/
+    );
     expect(screen.getByRole('link')).toHaveAttribute('href', '/nuke?tab=countdown');
   });
 
@@ -110,8 +112,8 @@ describe('what somebody has to see to, on the overview', () => {
       { servers: [], server_disk: { level: 'low', free_bytes: 2.9e9, total_bytes: 2e12 } }
     );
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Little room is left on the disk of this server 2.9 GB of 2.0 TB are free.');
-    expect(alert).toHaveTextContent(/nobody can sign in.*Free space/);
+    expect(alert).toHaveTextContent('Server disk space is low 2.9 GB of 2.0 TB are free.');
+    expect(alert).toHaveTextContent(/nobody can sign in, no device can join/);
     await expectNoAxeViolations(container);
   });
 });

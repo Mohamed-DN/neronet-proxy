@@ -14,79 +14,79 @@
   },
   "noResults": "Nessun risultato per “{{q}}”.",
   "words": {
-    "audit": "log eventi storia chi ha fatto",
-    "users": "utenti account inviti password",
+    "audit": "log eventi storia registro chi ha fatto",
+    "users": "utenti persone account inviti password",
     "nodes": "telefono computer pc",
     "acls": "firewall permessi",
     "privacy": "conservazione dati passato indirizzi",
-    "topology": "rete passato arriva",
-    "subnets": "lan sottoreti vlan",
+    "topology": "mappa rete passato arriva",
+    "subnets": "lan sottoreti sotto-reti segmenti vlan",
     "glossary": "aiuto parole significato",
     "me": "telefono",
     "overview": "home stato",
-    "account": "password app dei codici uscire",
+    "account": "password app dei codici autenticazione accesso locale uscire il mio sessioni due fattori 2fa mfa disconnetti",
     "alerts": "notifiche problemi storia"
   },
   "cards": {
     "alerts": {
-      "title": "Dove arrivano gli avvisi",
-      "words": "bot telegram notifiche notifica push browser chat telefono server spento blackout corrente controllo da fuori"
+      "title": "Canali di notifica",
+      "words": "dove arrivano avvisi bot telegram notifiche notifica push browser chat telefono server spento blackout corrente controllo da fuori casa oracle monitoraggio"
     },
     "admission": {
-      "title": "Nuovi dispositivi",
-      "words": "approvazione approvare scadenza chiave durata ingresso"
+      "title": "Approvazione dispositivi",
+      "words": "nuovi dispositivi approvazione approvare scadenza chiave durata ingresso"
     },
     "gateway": {
       "title": "Gateway",
-      "words": "casa predefinito telefoni"
+      "words": "casa predefinito telefoni computer gateway uscita"
     },
     "filter": {
-      "title": "Filtro dei siti",
-      "words": "pubblicità traccianti adblock dns blocco"
+      "title": "Filtro DNS",
+      "words": "filtro dei siti pubblicità traccianti adblock dns blocco truffe"
     },
     "connection": {
-      "title": "Accesso con NeroID",
-      "words": "login accesso unico sso oidc"
+      "title": "Single Sign-On (NeroID)",
+      "words": "accesso con neroid login unico sso oidc entrare federazione"
     },
     "policy": {
-      "title": "Traffico senza regola",
-      "words": "predefinita aperto chiuso blocca tutto"
+      "title": "Regola predefinita",
+      "words": "traffico senza regola predefinita aperto chiuso blocca tutto"
     },
     "own": {
-      "title": "Dispositivi della stessa persona",
-      "words": "miei dispositivi fra loro"
+      "title": "Dispositivi dello stesso utente",
+      "words": "stessa persona miei dispositivi fra loro della ognuno raggiunge propri"
     },
     "ending": {
-      "title": "Nomi nella rete",
-      "words": "dominio dns suffisso indirizzi"
+      "title": "Dominio della rete",
+      "words": "nomi nella rete dominio dns suffisso indirizzi posto degli finale"
     },
     "methods": {
-      "title": "Reti che bloccano le VPN",
-      "words": "modi di collegarsi wireguard bloccata censura amnezia vless hotel albergo 443"
+      "title": "Protocolli di connessione",
+      "words": "reti che bloccano le vpn modi di collegarsi wireguard bloccata censura amnezia vless hotel albergo 443 dove protocollo"
     },
     "programs": {
-      "title": "Accessi per programmi",
-      "words": "api token chiave chiavi key altri programmi home assistant domotica"
+      "title": "Chiavi API",
+      "words": "accessi per programmi api token chiave chiavi key altri home assistant domotica collegati integrazioni"
     },
     "order": {
-      "title": "Ordine dei collegamenti",
-      "words": "connessione percorso diretto relay"
+      "title": "Priorità dei protocolli",
+      "words": "ordine dei collegamenti connessione percorso diretto relay quale strada provare prima di"
     },
     "signed": {
       "title": "Firma dei dispositivi",
-      "words": "elenco firmato firma proprietario lista"
+      "words": "elenco firmato firma proprietario lista dispositivi"
     },
     "quantum": {
-      "title": "Protezione quantistica",
-      "words": "post-quantum cifratura"
+      "title": "Crittografia post-quantistica",
+      "words": "protezione quantistica post-quantum cifratura difesa computer quantistici quantum"
     },
     "level": {
-      "title": "Livello di sicurezza",
-      "words": "profilo regolato standard rigoroso funzioni moduli attivi"
+      "title": "Profilo di sicurezza",
+      "words": "livello profilo regolato standard rigoroso funzioni moduli attivi di sicurezza"
     },
     "alone": {
-      "title": "Quando il server è spento",
-      "words": "durata lista scollegamento offline spento secondi"
+      "title": "Funzionamento offline",
+      "words": "quando il server è spento durata lista scollegamento offline secondi autonomia senza"
     }
   }
 }

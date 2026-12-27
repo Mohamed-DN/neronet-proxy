@@ -236,7 +236,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
       expect(screen.getByText('Device added')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByLabelText(/filter audit events search/i);
+    const searchInput = screen.getByLabelText(/Search audit log events/i);
     await user.type(searchInput, 'enrolled');
 
     expect(screen.getByText('Device added')).toBeInTheDocument();
@@ -271,7 +271,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
 
   it.each([
     ['en', 'Older entries do not protect every field', 'Partly verified'],
-    ['it', 'Le voci precedenti non proteggono tutti i campi', 'Verificato in parte']
+    ['it', 'Le voci precedenti non proteggono tutti i campi', 'Verifica parziale']
   ])('explains partial integrity coverage in %s without a full pass', async (language, explanation, status) => {
     await i18n.changeLanguage(language);
     verificationState = {
@@ -477,7 +477,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
 
     // Add new SIEM forwarder
     const nameInput = screen.getByLabelText(/^name/i);
-    const endpointInput = screen.getByLabelText(/receiver address/i);
+    const endpointInput = screen.getByLabelText(/Destination address/i);
     await user.type(nameInput, 'Elastic SOC');
     await user.type(endpointInput, '10.20.0.100:5044');
 
@@ -508,9 +508,9 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     renderAudit();
     await user.click(await screen.findByTestId('siem-button'));
     await user.type(screen.getByLabelText(/^name/i), 'Elastic');
-    await user.type(screen.getByLabelText(/receiver address/i), 'fd00::5:514');
+    await user.type(screen.getByLabelText(/Destination address/i), 'fd00::5:514');
     await user.click(screen.getByTestId('add-siem-submit'));
-    expect(await screen.findByText(/This address cannot be used/)).toBeInTheDocument();
+    expect(await screen.findByText(/Invalid address/)).toBeInTheDocument();
   });
 
   it('6. Inspects individual audit event details including full HMAC hashes and metadata', async () => {
@@ -592,7 +592,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     vi.stubGlobal('fetch', setupFetchMock());
     const { unmount } = renderAudit();
     await waitFor(() => expect(screen.getByTestId('verify-chain-button')).toBeInTheDocument());
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Log');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Audit log');
     expect(document.body.textContent).not.toMatch(/immutab/i);
     unmount();
 
@@ -626,7 +626,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(await screen.findByTestId('create-checkpoint-submit'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The snapshot was not created. The server has a fault. Try again shortly.'
+      "Couldn't create the checkpoint. Try again. Server error. Try again shortly."
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -652,7 +652,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     renderAudit();
     await waitFor(() => expect(screen.getByText('Device added')).toBeInTheDocument());
 
-    await user.type(screen.getByLabelText(/filter audit events search/i), 'no-such-event');
+    await user.type(screen.getByLabelText(/Search audit log events/i), 'no-such-event');
     expect(await screen.findByText(/no results/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /clear filters/i }));
@@ -716,7 +716,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(screen.getByText('Sign-ins and sign-outs'));
     await waitFor(() => expect(asked.at(-1)).toBe('limit=100&sign_ins=0'));
     // A search looks further back than what is shown.
-    await user.type(screen.getByLabelText(/filter audit events search/i), 'x');
+    await user.type(screen.getByLabelText(/Search audit log events/i), 'x');
     await waitFor(() => expect(asked.at(-1)).toBe('limit=250&sign_ins=0'));
   });
 });

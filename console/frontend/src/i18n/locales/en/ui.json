@@ -8,7 +8,7 @@
   "state": {
     "ok": "Reported",
     "loading": "Loading",
-    "empty": "Nothing here",
+    "empty": "No data",
     "error": "Could not load",
     "notMeasured": "Not measured",
     "notImplemented": "Not implemented"
@@ -26,11 +26,11 @@
   "error": {
     "title": "Data not loaded",
     "retry": "Try again",
-    "forbiddenTitle": "Your role cannot open this"
+    "forbiddenTitle": "Your role can't open this page"
   },
   "featureOff": {
-    "title": "This function is off",
-    "body": "This server has cloud computers switched off."
+    "title": "Feature turned off",
+    "body": "Cloud virtual machines are turned off on this server."
   },
   "notImplemented": {
     "title": "Not implemented",
@@ -74,7 +74,7 @@
     "label": "Theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "Like the device"
+    "system": "System"
   },
   "language": {
     "label": "Language",
@@ -82,12 +82,12 @@
     "it": "Italiano"
   },
   "filteredEmpty": {
-    "title": "Nothing matches these filters",
+    "title": "No results match these filters",
     "body": "Change or clear the filters to see more.",
     "reset": "Clear filters"
   },
   "compartment": {
-    "default": "Main sub-network"
+    "default": "Main segment"
   },
   "live": {
     "locationUnknown": "Location unknown",
@@ -97,7 +97,7 @@
     "responseNoReply": "No reply, {{when}}",
     "responseNotMeasured": "Not measured",
     "connectionTerm": "Connection",
-    "exitTerm": "Exit",
+    "exitTerm": "Exit node",
     "connectionUdp": "Direct (UDP)",
     "connectionRelay": "Through the relay",
     "connectionSince": "since {{when}}",
@@ -110,22 +110,22 @@
     "exit": {
       "answering": "Answering",
       "not_answering": "Not answering",
-      "waiting": "Waiting for the exit",
+      "waiting": "Waiting for the exit node",
       "active": "Not checked yet"
     }
   },
   "ownPassword": {
     "label": "Your own password, to confirm",
-    "hint": "If you sign in through your company, leave it empty.",
+    "hint": "If you sign in with your company account, leave it empty.",
     "own_password_needed": "Enter your own password.",
     "own_password_wrong": "Your own password is not right.",
     "sign_in_again": "Sign out, sign in again and repeat this within 5 minutes.",
-    "authority_too_recent": "Both people must have been administrators, with the same password, for 24 hours before the request.",
+    "authority_too_recent": "Both users must have been administrators, with the same password, for 24 hours before the request.",
     "too_many": "Too many tries. Wait 15 minutes."
   },
   "passwordNote": {
     "title": "Somebody else chose your password",
-    "body": "That was on {{date}}. Until you choose your own, that person can sign in as you. If you did not expect it, tell whoever runs this network.",
+    "body": "That was on {{date}}. Until you choose your own, whoever chose it can sign in as you. If you didn't expect this, tell whoever runs this network.",
     "now": "Your current password",
     "chosen": "New password",
     "hint": "At least 8 characters. Only you should know it.",
@@ -136,20 +136,20 @@
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",
-    "session": "Session over. Sign in again.",
+    "session": "Session expired. Sign in again.",
     "forbidden": "Your role does not allow it. Ask an administrator, or whoever runs the server.",
-    "gone": "It is not there any more, or your role does not show it to you. Reload the page.",
+    "gone": "It no longer exists, or your role can't see it. Reload the page.",
     "changed": "Something has changed in the meantime. Reload the page and check before you do it again.",
     "refused": "The server did not accept this request. Check what you entered.",
     "many": "Too many tries. Try again in a few minutes.",
     "manyFor_one": "Too many tries. Try again in {{count}} minute.",
     "manyFor_other": "Too many tries. Try again in {{count}} minutes.",
-    "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
-    "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
+    "fault": "Server error. Try again shortly. If it keeps happening, tell whoever runs the server.",
+    "page": "The browser couldn't complete this. Reload the page and try again. If it keeps happening, tell whoever runs the server."
   },
-  "acceptNoSignIn": "Your account is created, but I could not sign you in.",
+  "acceptNoSignIn": "Your account was created, but we couldn't sign you in.",
   "unsaved": {
-    "what": "To save: {{what}}",
+    "what": "Unsaved changes: {{what}}",
     "title": "Leave this page?",
     "change": "Your changes are not saved.",
     "running": "An operation is running: it stops if you leave this page.",

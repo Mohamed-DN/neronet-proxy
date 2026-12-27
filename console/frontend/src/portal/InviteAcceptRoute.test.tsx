@@ -142,7 +142,7 @@ describe('InviteAcceptRoute', () => {
     await fillAccount(user);
     await user.click(await screen.findByRole('button', { name: /create my account/i }));
 
-    expect((await screen.findByText(/this invitation does not work/i)).closest('[role="alert"]')).not.toBeNull();
+    expect((await screen.findByText(/This invitation doesn't work/i)).closest('[role="alert"]')).not.toBeNull();
     expect(auth.login).not.toHaveBeenCalled();
   });
 
@@ -202,7 +202,7 @@ describe('InviteAcceptRoute', () => {
     await fillAccount(user);
     await user.click(await screen.findByRole('button', { name: /create my account/i }));
 
-    expect(await screen.findByText(/Your account is created, but I could not sign you in\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Your account was created, but we couldn't sign you in\./)).toBeInTheDocument();
   });
 
   it('a person already signed in is told to sign out first', async () => {

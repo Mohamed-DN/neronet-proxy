@@ -48,7 +48,7 @@ describe('DownloadApps', () => {
     const link = await screen.findByRole('link', { name: 'Download for Android' });
     expect(link).toHaveAttribute('href', '/downloads/neronet-1.4.0.apk');
     expect(screen.getByText(/NeroNet for Android, version 1\.4\.0/)).toBeInTheDocument();
-    expect(screen.getByText('Check code (SHA-256): abc123def456')).toBeInTheDocument();
+    expect(screen.getByText('Checksum (SHA-256): abc123def456')).toBeInTheDocument();
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(/\/downloads\/manifest\.json$/);
   });
 

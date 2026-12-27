@@ -10,26 +10,26 @@
     "home": "NeroNet, panoramica",
     "items": {
       "overview": "Panoramica",
-      "topology": "Mappa",
-      "subnets": "Sotto-reti",
+      "topology": "Mappa della rete",
+      "subnets": "Segmenti di rete",
       "nodes": "Dispositivi",
-      "onion": "Percorsi a tre tappe",
-      "peering": "Altre reti",
-      "cloudpc": "Computer virtuali",
-      "risk": "Rischio",
+      "onion": "Percorsi multi-hop",
+      "peering": "Peering tra reti",
+      "cloudpc": "Macchine virtuali",
+      "risk": "Rischio dei dispositivi",
       "services": "Servizi",
       "groups": "Gruppi",
-      "decoys": "Trappole",
+      "decoys": "Honeypot",
       "acls": "Regole di accesso",
-      "audit": "Registro",
+      "audit": "Registro attività",
       "privacy": "Privacy",
-      "users": "Persone",
+      "users": "Utenti",
       "settings": "Impostazioni",
-      "nuke": "Cancellazione dei dati",
+      "nuke": "Nero Nuke",
       "me": "I miei dispositivi",
-      "drop": "Invia un file",
+      "drop": "Trasferimento file",
       "glossary": "Glossario",
-      "account": "Il mio accesso",
+      "account": "Il mio account",
       "alerts": "Avvisi"
     },
     "alertCount_one": "{{count}} richiede attenzione",
@@ -43,7 +43,7 @@
     "blockedShort_one": "{{count}} bloccato",
     "blockedShort_other": "{{count}} bloccati",
     "label": "Stato della rete",
-    "inService": "{{reachable}} di {{total}} dispositivi collegati",
+    "inService": "{{reachable}} di {{total}} dispositivi connessi",
     "noDevices": "Nessun dispositivo",
     "blocked_one": "{{count}} dispositivo bloccato",
     "blocked_other": "{{count}} dispositivi bloccati",
@@ -54,8 +54,8 @@
     "waiting_other": "{{count}} dispositivi da approvare",
     "requests_one": "{{count}} richiesta di accesso",
     "requests_other": "{{count}} richieste di accesso",
-    "decoys_one": "{{count}} allarme trappola",
-    "decoys_other": "{{count}} allarmi trappola"
+    "decoys_one": "{{count}} avviso honeypot",
+    "decoys_other": "{{count}} avvisi honeypot"
   },
   "header": {
     "throughput": "Traffico totale della rete",
@@ -68,7 +68,7 @@
     "degraded": "Aggiornamenti in tempo reale interrotti",
     "offline": "Il server non risponde",
     "degradedBody": "Il canale in tempo reale è fermo. I valori cambiano solo quando ricarichi la pagina.",
-    "offlineBody": "Vedi l'ultima risposta ricevuta, non lo stato di adesso.",
+    "offlineBody": "Vedi i dati dell'ultima risposta, non lo stato attuale.",
     "retryIn": "Nuovo tentativo fra {{seconds}} s",
     "lastFailure": "Ultimo errore"
   },
@@ -86,7 +86,7 @@
   "notFound": {
     "title": "Pagina non trovata",
     "body": "Questa pagina non esiste. Forse è stata rinominata, o l'indirizzo è sbagliato.",
-    "back": "Torna all'inizio"
+    "back": "Torna alla panoramica"
   },
   "page": {
     "title": "{{page}} · NeroNet",
@@ -94,24 +94,24 @@
   },
   "login": {
     "brandLabel": "NeroNet",
-    "subtitle": "Entra",
+    "subtitle": "Accedi",
     "username": "Nome utente o e-mail",
     "password": "Password",
-    "submit": "Entra",
+    "submit": "Accedi",
     "working": "Accesso in corso",
-    "failed": "Non sei entrato. Controlla nome utente e password e riprova. Se continua, avvisa un amministratore.",
+    "failed": "Accesso non riuscito. Controlla nome utente e password e riprova. Se continua, avvisa un amministratore.",
     "wrong": "Nome utente o password sbagliati. Riprova.",
     "mfa": {
-      "prompt": "Scrivi il codice di 6 cifre dell'app sul telefono.",
-      "codeLabel": "Codice dell'app",
-      "submit": "Verifica ed entra",
+      "prompt": "Digita il codice di verifica a 6 cifre dell'app sul telefono.",
+      "codeLabel": "Codice di verifica",
+      "submit": "Verifica e accedi",
       "useRecovery": "Non hai il telefono? Usa un codice di recupero",
-      "useCode": "Torna al codice dell'app",
+      "useCode": "Torna al codice di verifica",
       "recoveryPrompt": "Inserisci uno dei codici di recupero. Ogni codice funziona una sola volta.",
       "recoveryLabel": "Codice di recupero",
       "startOver": "Torna alla password",
-      "enrolIntro": "Serve un secondo codice. Sul telefono apri un'app dei codici (per esempio Google Authenticator), inquadra il codice QR e scrivi le 6 cifre che mostra.",
-      "qrAlt": "Codice QR da inquadrare con l'app dei codici",
+      "enrolIntro": "È richiesta l'autenticazione a due fattori. Sul telefono apri un'app di autenticazione (per esempio Google Authenticator), inquadra il codice QR e digita le 6 cifre che mostra.",
+      "qrAlt": "Codice QR da inquadrare con l'app di autenticazione",
       "secretLabel": "Se non puoi inquadrarlo, scrivi questo codice nell'app:",
       "recoveryIntro": "Sono i tuoi codici di recupero. Salvali ora in un posto sicuro: non verranno mostrati di nuovo. Ti servono se perdi il telefono; ogni codice funziona una sola volta.",
       "savedCodes": "Ho salvato i codici di recupero",
@@ -120,7 +120,7 @@
       "copyFailed": "Non è stato possibile copiare i codici. Selezionali e copiali a mano.",
       "discardWarning": "Tornando indietro questi codici vengono scartati. La prossima volta ne verranno creati di nuovi e quelli mostrati qui non funzioneranno.",
       "discardConfirm": "Scarta i codici e torna indietro",
-      "enrolSubmit": "Conferma il codice ed entra",
+      "enrolSubmit": "Conferma il codice e accedi",
       "failed": "Il codice non funziona. Controlla le sei cifre e riprova.",
       "wrong": "Codice sbagliato. Riprova."
     },
@@ -128,6 +128,6 @@
   },
   "away": {
     "title": "Il server non è raggiungibile",
-    "body": "Tieni aperta questa pagina: riprova da sola e va avanti quando il server risponde."
+    "body": "Tieni aperta questa pagina: riprova da sola e continua quando il server risponde."
   }
 }

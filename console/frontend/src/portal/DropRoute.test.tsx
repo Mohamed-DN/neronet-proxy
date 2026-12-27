@@ -161,7 +161,7 @@ describe('DropRoute: send', () => {
     renderDrop();
     await user.click(await screen.findByRole('button', { name: 'Encrypt and send' }));
     expect(await screen.findByText('Choose a file.')).toBeInTheDocument();
-    expect(screen.getByText('Choose who to send it to.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a recipient.')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 

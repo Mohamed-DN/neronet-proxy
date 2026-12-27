@@ -1,97 +1,97 @@
 {
-  "saved": "Ordine dei collegamenti salvato. I gateway lo ricevono al prossimo controllo.",
-  "failed": "L'ordine dei collegamenti non è stato salvato.",
-  "loadError": "Impossibile caricare l'ordine dei collegamenti",
+  "saved": "Priorità dei protocolli salvata. I gateway la ricevono al prossimo controllo.",
+  "failed": "Impossibile salvare la priorità dei protocolli.",
+  "loadError": "Impossibile caricare la priorità dei protocolli",
   "save": "Salva",
-  "revert": "Annulla le modifiche",
+  "revert": "Annulla modifiche",
   "origin": {
-    "default": "Automatico",
+    "default": "Automatica",
     "organization": "dall'organizzazione",
-    "line": "da linea {{name}}",
+    "line": "dal segmento {{name}}",
     "device": "da questo dispositivo",
-    "person": "dalla scelta della persona"
+    "person": "dalla scelta dell'utente"
   },
   "summary": {
-    "none": "nessun modo per connettersi",
+    "none": "nessun protocollo disponibile",
     "forced": "solo {{method}}",
     "then": ", poi ",
     "now": "{{order}} ({{origin}})"
   },
   "method": {
     "wireguard": {
-      "name": "Connessione normale (WireGuard)",
+      "name": "Standard (WireGuard)",
       "short": "WireGuard",
-      "hint": "Il modo più veloce. Sempre disponibile."
+      "hint": "Il più veloce. Sempre disponibile."
     },
     "wireguard-wss": {
-      "name": "Rete che blocca le VPN (porta 443)",
+      "name": "HTTPS (porta 443)",
       "short": "porta 443",
-      "hint": "WireGuard dentro una connessione web, per le reti Wi-Fi che lasciano passare solo il web."
+      "hint": "Per le reti che consentono solo il traffico web. WireGuard viene incapsulato in una connessione HTTPS."
     },
     "amneziawg": {
-      "name": "Rete che riconosce le VPN (AmneziaWG)",
+      "name": "Offuscato (AmneziaWG)",
       "short": "AmneziaWG",
-      "hint": "Per le reti che riconoscono e fermano le VPN. Serve l'app AmneziaWG."
+      "hint": "Per le reti che rilevano e bloccano le VPN. Richiede l'app AmneziaWG."
     },
     "vless-reality": {
-      "name": "Rete molto censurata (VLESS)",
+      "name": "Anticensura (VLESS)",
       "short": "VLESS",
-      "hint": "Per le reti che ispezionano e bloccano attivamente le VPN. Serve un'app compatibile con VLESS (per esempio v2rayNG)."
+      "hint": "Per le reti che ispezionano il traffico e bloccano le VPN. Richiede un'app compatibile con VLESS, per esempio v2rayNG."
     }
   },
   "mode": {
-    "label": "Da dove viene l'ordine",
-    "custom": "Personalizzato"
+    "label": "Origine della priorità",
+    "custom": "Personalizzata"
   },
   "inherit": {
     "gives": "{{order}} ({{origin}})"
   },
   "list": {
-    "label": "Modi per connettersi, nell'ordine in cui vengono provati",
-    "help": "Il primo si prova per primo. Se non si connette in pochi secondi, si passa al successivo. Spegni un modo per non usarlo più.",
+    "label": "Protocolli di connessione, in ordine di tentativo",
+    "help": "Il primo si prova per primo. Se non si connette in pochi secondi, si passa al successivo. Disattiva un protocollo per non usarlo più.",
     "up": "Sposta {{method}} su",
     "down": "Sposta {{method}} giù",
     "use": "Usa {{method}}",
     "moved": "{{method}} è ora il numero {{position}} di {{count}}.",
-    "notRunning": "Il gateway non lo ha attivo adesso.",
-    "title": "Ordine"
+    "notRunning": "Al momento non è attivo sul gateway.",
+    "title": "Priorità"
   },
   "forced": {
-    "label": "Forza solo il primo",
-    "hint": "Si usa solo {{method}}, senza ripiegare sugli altri.",
-    "none": "Attiva almeno un modo per connettersi."
+    "label": "Usa solo il primo",
+    "hint": "Si usa solo {{method}}, senza alternative.",
+    "none": "Attiva almeno un protocollo."
   },
   "blocked": {
-    "title_one": "1 dispositivo non avrebbe alcun modo per connettersi",
-    "title_other": "{{count}} dispositivi non avrebbero alcun modo per connettersi",
-    "body": "Il loro gateway non ha attivo nessuno dei modi scelti. Scegli un modo che il gateway ha attivo, o attivalo prima sul gateway."
+    "title_one": "1 dispositivo resterebbe senza protocolli disponibili",
+    "title_other": "{{count}} dispositivi resterebbero senza protocolli disponibili",
+    "body": "Il loro gateway non ha attivo nessuno dei protocolli scelti. Scegli un protocollo attivo sul gateway, o attivalo prima sul gateway."
   },
   "reimport": {
-    "title_one": "1 dispositivo va collegato di nuovo",
-    "title_other": "{{count}} dispositivi vanno collegati di nuovo",
-    "body": "Il loro modo di collegarsi non è più nell’ordine: {{devices}}. Restano scollegati finché la persona non scarica un nuovo file e lo importa nell’app.",
+    "title_one": "1 dispositivo va connesso di nuovo",
+    "title_other": "{{count}} dispositivi vanno connessi di nuovo",
+    "body": "Il loro protocollo non è più nell'elenco: {{devices}}. Restano disconnessi finché l'utente non scarica un nuovo file e lo importa nell'app.",
     "confirm": "Salva comunque",
-    "cancel": "Mantieni l'ordine attuale"
+    "cancel": "Mantieni la priorità attuale"
   },
   "org": {
-    "title": "Ordine dei collegamenti",
-    "body": "Quale modo provano per primo telefoni e computer, e quali vengono dopo. Le linee e i dispositivi possono avere un ordine proprio.",
-    "automatic": "Automatico",
-    "onlyAdmin": "Solo il proprietario dell'organizzazione o un amministratore può cambiare l'ordine dei collegamenti.",
-    "members": "Le persone possono scegliere",
-    "membersHint": "Le persone possono impostare l'ordine, o forzare un solo modo, per i propri dispositivi, entro ciò che è consentito qui. Un amministratore può bloccare una linea o un dispositivo."
+    "title": "Priorità dei protocolli",
+    "body": "Quale protocollo provano per primo telefoni e computer, e quali vengono dopo. I segmenti e i dispositivi possono avere una priorità propria.",
+    "automatic": "Automatica",
+    "onlyAdmin": "Solo il proprietario dell'organizzazione o un amministratore può cambiare la priorità dei protocolli.",
+    "members": "Scelta degli utenti",
+    "membersHint": "Gli utenti possono impostare la priorità, o forzare un solo protocollo, per i propri dispositivi, entro ciò che è consentito qui. Un amministratore può bloccare un segmento o un dispositivo."
   },
   "device": {
-    "title": "Ordine dei collegamenti",
+    "title": "Priorità dei protocolli",
     "body": "Come questo dispositivo raggiunge la rete.",
-    "profileMethod": "Il collegamento di questo dispositivo è fatto per {{method}}.",
-    "noPath": "Nessun modo di questo ordine è attivo sul gateway. Il dispositivo non può connettersi.",
+    "profileMethod": "La connessione di questo dispositivo è configurata per {{method}}.",
+    "noPath": "Nessun protocollo di questo elenco è attivo sul gateway. Il dispositivo non può connettersi.",
     "inherit": "Eredita {{from}}",
     "inheritDefault": "Eredita (automatico)",
     "lockedNote": "Un amministratore ha bloccato questa impostazione. Solo un amministratore può cambiarla.",
-    "readOnly": "Solo un amministratore può cambiarla, o chi usa il dispositivo se le persone possono scegliere.",
+    "readOnly": "Solo un amministratore può cambiarla, o l'utente del dispositivo se gli utenti possono scegliere.",
     "lock": "Blocca questa impostazione",
-    "lockHint": "Le persone non possono cambiare l'ordine di questo dispositivo.",
-    "lockHintLine": "Le persone non possono cambiare l'ordine di questo dispositivo. La linea {{line}} ha un suo blocco."
+    "lockHint": "Gli utenti non possono cambiare la priorità di questo dispositivo.",
+    "lockHintLine": "Gli utenti non possono cambiare la priorità di questo dispositivo. Il segmento {{line}} ha un suo blocco."
   }
 }

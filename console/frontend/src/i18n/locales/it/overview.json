@@ -1,40 +1,40 @@
 {
   "title": "Panoramica",
-  "description": "La rete come una mappa: ogni sotto-rete è una linea, ogni dispositivo una fermata.",
+  "description": "La rete come una mappa: i segmenti di rete e i loro dispositivi.",
   "unreachable": "Impossibile contattare il server della rete. Riprova tra poco.",
   "staleWarning": "I dati del traffico potrebbero non essere aggiornati.",
   "openMap": "Apri la mappa",
   "addDevice": "Aggiungi un dispositivo",
   "map": {
     "title": "Mappa della rete",
-    "noSubnet": "Senza sotto-rete",
+    "noSubnet": "Senza segmento",
     "deviceCount_one": "{{count}} dispositivo",
     "deviceCount_other": "{{count}} dispositivi",
     "station": "{{name}}, {{status}}",
     "stationGateway": "{{name}}, gateway, {{status}}",
-    "stationExit": "{{name}}, uscita verso internet, {{status}}",
-    "flowLegend": "Le linee in movimento hanno traffico negli ultimi 60 secondi.",
-    "collapsedNote": "Ci sono molti dispositivi: ogni sotto-rete è una sola fermata. L'elenco qui sotto li mostra tutti.",
+    "stationExit": "{{name}}, nodo di uscita, {{status}}",
+    "flowLegend": "Le linee animate indicano traffico negli ultimi 60 secondi.",
+    "collapsedNote": "Ci sono molti dispositivi: ogni segmento è un solo nodo. L'elenco qui sotto li mostra tutti.",
     "listToggle": "Elenco",
     "legend": "Legenda",
     "gateway": "Gateway",
-    "exit": "Uscita",
-    "emptyHint": "Quando aggiungi il primo dispositivo, compare qui come prima fermata della linea.",
+    "exit": "Nodo di uscita",
+    "emptyHint": "Il primo dispositivo che aggiungi compare qui.",
     "editList": "Scegli i dispositivi da un elenco"
   },
   "state": {
-    "service": "Collegato",
-    "interrupted": "Non collegato",
+    "service": "Connesso",
+    "interrupted": "Non connesso",
     "unmeasured": "Non misurato",
     "blocked": "Bloccato"
   },
   "sentence": {
-    "service_one": "{{count}} dispositivo collegato",
-    "service_other": "{{count}} dispositivi collegati",
-    "serviceNone": "nessun dispositivo collegato",
-    "interrupted_one": "uno non collegato",
-    "interrupted_other": "{{count}} non collegati",
-    "interruptedNone": "nessuno scollegato",
+    "service_one": "{{count}} dispositivo connesso",
+    "service_other": "{{count}} dispositivi connessi",
+    "serviceNone": "nessun dispositivo connesso",
+    "interrupted_one": "uno non connesso",
+    "interrupted_other": "{{count}} non connessi",
+    "interruptedNone": "nessuno disconnesso",
     "blocked_one": "uno bloccato",
     "blocked_other": "{{count}} bloccati",
     "blockedNone": "nessuno bloccato",
@@ -74,154 +74,154 @@
       "action": "Scegli nelle Impostazioni"
     },
     "phone": {
-      "title": "Collega un telefono",
-      "body": "Con l'app WireGuard: inquadri un codice e sei in rete.",
-      "action": "Collega"
+      "title": "Connetti un telefono",
+      "body": "Con l'app WireGuard: scansiona il codice QR per connetterti.",
+      "action": "Connetti"
     },
     "names": {
-      "title": "Dai i nomi",
-      "body": "Alcuni hanno ancora il nome dato da NeroNet. Un nome chiaro aiuta ovunque, soprattutto nelle regole.",
+      "title": "Rinomina i dispositivi",
+      "body": "Alcuni hanno ancora il nome assegnato da NeroNet. Un nome chiaro aiuta ovunque, soprattutto nelle regole.",
       "action": "Apri i dispositivi"
     },
     "rules": {
-      "title": "Metti una regola",
-      "body": "Adesso ogni dispositivo raggiunge tutti gli altri. Comincia da \"Proteggi un dispositivo\".",
+      "title": "Crea una regola di accesso",
+      "body": "Al momento ogni dispositivo raggiunge tutti gli altri. Comincia da \"Proteggi un dispositivo\".",
       "action": "Apri le regole"
     }
   },
   "care": {
-    "nobody": "Gli avvisi non arrivano a nessuno",
-    "nobodyBody": "Se manca la corrente, un disco si riempie o un gateway si ferma, nessuno lo viene a sapere.",
-    "low": "Sul disco di questo server resta poco spazio",
-    "full": "Il disco di questo server è pieno",
+    "nobody": "Nessun destinatario per gli avvisi",
+    "nobodyBody": "Se manca la corrente, un disco si riempie o un gateway si ferma, nessuno viene avvisato.",
+    "low": "Spazio in esaurimento sul disco del server",
+    "full": "Il disco del server è pieno",
     "room": "Liberi {{free}} su {{total}}.",
-    "diskBody": "Quando è pieno nessuno può più entrare, nessun dispositivo può aggiungersi e non si fanno copie di sicurezza. I dispositivi collegati vanno avanti per un po'. Libera spazio sul computer su cui gira NeroNet, per esempio vecchi download e vecchie immagini di Docker, oppure dagli un disco più grande. Non cancellare mai i volumi di NeroNet.",
-    "wasOff": "Il server si era spento: da {{from}} a {{to}}.",
-    "erases": "Tutto quello che c’è su questo server si cancella il {{date}}, se nessuno conferma di esserci",
-    "erasesAction": "Conferma che ci sei",
+    "diskBody": "Quando è pieno nessuno può accedere, nessun dispositivo può registrarsi e non vengono eseguiti backup. I dispositivi già connessi continuano a funzionare per un po'. Libera spazio sul computer su cui gira NeroNet, per esempio vecchi download e vecchie immagini Docker, oppure usa un disco più grande. Non eliminare mai i volumi di NeroNet.",
+    "wasOff": "Il server è stato spento da {{from}} a {{to}}.",
+    "erases": "Dead man switch: tutti i dati di questo server verranno cancellati il {{date}} se nessuno conferma la presenza",
+    "erasesAction": "Conferma la presenza",
     "noPhone": "Gli avvisi non arrivano a nessun telefono",
     "noPhoneBody": "Arrivano solo a un computer. Se è spento, li vedi quando lo riaccendi.",
     "onPhone": "Attiva sul telefono",
     "phoneTitle": "Avvisi sul telefono",
-    "phoneCode": "Codice che apre {{address}}",
-    "phoneScan": "Inquadra il codice con il telefono ed entra.",
+    "phoneCode": "Codice QR per aprire {{address}}",
+    "phoneScan": "Scansiona il codice con il telefono e accedi.",
     "phoneApple": "Solo su iPhone: tocca Condividi, poi Aggiungi alla schermata Home, e apri NeroNet da lì.",
     "phoneTurnOn": "In Impostazioni tocca Attiva gli avvisi qui.",
     "wasAway": "{{name}} non raggiungeva il server: da {{from}} a {{to}}.",
-    "watchAction": "Ricevi un avviso anche mentre è spento",
-    "watchEnded": "Nessun dispositivo controlla più il server da fuori",
+    "watchAction": "Ricevi un avviso anche quando è spento",
+    "watchEnded": "Nessun dispositivo monitora più il server dall'esterno",
     "watchAgain": "Scegli di nuovo un dispositivo"
   },
   "storage": {
-    "title": "Dischi",
-    "fine": "Tutto bene",
-    "stopped": "Fermo",
-    "stoppedBody": "NeroFS è stato fermato {{ago}}, forse per la copia di sicurezza. Se dopo due ore non è tornato, ricevi un avviso.",
-    "unheard": "Nessuna notizia",
-    "unheardBody": "Ultima notizia {{ago}}. Il computer è spento, oppure non ascolta più NeroFS.",
+    "title": "Archiviazione",
+    "fine": "Nessun problema",
+    "stopped": "Arrestato",
+    "stoppedBody": "NeroFS è stato arrestato {{ago}}, forse per il backup. Se dopo due ore non è ripartito, ricevi un avviso.",
+    "unheard": "Nessun contatto",
+    "unheardBody": "Ultimo contatto {{ago}}. Il computer è spento o non è più connesso a NeroFS.",
     "silent": "Non risponde",
     "silentBody": "Il computer è acceso, ma NeroFS ha risposto l'ultima volta {{ago}}. Controlla che sia in funzione.",
     "severity": {
       "urgent": "Urgente",
       "warning": "Attenzione",
-      "notice": "Nota"
+      "notice": "Informazione"
     },
     "codes": {
       "dataset-closed": {
-        "title": "Una parte dei dati non si è aperta",
-        "body": "Non si può usare finché NeroFS non la apre a un riavvio. Non cambiare niente nelle sue cartelle: \"nerofs status\" dice che cosa non va."
+        "title": "Dati non disponibili",
+        "body": "Non sono disponibili finché NeroFS non li apre a un riavvio. Non modificare nulla nelle loro cartelle: \"nerofs status\" indica il problema."
       },
       "dataset-read-only": {
-        "title": "Una parte dei dati si può solo leggere",
+        "title": "Dati in sola lettura",
         "body": "Un salvataggio non è riuscito, e NeroFS ha smesso di scrivere per proteggere ciò che c'è. Controlla il disco prima di riavviarlo."
       },
       "dataset-newer-format": {
-        "title": "Una parte dei dati chiede un NeroFS più nuovo",
+        "title": "Aggiornamento di NeroFS richiesto",
         "body": "Aggiorna NeroFS su questo computer."
       },
       "new-files-refused": {
-        "title": "I file nuovi vengono rifiutati",
-        "body": "Prima copia su un altro computer ciò che è stato salvato per ultimo. Fino ad allora non riavviare NeroFS e ferma la sua copia di sicurezza notturna, che lo riavvia."
+        "title": "Nuovi file rifiutati",
+        "body": "Prima copia su un altro computer gli ultimi dati salvati. Fino ad allora non riavviare NeroFS e ferma il suo backup notturno, che lo riavvia."
       },
       "disk-hangs": {
-        "title": "Un disco non risponde",
-        "body": "È fermo da due minuti o più. Controlla il disco e il suo cavo."
+        "title": "Disco che non risponde",
+        "body": "Non risponde da due minuti o più. Controlla il disco e il suo cavo."
       },
       "disk-errors": {
-        "title": "Un disco dà errori",
-        "body": "Forse si sta guastando. Assicurati di avere una copia di sicurezza recente."
+        "title": "Errori del disco",
+        "body": "Forse si sta guastando. Assicurati di avere un backup recente."
       },
       "disk-full": {
-        "title": "Un disco è pieno",
-        "body": "Tra poco non si potrà salvare niente di nuovo. Elimina dalla cartella condivisa ciò che non serve più, o aggiungi un disco. Non cancellare mai a mano nelle cartelle interne di NeroFS."
+        "title": "Disco pieno",
+        "body": "Presto non sarà possibile salvare nuovi dati. Elimina dalla cartella condivisa ciò che non serve più, o aggiungi un disco. Non eliminare mai a mano nelle cartelle interne di NeroFS."
       },
       "disk-low": {
-        "title": "Su un disco resta poco spazio",
-        "body": "Elimina dalla cartella condivisa ciò che non serve più, prima che sia pieno. Non cancellare mai a mano nelle cartelle interne di NeroFS."
+        "title": "Spazio su disco in esaurimento",
+        "body": "Elimina dalla cartella condivisa ciò che non serve più, prima che il disco sia pieno. Non eliminare mai a mano nelle cartelle interne di NeroFS."
       },
       "damage-found": {
-        "title": "Una parte dei dati si è rovinata",
-        "body": "Il controllo ha trovato dati che sul disco non sono più come erano stati scritti, e NeroFS non è riuscito a ripararli. Non cancellare le copie di sicurezza vecchie: possono avere l'ultima versione buona. Poi controlla il disco."
+        "title": "Dati danneggiati",
+        "body": "La verifica integrità ha trovato dati che sul disco non sono più come erano stati scritti, e NeroFS non è riuscito a ripararli. Non eliminare i backup precedenti: possono contenere l'ultima versione integra. Poi controlla il disco."
       },
       "repair-stopped": {
-        "title": "Troppi dati rovinati insieme",
-        "body": "NeroFS ha smesso di riparare da solo. Di solito è il disco, il cavo o la memoria, non i singoli file. Controlla di avere una copia provata, tieni anche le più vecchie, e cerca prima la causa."
+        "title": "Riparazione automatica interrotta",
+        "body": "Troppi dati sono danneggiati insieme e NeroFS ha smesso di ripararli da solo. Di solito è il disco, il cavo o la memoria, non i singoli file. Controlla di avere un backup verificato, conserva anche i più vecchi e cerca prima la causa."
       },
       "check-late": {
-        "title": "I dati non vengono controllati da troppo",
-        "body": "Un dato che si rovina sul disco passerebbe inosservato. Il controllo va avanti da solo mentre il server è acceso: se lo spegni spesso, lascialo acceso qualche giorno."
+        "title": "Verifica integrità in ritardo",
+        "body": "Un dato che si danneggia sul disco passerebbe inosservato. La verifica prosegue da sola mentre il server è acceso: se lo spegni spesso, lascialo acceso qualche giorno."
       },
       "damage-repaired": {
-        "title": "Un dato rovinato è stato riparato",
-        "body": "Non si è perso niente. Se succede ancora, controlla il disco. Questo avviso sparisce dopo 30 giorni."
+        "title": "Dati riparati",
+        "body": "Non si è perso nulla. Se succede ancora, controlla il disco. Questo avviso scompare dopo 30 giorni."
       },
       "backup-late": {
-        "title": "La copia di sicurezza è in ritardo",
-        "body": "Non c'è una copia recente e controllata. Tieni l'ultima buona."
+        "title": "Backup in ritardo",
+        "body": "Non c'è un backup recente e verificato. Conserva l'ultimo valido."
       },
       "backup-incomplete": {
-        "title": "L'ultima copia di sicurezza non è completa",
-        "body": "Una parte dei dati è rimasta fuori. Tieni l'ultima copia buona."
+        "title": "Backup incompleto",
+        "body": "Una parte dei dati è rimasta esclusa. Conserva l'ultimo backup valido."
       },
       "backup-unknown": {
-        "title": "Nessuno controlla le copie di sicurezza",
-        "body": "NeroFS non ne conosce nessuna. Impostale, così un disco rotto non si porta via i tuoi dati."
+        "title": "Nessun backup configurato",
+        "body": "NeroFS non ne conosce nessuno. Configurali, così un disco guasto non ti fa perdere i dati."
       },
       "snapshots-stopped": {
-        "title": "Le istantanee si sono fermate",
-        "body": "Da un giorno non se ne riescono a fare. \"sudo nerofs status\" dice perché. Non cancellare istantanee prima di averlo letto."
+        "title": "Snapshot interrotti",
+        "body": "Da un giorno non è possibile crearne. \"sudo nerofs status\" indica il motivo. Non eliminare snapshot prima di averlo letto."
       },
       "key-copy-failed": {
-        "title": "Le chiavi dei dati cifrati non hanno una copia",
-        "body": "Senza quella copia non si fanno nuove copie di sicurezza di quei dati. Collega il disco delle chiavi: \"sudo nerofs status\" dice che cosa non va."
+        "title": "Chiavi di cifratura senza copia",
+        "body": "Senza quella copia non vengono fatti nuovi backup dei dati cifrati. Connetti il disco delle chiavi: \"sudo nerofs status\" indica il problema."
       },
       "store-unreachable": {
-        "title": "La copia su S3 è ferma",
-        "body": "Da un'ora il servizio S3 non risponde, o rifiuta: quello che è nuovo resta solo su quel server. Controlla la sua connessione a internet e le chiavi di accesso. NeroFS riprova da solo."
+        "title": "Copia su S3 interrotta",
+        "body": "Da un'ora il servizio S3 non risponde, o rifiuta le richieste: i dati nuovi restano solo su quel server. Controlla la sua connessione a internet e le chiavi di accesso. NeroFS riprova da solo."
       },
       "disk-worn": {
-        "title": "Un disco potrebbe rompersi presto",
-        "body": "Funziona ancora tutto. Controlla di avere una copia di sicurezza buona e prepara un disco nuovo."
+        "title": "Possibile guasto del disco",
+        "body": "Funziona ancora tutto. Controlla di avere un backup valido e prepara un disco nuovo."
       },
       "audit-broken": {
-        "title": "Non si può scrivere il registro",
-        "body": "NeroFS non riesce a segnare chi cambia cosa. I file funzionano come sempre: guarda se il disco del server è pieno o guasto."
+        "title": "Registro attività non scrivibile",
+        "body": "NeroFS non riesce a registrare chi modifica cosa. I file funzionano come sempre: controlla se il disco del server è pieno o guasto."
       },
       "audit-stops-changes": {
-        "title": "Si legge ma non si scrive: manca il registro",
-        "body": "NeroFS non riesce a segnare le modifiche ai file, e per questo non ne fa. Guarda subito se il disco del server è pieno o guasto."
+        "title": "Modifiche ai file bloccate",
+        "body": "I file si leggono ma non si modificano: NeroFS non riesce a scrivere nel registro attività. Controlla subito se il disco del server è pieno o guasto."
       },
       "audit-damaged": {
-        "title": "Una parte del registro è rovinata",
-        "body": "I file non sono toccati. Può essere un disco che si guasta, o qualcuno che ha modificato il registro."
+        "title": "Registro attività danneggiato",
+        "body": "I file non sono toccati. Può essere un disco che si guasta, o qualcuno che ha modificato il registro attività."
       },
       "audit-short": {
-        "title": "Il registro tiene meno giorni di quelli chiesti",
-        "body": "È pieno, e le parti più vecchie se ne vanno prima. Dagli più spazio, o chiedi meno giorni."
+        "title": "Conservazione del registro ridotta",
+        "body": "Il registro è pieno, e le parti più vecchie vengono eliminate prima. Dagli più spazio, o chiedi meno giorni."
       },
       "audit-crowded": {
-        "title": "Oggi è stato cancellato o sostituito moltissimo",
-        "body": "Sono tanti file che il registro ne conta una parte senza elencarli. Guarda chi lo sta facendo: se nessuno lo vuole, ferma quel dispositivo."
+        "title": "Molti file eliminati o sostituiti",
+        "body": "Oggi sono così tanti che il registro attività ne conta una parte senza elencarli. Controlla chi lo sta facendo: se non è voluto, ferma quel dispositivo."
       },
       "other": {
         "title": "NeroFS segnala un problema",

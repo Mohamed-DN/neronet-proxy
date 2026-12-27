@@ -68,11 +68,11 @@ describe('MySpaces', () => {
 
   it('asks with the name of the person, and only for what can be', async () => {
     const { sent } = renderWith([HOME], []);
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask for a space' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Request space' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('textbox', { name: /^Name/ })).toHaveValue('anna-rossi');
     const size = within(dialog).getByRole('textbox', { name: /^Size/ });
-    const send = within(dialog).getByRole('button', { name: 'Ask' });
+    const send = within(dialog).getByRole('button', { name: 'Request' });
     await userEvent.clear(size);
     await userEvent.type(size, '101');
     expect(send).toBeDisabled();
@@ -89,10 +89,10 @@ describe('MySpaces', () => {
 
   it('says before the question how much needs no yes', async () => {
     renderWith([{ ...HOME, free_spaces: 2, free_gib: 50 }], [ANNA]);
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask for a space' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Request space' }));
     const size = within(screen.getByRole('dialog')).getByRole('textbox', { name: /^Size/ });
     expect(size).toHaveValue('30');
-    expect(size).toHaveAccessibleDescription(/Without a yes up to 30 GB$/);
+    expect(size).toHaveAccessibleDescription(/No approval needed up to 30 GB$/);
   });
 
   it('counts what is free as the server does', () => {
@@ -137,7 +137,7 @@ describe('MySpaces', () => {
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Close' })).toBeNull();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByText(PASSWORD)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'I have saved it' }));
+    await userEvent.click(screen.getByRole('button', { name: "I've saved it" }));
     await waitFor(() => expect(held()).toBe(0));
     await userEvent.click(screen.getByRole('button', { name: 'Open anna' }));
     expect(screen.queryByText(PASSWORD)).toBeNull();
@@ -154,11 +154,11 @@ describe('MySpaces', () => {
     );
     expect(await screen.findByText('Waiting')).toBeInTheDocument();
     expect(screen.getByText('Closed')).toBeInTheDocument();
-    expect(screen.getByText(/An administrator has to say yes/)).toBeInTheDocument();
-    expect(screen.getByText(/does not take this name, or it is in use/)).toBeInTheDocument();
+    expect(screen.getByText(/An administrator has to approve it/)).toBeInTheDocument();
+    expect(screen.getByText(/doesn't accept this name, or it's in use/)).toBeInTheDocument();
     expect(screen.getByText(/Your files are still on the server/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Take it back' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel request' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove from the list' }));
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining('/spaces/spc-2/request'),
@@ -174,7 +174,7 @@ describe('MySpaces', () => {
         { ...ANNA, id: 'spc-2', name: 'photos', status: 'closing', stuck: true }
       ]
     );
-    expect(await screen.findByText(/does not know it any more/)).toBeInTheDocument();
+    expect(await screen.findByText(/The file server no longer knows it/)).toBeInTheDocument();
     expect(screen.getByText(/has to finish this on the file server/)).toBeInTheDocument();
     expect(screen.queryByText(/Your files are still on the server/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove from the list' })).toBeNull();
@@ -192,7 +192,7 @@ describe('MySpaces', () => {
     const given: MySpace = { ...ANNA, password: 'given' };
     const { fetchMock, unmount } = renderWith([HOME], [given]);
     await userEvent.click(await screen.findByRole('button', { name: 'Open anna' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ask for a new password' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Request new password' }));
     const newPassword = expect.stringContaining('/spaces/spc-1/new-password') as string;
     expect(fetchMock).toHaveBeenCalledWith(newPassword, expect.objectContaining({ method: 'POST' }));
     unmount();
@@ -200,14 +200,14 @@ describe('MySpaces', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open anna' }));
     expect(screen.getByText(/An administrator will give it to you/)).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
-    await userEvent.click(screen.getByRole('button', { name: 'Take it back' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel request' }));
     expect(again).toHaveBeenCalledWith(newPassword, expect.objectContaining({ method: 'DELETE' }));
   });
 
   it.each([
     [{ available: true }, 'Away from home NeroNet has to be on.'],
     [{ available: false, needs_device: true }, /first add this device/],
-    [{ available: false }, /Away from home it does not open for now/]
+    [{ available: false }, /opened away from the local network for now/]
   ])('says whether it opens away from home: %j', async (way, words) => {
     renderWith([HOME], [ANNA], undefined, [{ id: 'svc-1', granted: true, for_spaces: ['spp-1'], ...way }]);
     await userEvent.click(await screen.findByRole('button', { name: 'Open anna' }));

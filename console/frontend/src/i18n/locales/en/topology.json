@@ -1,7 +1,7 @@
 {
-  "title": "Map",
-  "description": "Pick a device to see what it reaches, and by which way.",
-  "reach": "Gets through?",
+  "title": "Network map",
+  "description": "Select a device to see what it reaches, and by which path.",
+  "reach": "Test access",
   "searchPlaceholder": "Search devices",
   "columns": {
     "node": "Device",
@@ -9,31 +9,31 @@
     "status": "Status"
   },
   "vault": {
-    "unlockedBadge": "Hidden groups: shown",
-    "lockedBadge": "Hidden groups: not shown",
-    "unlockAction": "Hidden groups",
-    "lockAction": "Hide hidden groups",
-    "dialogTitle": "Hidden groups",
-    "dialogDesc": "Enter the password to show the hidden groups and the devices in them. Without it they stay hidden.",
+    "unlockedBadge": "Hidden segments: visible",
+    "lockedBadge": "Hidden segments: not visible",
+    "unlockAction": "Show hidden segments",
+    "lockAction": "Hide hidden segments",
+    "dialogTitle": "Hidden segments",
+    "dialogDesc": "Enter the password to show the hidden segments and their devices.",
     "passwordLabel": "Unlock password",
     "passwordPlaceholder": "Enter the unlock password",
     "confirmUnlock": "Show",
     "cancel": "Cancel",
-    "unlockFailed": "Wrong password. Try again."
+    "unlockFailed": "Incorrect password. Try again."
   },
   "view": {
     "canvasMode": "Map",
     "listMode": "List"
   },
   "canvas": {
-    "hint": "You then follow its connections: a barrier marks where a rule stops them.",
-    "hintMany": "There are many connections: this shows only its own. Those a rule blocks are always drawn.",
+    "hint": "Select a device to follow its connections: a barrier marks where a rule blocks them.",
+    "hintMany": "There are many connections: only the selected device's are shown. Those a rule blocks are always drawn.",
     "linkTitle": "Connection",
     "cutAction": "Block connection",
     "restoreAction": "Unblock connection",
     "needsOverlayIp": "To block this connection, both devices need a network address. Check the device details.",
-    "cutFailed": "The connection was not blocked.",
-    "cutNoRoom": "A rule that allows already has order number 1, so the block cannot come before it. Open it in Access rules, give it a higher number and try again.",
+    "cutFailed": "Couldn't block the connection.",
+    "cutNoRoom": "An allow rule already has order number 1, so the block can't come before it. Open it in Access rules, give it a higher number and try again.",
     "cutUnconfirmed": "The blocking rules were saved, but the map does not confirm the block. Check in Access rules.",
     "confirmTitle": "Block this connection?",
     "confirmBody": "Two blocking rules are added, one for each direction, so the two devices cannot exchange data.",
@@ -42,13 +42,13 @@
     "restoreUnconfirmed": "The block was removed, but the map does not confirm that the two devices can connect. Check in Access rules.",
     "restorePartial": "Some blocking rules are still there: {{ids}}. Try again.",
     "groupByLabel": "Group by",
-    "groupCompartment": "Sub-network",
+    "groupCompartment": "Network segment",
     "groupCountry": "Country",
     "groupRole": "Type",
     "groupNone": "No grouping",
     "clusterOther": "Unassigned",
     "clusterUnknownLocation": "Location unknown",
-    "pick": "Pick a device"
+    "pick": "Select a device"
   },
   "nodeDrawer": {
     "title": "Device details",
@@ -56,16 +56,16 @@
     "overlayIp": "Network address",
     "country": "Country",
     "latency": "Response time",
-    "compartment": "Sub-network",
+    "compartment": "Network segment",
     "ghostVaultNode": "Hidden device",
     "viewDetails": "Open device details",
-    "consoleLink": "Link with the console"
+    "consoleLink": "Console connection"
   },
-  "policyOpenNotice": "The rules allow links between all devices, except blocked ones. Communication also needs an available path.",
+  "policyOpenNotice": "The rules allow connections between all devices, except blocked ones. Communication also needs an available path.",
   "empty": {
     "title": "No devices yet",
     "filteredTitle": "No devices to show",
-    "desc": "No devices match the chosen sub-network or filters. Try changing them.",
+    "desc": "No devices match the chosen segment or filters. Try changing them.",
     "enrollFirst": "Connect your first device from My devices and it will appear here.",
     "action": "Connect a device"
   },
@@ -75,11 +75,11 @@
     "transport": "How data travels",
     "allNodes": "All devices",
     "closeDetails": "Close details",
-    "openPolicy": "Open rules"
+    "openPolicy": "Default rule: Allow"
   },
   "graph": {
     "scopedCounts": "Counts include only the devices your account can see.",
-    "policyOnly": "What the rules allow, not the traffic of this moment."
+    "policyOnly": "What the rules allow, not current traffic."
   },
   "single": {
     "title": "Only one device",
@@ -88,7 +88,7 @@
   "kind": {
     "device": "Device with NeroNet",
     "profile": "With the WireGuard app",
-    "gateway": "Gateway or exit"
+    "gateway": "Gateway or exit node"
   },
   "nodeState": {
     "online": "Connected",
@@ -101,7 +101,7 @@
     "unmeasured": "Allowed, not measured",
     "direct": "Direct",
     "relayed": "Through a relay",
-    "offline": "A device is switched off",
+    "offline": "A device is off",
     "quarantined": "A device is blocked",
     "blocked": "Blocked by a rule"
   },
@@ -142,22 +142,22 @@
     "show": "Show details"
   },
   "line": {
-    "label": "Line",
-    "all": "All lines",
-    "collapsed": "There are many devices, so each line is one stop. Open one to see them all, or search for a name."
+    "label": "Segment",
+    "all": "All segments",
+    "collapsed": "There are many devices, so each segment is one node. Open one to see them all, or search for a name."
   },
   "route": {
-    "heading": "Lines",
-    "title": "The lines that leave from {{name}}",
+    "heading": "Connections",
+    "title": "Connections from {{name}}",
     "via": "Through {{name}}",
     "more_one": "Show one more device",
     "more_other": "Show {{count}} more devices",
-    "none": "No line leaves from here: while it stays so, this device does not reach the others.",
+    "none": "No connections from here: until this changes, this device can't reach the others.",
     "stopped": "not reachable from here"
   },
   "past": {
-    "button": "Past",
-    "hint": "The network as it was at a moment of the last 7 days. Connections between devices are not kept, so they are not drawn.",
+    "button": "History",
+    "hint": "The network's state at a moment in the last 7 days. Connections between devices aren't kept, so they aren't drawn.",
     "day": "Day",
     "today": "Today",
     "yesterday": "Yesterday",
@@ -174,7 +174,7 @@
     "none": "No changes up to {{time}}",
     "gap": "Not measured from {{from}} to {{to}}",
     "absent": "Absent",
-    "failed": "The past is not available",
+    "failed": "History isn't available",
     "line": {
       "on": "{{name}}: connected at {{time}}",
       "off": "{{name}}: disconnected at {{time}}",

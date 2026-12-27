@@ -42,7 +42,7 @@ describe('why a service does not open', () => {
   it('waits for the computer, says what it found and sends it', async () => {
     const user = userEvent.setup();
     show(dialog, FOUND, { ...FOUND, program: 'silent' });
-    expect(await screen.findByText(/The program does not answer/)).toBeInTheDocument();
+    expect(await screen.findByText(/The program doesn't answer/)).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
     await user.click(screen.getByRole('button', { name: 'Tell an administrator' }));
     expect(await screen.findByText('Sent.')).toBeInTheDocument();
@@ -52,7 +52,7 @@ describe('why a service does not open', () => {
 
   it('says that the computer waits for an administrator, and not that it is off', async () => {
     show(dialog, { ...FOUND, computer: { name: 'nas', on: false, held: true }, program: 'unknown' });
-    expect(await screen.findByText('nas waits until an administrator approves it')).toBeInTheDocument();
+    expect(await screen.findByText('nas is waiting for administrator approval')).toBeInTheDocument();
     expect(screen.queryByText(/no Internet/)).not.toBeInTheDocument();
   });
 
@@ -60,20 +60,20 @@ describe('why a service does not open', () => {
     const since = new Date(Date.now() - 2 * 3_600_000).toISOString();
     show(dialog, { ...FOUND, device: 'away', computer: { name: 'nas', on: false, since }, program: 'unknown' });
     expect(await screen.findByText(/nas does not answer.*2 hours ago/)).toBeInTheDocument();
-    expect(screen.getByText(/No device of yours is connected/)).toBeInTheDocument();
+    expect(screen.getByText(/None of your devices is connected/)).toBeInTheDocument();
     expect(screen.queryByText(/program/)).not.toBeInTheDocument();
     expect(calls).toEqual(['POST /services/svc-1/checks']);
   });
 
   it('sends nothing while the computer is still looking', async () => {
     show(dialog, FOUND);
-    expect(await screen.findByText(/Asking nas whether the program answers/)).toBeInTheDocument();
+    expect(await screen.findByText(/Checking whether the program on nas answers/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tell an administrator' })).toBeDisabled();
   });
 
   it('says what to try when all is well', async () => {
     show(dialog, { ...FOUND, program: 'answers' });
-    expect(await screen.findByText(/All is well here/)).toBeInTheDocument();
+    expect(await screen.findByText(/Everything looks fine here/)).toBeInTheDocument();
   });
 
   it('shows an administrator who could not open what, until it is settled', async () => {
@@ -93,13 +93,13 @@ describe('why a service does not open', () => {
       </MemoryRouter>,
       {}
     );
-    expect(screen.getByRole('link', { name: 'See on the map: anna, Photos' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Show on map: anna, Photos' })).toHaveAttribute(
       'href',
       '/topology?person=usr-1&service=svc-1'
     );
     expect(screen.getByText('anna cannot open Photos')).toBeInTheDocument();
     expect(screen.getByText('A device of anna is connected')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Photos is settled for anna' }));
+    await user.click(screen.getByRole('button', { name: 'Photos is resolved for anna' }));
     await waitFor(() => expect(calls).toContain('DELETE /services/svc-1/troubles/chk-1'));
   });
 });
