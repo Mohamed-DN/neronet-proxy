@@ -41,6 +41,8 @@ const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const AccessMethodService = require('./AccessMethodService');
 const ConnectionOrderService = require('./ConnectionOrderService');
+const Passes = require('./Passes');
+const { CAPABILITY: RULE_END, endOf } = require('../utils/ends');
 
 // --- Configured constants ----------------------------------------------------
 //
@@ -559,12 +561,14 @@ async function compileNetmap(nodeId) {
   if (selfRows.length === 0) return null;
   const self = selfRows[0];
   const searchDomain = effectiveSearchDomain(self.search_domain, self.org_slug);
+  const knows = (capability) => parseJsonColumn(self.node_capabilities, []).includes(capability);
+  const ends = { ends: knows(RULE_END) };
 
   // First, and alone: a change that comes in between must give a new document an old number, which is fetched again, and
   // never an old document the new number.
   const version = await getVersion();
   const [policy, revokedKeys] = await Promise.all([
-    AclEngine.compilePolicyFor(nodeId),
+    AclEngine.compilePolicyFor(nodeId, ends),
     RevocationEngine.activeRevocations()
   ]);
 
@@ -634,7 +638,8 @@ async function compileNetmap(nodeId) {
         // policy were ever to name one.
         `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
-                device_kind, preshared_key, profile_gateway_endpoint, gateway_node_id, access_method, vless_uuid, role,
+                device_kind, COALESCE(pass_preshared_key, preshared_key) AS preshared_key, pass_ends_at,
+                profile_gateway_endpoint, gateway_node_id, access_method, vless_uuid, role,
                 user_id, person_user_id, compartment_id, connection_order, connection_forced, connection_locked, connection_owner_set
            FROM nodes
           WHERE id <> $1 AND is_quarantined = FALSE AND is_healthy = TRUE
@@ -642,7 +647,7 @@ async function compileNetmap(nodeId) {
         [nodeId, self.organization_id || 'org-default'],
         `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
-                'mesh' AS device_kind, NULL AS preshared_key, NULL AS profile_gateway_endpoint, NULL AS gateway_node_id, 'wireguard' AS access_method, NULL AS vless_uuid, role,
+                'mesh' AS device_kind, NULL AS preshared_key, NULL AS pass_ends_at, NULL AS profile_gateway_endpoint, NULL AS gateway_node_id, 'wireguard' AS access_method, NULL AS vless_uuid, role,
                 NULL AS user_id, NULL AS person_user_id, NULL AS compartment_id, NULL AS connection_order, 0 AS connection_forced,
                 0 AS connection_locked, 0 AS connection_owner_set
            FROM nodes
@@ -690,6 +695,8 @@ async function compileNetmap(nodeId) {
 
   const servedDevice = (row) => {
     if (row.device_kind !== 'profile') return null;
+    // ADR 0090: a gateway that does not end a pass by its own clock gets none, however it came to serve it.
+    if (row.pass_ends_at && gatewayOf(row) === self.id && !knows(Passes.CAPABILITY)) return null;
     const deviceKey = normalisePublicKeyHex(row.public_key);
     const psk = Buffer.from(String(row.preshared_key || ''), 'base64');
     if (!deviceKey || revoked.has(deviceKey.toLowerCase()) || psk.length !== 32) return null;
@@ -727,7 +734,7 @@ async function compileNetmap(nodeId) {
   // the network, and that device holds them, or the gateway in front of them.
   const homePlan =
     isPostgres() && !self.is_quarantined ? await WholeNetwork.planOf(self.organization_id || 'org-default') : [];
-  const carried = WholeNetwork.carriedBy(homePlan, self.id);
+  const carried = WholeNetwork.carriedBy(homePlan, self.id, ends);
   const lanClientIps = new Map(
     carried.flatMap((n) => n.clients).map((c) => [c.node_id, c.addresses.map((a) => `${a}/32`)])
   );
@@ -749,7 +756,7 @@ async function compileNetmap(nodeId) {
   if (selfIsGateway) {
     for (const row of sorted) {
       if (!servedDevice(row) || gatewayOf(row) !== self.id) continue;
-      const devicePolicy = await AclEngine.compilePolicyFor(row.id);
+      const devicePolicy = await AclEngine.compilePolicyFor(row.id, ends);
       devicePolicies.set(row.id, devicePolicy);
       reachHomesOf(row.id);
       for (const vip of permittedPeerVIPs(devicePolicy)) deviceReach.add(vip);
@@ -809,10 +816,11 @@ async function compileNetmap(nodeId) {
         if (order.connection_order.length > 0) deviceEntry.connection_order = order.connection_order;
         deviceEntry.connection_origin = order.connection_origin;
       }
+      if (row.pass_ends_at) deviceEntry.ends_at = endOf(row.pass_ends_at);
       if (devicePolicies.get(row.id)) deviceEntry.acl = devicePolicies.get(row.id);
       const exitAssignment = exitPlan && exitPlan.devices.get(row.id);
       if (exitAssignment) deviceEntry.exit = ExitService.exitEntry(exitAssignment);
-      const homes = WholeNetwork.accessOf(homePlan, row.id);
+      const homes = WholeNetwork.accessOf(homePlan, row.id, ends);
       if (homes.length > 0) deviceEntry.lan_access = homes;
       if (row.name) deviceEntry.name = row.name;
       // ADR 0034: the gateway answers mesh names for its devices from this entry.
@@ -974,7 +982,7 @@ async function compileNetmap(nodeId) {
   if (nameFilter) selfObj.name_filter = nameFilter;
   if (self.router_port && !self.is_quarantined && require('./RouterPort').canAsk(self)) selfObj.router_port = true;
   if (carried.length > 0) selfObj.lan_networks = carried;
-  const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id);
+  const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id, ends);
   if (ownHomes.length > 0) selfObj.lan_access = ownHomes;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;

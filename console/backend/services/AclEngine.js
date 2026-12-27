@@ -222,11 +222,12 @@ function withServices(rules) {
  * Enabled rules, in evaluation order.
  *
  * With an organisation, the rules that apply to its nodes: its own and the platform's
- * (organization_id NULL), and two kinds that are stored nowhere: those its services stand for (ADR 0053), which carry
- * service_id, and those for the devices of one person (ADR 0088), which carry `own` and come last.
- * Without one, every stored rule, for the platform super-admin.
+ * (organization_id NULL), and three kinds that are stored nowhere: those its services stand for (ADR 0053), which carry
+ * service_id, those that close a pass (ADR 0090), which carry `pass`, and those for the devices of one person (ADR 0088),
+ * which carry `own` and come last.
+ * Without one, every stored rule, for the platform super-admin. `everyHour`: see ServiceAccess.blocksOf.
  */
-async function listRules(organizationId, client = null) {
+async function listRules(organizationId, client = null, { everyHour = false } = {}) {
   if (organizationId === undefined) {
     return query(
       `SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY ${RULE_ORDER}`,
@@ -236,9 +237,10 @@ async function listRules(organizationId, client = null) {
     );
   }
   const stored = await ownRules(organizationId, client);
-  const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined);
+  const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined, { everyHour });
   const own = isPostgres() ? await require('./OwnDevices').rulesOf(organizationId, client || undefined) : [];
-  return withServices([...stored, ...services, ...own]);
+  const passes = await require('./Passes').rulesOf(organizationId, client || undefined);
+  return withServices([...stored, ...services, ...passes, ...own]);
 }
 
 async function ownRules(organizationId, client) {
@@ -371,9 +373,11 @@ function opensByDefault(rules, defaultPolicy) {
  * empty rule set delivered to a fleet would black-hole all traffic the moment ACL
  * delivery was switched on. A mesh with no policy written is open; it becomes an
  * allow-list when the first ACCEPT rule is written. See opensByDefault for DROPs.
+ *
+ * With `ends` a rule says when it ends (`until`): only for a node that knows it (utils/ends.js).
  */
-async function compilePolicyFor(nodeId) {
-  return compileFor(nodeId);
+async function compilePolicyFor(nodeId, { ends = false } = {}) {
+  return compileFor(nodeId, { ends });
 }
 
 // A node with no compartment is in its organisation's default one, `cmp-<org>`, the id
@@ -422,7 +426,7 @@ async function nodeScope(nodeId) {
  * decides: "open" permits every peer, "deny" none, and so does an organisation whose
  * policy cannot be read. See opensByDefault for how rules change that.
  */
-async function compileFor(nodeId, { candidateRule = null } = {}) {
+async function compileFor(nodeId, { candidateRule = null, ends = false } = {}) {
   // First, so that a change meanwhile gives new rules under the old number, and they are asked for once more. The other
   // way round old rules would count as the newest.
   const epoch = await getEpoch('acl');
@@ -484,7 +488,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
 
   for (const rule of rules) {
     const portRanges = [portRangeOf(rule)];
-    const tag = candidateRule ? { rule_id: rule.id } : {};
+    const tag = { ...(candidateRule && { rule_id: rule.id }), ...(ends && rule.until && { until: rule.until }) };
 
     for (const peer of peers) {
       // Outbound: this node is the source, the peer is the destination.
@@ -530,7 +534,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
     epoch
   };
   if (!candidateRule) {
-    const stored = rules.filter((r) => !r.service_id);
+    const stored = rules.filter((r) => !r.service_id && !r.pass);
     outbound.unshift(...(await require('./DecoyService').attemptsFor(policy, stored, self.organization_id)));
   }
   return policy;
@@ -715,6 +719,7 @@ async function simulatePacket({
   organizationId,
   accessTier = 'standard',
   rules: candidateRules = null,
+  everyHour = false,
   client
 }) {
   // A candidate set (already in evaluation order) is evaluated as given: the policy
@@ -744,6 +749,7 @@ async function simulatePacket({
       organizationId,
       accessTier,
       rules,
+      everyHour,
       client
     });
     return { ...said, packet };
@@ -761,6 +767,7 @@ async function simulatePacket({
     port: portNum,
     rules,
     seesHidden: accessTier === 'root',
+    everyHour,
     client
   });
   if (home) {
@@ -800,6 +807,15 @@ async function simulatePacket({
         verdict: 'ACCEPT',
         matched_rule: null,
         reason: 'No rule matched, and both devices belong to the same person',
+        packet: { source_ip, destination_ip, protocol: proto, port: portNum }
+      };
+    }
+
+    if (rule.pass) {
+      return {
+        verdict: 'DROP',
+        matched_rule: null,
+        reason: 'One of the two is a pass for a visitor, which reaches its services only',
         packet: { source_ip, destination_ip, protocol: proto, port: portNum }
       };
     }

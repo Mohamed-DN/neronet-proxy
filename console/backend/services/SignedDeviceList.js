@@ -54,7 +54,7 @@ const homesWaitFor = (orgId) => waitFor(orgId, require('./WholeNetwork').CAPABIL
 const pagesWaitFor = (orgId) => waitFor(orgId, PAGES_CAPABILITY, 'page');
 const homeAddressesWaitFor = (orgId) => waitFor(orgId, HOME_ADDRESSES_CAPABILITY, 'home_address');
 
-/** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. */
+/** The organisation's devices as the owner's tool reads them (membership.Device), without empty fields. No pass: it ends. */
 async function devicesOf(orgId) {
   // NetmapService requires this module.
   const { goIPNetToCidr } = require('./NetmapService');
@@ -62,7 +62,7 @@ async function devicesOf(orgId) {
   const { rows } = await getPgPool().query(
     `SELECT id, name, public_key, overlay_ipv4, overlay_ipv6, role, device_kind, profile_gateway_endpoint, access_method,
             vless_uuid, is_quarantined, node_capabilities, lan_networks
-       FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 ORDER BY id`,
+       FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND pass_ends_at IS NULL ORDER BY id`,
     [orgId]
   );
   const routes = new Map();
@@ -138,8 +138,8 @@ const stored = async (orgId, client = getPgPool()) =>
   (await client.query('SELECT * FROM organization_device_lists WHERE organization_id = $1', [orgId])).rows[0] || null;
 
 /** Whether the devices are held to a list: one is here, or a node checks one. Nodes keep theirs when it is removed here. */
-async function inUse(orgId) {
-  const { rows } = await getPgPool().query(
+async function inUse(orgId, client = getPgPool()) {
+  const { rows } = await client.query(
     `SELECT EXISTS (SELECT 1 FROM organization_device_lists WHERE organization_id = $1)
          OR EXISTS (SELECT 1 FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1
                      AND $2 = ANY(node_capabilities)) AS used`,
@@ -246,7 +246,15 @@ async function put(orgId, bundle, actor, ip) {
          uploaded_by = EXCLUDED.uploaded_by, uploaded_at = NOW() WHERE l.serial < EXCLUDED.serial`,
       [orgId, list.serial, bundle, actor.id]
     );
-    if (res.rowCount > 0) await AclEngine.bumpEpoch('acl', client);
+    if (res.rowCount > 0) {
+      // The nodes let in nobody who is not on it, and a pass cannot be (ADR 0090): the sweep takes it away.
+      await client.query(
+        `UPDATE nodes SET pass_ends_at = NOW()
+          WHERE pass_ends_at > NOW() AND COALESCE(organization_id, 'org-default') = $1`,
+        [orgId]
+      );
+      await AclEngine.bumpEpoch('acl', client);
+    }
     return { saved: res.rowCount > 0, row: await stored(orgId, client) };
   });
   // The same list once more is not a mistake: the first answer may have been lost.

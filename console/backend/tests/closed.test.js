@@ -256,6 +256,12 @@ describe('a new version before its checks', () => {
     await pool.query(
       "INSERT INTO service_grants (id, service_id, subject, expires_at) VALUES ('sgr-trial', 'svc-trial', 'everyone', NOW())"
     );
+    // An access outside its hours, which come in three days.
+    await pool.query(
+      `INSERT INTO service_grants (id, service_id, subject, node_id, hours_days, hours_from, hours_to, time_zone)
+       VALUES ('sgr-hours', 'svc-trial', 'device', 'trial-over',
+               ARRAY[EXTRACT(ISODOW FROM NOW() AT TIME ZONE 'UTC' + INTERVAL '3 days')::smallint], '00:00', '12:00', 'UTC')`
+    );
     const was = await seen();
     // The names of the network of the containers: the gateway's service is known there.
     const names = shim(
@@ -282,15 +288,20 @@ describe('a new version before its checks', () => {
         r.id,
         r.admission_hold
       ]);
-    for (let i = 0; (await holds())[0][1] === null; i++) {
-      assert.ok(i < 80, 'an expired key goes on');
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    // Before the first answer, not at the first round of the sweep.
     assert.deepStrictEqual(await holds(), [
       ['trial-over', 'key_expired'],
       ['trial-silent', null]
     ]);
     assert.strictEqual((await pool.query("SELECT 1 FROM service_grants WHERE id = 'sgr-trial'")).rowCount, 0);
+    const outside = "SELECT 1 FROM service_grants WHERE id = 'sgr-hours' AND outside_hours";
+    assert.strictEqual((await pool.query(outside)).rowCount, 1, 'an access goes on outside its hours');
+    // And at every round, as long as the trial lasts.
+    await pool.query("UPDATE service_grants SET outside_hours = FALSE WHERE id = 'sgr-hours'");
+    for (let i = 0; (await pool.query(outside)).rowCount === 0; i++) {
+      assert.ok(i < 80, 'nobody looks at the hours again');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     assert.deepStrictEqual(await seen(), was, 'something began to work by itself');
     assert.strictEqual(fs.readFileSync(file(), 'utf8'), 'trial');
 
@@ -316,7 +327,11 @@ describe('a new version before its checks', () => {
     }
     await stop(closed);
     fs.writeFileSync(file(), 'checked');
+    // What ended while the server was off is over before the first map is given out.
+    await pool.query("UPDATE service_grants SET outside_hours = FALSE WHERE id = 'sgr-hours'");
     const { ask, up, child } = await start();
+    const { rows } = await pool.query("SELECT outside_hours FROM service_grants WHERE id = 'sgr-hours'");
+    assert.deepStrictEqual(rows, [{ outside_hours: true }]);
     assert.ok(!fs.existsSync(file()));
     assert.strictEqual(JSON.parse(up.text).status, 'ok');
     assert.notStrictEqual((await ask('POST', '/api/auth/login')).status, 503);

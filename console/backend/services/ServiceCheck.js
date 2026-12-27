@@ -92,6 +92,7 @@ async function start(organizationId, serviceId, userId) {
   const found = {
     device: await theirDevices(organizationId, userId),
     allowed: service.available,
+    ...(service.reason && { reason: service.reason }),
     computer: {
       name: service.device_name,
       on,

@@ -34,6 +34,7 @@ const DeviceAdmission = require('../services/DeviceAdmission');
 const KeyRotation = require('../services/KeyRotation');
 const RouterPort = require('../services/RouterPort');
 const ModuleLoader = require('../services/ModuleLoader');
+const { IS_A_PASS } = require('../services/Passes');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -134,6 +135,8 @@ async function formatNode(row, telemetry, viewer) {
       : {}),
     organization_id: row.organization_id || 'org-default',
     compartment_id: row.compartment_id || null,
+    // A pass for a visitor (ADR 0090): when it ends. Null for every other device.
+    pass_ends_at: row.pass_ends_at || null,
     name: row.name,
     public_key: row.public_key,
     overlay_ipv4: row.overlay_ipv4,
@@ -274,6 +277,28 @@ function verifyNodeAccess(node, user, isMutating = false) {
 
   return { error: 404, message: 'Node not found' };
 }
+
+/** What may still be done with a pass (ADR 0090): it is renamed, looked at, blocked and removed. */
+function fitsAPass({ method, path, body }) {
+  if (method === 'DELETE') return path === '/';
+  if (method === 'PUT') return path === '/' && Object.keys(body || {}).every((field) => field === 'name');
+  if (path === '/action') return ['ping', 'quarantine', 'lift_quarantine'].includes(body?.action);
+  return ['/probe', '/revoke', '/quarantine', '/unquarantine'].includes(path);
+}
+
+router.use('/:id', async (req, res, next) => {
+  try {
+    if (['GET', 'HEAD'].includes(req.method) || fitsAPass(req)) return next();
+    const { rows } = await getPgPool().query('SELECT * FROM nodes WHERE id = $1 AND pass_ends_at IS NOT NULL', [
+      req.params.id
+    ]);
+    // Whoever may not know of the device gets the answer of the route.
+    if (rows.length === 0 || !verifyNodeAccess(rows[0], req.user, true).ok) return next();
+    return res.status(409).json(IS_A_PASS);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // 1. List Nodes (Scoped by Super-Admin, Organization, vs Regular Member)
 router.get('/', async (req, res, next) => {

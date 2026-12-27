@@ -59,12 +59,12 @@ meanwhile, and an overdue one would erase the restored server a minute after it 
 the platform tells is taken off, since this may be a copy beside the real server: set the switch again if it should stay. It prints the accounts with a
 date for their deletion too. These are left as they are, and one whose date has passed is deleted at the start.
 
-And it ends every [key for another program](admin-guide.md#keys-for-other-programs), every open invitation and every
+And it ends every [key for another program](admin-guide.md#keys-for-other-programs), every open invitation, every pass for a visitor and every
 [pre-auth key](admin-guide.md#enrolling-a-node) that still works: one that was used or ended after the backup was made would
 work again. Make new ones in the console. Everybody signs in to the console again. The key in the server's own configuration
 (`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), the devices and the apps go on. Moving a server to another machine does the same, because
 nobody can tell how old the backup is. A snapshot of the whole machine that you put back does none of this:
-look at the list of keys and the invitations yourself then, and end what should not be there.
+look at the lists of keys and passes and at the invitations yourself then, and end what should not be there.
 
 > **Whatever was closed after the backup is open again.** People blocked or removed since then come back in, and so do
 > removed devices and the old tokens of file servers. The restore prints the time of the last thing the

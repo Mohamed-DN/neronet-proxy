@@ -24,6 +24,7 @@ const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
 const ProfileDevices = require('../services/ProfileDevices');
 const { isKey, wireguardKey } = ProfileDevices;
+const Passes = require('../services/Passes');
 const DevicePersonService = require('../services/DevicePersonService');
 const OwnDevices = require('../services/OwnDevices');
 const AccessMethodService = require('../services/AccessMethodService');
@@ -33,6 +34,22 @@ router.use(authenticateToken);
 router.use(resolveUserOrg);
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
+
+// A pass is taken back or given another end (routes/passes.js), and nothing else about it changes. Here for all there is.
+router.use('/:id/:what', async (req, res, next) => {
+  try {
+    if (['GET', 'HEAD'].includes(req.method)) return next();
+    const { rows } = await getPgPool().query(
+      `SELECT user_id FROM nodes
+        WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2 AND pass_ends_at IS NOT NULL`,
+      [req.params.id, orgOf(req)]
+    );
+    const theirs = rows.length > 0 && (administers(req.user) || rows[0].user_id === req.user.id);
+    return theirs ? res.status(409).json(Passes.IS_A_PASS) : next();
+  } catch (err) {
+    return next(err);
+  }
+});
 const OVERLAY = ['100.64.0.0/10'];
 
 // The strict-network tunnel (docker-compose.wss.yml, ADR 0032 draft method wg-wss). Its
@@ -533,7 +550,8 @@ router.post('/profile', async (req, res, next) => {
     if (!isAdministrator(req.user)) {
       const blocked = await getPgPool().query(
         `SELECT 1 FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-            AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
+            AND is_quarantined AND pass_ends_at IS NULL
+            AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
         [req.user.id, orgOf(req), NOT_A_JUDGEMENT]
       );
       if (blocked.rows.length > 0) {

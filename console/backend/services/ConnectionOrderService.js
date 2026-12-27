@@ -14,6 +14,7 @@ const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
 const AccessMethodService = require('./AccessMethodService');
 const DevicePersonService = require('./DevicePersonService');
+const { IS_A_PASS } = require('./Passes');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const Resolver = require('./ConnectionOrderResolver');
 
@@ -63,7 +64,7 @@ async function loadContext(organizationId, client = getPgPool()) {
     ),
     client.query(
       `SELECT id, name, user_id, person_user_id, compartment_id, access_method, gateway_node_id, connection_order,
-              connection_forced, connection_locked, connection_owner_set
+              connection_forced, connection_locked, connection_owner_set, pass_ends_at
          FROM nodes
         WHERE device_kind = 'profile' AND COALESCE(organization_id, '${DEFAULT_ORG}') = $1
         ORDER BY id`,
@@ -432,6 +433,7 @@ async function setDevice(organizationId, deviceId, body, actor) {
     }
     if (input.locked !== undefined) throw new ConnectionOrderError(403, 'admin_only', 'Only an administrator locks');
   }
+  if (row.pass_ends_at) throw new ConnectionOrderError(409, IS_A_PASS.code, IS_A_PASS.message);
   const current = deviceSetting(row);
   const before = { order: current.order, forced: current.forced, locked: current.locked };
   const f = finish(orderField(input, current, boundFor(ctx, row)));

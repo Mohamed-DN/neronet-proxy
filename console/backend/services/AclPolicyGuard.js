@@ -23,6 +23,7 @@ const LOCK_KEY = 0x0a1c0028;
 const MESH = '100.64.0.0/10';
 const PROTOCOLS = new Set(['TCP', 'UDP', 'ICMP', 'ALL']);
 const VERDICTS = new Set(['ACCEPT', 'DROP']);
+const EVERY_HOUR = { everyHour: true };
 
 function badRequest(message) {
   const err = new Error(message);
@@ -115,8 +116,8 @@ function mergeUpdate(existing, updates) {
  *         | { kind: 'delete', id } | { kind: 'replace', removedIds, rules } | null.
  * For create and update, every rule is already normalised and carries organization_id.
  */
-async function candidateRules(organizationId, change) {
-  let rules = await AclEngine.listRules(organizationId);
+async function candidateRules(organizationId, change, options) {
+  let rules = await AclEngine.listRules(organizationId, null, options);
   if (!change) return rules;
 
   const removed = new Set(change.removedIds || [change.kind === 'delete' ? change.id : change.rule && change.rule.id]);
@@ -153,10 +154,14 @@ async function organisationsReachedBy(ruleOrganizationId) {
 
 /**
  * Assertions of one organisation that the given rule set and default policy break. A change that is not committed yet
- * gives its client, so that the lists of the home networks are judged as they will be.
+ * gives its client, so that the lists are judged as they will be.
+ *
+ * An access with hours is judged as if they were always (EVERY_HOUR): one that opens later must not get past a DROP, and one
+ * that is closed at night must not refuse every change until the morning. Without `rules`, those in force.
  */
-async function failingTests({ organizationId, rules, defaultPolicy, tests = null, client }) {
+async function failingTests({ organizationId, rules = null, defaultPolicy, tests = null, client }) {
   const failures = [];
+  const judged = rules || (await AclEngine.listRules(organizationId, client, EVERY_HOUR));
   for (const t of tests || (await listTests(organizationId))) {
     // Root tier: an assertion is about the real policy, not about what its author sees.
     const result = await AclEngine.simulatePacket({
@@ -167,7 +172,8 @@ async function failingTests({ organizationId, rules, defaultPolicy, tests = null
       defaultPolicy,
       organizationId,
       accessTier: 'root',
-      rules,
+      rules: judged,
+      ...EVERY_HOUR,
       client
     });
     if (result.verdict !== t.expect) {
@@ -201,15 +207,14 @@ async function failingTests({ organizationId, rules, defaultPolicy, tests = null
  */
 async function failuresFor(change) {
   if (change.kind === 'default-policy') {
-    const rules = await candidateRules(change.organizationId, null);
-    return failingTests({ organizationId: change.organizationId, rules, defaultPolicy: change.defaultPolicy });
+    return failingTests({ organizationId: change.organizationId, defaultPolicy: change.defaultPolicy });
   }
   const ruleOrg = ['delete', 'replace'].includes(change.kind)
     ? change.organizationId
     : (change.rule || change.rules[0]).organization_id;
   const failures = [];
   for (const orgId of await organisationsReachedBy(ruleOrg)) {
-    const rules = await candidateRules(orgId, change);
+    const rules = await candidateRules(orgId, change, EVERY_HOUR);
     failures.push(
       ...(await failingTests({ organizationId: orgId, rules, defaultPolicy: await defaultPolicyOf(orgId) }))
     );
@@ -282,7 +287,6 @@ async function createTest(organizationId, body, actorId, { accessTier = 'standar
   return withPolicyLock(async () => {
     const failures = await failingTests({
       organizationId,
-      rules: await candidateRules(organizationId, null),
       defaultPolicy: await defaultPolicyOf(organizationId),
       tests: [test]
     });
@@ -322,7 +326,6 @@ async function runTests(organizationId) {
   const tests = await listTests(organizationId);
   const failures = await failingTests({
     organizationId,
-    rules: await candidateRules(organizationId, null),
     defaultPolicy: await defaultPolicyOf(organizationId),
     tests
   });

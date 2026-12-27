@@ -240,7 +240,11 @@ async function set(organizationId, { mode, devices, defaultPolicy }, { seesHidde
       if (look) {
         await client.query('ROLLBACK');
       } else {
-        const failures = await AclPolicyGuard.failingTests({ organizationId, ...after, client });
+        const failures = await AclPolicyGuard.failingTests({
+          organizationId,
+          defaultPolicy: after.defaultPolicy,
+          client
+        });
         if (failures.length > 0) throw AclPolicyGuard.refusal(failures);
         await AclEngine.bumpEpoch('acl', client);
         await client.query('COMMIT');

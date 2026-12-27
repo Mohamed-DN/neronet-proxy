@@ -5,10 +5,11 @@
  * the simulator, the effect preview and the policy tests all judge the same set.
  */
 const crypto = require('crypto');
-const { getPgPool, isPostgres } = require('../db/index');
+const { getPgPool, isPostgres, transaction } = require('../db/index');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
 const { steadyMs } = require('../utils/steadyClock');
+const { CAPABILITY: END_CAPABILITY, lastEnd } = require('../utils/ends');
 const ServiceNames = require('./ServiceNames');
 const AccessGroups = require('./AccessGroups');
 
@@ -46,19 +47,21 @@ const newId = (prefix) => `${prefix}-${crypto.randomBytes(8).toString('hex')}`;
 
 /**
  * What the services of an organisation say, as one rule each: everybody is kept out of its port. `admits` names the
- * addresses of the devices on its list, which admit() lets in.
+ * addresses of the devices on its list, which admit() lets in, and until when.
  *
- * No clock is read here, as in DevicePersonService: a grant counts until the sweep removes it and moves the version
- * of the netmap, because two builds at one version must be the same document.
+ * No clock is read here, as in DevicePersonService: a grant counts until a sweep removes it, or says that it is outside its
+ * hours, and moves the version of the netmap, because two builds at one version must be the same document.
+ *
+ * With `everyHour` the hours count for nothing. For the policy tests: an access that opens tomorrow is judged today.
  */
-async function blocksOf(organizationId, client = getPgPool()) {
+async function blocksOf(organizationId, client = getPgPool(), { everyHour = false } = {}) {
   if (!isPostgres()) return [];
   const { rows } = await client.query(
     `SELECT s.id, s.name, s.protocol, s.port, s.created_at, host_node.overlay_ipv4 AS address,
-            g.subject, g.user_id, device.overlay_ipv4 AS device_address
+            g.subject, g.user_id, g.ends_at, device.overlay_ipv4 AS device_address
        FROM services s
        JOIN nodes host_node ON host_node.id = s.node_id AND COALESCE(host_node.organization_id, '${DEFAULT_ORG}') = $1
-       LEFT JOIN service_admissions g ON g.service_id = s.id
+       LEFT JOIN ${everyHour ? 'service_admissions_all' : 'service_admissions'} g ON g.service_id = s.id
        LEFT JOIN nodes device ON device.id = g.node_id AND COALESCE(device.organization_id, '${DEFAULT_ORG}') = $1
       WHERE s.organization_id = $1 AND host_node.overlay_ipv4 IS NOT NULL AND s.port IS NOT NULL
       ORDER BY s.id, g.id`,
@@ -70,9 +73,12 @@ async function blocksOf(organizationId, client = getPgPool()) {
 
   const services = new Map();
   for (const row of rows) {
-    if (!services.has(row.id)) services.set(row.id, { ...row, admits: new Set() });
-    const admits = row.subject === 'everyone' ? everybody : byPerson.get(row.user_id) || [row.device_address];
-    for (const address of admits) if (address) services.get(row.id).admits.add(address);
+    if (!services.has(row.id)) services.set(row.id, { ...row, admits: new Map() });
+    const { admits } = services.get(row.id);
+    const addresses = row.subject === 'everyone' ? everybody : byPerson.get(row.user_id) || [row.device_address];
+    for (const address of addresses.filter(Boolean)) {
+      admits.set(address, [...(admits.get(address) || []), row.ends_at]);
+    }
   }
   return [...services.values()].map(({ id, name, protocol, port, address, admits, created_at }) => ({
     id: `${id}-block`,
@@ -88,13 +94,14 @@ async function blocksOf(organizationId, client = getPgPool()) {
     enabled: true,
     organization_id: organizationId,
     created_at,
-    admits: [...admits].sort()
+    admits: [...admits.keys()].sort().map((address) => ({ address, until: lastEnd(admits.get(address)) }))
   }));
 }
 
 /**
  * The whole rule set: the stored rules, the blocks of the services, and an ACCEPT for each device a service admits.
- * A device that a stored rule drops on that port is not let in: what an administrator closed stays closed.
+ * A device that a stored rule drops on that port is not let in: what an administrator closed stays closed. What closes a
+ * pass (ADR 0090) is none of those: it stands behind its services, not before them.
  *
  * Worked out from the rules given, so that a change can be judged before it is saved: give it the stored rules as they
  * would be, with the blocks among them, and it answers with the ACCEPT rules of that moment.
@@ -102,18 +109,20 @@ async function blocksOf(organizationId, client = getPgPool()) {
 function admit(rules) {
   const { byEvaluationOrder } = require('./AclEngine');
   const stored = rules.filter((r) => !r.service_id).sort(byEvaluationOrder);
+  const written = stored.filter((r) => !r.pass);
   const blocks = rules.filter((r) => r.admits);
   const allows = blocks.flatMap((block) => {
     const { admits, ...rule } = block;
-    const stops = dropFor(stored, block);
+    const stops = dropFor(written, block);
     return admits
-      .filter((address) => !stops(address))
-      .map((address) => ({
+      .filter(({ address }) => !stops(address))
+      .map(({ address, until }) => ({
         ...rule,
         id: `${rule.service_id}-allow-${address}`,
         priority: ALLOW_ORDER,
         source_cidr: `${address}/32`,
-        action: 'ACCEPT'
+        action: 'ACCEPT',
+        ...(until && { until })
       }));
   });
   return [...allows, ...blocks, ...stored].sort(byEvaluationOrder);
@@ -145,20 +154,25 @@ async function screenOf(node, identities) {
   const client = getPgPool();
   const { ACTIVE_MEMBER } = require('./DevicePersonService');
   const { rows } = await client.query(
-    `SELECT DISTINCT u.id, u.username AS name, s.dns_label
+    `SELECT u.id, u.username AS name, s.dns_label, ARRAY_AGG(g.ends_at) AS ends
        FROM services s
        LEFT JOIN service_admissions g ON g.service_id = s.id AND g.subject IN ('user', 'everyone')
        LEFT JOIN users u ON (g.subject = 'everyone' OR u.id = g.user_id) AND g.id IS NOT NULL AND ${ACTIVE_MEMBER}
       WHERE s.organization_id = $1 AND s.node_id = $2 AND s.kind = 'desktop' AND s.protocol = 'TCP' AND s.port = $3
         AND s.lan_host IS NULL
-      ORDER BY u.id`,
+      GROUP BY u.id, s.id ORDER BY u.id`,
     [node.organization_id || DEFAULT_ORG, node.id, SCREEN_PORT]
   );
   if (rows.length === 0) return null;
   // The one the pages link to, or the browser would ask under a name the screen does not know.
   const named = (await ServiceNames.waitingFor(node.organization_id || DEFAULT_ORG)).length === 0;
   const name = (named && ServiceNames.fullName(rows[0].dns_label, node)) || require('./NetmapService').meshNameOf(node);
-  const people = rows.filter((r) => r.id).map(({ id, name: username }) => ({ id, name: username }));
+  const knowsEnds = (node.node_capabilities || []).includes(END_CAPABILITY);
+  const guests = rows.filter((r) => r.id);
+  const people = guests.map((r) => {
+    const until = knowsEnds && lastEnd(r.ends);
+    return { id: r.id, name: r.name, ...(until && { until }) };
+  });
   const known = new Set(people.map((p) => p.id));
   // The question also says which device is asking, by the name its owner gave it.
   const theirs = identities.filter((i) => known.has(i.person_id)).map((i) => i.node_id);
@@ -172,9 +186,11 @@ function networkDrop(stored, network, carriers) {
   return (source) => judge(source).by;
 }
 
+/** Everybody's devices. A pass is nobody's: it reaches what was chosen for it. */
 async function allAddresses(organizationId, client) {
   const { rows } = await client.query(
-    `SELECT overlay_ipv4 FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
+    `SELECT overlay_ipv4 FROM nodes
+      WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL AND pass_ends_at IS NULL`,
     [organizationId]
   );
   return rows.map((r) => r.overlay_ipv4);
@@ -217,7 +233,6 @@ async function change(organizationId, work, { opensOrCloses = true, judged = tru
           const failures = judged
             ? await AclPolicyGuard.failingTests({
                 organizationId,
-                rules: await AclEngine.listRules(organizationId, client),
                 defaultPolicy: await AclPolicyGuard.defaultPolicyOf(organizationId),
                 client
               })
@@ -240,14 +255,18 @@ async function change(organizationId, work, { opensOrCloses = true, judged = tru
 const hiddenNode = (alias) => `EXISTS (SELECT 1 FROM compartments c
   WHERE c.id = COALESCE(${alias}.compartment_id, 'cmp-' || COALESCE(${alias}.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
 
-/** A device of the organisation the caller may know of, or a 404: a hidden one answers like one that is not there. */
+/**
+ * A device of the organisation the caller may know of, or a 404: a hidden one answers like one that is not there. No pass:
+ * it runs nothing for others, and what it reaches was chosen when it was made.
+ */
 async function requireDevice(client, organizationId, nodeId, seesHidden, { lock = false } = {}) {
   const { rows } = await client.query(
-    `SELECT n.id FROM nodes n WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2
+    `SELECT n.id, n.pass_ends_at FROM nodes n WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2
         AND ($3 OR NOT ${hiddenNode('n')})${lock ? ' FOR UPDATE' : ''}`,
     [nodeId, organizationId, seesHidden]
   );
   if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
+  if (rows[0].pass_ends_at) throw require('./Passes').isAPass();
 }
 
 async function requireService(client, organizationId, serviceId, seesHidden) {
@@ -507,11 +526,26 @@ async function visibleOf(organizationId, seesHidden) {
   return new Set(rows.map((s) => s.id));
 }
 
+/** Hours as they are told (ADR 0091), in place of the columns that hold them. */
+const withHours = ({ hours_days: days, hours_from: from, hours_to: to, time_zone, ...grant }) => ({
+  ...grant,
+  hours: days && { days, from: from.slice(0, 5), to: to.slice(0, 5), time_zone }
+});
+
+/** Whether the database, whose clock decides, knows all these time zones by their names. */
+async function knowsZones(names) {
+  if (names.length === 0) return true;
+  const { rowCount } = await getPgPool().query('SELECT 1 FROM pg_timezone_names WHERE name = ANY($1)', [names]);
+  return rowCount === names.length;
+}
+
 /**
- * Let somebody in, or give who is already in another end. With forSpace it is because of a file space: marked, so that it
- * ends with the space (FileSpaces.settleAccess), and only if nobody let the person in meanwhile; then the answer is undefined.
+ * Let somebody in, or give who is already in another end and other hours. With forSpace it is because of a file space:
+ * marked, so that it ends with the space (FileSpaces.settleAccess), and only if nobody let the person in meanwhile; then the
+ * answer is undefined.
  */
-async function writeGrant(client, service, { subject, id, minutes, forSpace = false }, { actorId, seesHidden }) {
+async function writeGrant(client, service, wanted, { actorId, seesHidden }) {
+  const { subject, id, minutes, hours, forSpace = false } = wanted;
   if (subject === 'device') {
     await requireDevice(client, service.organization_id, id, seesHidden);
     if (id === service.node_id) throw refuse(400, 'own_device', 'the device of the service needs no access to it');
@@ -521,10 +555,19 @@ async function writeGrant(client, service, { subject, id, minutes, forSpace = fa
   }
   if (subject === 'group') await AccessGroups.requireGroup(client, service.organization_id, id);
   const { rows } = await client.query(
-    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by, group_id, group_organization_id)
-     VALUES ($1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7, $8, $9)
+    `INSERT INTO service_grants (id, service_id, subject, user_id, node_id, expires_at, created_by, group_id, group_organization_id,
+                                 hours_days, hours_from, hours_to, time_zone, outside_hours, closes_at)
+     SELECT $1, $2, $3, $4, $5, NOW() + $6::int * INTERVAL '1 minute', $7, $8, $9, $10::smallint[], $11::time, $12::time, $13,
+            service_hours_outside($10, $11, $12, $13, at), service_hours_closes($10, $11, $12, $13, at)
+       FROM (SELECT clock_timestamp() AS at) now
      ON CONFLICT (service_id, subject, user_id, node_id, group_id)
-     ${forSpace ? 'DO NOTHING' : 'DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by'}
+     ${
+       forSpace
+         ? 'DO NOTHING'
+         : `DO UPDATE SET expires_at = EXCLUDED.expires_at, created_by = EXCLUDED.created_by,
+              hours_days = EXCLUDED.hours_days, hours_from = EXCLUDED.hours_from, hours_to = EXCLUDED.hours_to,
+              time_zone = EXCLUDED.time_zone, outside_hours = EXCLUDED.outside_hours, closes_at = EXCLUDED.closes_at`
+     }
      RETURNING *`,
     [
       newId('sgr'),
@@ -535,7 +578,11 @@ async function writeGrant(client, service, { subject, id, minutes, forSpace = fa
       minutes,
       actorId,
       subject === 'group' ? id : null,
-      subject === 'group' ? service.organization_id : null
+      subject === 'group' ? service.organization_id : null,
+      hours?.days,
+      hours?.from,
+      hours?.to,
+      hours?.time_zone
     ]
   );
   if (subject === 'group') await AccessGroups.refuseWithSpaces(client, service.id);
@@ -623,7 +670,7 @@ async function list(organizationId, { seesHidden }) {
   const ids = services.rows.map((s) => s.id);
   const grants = await pool.query(
     `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name,
-            g.group_id, c.name AS group_name
+            g.group_id, c.name AS group_name, g.hours_days, g.hours_from, g.hours_to, g.time_zone, g.outside_hours
        FROM service_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN nodes n ON n.id = g.node_id
        LEFT JOIN access_groups c ON c.id = g.group_id
       WHERE g.service_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
@@ -676,7 +723,7 @@ async function list(organizationId, { seesHidden }) {
       ...(lan_network && { lan_network, mapped_network, lan_names, carriers: homes.get(service.id) || [] }),
       access: grants.rows
         .filter((g) => g.service_id === service.id)
-        .map(({ service_id, ...g }) => ({ ...g, ...reach(service, g) })),
+        .map(({ service_id, ...g }) => ({ ...withHours(g), ...reach(service, g) })),
       troubles: troubles.filter((c) => c.service_id === service.id).map(({ service_id, ...c }) => c),
       requests: requests.rows
         .filter((r) => r.service_id === service.id)
@@ -719,18 +766,18 @@ async function homesOf(services, seesHidden) {
 
 /**
  * What an access comes to, for somebody who wonders why it does not work: how many devices it is for, how many get
- * through, and what keeps the others out.
+ * through, and what keeps the others out. Outside its hours none does.
  */
 async function reachOf(organizationId, services, { seesHidden = true, groups = [] } = {}) {
   const pool = getPgPool();
   const AclEngine = require('./AclEngine');
-  const stored = (await AclEngine.listRules(organizationId)).filter((r) => !r.service_id);
+  const stored = (await AclEngine.listRules(organizationId)).filter((r) => !r.service_id && !r.pass);
   const connected = await require('./AclImpact').connectedCompartments();
   const people = await require('./DevicePersonService').peopleOf(organizationId);
   const nodes = await pool.query(
     `SELECT id, overlay_ipv4 AS address, is_quarantined,
             COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment,
-            name, device_kind, gateway_node_id, node_capabilities, ${hiddenNode('nodes')} AS hidden
+            name, device_kind, gateway_node_id, node_capabilities, pass_ends_at, ${hiddenNode('nodes')} AS hidden
        FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
     [organizationId]
   );
@@ -757,7 +804,7 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
     ])
   );
   const stands = {
-    everyone: () => true,
+    everyone: (n) => !n.pass_ends_at,
     user: (n, g) => people.get(n.id)?.person_id === g.user_id,
     device: (n, g) => n.id === g.node_id,
     group: (n, g) => members.get(g.group_id).nodes.has(n.id)
@@ -775,7 +822,7 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
       const rule = drops.get(service.id)(device.address);
       if (rule) kept.rule = kept.rule || { id: rule.id, description: rule.description };
       else if (!host || !connected(host.compartment, device.compartment)) kept.subnet = true;
-      else if (device.is_quarantined || host.is_quarantined) continue;
+      else if (entry.outside_hours || device.is_quarantined || host.is_quarantined) continue;
       else if (homes.includes(service.id) && !knowsHomes(runs(device))) outdated.add(nameOf(runs(device), device));
       else open++;
     }
@@ -806,9 +853,7 @@ async function listFor(organizationId, userId, isAdministrator) {
             o.search_domain, o.slug AS org_slug,
             ${hiddenNode('n')} AS is_hidden,
             BOOL_OR(g.id IS NOT NULL) AS granted, BOOL_OR(g.id IS NOT NULL AND g.expires_at IS NULL) AS endless,
-            BOOL_OR(COALESCE(g.subject = 'user', FALSE)) AS by_person,
-            BOOL_OR(COALESCE(g.subject = 'everyone', FALSE)) AS by_everyone,
-            ARRAY_REMOVE(ARRAY_AGG(g.node_id), NULL) AS by_device, MAX(g.expires_at) AS expires_at,
+            JSON_AGG(g ORDER BY g.hours_from, g.id) FILTER (WHERE g.id IS NOT NULL) AS ways, MAX(g.expires_at) AS expires_at,
             BOOL_AND(EXISTS (SELECT 1 FROM space_grants m WHERE m.grant_id = g.id)) AS by_space,
             ARRAY(SELECT p.id FROM space_providers p WHERE p.service_id = s.id) AS file_servers,
             (SELECT r.status FROM service_requests r WHERE r.service_id = s.id AND r.user_id = $2
@@ -816,7 +861,7 @@ async function listFor(organizationId, userId, isAdministrator) {
        FROM services s
        JOIN nodes n ON n.id = s.node_id
        JOIN organizations o ON o.id = s.organization_id
-       LEFT JOIN service_admissions g ON g.service_id = s.id
+       LEFT JOIN service_admissions_all g ON g.service_id = s.id
         AND (g.subject = 'everyone' OR g.user_id = $2 OR g.node_id = ANY($3))
       WHERE s.organization_id = $1
       GROUP BY s.id, n.id, o.id
@@ -826,12 +871,22 @@ async function listFor(organizationId, userId, isAdministrator) {
   const reach = await reachOf(organizationId, rows);
   const named = (await ServiceNames.waitingFor(organizationId)).length === 0;
   const openedAs = await ServiceNames.openedAs(organizationId, own);
-  // Whether one of the person's devices gets through. With no known device of theirs, an access for everybody is all
-  // there is to go by.
-  const available = (s) => {
-    const covered = s.by_person || s.by_everyone ? own : s.by_device;
-    if (s.by_everyone && own.length === 0) return !s.is_quarantined;
+  const by = (ways, subject) => ways.some((w) => w.subject === subject);
+  // Whether one of the person's devices gets through by these ways in. With no known device of theirs, an access for
+  // everybody is all there is to go by.
+  const available = (s, ways) => {
+    const covered = by(ways, 'user') || by(ways, 'everyone') ? own : ways.map((w) => w.node_id);
+    if (by(ways, 'everyone') && own.length === 0) return !s.is_quarantined;
     return covered.some((id) => reach(s, { subject: 'device', node_id: id }).devices_open > 0);
+  };
+  /** Whether it opens now, and the hours to tell: none when a way in has none, unless it is only the hours that close it. */
+  const nowAndWhen = (s) => {
+    const ways = s.ways.map(withHours);
+    const open = ways.filter((w) => !w.outside_hours);
+    if (available(s, open)) return { available: true, ...(ways.every((w) => w.hours) && { hours: open[0].hours }) };
+    const waits = ways.find((w) => w.outside_hours && available(s, [w]));
+    if (waits) return { available: false, reason: 'hours', hours: waits.hours };
+    return { available: false, ...(ways.every((w) => w.hours) && { hours: (open[0] || ways[0]).hours }) };
   };
   return {
     devices: own.length,
@@ -864,9 +919,9 @@ async function listFor(organizationId, userId, isAdministrator) {
             meshNameOf({ ...s, name: s.device_name }) ||
             s.address,
           address: s.address,
-          available: available(s),
+          ...nowAndWhen(s),
           // A person's access opens the devices known to be theirs, and nothing when none is.
-          needs_device: s.by_person && !s.by_everyone && own.length === 0,
+          needs_device: by(s.ways, 'user') && !by(s.ways, 'everyone') && own.length === 0,
           expires_at: s.endless ? null : s.expires_at,
           // It came with a space on these file servers and is only the way there (ADR 0071).
           ...(s.by_space && { for_spaces: s.file_servers })
@@ -944,8 +999,8 @@ async function takeBack(organizationId, serviceId, userId) {
   return { service: { id: serviceId, name: rows[0].name }, request: rows[0] };
 }
 
-/** Answer a request. Approving gives the time asked for, or `minutes`. */
-async function decide(organizationId, requestId, { approve, minutes }, actor) {
+/** Answer a request. Approving gives the time asked for, or `minutes`, and the hours if there are any. */
+async function decide(organizationId, requestId, { approve, minutes, hours }, actor) {
   return change(
     organizationId,
     async (client) => {
@@ -959,7 +1014,7 @@ async function decide(organizationId, requestId, { approve, minutes }, actor) {
       const service = await requireService(client, organizationId, request.service_id, actor.seesHidden);
       let granted = null;
       if (approve) {
-        const wanted = { subject: 'user', id: request.user_id, minutes: minutes ?? request.minutes };
+        const wanted = { subject: 'user', id: request.user_id, minutes: minutes ?? request.minutes, hours };
         granted = await writeGrant(client, service, wanted, actor);
       }
       await settle(client, service.id, request.user_id, approve ? 'approved' : 'denied', actor.actorId);
@@ -987,7 +1042,8 @@ async function endExpired() {
              FROM gone JOIN space_providers p ON p.service_id = gone.service_id
              JOIN spaces o ON o.provider_id = p.id AND o.user_id = gone.user_id AND o.status = 'open'
            ON CONFLICT DO NOTHING)
-         SELECT gone.*, s.name, s.organization_id FROM gone JOIN services s ON s.id = gone.service_id`
+         SELECT gone.*, s.name, s.organization_id, n.pass_ends_at IS NOT NULL AS of_a_pass
+           FROM gone JOIN services s ON s.id = gone.service_id LEFT JOIN nodes n ON n.id = gone.node_id`
       );
       if (rows.length > 0) await require('./AclEngine').bumpEpoch('acl', client);
       await client.query('COMMIT');
@@ -1000,7 +1056,8 @@ async function endExpired() {
     }
   });
   const { logAuditEvent } = require('../utils/audit');
-  for (const g of ended) {
+  // A pass ends as one thing, and says so itself (Passes.endExpired).
+  for (const g of ended.filter((e) => !e.of_a_pass)) {
     await logAuditEvent({
       eventType: 'SERVICE_ACCESS_ENDED',
       organizationId: g.organization_id,
@@ -1011,6 +1068,33 @@ async function endExpired() {
     });
   }
   return ended.length;
+}
+
+/**
+ * Close what is outside its hours now, open what is inside again, and say when it closes next (ADR 0091). Every instance runs
+ * it, as endExpired: only what is wrong by the clock of the database is written, wherever that clock stood before.
+ */
+async function keepHours() {
+  const now = (what) => `service_hours_${what}(hours_days, hours_from, hours_to, time_zone, at)`;
+  // One moment for both, or an hour that ends in between would leave an open entry without its end.
+  const wrong = `(SELECT id, ${now('outside')} AS outside, ${now('closes')} AS closes, outside_hours, closes_at
+                    FROM service_grants, (SELECT clock_timestamp() AS at) now WHERE hours_days IS NOT NULL) w
+                  WHERE (w.outside, w.closes) IS DISTINCT FROM (w.outside_hours, w.closes_at)`;
+  // Looked at first: an UPDATE that finds nothing still runs the triggers of the table.
+  const { rowCount: any } = await getPgPool().query(`SELECT 1 FROM ${wrong} LIMIT 1`);
+  if (any === 0) return 0;
+  return retryDeadlock(() =>
+    transaction(async (client) => {
+      // The rows first, and then the clock: whoever waited here for another instance would judge by the moment before.
+      await client.query('SELECT 1 FROM service_grants WHERE hours_days IS NOT NULL ORDER BY id FOR UPDATE');
+      const { rowCount } = await client.query(
+        `UPDATE service_grants g SET outside_hours = found.outside, closes_at = found.closes
+           FROM (SELECT w.* FROM ${wrong}) found WHERE g.id = found.id`
+      );
+      if (rowCount > 0) await require('./AclEngine').bumpEpoch('acl', client);
+      return rowCount;
+    })
+  );
 }
 
 /** Every instance runs it, as endExpired: a home without a device that answers cannot wait for a leader. */
@@ -1037,7 +1121,12 @@ function startSweeper(intervalMs = 5000) {
     // On a slow database the next look waits for this one, and does not take more connections.
     if (running) return;
     running = true;
+    // First, so that a pass goes whole: with its grants gone alone it would reach nothing, and still be there.
+    await require('./Passes')
+      .endExpired()
+      .catch((err) => logger.warn(`[SERVICES] ending passes failed: ${err.message}`));
     await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
+    await keepHours().catch((err) => logger.warn(`[SERVICES] keeping the hours of access failed: ${err.message}`));
     await require('./ServiceCheck')
       .forget()
       .catch((err) => logger.warn(`[SERVICES] forgetting old checks failed: ${err.message}`));
@@ -1060,6 +1149,7 @@ module.exports = {
   change,
   KINDS,
   NETWORK,
+  SCREEN_PORT,
   changeCarrier,
   MIN_MINUTES,
   MAX_MINUTES,
@@ -1083,6 +1173,9 @@ module.exports = {
   takeBack,
   decide,
   endExpired,
+  withHours,
+  knowsZones,
+  keepHours,
   startSweeper,
   stopSweeper
 };

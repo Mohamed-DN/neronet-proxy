@@ -559,6 +559,71 @@ paths:
       responses:
         "200":
           description: The caller's devices
+  /passes:
+    get:
+      summary: The running passes for visitors, and whether one can be made (ADR 0090); administrators
+      responses:
+        "200":
+          description: The passes with their services, can_make, and the reason (no_gateway, gateway_too_old or signed_list) when it is false
+    post:
+      summary: Let a visitor's device reach a few services until a time, and nothing else
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, public_key, preshared_key, service_ids, minutes]
+              properties:
+                name: { type: string }
+                public_key: { type: string, description: WireGuard key in base64; the private one stays with the caller }
+                preshared_key: { type: string }
+                service_ids: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+                gateway_node_id: { type: string, description: The default gateway without it }
+      responses:
+        "201":
+          description: The pass, what its WireGuard profile needs, and the addresses it opens
+        "400":
+          description: A field is not right (invalid_name, invalid_key, invalid_minutes), or a service cannot be given (not_for_a_pass)
+        "404":
+          description: No such service
+        "409":
+          description: >-
+            public_key_in_use, no_profile_gateway, gateway_too_old (it would not end a pass by itself), too_many_passes,
+            signed_list, service_closed with the service (id and name) that a rule or another subnet closes to the pass, or a
+            policy test would fail
+  /passes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Take a pass back at once
+      responses:
+        "204":
+          description: It is gone, and its key is refused
+        "404":
+          description: No such pass
+  /passes/{id}/end:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Give a pass that still runs another end, counted from now
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+      responses:
+        "200":
+          description: The pass
+        "400":
+          description: invalid_minutes
+        "404":
+          description: No such pass, or its time is over
 
   # ----------------------------------------------------------------------------
   # Services: what runs on the devices, and who may use it (ADR 0053)
@@ -593,6 +658,8 @@ paths:
       responses:
         "201":
           description: The service
+        "400":
+          description: Something in it is not valid, invalid_hours for the hours of an access
         "409":
           description: The port already has a service, or a stored policy test would break; nothing was written
   /services/mine:
@@ -600,7 +667,9 @@ paths:
       summary: What the signed-in person may use, with its address, and what they may ask for
       responses:
         "200":
-          description: The services of this person
+          description: >-
+            The services of this person. One with hours says so in `hours`; one that only its hours close has `available`
+            false and `reason` hours.
   /services/{id}:
     put:
       summary: Change a service; its device stays the same
@@ -624,6 +693,8 @@ paths:
       responses:
         "201":
           description: The access
+        "400":
+          description: Something in it is not valid, invalid_hours for its hours
   /services/{id}/access/{accessId}:
     delete:
       summary: Withdraw an access
@@ -638,7 +709,16 @@ paths:
           description: The request
   /services/requests/{requestId}/approve:
     post:
-      summary: Let the person in, for the time asked or for the minutes stated
+      summary: Let the person in, for the time asked or for the minutes stated, at the hours stated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
+                hours: { $ref: "#/components/schemas/AccessHours" }
+                time_zone: { type: string, example: Europe/Rome, description: IANA name; required with hours }
       responses:
         "200":
           description: Approved
@@ -1385,6 +1465,20 @@ components:
         subject: { type: string, enum: [user, device, everyone] }
         id: { type: string, description: The person or the device; not for everyone }
         minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
+        hours: { $ref: "#/components/schemas/AccessHours" }
+        time_zone: { type: string, example: Europe/Rome, description: IANA name; required with hours }
+
+    AccessHours:
+      type: [object, "null"]
+      description: >-
+        When an access holds, by the clock of its time_zone (ADR 0091); null or left out is always. A `to` before `from`
+        is on the next day, and the hours belong to the day they began; equal is 24 hours. Lists answer with these fields
+        and time_zone in `hours`, and with `outside_hours`, whether it is closed now.
+      required: [days, from, to]
+      properties:
+        days: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 is Monday }
+        from: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        to: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
 
     AclRule:
       type: object

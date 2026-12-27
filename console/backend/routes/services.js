@@ -9,6 +9,7 @@ const ServiceAccess = require('../services/ServiceAccess');
 const ServiceCheck = require('../services/ServiceCheck');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
+const Telegram = require('../services/Telegram');
 const DoorCertificates = require('../services/DoorCertificates');
 const CertificateLists = require('../services/CertificateLists');
 const { authenticateToken } = require('../middleware/auth');
@@ -119,6 +120,30 @@ function yesOrNo(value, field) {
 
 const checked = (body, fields) => Object.fromEntries(fields.map((field) => [field, CHECKS[field](body[field])]));
 
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** On which days and from when to when an access holds, or null for always (ADR 0091). */
+function hoursOf({ hours, time_zone: timeZone }) {
+  if (hours === undefined || hours === null) return null;
+  const { days, from, to } = hours;
+  const some = Array.isArray(days) && days.length > 0 && new Set(days).size === days.length;
+  if (
+    !some ||
+    !days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7) ||
+    ![from, to].every((time) => typeof time === 'string' && CLOCK.test(time)) ||
+    !Telegram.isTimeZone(timeZone)
+  ) {
+    throw bad('hours need days from 1 to 7, from and to as HH:MM, and a time_zone', 'invalid_hours');
+  }
+  return { days: [...days].sort(), from, to, time_zone: timeZone };
+}
+
+/** The pages have to know a time zone, and so has the database, whose clock decides. */
+async function requireZones(all) {
+  const zones = [...new Set(all.flatMap((hours) => (hours ? [hours.time_zone] : [])))];
+  if (!(await ServiceAccess.knowsZones(zones))) throw bad('no such time_zone', 'invalid_hours');
+}
+
 /** Who is let in and until when. The end is always stated, so that an access without one is on purpose. */
 function grantOf(value) {
   const { subject, id, minutes } = value && typeof value === 'object' ? value : {};
@@ -126,7 +151,12 @@ function grantOf(value) {
     throw bad('subject must be user, device, group or everyone');
   }
   if (subject !== 'everyone' && (typeof id !== 'string' || !id || id.length > 64)) throw bad('id is required');
-  return { subject, id, minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }) };
+  return {
+    subject,
+    id,
+    minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }),
+    hours: hoursOf(value)
+  };
 }
 
 const audit = (req, eventType, service, message, metadata) =>
@@ -143,13 +173,15 @@ const audit = (req, eventType, service, message, metadata) =>
     metadata
   });
 
-const grantState = ({ id, subject, user_id, node_id, group_id, expires_at }) => ({
+const grantState = ({ id, subject, user_id, node_id, group_id, expires_at, outside_hours, ...grant }) => ({
   id,
   subject,
   user_id,
   node_id,
   ...(group_id && { group_id }),
-  expires_at
+  expires_at,
+  hours: ServiceAccess.withHours(grant).hours,
+  outside_hours
 });
 const serviceState = ({
   id,
@@ -311,6 +343,7 @@ router.post(
       ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
     const access = body.access.map(grantOf);
+    await requireZones(access.map((a) => a.hours));
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
     await audit(req, 'SERVICE_CREATED', service, `Service ${service.name} created`, {
       after: serviceState(service),
@@ -553,6 +586,7 @@ router.post(
   requireAdministrator,
   route(async (req, res) => {
     const wanted = grantOf(bodyOf(req));
+    await requireZones([wanted.hours]);
     const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
     await audit(req, 'SERVICE_ACCESS_GRANTED', service, `Access to the service ${service.name} given`, {
       after: grantState(grant)
@@ -608,7 +642,14 @@ router.post(
     const approve = req.params.answer === 'approve';
     const { minutes: stated } = bodyOf(req);
     const minutes = stated === undefined ? undefined : minutesOf(stated, ServiceAccess.MAX_MINUTES, { endless: true });
-    const decided = await ServiceAccess.decide(orgOf(req), req.params.requestId, { approve, minutes }, actorOf(req));
+    const hours = approve ? hoursOf(bodyOf(req)) : null;
+    await requireZones([hours]);
+    const decided = await ServiceAccess.decide(
+      orgOf(req),
+      req.params.requestId,
+      { approve, minutes, hours },
+      actorOf(req)
+    );
     await audit(
       req,
       approve ? 'SERVICE_ACCESS_GRANTED' : 'SERVICE_ACCESS_DENIED',

@@ -10,6 +10,7 @@ const { getPgPool, isPostgres } = require('../db/index');
 const { slugLabel, effectiveSearchDomain } = require('../utils/meshNames');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const { normalisePublicKeyHex } = require('../utils/crypto');
+const { lastEnd } = require('../utils/ends');
 const { hasPlaceFor } = require('./HomeNetwork');
 
 /** What a node that knows whole networks reports. The consent to carry one is nodes.lan_whole. */
@@ -304,9 +305,9 @@ class Clients {
  * The networks of an organisation as they are in force: who carries each now, and who may use it under which rules.
  *
  * No clock is read here: a grant counts until the sweep removes it, and the carrier is the stored one, because two
- * builds at one version of the netmap must be the same document.
+ * builds at one version of the netmap must be the same document. `everyHour`: see ServiceAccess.blocksOf.
  */
-async function planOf(organizationId, client = getPgPool(), rules = null) {
+async function planOf(organizationId, client = getPgPool(), rules = null, { everyHour = false } = {}) {
   if (!isPostgres()) return [];
   const org = organizationId || 'org-default';
   const { rows: services } = await client.query(
@@ -320,13 +321,16 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
   );
   if (services.length === 0) return [];
   const { rows: grants } = await client.query(
-    'SELECT service_id, subject, user_id, node_id FROM service_admissions WHERE service_id = ANY($1) ORDER BY id',
+    `SELECT service_id, subject, user_id, node_id, ends_at
+       FROM ${everyHour ? 'service_admissions_all' : 'service_admissions'} WHERE service_id = ANY($1) ORDER BY id`,
     [services.map((s) => s.id)]
   );
+  // Without passes, also for a list that says "everyone": they reach single services only (ADR 0090).
   const { rows: nodes } = await client.query(
     `SELECT id, overlay_ipv4 AS address, is_quarantined, public_key,
             COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) AS compartment
-       FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND overlay_ipv4 IS NOT NULL ORDER BY id`,
+       FROM nodes WHERE COALESCE(organization_id, 'org-default') = $1 AND overlay_ipv4 IS NOT NULL AND pass_ends_at IS NULL
+      ORDER BY id`,
     [org]
   );
   // A key that was taken back, as that of a suspended app, has no tunnel; nor should the document of the carrier name it.
@@ -339,8 +343,8 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
   const stored = (rules || (await acl().listRules(org, client))).filter((r) => !r.service_id && !r.own);
   return services.map((service) => {
     const given = grants.filter((g) => g.service_id === service.id);
-    const admits = (node) =>
-      given.some(
+    const waysOf = (node) =>
+      given.filter(
         (g) =>
           g.subject === 'everyone' ||
           (g.subject === 'user' ? people.get(node.id)?.person_id === g.user_id : g.node_id === node.id)
@@ -350,11 +354,14 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
     const open = !service.is_quarantined && Boolean(host) && offers(service, service.lan_network);
     let said = null; // nothing is read for a home that nobody asks about
     const clients = new Clients(nodes, byId, (node) => {
-      if (!open || node.id === service.node_id || node.is_quarantined || node.revoked || !admits(node)) return null;
+      if (!open || node.id === service.node_id || node.is_quarantined || node.revoked) return null;
+      const ways = waysOf(node);
+      if (ways.length === 0) return null;
       if (!connected(host.compartment, node.compartment)) return null;
       said = said || judgeOf(stored, service, carriers);
       const { rules: list, asked, by } = said(node.address);
-      return list ? { address: node.address, rules: list, asked } : { closedBy: by };
+      if (!list) return { closedBy: by };
+      return { address: node.address, rules: list, asked, until: lastEnd(ways.map((w) => w.ends_at)) };
     });
     const suffix = `${slugLabel(service.name)}.${effectiveSearchDomain(service.search_domain, service.org_slug)}`;
     return {
@@ -375,27 +382,29 @@ async function planOf(organizationId, client = getPgPool(), rules = null) {
   });
 }
 
-/** What a device may use, as its node or its gateway is told. */
-const accessOf = (plan, nodeId) =>
+/** What a device may use, as its node or its gateway is told; with its end (`ends`) when that one knows it. */
+const accessOf = (plan, nodeId, { ends = false } = {}) =>
   plan
     .filter((n) => n.clients.has(nodeId))
     .map((n) => ({
       mapped: n.mapped,
+      ...(ends && n.clients.get(nodeId).until ? { until: n.clients.get(nodeId).until } : {}),
       ...(n.clients.get(nodeId).rules.length > 0 ? { rules: n.clients.get(nodeId).rules } : {}),
       ...(n.names.length > 0 ? { names: n.names } : {})
     }));
 
-/** What a device carries, with everybody who may use it. */
-const carriedBy = (plan, nodeId) =>
+/** What a device carries, with everybody who may use it, and until when if it knows that. */
+const carriedBy = (plan, nodeId, { ends = false } = {}) =>
   plan
     .filter((n) => n.open && n.carrier === nodeId)
     .map((n) => ({
       network: n.network,
       mapped: n.mapped,
-      clients: n.clients.all().map(([id, { address, rules }]) => ({
+      clients: n.clients.all().map(([id, { address, rules, until }]) => ({
         node_id: id,
         addresses: [address],
-        ...(rules.length > 0 ? { rules } : {})
+        ...(rules.length > 0 ? { rules } : {}),
+        ...(ends && until ? { until } : {})
       }))
     }));
 
@@ -406,11 +415,21 @@ const inPool = (address) => net.isIPv4(address) && toInt(address) >= POOL.first 
  * What becomes of a packet to or from an address of a home, for the simulator and the policy tests, or null when neither
  * end is one. The nodes ask the list of the home and what the rules say about it, never the rules between devices.
  */
-async function simulate({ organizationId, source, destination, protocol, port, rules, seesHidden, client: db }) {
+async function simulate({
+  organizationId,
+  source,
+  destination,
+  protocol,
+  port,
+  rules,
+  seesHidden,
+  everyHour,
+  client: db
+}) {
   if (!isPostgres() || (!inPool(source) && !inPool(destination))) return null;
   const answer = (verdict, reason, rule = null) => ({ verdict, reason, rule });
   if (inPool(source)) return answer('DROP', 'Nothing in a home network opens a connection to a device');
-  const plan = await planOf(organizationId, db, rules);
+  const plan = await planOf(organizationId, db, rules, { everyHour });
   const at = toInt(destination);
   const home = plan.find((n) => split(n.mapped).first <= at && at <= split(n.mapped).last);
   if (!home || (home.hidden && !seesHidden)) return answer('DROP', 'This address stands for no home network');

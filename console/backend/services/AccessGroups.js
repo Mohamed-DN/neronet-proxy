@@ -234,12 +234,13 @@ async function putIn(client, group, { user_id: userId = null, node_id: nodeId = 
     member = { name: rows[0].name, hidden: false };
   } else {
     const { rows } = await client.query(
-      `SELECT n.name, ${hiddenNode('n')} AS hidden FROM nodes n
+      `SELECT n.name, ${hiddenNode('n')} AS hidden, n.pass_ends_at IS NOT NULL AS pass FROM nodes n
         WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2 AND n.overlay_ipv4 IS NOT NULL FOR UPDATE OF n`,
       [nodeId, org]
     );
     if (rows.length === 0 || (rows[0].hidden && !seesHidden)) throw refuse(404, 'no_such_device', 'no such device');
-    member = rows[0];
+    if (rows[0].pass) throw require('./Passes').isAPass();
+    member = { name: rows[0].name, hidden: rows[0].hidden };
   }
   const { rows: added } = await client.query(
     `INSERT INTO access_group_members (id, group_id, user_id, node_id, added_by) VALUES ($1, $2, $3, $4, $5)
@@ -379,11 +380,11 @@ async function preview(organizationId, groupId, { add: members = [], remove: mem
   });
 }
 
-/** The groups through which a service still lets in a person or a device whose own entry was taken out. */
+/** The groups through which a service still lets in, now or at other hours, whose own entry was taken out. */
 async function stillLetIn(client, serviceId, { user_id: userId, node_id: nodeId }) {
   if (!userId && !nodeId) return [];
   const { rows } = await client.query(
-    `SELECT DISTINCT g.id, g.name FROM service_admissions a JOIN access_groups g ON g.id = a.group_id
+    `SELECT DISTINCT g.id, g.name FROM service_admissions_all a JOIN access_groups g ON g.id = a.group_id
       WHERE a.service_id = $1 AND (a.user_id = $2 OR a.node_id = $3) ORDER BY g.name`,
     [serviceId, userId, nodeId]
   );
