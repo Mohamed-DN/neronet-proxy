@@ -46,3 +46,68 @@ export function unkeyedIcons() {
     }
   };
 }
+
+const TEXTS = /\/locales\/(\w+)\/(\w+)\.json$/;
+const SHARED = '\0texts/';
+
+const isGroup = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** The names of a text file, with 0 where a text goes. */
+export const namesOf = (texts) =>
+  isGroup(texts) ? Object.fromEntries(Object.entries(texts).map(([name, value]) => [name, namesOf(value)])) : 0;
+
+/** The texts alone, in the order of `names`. A text without a name, or a name without a text, stops the build. */
+export function textsOf(names, texts, where) {
+  if (names === 0) {
+    if (texts === undefined || isGroup(texts)) throw new Error(`${where}: not a text`);
+    return [texts];
+  }
+  if (!isGroup(texts) || Object.keys(texts).length !== Object.keys(names).length) {
+    throw new Error(`${where}: not the same names as in English`);
+  }
+  return Object.keys(names).flatMap((name) => textsOf(names[name], texts[name], `${where}.${name}`));
+}
+
+/** Puts them together again. Its source goes into the app as it stands. */
+export function fill(names, texts) {
+  let next = 0;
+  const put = (at) =>
+    at === 0 ? texts[next++] : Object.fromEntries(Object.entries(at).map(([name, below]) => [name, put(below)]));
+  return put(names);
+}
+
+/**
+ * Every language has the same names (parity.test.ts), and each file of texts carried them all. They travel once now, and
+ * texts without names between them compress better.
+ */
+export function namesOnce(readFile) {
+  const read = (language, area, dir) => JSON.parse(readFile(`${dir}/${language}/${area}.json`, 'utf8'));
+  let dir;
+  return {
+    name: 'names-once',
+    apply: 'build',
+    enforce: 'pre',
+    async resolveId(source, importer) {
+      if (source.startsWith(SHARED)) return source;
+      const match = source.match(TEXTS);
+      if (!match) return null;
+      const file = await this.resolve(source, importer, { skipSelf: true });
+      dir = file.id.replace(TEXTS, '/locales');
+      return `${SHARED}${match[1]}/${match[2]}`;
+    },
+    load(id) {
+      if (!id.startsWith(SHARED)) return null;
+      const [language, area] = id.slice(SHARED.length).split('/');
+      if (language === 'fill') return `export default ${fill}`;
+      const names = namesOf(read('en', area, dir));
+      if (language === 'names') return `export default ${JSON.stringify(names)}`;
+      this.addWatchFile(`${dir}/${language}/${area}.json`);
+      const texts = textsOf(names, read(language, area, dir), `${language}/${area}`);
+      return [
+        `import fill from ${JSON.stringify(`${SHARED}fill`)}`,
+        `import names from ${JSON.stringify(`${SHARED}names/${area}`)}`,
+        `export default fill(names, ${JSON.stringify(texts)})`
+      ].join('\n');
+    }
+  };
+}
