@@ -682,7 +682,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     const known = await runQuery(
       `SELECT n.id, n.is_quarantined, n.quarantine_reason, n.last_heartbeat, n.admission_hold, n.key_expires_at,
               n.key_auto_renew, n.key_lifetime_days, n.created_at, n.key_rotated_at, n.key_rotation_requested_at,
-              n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days,
+              n.node_capabilities, n.profile_gateway_endpoint, n.beside_server, o.device_key_rotation_days,
               o.device_key_rotation_since, n.device_kind, n.organization_id
          FROM nodes n LEFT JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1`,
       [nodeId],
@@ -850,6 +850,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (auth.node?.id === nodeId) {
       const checks = await ServiceCheck.askedOf(known[0]);
       if (checks.length > 0) responsePayload.service_checks = checks;
+      await ServerWatch.whereIs(known[0], req.ip, req.body.endpoints);
       const watch = await ServerWatch.answer(known[0], req.body.server_watch);
       if (watch) {
         res.set('Cache-Control', 'no-store');

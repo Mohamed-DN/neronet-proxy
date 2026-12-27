@@ -134,10 +134,10 @@ describe('alerts on Telegram', () => {
   };
   const call = (who, method, where, body) =>
     request(app)[method](`/api/alerts${where}`).set('Authorization', `Bearer ${as[who]}`).send(body);
-  const setBot = (token = TOKEN, who = 'owner', password = OWN_PASSWORD) =>
-    call(who, 'put', '/telegram', { token, current_password: password });
+  const setBot = (token = TOKEN, who = 'owner', password = OWN_PASSWORD, more = {}) =>
+    call(who, 'put', '/telegram', { token, current_password: password, ...more });
   const says = (chat, text, from = { first_name: 'Anna' }, type = 'private') =>
-    inbox.push({ update_id: ++updates, message: { chat: { id: chat, type }, from, text } });
+    inbox.push({ update_id: ++updates, message: { chat: { id: chat, type }, from: { id: chat, ...from }, text } });
   /** The other server, or this one a second ago, has finished reading. */
   const rested = () => pool.query('UPDATE telegram_bot SET reading_until = NULL');
   const link = async (who, chat, from) => {
@@ -217,7 +217,7 @@ describe('alerts on Telegram', () => {
     assert.strictEqual((await pool.query('SELECT 1 FROM telegram_bot')).rowCount, 0);
     instead = {};
     const set = await setBot();
-    assert.deepStrictEqual(set.body, { telegram: { username: 'home_alerts_bot', refused: false } });
+    assert.deepStrictEqual(set.body, { telegram: { username: 'home_alerts_bot', name: null, refused: false } });
     assert.deepStrictEqual((await call('admin', 'get', '')).body.telegram, set.body.telegram);
     assert.strictEqual((await call('member', 'get', '')).body.telegram, undefined);
     const { rows } = await pool.query('SELECT token FROM telegram_bot');
@@ -314,6 +314,29 @@ describe('alerts on Telegram', () => {
     assert.strictEqual((await pool.query('SELECT 1 FROM alert_browsers')).rowCount, 0);
   });
 
+  it('has a name, in the console and in Telegram, that a new token does not take away', async () => {
+    assert.strictEqual((await call('owner', 'put', '/telegram/name', { name: 'Casa' })).body.code, 'no_telegram_bot');
+    await setBot();
+    assert.strictEqual((await call('admin', 'put', '/telegram/name', { name: 'Casa' })).status, 403);
+    for (const bad of [undefined, '', '  ', 'x'.repeat(65), 'Ca\u202esa']) {
+      assert.strictEqual((await call('owner', 'put', '/telegram/name', { name: bad })).body.code, 'invalid_name');
+    }
+    const named = (await call('owner', 'put', '/telegram/name', { name: ' Casa ' })).body;
+    assert.deepStrictEqual([named.telegram.name, named.renamed_there], ['Casa', true]);
+    instead = { setMyName: 429 };
+    const again = (await call('owner', 'put', '/telegram/name', { name: 'Casa mia' })).body;
+    assert.deepStrictEqual([again.telegram.name, again.renamed_there], ['Casa mia', false]);
+    instead = {};
+    assert.strictEqual((await setBot(NEW_TOKEN)).body.telegram.name, 'Casa mia');
+    assert.strictEqual((await setBot(OTHER_BOT, 'owner', OWN_PASSWORD, { replace: true })).body.telegram.name, null);
+  });
+
+  it('takes no code from somebody else than the chat belongs to', async () => {
+    await setBot();
+    await link('admin', 5, { id: 6, first_name: 'Anna' });
+    assert.strictEqual((await call('admin', 'get', '/telegram/link')).body.state, 'waiting');
+  });
+
   it('reads past what others wrote, one server at a time, and says what stands in the way', async () => {
     await setBot();
     for (let i = 0; i < 45; i++) says(66, 'hello');
@@ -387,8 +410,15 @@ describe('alerts on Telegram', () => {
     assert.strictEqual((await call('owner', 'get', '')).body.telegram.refused, true);
     assert.strictEqual((await setBot(NEW_TOKEN)).status, 200);
     assert.deepStrictEqual((await call('owner', 'post', `/browser/${id}/trial`)).body, { outcome: 'sent' });
+    // Nobody loses the chats by a slip: another bot in its place is asked about, and nothing changed until then.
+    const asked = await setBot(OTHER_BOT);
+    assert.deepStrictEqual(
+      [asked.status, asked.body.code, asked.body.bots],
+      [409, 'telegram_other_bot', { now: 'home_alerts_bot', next: 'second_bot' }]
+    );
+    assert.strictEqual((await call('owner', 'get', '')).body.browsers.length, 1);
     // Another bot cannot write into the same chats.
-    assert.strictEqual((await setBot(OTHER_BOT)).status, 200);
+    assert.strictEqual((await setBot(OTHER_BOT, 'owner', OWN_PASSWORD, { replace: true })).status, 200);
     assert.deepStrictEqual((await call('owner', 'get', '')).body.browsers, []);
   });
 

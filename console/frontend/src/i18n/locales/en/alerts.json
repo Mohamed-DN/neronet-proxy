@@ -47,5 +47,55 @@
     "keys-silent": "NeroID not responding about roles",
     "other": "Other alert"
   },
-  "whereTitle": "Notification channels"
+  "whereTitle": "Notification channels",
+  "bots": {
+    "title": "Telegram bots",
+    "home": "Casa bot",
+    "outside": "External bot",
+    "of": {
+      "home": "Network alerts",
+      "watch": "Server unreachable alert"
+    },
+    "state": {
+      "none": "Not set up",
+      "refused": "Invalid token",
+      "unlinked": "Not connected",
+      "failed": "Last notification not delivered",
+      "on": "Connected"
+    },
+    "add": "Set up",
+    "addFor": "Set up {{name}}",
+    "link": "Connect chat",
+    "try": "Send test notification",
+    "rename": "Rename",
+    "replace": "Replace",
+    "unlink": "Disconnect chat",
+    "remove": "Remove",
+    "more": "More actions for {{name}}",
+    "name": "Name",
+    "nameHint": "Shown here and in Telegram.",
+    "nameWrong": "1 to 64 characters, with a letter or a digit.",
+    "nameHere": "Renamed in NeroNet only. Couldn't update Telegram: try again later.",
+    "save": "Save",
+    "make": "Create in Telegram",
+    "byHand": "Enter token",
+    "makeSteps": "Scan the code with your phone, or open Telegram here. Then confirm the new bot.",
+    "makePhone": "Open Telegram, confirm the new bot, then come back here.",
+    "makeCode": "Code that opens the new bot in Telegram",
+    "waiting": "Waiting for the new bot…",
+    "again": "Try again",
+    "mayNotMake": "{{name}} can't create other bots yet. Open BotFather in Telegram, tap Open, choose {{name}} and turn on “Bot Management Mode”. Then try again, or enter a token.",
+    "linkFirst": "Connect your chat to the server's bot first.",
+    "cannotWrite": "Couldn't continue: the external device is out of date. Update it and try again.",
+    "double": "Double alert",
+    "doubleHint": "When {{first}} sends an alert, {{second}} also says that there is one, without saying which.",
+    "removeTitle": "Remove {{name}}?",
+    "failed": "Couldn't save.",
+    "came": "Bot created in Telegram. Is it the right one?",
+    "yes": "Yes, connect",
+    "revokeHome": "To cancel the old token, open BotFather in Telegram, send /revoke and choose @{{name}}. That token also gives access to the bots created from this one.",
+    "other": "{{now}} is already set up. If you replace it with {{next}}, it will stop sending alerts and every chat must be reconnected.",
+    "ofDevice": "{{name}} bot",
+    "replaceFor": "Replace {{name}}"
+  }
 }

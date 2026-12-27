@@ -8,6 +8,7 @@ const TelegramBot = require('../services/TelegramBot');
 const { authenticateToken } = require('../middleware/auth');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
+const { parseDeviceName } = require('../utils/deviceName');
 
 router.use(authenticateToken, resolveUserOrg, requireSuperAdmin);
 
@@ -16,7 +17,9 @@ const route = (handler) => async (req, res, next) => {
   try {
     await handler(req, res);
   } catch (err) {
-    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err.status && err.code) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...(err.bots && { bots: err.bots }) });
+    }
     next(err);
   }
 };
@@ -29,6 +32,13 @@ const ownPasswordFor = (what) =>
     severity: 'warn',
     freshSignIn: true
   });
+/** What a bot is called: as a device, 1 to 64 visible characters. */
+const named = (req, res, next) => {
+  const name = parseDeviceName(req.body?.name);
+  if (!name) return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
+  req.botName = name;
+  next();
+};
 const show = async (req, res) => res.json(await ServerWatch.view(orgOf(req), req.user.id));
 
 router.get('/', route(show));
@@ -77,6 +87,7 @@ router.put(
   route(async (req, res) => {
     const by = {
       proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
+      replace: req.body.replace === true,
       ipAddress: req.ip
     };
     await TelegramBot.set(req.body.token, orgOf(req), req.user, by, TelegramBot.WATCH);
@@ -89,6 +100,58 @@ router.delete(
   ownPasswordFor('Telegram bot of the watch not removed'),
   route(async (req, res) => {
     await TelegramBot.remove(orgOf(req), req.user, req.ip, TelegramBot.WATCH);
+    await show(req, res);
+  })
+);
+
+router.put(
+  '/telegram/name',
+  named,
+  route(async (req, res) => {
+    const there = await TelegramBot.rename(req.botName, orgOf(req), req.user, req.ip, TelegramBot.WATCH);
+    res.json({ ...(await ServerWatch.view(orgOf(req), req.user.id)), renamed_there: there });
+  })
+);
+
+// Made in Telegram from the bot of the server (ADR 0100).
+router.post(
+  '/telegram/make',
+  named,
+  ownPasswordFor('Telegram bot of the watch not made'),
+  route(async (req, res) => {
+    const proof = { code: req.body.totp_code, recovery_code: req.body.recovery_code };
+    res.json(await TelegramBot.startMaking(req.botName, req.user, { proof }));
+  })
+);
+
+router.get(
+  '/telegram/make',
+  route(async (req, res) => res.json(await TelegramBot.making(req.user.id)))
+);
+
+router.delete(
+  '/telegram/make',
+  route(async (req, res) => {
+    await TelegramBot.dropMaking(req.user.id);
+    res.json({ state: 'none' });
+  })
+);
+
+router.post(
+  '/telegram/make/confirm',
+  route(async (req, res) => {
+    await TelegramBot.takeMade(orgOf(req), req.user, req.ip);
+    await show(req, res);
+  })
+);
+
+router.put(
+  '/telegram/double',
+  route(async (req, res) => {
+    if (typeof req.body?.on !== 'boolean') {
+      return res.status(400).json({ error: 'on is true or false', code: 'invalid_request' });
+    }
+    await ServerWatch.double(req.body.on, req.user, req.ip);
     await show(req, res);
   })
 );

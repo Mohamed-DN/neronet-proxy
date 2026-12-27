@@ -167,9 +167,29 @@ describe('the watch', () => {
       [null, ['NAS', 'Oracle'], false]
     );
 
+    // The gateway on the server's own machine goes dark together with it.
+    const from = (node, ip, own) =>
+      request(app)
+        .post('/v4/control/heartbeat')
+        .set(node.auth)
+        .set('X-Forwarded-For', ip)
+        .send({ node_id: node.id, endpoints: [{ ip_address: own, port: 51830 }] });
+    const listed = async () => (await call('boss', 'get')).body.devices.map((d) => d.name);
+    assert.strictEqual((await from(other, '10.89.0.7', '10.89.0.7')).status, 200);
+    assert.deepStrictEqual(await listed(), ['Oracle']);
+    assert.strictEqual((await choose('boss', other)).body.code, 'cannot_watch');
+    // The same address in somebody else's network, seen through a proxy, says nothing.
+    await from(other, '203.0.113.9', '10.89.0.7');
+    assert.deepStrictEqual(await listed(), ['NAS', 'Oracle']);
+
     const chosen = await choose();
     assert.strictEqual(chosen.status, 200, JSON.stringify(chosen.body));
     assert.deepStrictEqual([chosen.body.watch.name, chosen.body.watch.state], ['Oracle', 'preparing']);
+    const waited = "UPDATE server_watch SET chosen_at = chosen_at - INTERVAL '6 minutes', heard_at = NOW()";
+    const { rows: was } = await pool.query('SELECT chosen_at, heard_at FROM server_watch');
+    await pool.query(waited);
+    assert.strictEqual((await call('boss', 'get')).body.watch.state, 'stuck');
+    await pool.query('UPDATE server_watch SET chosen_at = $1, heard_at = $2', [was[0].chosen_at, was[0].heard_at]);
     assert.strictEqual(await beat(other), undefined, 'the other device is no watch');
     assert.strictEqual(await beat(outside, null), undefined, 'one that says nothing gets nothing');
     const order = await beat(outside);
@@ -418,7 +438,7 @@ describe('the watch', () => {
       const text = `/start ${new URL(body.url).searchParams.get('start')}`;
       inbox.push({
         update_id: chat,
-        message: { chat: { id: chat, type: 'private' }, from: { first_name: who }, text }
+        message: { chat: { id: chat, type: 'private' }, from: { id: chat, first_name: who }, text }
       });
       await pool.query('UPDATE watch_bot SET reading_until = NULL, next_update = 0');
       assert.strictEqual((await call(who, 'get', '/telegram/link')).body.state, 'came');
@@ -470,7 +490,14 @@ describe('the watch', () => {
       assert.strictEqual((await server(SERVERS)).status, 200);
       assert.strictEqual((await setBot(SERVERS)).body.code, 'telegram_same_bot');
       const set = await setBot();
-      assert.deepStrictEqual(set.body.telegram, { username: 'far_bot', refused: false, in_use: true, linked: false });
+      assert.deepStrictEqual(set.body.telegram, {
+        username: 'far_bot',
+        name: null,
+        refused: false,
+        in_use: true,
+        linked: false,
+        doubled: false
+      });
       assert.strictEqual((await server(NEW_TOKEN)).body.code, 'telegram_same_bot');
       assert.ok(!JSON.stringify(set.body).includes(TOKEN));
 
@@ -580,6 +607,198 @@ describe('the watch', () => {
       assert.strictEqual((await call('boss', 'get', '/telegram/link')).body.state, 'waiting');
       assert.strictEqual((await call('boss', 'post', '/telegram/link/confirm')).body.code, 'no_telegram_link');
       assert.strictEqual((await call('owner', 'get', '/telegram/link')).status, 403);
+    });
+
+    describe('made from the bot of the server', () => {
+      const MADE = `7000000033:${'M'.repeat(35)}`;
+      const BOSS = 41;
+      const alerts = (method, where, body) =>
+        request(app)[method](`/api/alerts/telegram${where}`).set('Authorization', `Bearer ${as.boss}`).send(body);
+      const rested = () => pool.query('UPDATE telegram_bot SET reading_until = NULL, next_update = 0');
+      const make = (name = 'Oracle', password = OWN_PASSWORD) =>
+        call('boss', 'post', '/telegram/make', { name, current_password: password });
+      const poll = async () => {
+        await rested();
+        return (await call('boss', 'get', '/telegram/make')).body;
+      };
+      const confirm = () => call('boss', 'post', '/telegram/make/confirm');
+      const tellsOf = (user, bot = 7000000033) => {
+        inbox = [
+          {
+            update_id: 900,
+            managed_bot: { user: { id: user }, bot: { id: bot, is_bot: true, username: 'oracle_bot' } }
+          }
+        ];
+      };
+      let may;
+      let asked;
+
+      beforeEach(async () => {
+        await alerts('put', '', { token: SERVERS, current_password: OWN_PASSWORD });
+        const { url } = (await alerts('post', '/link', { language: 'it', time_zone: 'Europe/Rome' })).body;
+        const text = `/start ${new URL(url).searchParams.get('start')}`;
+        inbox = [{ update_id: 1, message: { chat: { id: BOSS, type: 'private' }, from: { id: BOSS }, text } }];
+        await rested();
+        assert.strictEqual((await alerts('get', '/link')).body.state, 'came');
+        assert.strictEqual((await alerts('post', '/link/confirm')).status, 200);
+        await rested();
+        [inbox, may, asked] = [[], true, []];
+        bots[MADE] = 'oracle_bot';
+        await pool.query('DELETE FROM telegram_making');
+        TelegramBot.setFetch(async (url, options) => {
+          const [, token, method] = /bot([^/]+)\/(\w+)$/.exec(url);
+          const body = JSON.parse(options.body);
+          asked.push([method, body]);
+          if (!bots[token]) return new Response(JSON.stringify({ ok: false, error_code: 401 }), { status: 401 });
+          const say = (result) => new Response(JSON.stringify({ ok: true, result }));
+          if (method === 'getMe') {
+            return say({ id: Number(token.split(':')[0]), username: bots[token], can_manage_bots: may });
+          }
+          if (method === 'getWebhookInfo') return say({ url: '' });
+          if (method === 'getUpdates') return say(inbox);
+          if (method === 'getManagedBotToken') {
+            return may ? say(MADE) : new Response(JSON.stringify({ ok: false, error_code: 500 }), { status: 500 });
+          }
+          chats.push([bots[token], body.chat_id, body.text]);
+          return say({});
+        });
+      });
+      afterEach(() => pool.query("DELETE FROM alert_browsers WHERE way = 'telegram'"));
+
+      it('opens the form in Telegram, and takes the new bot by itself', async () => {
+        const { status, body } = await make('Casa di Zoë bot');
+        assert.strictEqual(status, 200, JSON.stringify(body));
+        assert.match(
+          body.url,
+          /^https:\/\/t\.me\/newbot\/home_bot\/casadizoe_[0-9a-f]{6}_bot\?name=Casa%20di%20Zo%C3%AB%20bot$/
+        );
+        const listened = asked.find(([method]) => method === 'getUpdates');
+        assert.deepStrictEqual(listened[1].allowed_updates, ['message', 'managed_bot'], 'before the form is open');
+        assert.deepStrictEqual(await poll(), { state: 'waiting' });
+        assert.strictEqual((await confirm()).body.code, 'telegram_making_over');
+        tellsOf(BOSS);
+        assert.deepStrictEqual(await poll(), { state: 'came', username: 'oracle_bot' });
+        assert.strictEqual((await call('boss', 'get')).body.telegram, null, 'not before the yes');
+        assert.strictEqual((await call('second', 'post', '/telegram/make/confirm')).status, 409);
+        assert.strictEqual((await confirm()).status, 200);
+        const { telegram } = (await call('boss', 'get')).body;
+        assert.deepStrictEqual(
+          [telegram.username, telegram.name, telegram.in_use, telegram.linked],
+          ['oracle_bot', 'Casa di Zoë bot', true, false]
+        );
+        assert.deepStrictEqual(asked.findLast(([method]) => method === 'getManagedBotToken')[1], {
+          user_id: 7000000033
+        });
+        assert.deepStrictEqual(await poll(), { state: 'none' });
+        await settleAuditWrites();
+        const { rows: history } = await pool.query('SELECT * FROM audit_events');
+        const { rows: kept } = await pool.query('SELECT * FROM watch_bot');
+        assert.ok(!JSON.stringify([lines, history, kept]).includes('M'.repeat(35)));
+      });
+
+      it('takes none that another account made, and none after the time, for another watch or after a no', async () => {
+        await make();
+        tellsOf(77);
+        assert.deepStrictEqual(await poll(), { state: 'waiting' });
+        await pool.query("UPDATE telegram_making SET expires_at = NOW() - INTERVAL '1 second'");
+        tellsOf(BOSS);
+        assert.deepStrictEqual(await poll(), { state: 'none' });
+        await make();
+        await call('boss', 'delete', '/telegram/make');
+        assert.deepStrictEqual(await poll(), { state: 'none' });
+        await make();
+        tellsOf(BOSS);
+        assert.strictEqual((await poll()).state, 'came');
+        await choose();
+        assert.strictEqual((await confirm()).body.code, 'telegram_making_over');
+        // One that came before somebody asked is none for them.
+        tellsOf(BOSS);
+        await make();
+        inbox = [];
+        assert.deepStrictEqual(await poll(), { state: 'waiting' });
+        assert.strictEqual((await call('boss', 'get')).body.telegram, null);
+      });
+
+      it('goes on when Telegram gave no answer in between', async () => {
+        await make();
+        tellsOf(BOSS);
+        await poll();
+        may = false;
+        assert.deepStrictEqual([(await confirm()).status, (await confirm()).body.code], [502, 'telegram_no_answer']);
+        may = true;
+        assert.strictEqual((await confirm()).status, 200);
+      });
+
+      it('says what is missing before it opens anything', async () => {
+        assert.strictEqual((await make('Oracle', 'wrong')).status, 400);
+        assert.strictEqual((await make('')).body.code, 'invalid_name');
+        may = false;
+        assert.strictEqual((await make()).body.code, 'telegram_may_not_make');
+        may = true;
+        await pool.query("DELETE FROM alert_browsers WHERE way = 'telegram'");
+        assert.strictEqual((await make()).body.code, 'telegram_link_first');
+        await alerts('delete', '', { current_password: OWN_PASSWORD });
+        assert.strictEqual((await make()).body.code, 'no_telegram_bot');
+        assert.strictEqual((await pool.query('SELECT 1 FROM telegram_making')).rowCount, 0);
+      });
+
+      it('says that there is an alert through the bot of the watch too, never which, and once', async () => {
+        await setBot();
+        const double = (on) => call('boss', 'put', '/telegram/double', { on });
+        assert.strictEqual((await double(true)).body.code, 'telegram_link_first');
+        await link('boss', BOSS);
+        assert.strictEqual((await double()).status, 400);
+        assert.strictEqual((await double(true)).body.telegram.doubled, true);
+        const full = () =>
+          pool.query(
+            `INSERT INTO server_disk (level, since, measured_at, free_bytes, total_bytes) VALUES ('full', NOW(), NOW(), 1, 2)`
+          );
+        const swept = async () => {
+          chats = [];
+          await AlertService.sweep();
+          return chats.map(([bot]) => bot).sort();
+        };
+        const over = () => pool.query('DELETE FROM server_disk; DELETE FROM alerts_told');
+        AlertService.setPush(async () => 'sent');
+        AlertService.setRetries([0]);
+        try {
+          await over();
+          await full();
+          assert.deepStrictEqual(await swept(), ['far_bot', 'home_bot']);
+          assert.match(chats.find(([bot]) => bot === 'home_bot')[2], /^Il disco del tuo server/);
+          assert.match(
+            chats.find(([bot]) => bot === 'far_bot')[2],
+            /^NeroNet ha un nuovo avviso\. Apri NeroNet per vederlo\.\n/
+          );
+          assert.deepStrictEqual(await swept(), []);
+
+          // The first does not get through: it is tried again, the second has said it.
+          await over();
+          await full();
+          delete bots[SERVERS];
+          assert.deepStrictEqual(await swept(), ['far_bot']);
+          await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '30 minutes'");
+          assert.deepStrictEqual(await swept(), []);
+          bots[SERVERS] = 'home_bot';
+          await pool.query("UPDATE alerts_told SET told_at = NOW() - INTERVAL '30 minutes'");
+          assert.deepStrictEqual(await swept(), ['home_bot']);
+
+          await over();
+          await full();
+          delete bots[TOKEN];
+          assert.deepStrictEqual(await swept(), ['home_bot']);
+          assert.strictEqual((await call('boss', 'get')).body.telegram.refused, true);
+          bots[TOKEN] = 'far_bot';
+          await double(false);
+          await over();
+          await full();
+          assert.deepStrictEqual(await swept(), ['home_bot']);
+        } finally {
+          await over();
+          AlertService.setPush(null);
+          AlertService.setRetries(null);
+        }
+      });
     });
 
     it('never has its token in the log, the history or the database', async () => {

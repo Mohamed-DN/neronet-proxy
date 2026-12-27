@@ -11,7 +11,7 @@ import { Button, Card, CardHeader, CodeText, FormField, Input, Unsaved } from '.
 const MAX = 64;
 
 /** The server's answer in words, by its code: a name in use is the one a person can fix. */
-function failure(t: TFunction<'nodes'>, error: unknown): string {
+export function failure(t: TFunction<'nodes'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
   if (code === 'name_in_use') return t('name.inUse');
   if (code === 'invalid_name') return t('name.invalid');

@@ -1,0 +1,306 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import '../../i18n';
+import { createQueryClient } from '../../services/queries/client';
+import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import { BotsCard } from './BotsCard';
+
+const bot = { username: 'home_alerts_bot', refused: false };
+const chat = {
+  id: 'alr-1',
+  way: 'telegram',
+  label: 'Telegram',
+  endpoint_hash: 'x',
+  created_at: '2026-12-26T10:00:00Z',
+  sent_at: null,
+  failed_at: null
+};
+const URL = 'https://t.me/home_alerts_bot?start=abc';
+
+type Answers = Record<string, unknown>;
+
+/** The control plane: `answers` by method and path, which a test changes on the way. */
+function show(answers: Answers, { mayManage = true } = {}) {
+  const sent: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const what = `${init?.method ?? 'GET'} ${String(url).replace(/^.*\/api/, '')}`;
+      if (!what.startsWith('GET')) sent.push(`${what} ${init?.body ?? ''}`.trim());
+      const body = (answers[what] ?? {}) as { status?: number };
+      return new Response(JSON.stringify(body), { status: body.status ?? 200 });
+    })
+  );
+  const view = renderUI(
+    <QueryClientProvider client={createQueryClient()}>
+      <BotsCard mayManage={mayManage} codes />
+    </QueryClientProvider>
+  );
+  return { ...view, sent };
+}
+const alerts = (telegram: unknown, browsers: unknown[] = []) => ({
+  public_key: 'BAAA',
+  may_turn_on: true,
+  browsers,
+  telegram
+});
+
+describe('the bots of Telegram', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('connects a bot with its token, the own password and a code', async () => {
+    const answers: Answers = {
+      'GET /alerts': alerts(null),
+      'PUT /alerts/telegram': { status: 400, error: 'x', code: 'telegram_token_refused' }
+    };
+    const { sent } = show(answers);
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up: Casa bot' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('link')).toHaveAttribute('href', 'https://t.me/BotFather');
+    const connect = within(dialog).getByRole('button', { name: 'Connect' });
+    expect(connect).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText(/^Token/, { selector: 'input' }), ' 123:abc ');
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+    await userEvent.type(within(dialog).getByRole('textbox'), '123 456');
+    await expectNoAxeViolations(dialog);
+    await userEvent.click(connect);
+    expect(await within(dialog).findByText(/^Invalid token\. Get one/)).toBeVisible();
+    answers['PUT /alerts/telegram'] = { status: 502, error: 'x', code: 'telegram_no_answer' };
+    await userEvent.click(connect);
+    expect(await within(dialog).findByText(/^Couldn't reach Telegram/)).toBeVisible();
+    answers['PUT /alerts/telegram'] = { telegram: bot };
+    answers['GET /alerts'] = alerts(bot);
+    await userEvent.click(connect);
+    expect(await screen.findByText('@home_alerts_bot')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent[0]).toBe('PUT /alerts/telegram {"token":"123:abc","current_password":"secret","totp_code":"123456"}');
+  });
+
+  it('links the own chat, once the person says that the account is theirs', async () => {
+    const answers: Answers = {
+      'GET /alerts': alerts(bot),
+      'POST /alerts/telegram/link': { url: URL },
+      'GET /alerts/telegram/link': { state: 'waiting', trouble: 'telegram_no_answer' },
+      'POST /alerts/telegram/link/confirm': { id: 'alr-1', outcome: 'sent' }
+    };
+    const { sent, container } = show(answers, { mayManage: false });
+    expect(await screen.findByRole('button', { name: 'Connect chat: Casa bot' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions for Casa bot' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect chat: Casa bot' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('link', { name: 'Open Telegram' })).toHaveAttribute('href', URL);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/^Couldn't reach Telegram/);
+    expect(within(dialog).getByText('Telegram can read the alerts.')).toBeVisible();
+    answers['GET /alerts/telegram/link'] = { state: 'came', name: 'Anna', username: 'anna_b' };
+    expect(await within(dialog).findByText('User name: @anna_b', {}, { timeout: 4000 })).toBeVisible();
+    expect(within(dialog).getByText('Name shown: Anna')).toBeVisible();
+    await expectNoAxeViolations(dialog);
+    answers['GET /alerts'] = alerts(bot, [chat]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, it is mine' }));
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Notification sent/);
+    expect(sent[0]).toMatch(/link \{"language":"en","time_zone":"[^"]+"\}$/);
+    await expectNoAxeViolations(container);
+  });
+
+  it('gives the code up when the account is not theirs, and offers a new one when the time is over', async () => {
+    const answers: Answers = {
+      'GET /alerts': alerts(bot),
+      'POST /alerts/telegram/link': { url: URL },
+      'GET /alerts/telegram/link': { state: 'came', name: 'Somebody', username: null }
+    };
+    const { sent } = show(answers);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect chat: Casa bot' }));
+    expect(await screen.findByText('User name: none')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'No' }));
+    await waitFor(() => expect(sent.at(-1)).toBe('DELETE /alerts/telegram/link'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    answers['GET /alerts/telegram/link'] = { state: 'none' };
+    answers['POST /alerts/telegram/link'] = { url: `${URL}2` };
+    await userEvent.click(screen.getByRole('button', { name: 'Connect chat: Casa bot' }));
+    expect(await screen.findByRole('button', { name: 'New code' })).toBeInTheDocument();
+  });
+
+  const more = async (what: string, name = 'Casa bot') => {
+    await userEvent.click(await screen.findByRole('button', { name: `More actions for ${name}` }));
+    await userEvent.click(screen.getByRole('button', { name: what }));
+  };
+
+  it('says that the token ended, tries the chat, unlinks it, and removes the bot after asking', async () => {
+    const answers: Answers = {
+      'GET /alerts': alerts({ ...bot, refused: true }, [chat]),
+      'POST /alerts/browser/alr-1/trial': { outcome: 'failed' }
+    };
+    const { sent, unmount } = show(answers);
+    expect(await screen.findByText('Invalid token')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace: Casa bot' }));
+    expect(await screen.findByRole('link')).toHaveTextContent(/\/token/);
+    unmount();
+    answers['GET /alerts'] = alerts(bot, [chat]);
+    show(answers);
+    await userEvent.click(await screen.findByRole('button', { name: 'Send test notification: Casa bot' }));
+    expect(
+      await screen.findByText(
+        "Test notification not delivered. Check in Telegram that you haven't blocked the bot and try again."
+      )
+    ).toBeInTheDocument();
+    answers['GET /alerts'] = alerts(bot);
+    await more('Disconnect chat');
+    expect(await screen.findByRole('button', { name: 'Connect chat: Casa bot' })).toBeInTheDocument();
+    await more('Remove');
+    answers['DELETE /alerts/telegram'] = { status: 400, error: 'x', code: 'own_password_wrong' };
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/\/revoke and choose @home_alerts_bot/);
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await within(dialog).findAllByRole('alert')).toHaveLength(1);
+    answers['DELETE /alerts/telegram'] = {};
+    answers['GET /alerts'] = alerts(null);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('button', { name: 'Set up: Casa bot' })).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('asks before another bot takes the place, and only for the token that was asked about', async () => {
+    const other = {
+      status: 409,
+      error: 'x',
+      code: 'telegram_other_bot',
+      bots: { now: 'home_alerts_bot', next: 'far_bot' }
+    };
+    const answers: Answers = { 'GET /alerts': alerts(bot, [chat]), 'PUT /alerts/telegram': other };
+    const { sent } = show(answers);
+    await more('Replace');
+    const dialog = await screen.findByRole('dialog');
+    const token = within(dialog).getByLabelText(/^Token/, { selector: 'input' });
+    await userEvent.type(token, '1:a');
+    await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+    expect(await within(dialog).findByText(/^@home_alerts_bot is already set up.*@far_bot/)).toBeVisible();
+    await expectNoAxeViolations(dialog);
+    await userEvent.type(token, 'b');
+    expect(within(dialog).queryByText(/is already set up/)).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+    const yes = await within(dialog).findByRole('button', { name: 'Replace' });
+    answers['PUT /alerts/telegram'] = { telegram: bot };
+    await userEvent.click(yes);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(sent.map((what) => what.includes('"replace":true'))).toEqual([false, false, true]);
+  });
+
+  it('gives a bot another name, and says when Telegram did not take it', async () => {
+    const answers: Answers = {
+      'GET /alerts': alerts(bot, [chat]),
+      'PUT /alerts/telegram/name': { telegram: { ...bot, name: 'Casa' }, renamed_there: false }
+    };
+    const { sent } = show(answers);
+    await more('Rename');
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByRole('textbox');
+    expect(field).toHaveValue('Casa bot');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Casa');
+    answers['GET /alerts'] = alerts({ ...bot, name: 'Casa' }, [chat]);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/^Renamed in NeroNet only/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Send test notification: Casa' })).toBeInTheDocument();
+    expect(sent).toEqual(['PUT /alerts/telegram/name {"name":"Casa"}']);
+  });
+
+  describe('with a device outside', () => {
+    const outside = (telegram: unknown, watch = {}) => ({
+      watch: { name: 'Oracle', state: 'ready', can_write: true, trial: null, ...watch },
+      devices: [],
+      telegram,
+      anybody_hears: true
+    });
+    const far = { username: 'far_bot', name: null, refused: false, in_use: true, linked: true, doubled: false };
+    const FORM = 'https://t.me/newbot/home_alerts_bot/oracle_a1b2c3_bot?name=Oracle';
+
+    it('makes the second bot in Telegram, once the person confirms which', async () => {
+      const answers: Answers = {
+        'GET /alerts': alerts(bot, [chat]),
+        'GET /server-watch': outside(null),
+        'POST /server-watch/telegram/make': { status: 409, error: 'x', code: 'telegram_may_not_make' },
+        'GET /server-watch/telegram/make': { state: 'waiting' }
+      };
+      const { sent } = show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Set up: Oracle bot' }));
+      let dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent(/Oracle receives the token of this bot/);
+      await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      await expectNoAxeViolations(dialog);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Create in Telegram' }));
+      expect(await within(dialog).findByText(/@home_alerts_bot can't create other bots yet/)).toBeVisible();
+      answers['POST /server-watch/telegram/make'] = { url: FORM };
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Create in Telegram' }));
+      expect(await screen.findByRole('link', { name: 'Open Telegram' })).toHaveAttribute('href', FORM);
+      dialog = screen.getByRole('dialog');
+      expect(sent[1]).toBe(
+        'POST /server-watch/telegram/make {"name":"Oracle bot","current_password":"secret","totp_code":"123456"}'
+      );
+      answers['GET /server-watch/telegram/make'] = { state: 'came', username: 'far_bot' };
+      expect(await within(dialog).findByText('@far_bot', {}, { timeout: 4000 })).toBeVisible();
+      await expectNoAxeViolations(dialog);
+      answers['GET /server-watch'] = outside({ ...far, linked: false });
+      answers['POST /server-watch/telegram/link'] = { url: 'https://t.me/far_bot?start=abc' };
+      answers['GET /server-watch/telegram/link'] = { state: 'waiting' };
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, connect' }));
+      dialog = await screen.findByRole('dialog', { name: 'Connect your chat' });
+      expect(await within(dialog).findByRole('link', { name: 'Open Telegram' })).toHaveAttribute(
+        'href',
+        'https://t.me/far_bot?start=abc'
+      );
+    });
+
+    it('takes a token by hand too, and always while the first bot does not know who asks', async () => {
+      const answers: Answers = { 'GET /alerts': alerts(bot, [chat]), 'GET /server-watch': outside(null) };
+      const { unmount } = show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Set up: Oracle bot' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Enter token' }));
+      expect(await screen.findByLabelText(/^Token/, { selector: 'input' })).toBeInTheDocument();
+      unmount();
+      answers['GET /alerts'] = alerts(null);
+      show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Set up: Oracle bot' }));
+      expect(await screen.findByLabelText(/^Token/, { selector: 'input' })).toBeInTheDocument();
+    });
+
+    it('tries it from there, and has it say that there is an alert when asked to', async () => {
+      const answers: Answers = {
+        'GET /alerts': alerts(bot, [chat]),
+        'GET /server-watch': outside(far),
+        'POST /server-watch/trial': outside(far, { trial: { sent: 1, of: 1, waiting: false } })
+      };
+      const { sent, container } = show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Send test notification: Oracle bot' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('Notification sent. Check Telegram.');
+      answers['GET /server-watch'] = outside({ ...far, doubled: true });
+      await userEvent.click(screen.getByRole('switch', { name: 'Double alert' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Double alert' })).toBeChecked());
+      expect(sent).toEqual(['POST /server-watch/trial', 'PUT /server-watch/telegram/double {"on":true}']);
+      await expectNoAxeViolations(container);
+    });
+
+    it('lists no bot for a device that cannot write to Telegram', async () => {
+      show({ 'GET /alerts': alerts(bot, [chat]), 'GET /server-watch': outside(null, { can_write: false }) });
+      await screen.findByText('Connected');
+      expect(screen.queryByText('Oracle bot')).toBeNull();
+      expect(screen.queryByRole('switch')).toBeNull();
+    });
+  });
+
+  it('is not there without a bot for who cannot set one, nor with an older server', async () => {
+    const { container, unmount } = show({ 'GET /alerts': alerts(null) }, { mayManage: false });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(container).toHaveTextContent('');
+    unmount();
+    const { container: old } = show({ 'GET /alerts': alerts(undefined) });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(old).toHaveTextContent('');
+  });
+});

@@ -47,5 +47,55 @@
     "keys-silent": "NeroID non risponde sui ruoli",
     "other": "Altro avviso"
   },
-  "whereTitle": "Canali di notifica"
+  "whereTitle": "Canali di notifica",
+  "bots": {
+    "title": "Bot di Telegram",
+    "home": "Casa bot",
+    "outside": "Bot esterno",
+    "of": {
+      "home": "Avvisi della rete",
+      "watch": "Avviso di server non raggiungibile"
+    },
+    "state": {
+      "none": "Non configurato",
+      "refused": "Token non valido",
+      "unlinked": "Non connesso",
+      "failed": "Ultima notifica non recapitata",
+      "on": "Connesso"
+    },
+    "add": "Configura",
+    "addFor": "Configura {{name}}",
+    "link": "Connetti chat",
+    "try": "Invia notifica di prova",
+    "rename": "Rinomina",
+    "replace": "Sostituisci",
+    "unlink": "Disconnetti chat",
+    "remove": "Rimuovi",
+    "more": "Altre azioni per {{name}}",
+    "name": "Nome",
+    "nameHint": "Visibile qui e in Telegram.",
+    "nameWrong": "Da 1 a 64 caratteri, con una lettera o un numero.",
+    "nameHere": "Rinominato solo in NeroNet. Impossibile aggiornare Telegram: riprova più tardi.",
+    "save": "Salva",
+    "make": "Crea in Telegram",
+    "byHand": "Inserisci token",
+    "makeSteps": "Inquadra il codice con il telefono, o apri Telegram qui. Poi conferma il nuovo bot.",
+    "makePhone": "Apri Telegram, conferma il nuovo bot, poi torna qui.",
+    "makeCode": "Codice che apre il nuovo bot in Telegram",
+    "waiting": "In attesa del nuovo bot…",
+    "again": "Riprova",
+    "mayNotMake": "{{name}} non può ancora creare altri bot. Apri BotFather in Telegram, tocca Apri, scegli {{name}} e attiva “Bot Management Mode”. Poi riprova, o inserisci un token.",
+    "linkFirst": "Connetti prima la tua chat al bot del server.",
+    "cannotWrite": "Impossibile continuare: il dispositivo esterno non è aggiornato. Aggiornalo e riprova.",
+    "double": "Doppio avviso",
+    "doubleHint": "Quando {{first}} invia un avviso, anche {{second}} segnala che ce n’è uno, senza dire quale.",
+    "removeTitle": "Rimuovere {{name}}?",
+    "failed": "Impossibile salvare.",
+    "came": "Bot creato in Telegram. È quello giusto?",
+    "yes": "Sì, connetti",
+    "revokeHome": "Per annullare il vecchio token apri BotFather in Telegram, invia /revoke e scegli @{{name}}. Con quel token si accede anche ai bot creati da questo.",
+    "other": "{{now}} è già configurato. Se lo sostituisci con {{next}}, non invierà più avvisi e ogni chat andrà riconnessa.",
+    "ofDevice": "{{name}} bot",
+    "replaceFor": "Sostituisci {{name}}"
+  }
 }

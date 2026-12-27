@@ -900,7 +900,7 @@ detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno 
 - Un avviso non contiene mai un nome o un indirizzo. Viaggia cifrato attraverso chi fa il
   browser (Apple, Google, Mozilla o Microsoft), che vede l'indirizzo del tuo server e quando
   è partito qualcosa.
-- Se esci dall'account, in quel browser si spengono. «Invia una prova» fa vedere se arrivano.
+- Se esci dall'account, in quel browser si spengono. «Invia notifica di prova» fa vedere se arrivano.
 - Un telefono perso continua a riceverli finché non lo disattivi in **Altri browser**.
 - Se non sei più amministratore non arriva niente, e trovi i tuoi browser in **Privacy**, per
   disattivarli.
@@ -919,12 +919,16 @@ Un server senza corrente non può avvisarti. In **Avvisi > Canali di notifica** 
 dispositivo acceso in un altro posto, per esempio un gateway su un piccolo server in affitto
 ([ADR 0085](../adr/0085-told-from-outside.md)). È spento finché chi gestisce la piattaforma non sceglie il dispositivo, con la
 sua password. Dopo 5 minuti senza risposta arriva l'avviso, e quando il server torna dice da quando a quando è mancato. Dopo averlo
-scelto manda una prova. Un dispositivo nella stessa casa non serve: si spegne insieme al server. Un aggiornamento si annuncia da solo e non
+scelto manda una prova. Un dispositivo nella stessa casa non serve: si spegne insieme al server. Uno che sembra nella rete del server porta un avvertimento. Un aggiornamento si annuncia da solo e non
 fa partire avvisi. Prima di fermare a lungo il server a mano, esegui `node scripts/planned-stop.js` nel contenitore del backend:
 per 30 minuti non arriva niente.
 
-Questo avviso può arrivare anche su Telegram ([ADR 0087](../adr/0087-telegram-from-outside.md), in inglese). Premi lì **Configura Oracle bot** e collega un secondo
-bot, non quello del server: quel dispositivo deve tenerne il token. Poi collega la tua chat e manda una prova. Se il dispositivo viene rubato, venduto
+Questo avviso può arrivare anche su Telegram ([ADR 0087](../adr/0087-telegram-from-outside.md), in inglese). Serve un secondo
+bot, non quello del server: quel dispositivo deve tenerne il token. Premi **Configura** accanto a quel bot
+([ADR 0100](../adr/0100-the-bots-in-one-place.md), in inglese). Se la tua chat è collegata al primo bot, NeroNet crea il secondo da quello: confermi in
+Telegram, poi qui. Il primo bot deve avere **Bot Management Mode** acceso, una volta sola, nelle impostazioni che @BotFather apre per lui. Con
+**Inserisci token** lo crei a mano. Poi collega la tua chat e fai una prova. Con **Doppio avviso** anche il secondo bot ti dice che c'è un avviso,
+senza dire quale. Se il dispositivo viene rubato, venduto
 o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio token non vale più niente.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in

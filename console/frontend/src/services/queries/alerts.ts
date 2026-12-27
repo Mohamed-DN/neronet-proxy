@@ -36,6 +36,8 @@ export interface AlertsData {
 
 export interface TelegramBot {
   username: string;
+  /** What people call it. Null shows where it belongs. */
+  name?: string | null;
   /** Telegram no longer takes its token. */
   refused: boolean;
 }
@@ -130,7 +132,7 @@ export type BotOf = '/alerts' | '/server-watch';
 
 /** Sets a bot, or a new token of it. */
 export const useSetBot = (of: BotOf) =>
-  useAlertMutation((body: { token: string; current_password: string; totp_code?: string }) =>
+  useAlertMutation((body: { token: string; current_password: string; totp_code?: string; replace?: boolean }) =>
     apiRequest(`${of}/telegram`, { method: 'PUT', body })
   );
 
@@ -138,6 +140,43 @@ export const useRemoveBot = (of: BotOf) =>
   useAlertMutation((password: string) =>
     apiRequest(`${of}/telegram`, { method: 'DELETE', body: { current_password: password } })
   );
+
+/** Another name, here and in Telegram. `renamed_there` is false when Telegram did not take it. */
+export const useRenameBot = (of: BotOf) =>
+  useAlertMutation((name: string) =>
+    apiRequest<{ renamed_there: boolean }>(`${of}/telegram/name`, { method: 'PUT', body: { name } })
+  );
+
+/** Each alert of the server through both bots. */
+export const useDoubleAlerts = () =>
+  useAlertMutation((on: boolean) => apiRequest('/server-watch/telegram/double', { method: 'PUT', body: { on } }));
+
+/** Makes the second bot from the first (ADR 0100): the address of the form in Telegram, good for ten minutes. */
+export const useStartMaking = () => ({
+  start: useMutation({
+    mutationFn: (body: { name: string; current_password: string; totp_code?: string }) =>
+      apiRequest<{ url: string }>('/server-watch/telegram/make', { method: 'POST', body })
+  }),
+  stop: useMutation({ mutationFn: () => apiRequest('/server-watch/telegram/make', { method: 'DELETE' }) })
+});
+
+/** Whether the new bot is there. The first one listens only while this asks. */
+export const useMaking = (url: string | undefined) =>
+  useQuery({
+    queryKey: [...queryKeys.telegramLink, url],
+    queryFn: ({ signal }) =>
+      apiRequest<{ state: 'none' | 'waiting' | 'came'; username?: string; trouble?: string }>(
+        '/server-watch/telegram/make',
+        { signal }
+      ),
+    enabled: Boolean(url),
+    refetchInterval: ({ state: { data } }) => (!data || data.state === 'waiting' ? 2000 : false),
+    refetchIntervalInBackground: true
+  });
+
+/** The new bot is the one that the person made. */
+export const useTakeMade = () =>
+  useAlertMutation(() => apiRequest('/server-watch/telegram/make/confirm', { method: 'POST' }));
 
 export interface TelegramLink {
   state: 'none' | 'waiting' | 'came';

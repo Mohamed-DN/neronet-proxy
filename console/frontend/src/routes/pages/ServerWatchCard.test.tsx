@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n';
 import { createQueryClient } from '../../services/queries/client';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
+import { ShellProvider, useShell } from '../shell';
 import { ServerWatchCard } from './ServerWatchCard';
+
+const Adding = () => (useShell().enrollOpen ? <p>{'adding'}</p> : null);
 
 const oracle = { id: 'n1', name: 'Oracle', beside: [] as string[] };
 const nas = { id: 'n2', name: 'NAS', beside: ['Phone', 'Printer'] };
@@ -27,7 +30,10 @@ function show(first: unknown, ...answers: unknown[]) {
   );
   const view = renderUI(
     <QueryClientProvider client={createQueryClient()}>
-      <ServerWatchCard codes />
+      <ShellProvider>
+        <ServerWatchCard codes />
+        <Adding />
+      </ShellProvider>
     </QueryClientProvider>
   );
   return { ...view, sent };
@@ -42,7 +48,7 @@ describe("the device that tells when the server isn't responding", () => {
       { status: 400, error: 'wrong', code: 'second_factor_invalid' },
       { watch: watching({ state: 'preparing' }), devices: [nas, oracle], anybody_hears: true }
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Select device' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('combobox'));
@@ -52,45 +58,45 @@ describe("the device that tells when the server isn't responding", () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }));
     expect(within(dialog).queryByRole('status')).toBeNull();
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
-    await userEvent.type(within(dialog).getByRole('textbox'), '123 456');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), '123 456');
     await expectNoAxeViolations(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     expect(await within(dialog).findByText(/^That code isn't right/)).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByText('Setting up')).toBeInTheDocument();
+    expect(screen.getByText(/^Waiting for the device/)).toBeInTheDocument();
     expect(sent[1]).toMatch(/server-watch .*"node_id":"n1","current_password":"secret","totp_code":"123456"/);
     await expectNoAxeViolations(container);
   });
 
-  it('gets a bot of its own when somebody wants that, and says what to do when it is no longer the watch', async () => {
-    const at = (telegram: unknown, more = {}) => ({
-      watch: watching({ can_write: true, ...more }),
-      devices: [oracle],
-      telegram,
-      anybody_hears: true
-    });
-    const bot = { username: 'far_bot', refused: false, in_use: true, linked: false };
-    const { sent, container } = show(at(null), { status: 409, error: 'x', code: 'telegram_same_bot' }, at(bot));
-    await userEvent.click(await screen.findByRole('button', { name: 'Set up Oracle bot' }));
-    let dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(/Oracle receives this bot's token/);
-    await userEvent.type(within(dialog).getByLabelText(/^Token/, { selector: 'input' }), '123456789:abc');
-    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
-    await userEvent.type(within(dialog).getByRole('textbox'), '123456');
-    await expectNoAxeViolations(dialog);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
-    expect(await within(dialog).findByText(/The server already uses this bot/)).toBeVisible();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
-    expect(await screen.findByText('@far_bot')).toBeVisible();
-    expect(sent[1]).toMatch(/^PUT .*\/server-watch\/telegram .*"token":"123456789:abc","current_password":"secret"/);
-    await expectNoAxeViolations(container);
+  it('lets a device be called what the person calls it, and chooses it only when it took the name', async () => {
+    const node = { id: 'n1', name: 'Go-Node-67be043e', beside: [] };
+    const { sent } = show(
+      { watch: null, devices: [node], anybody_hears: true },
+      { status: 409, error: 'x', code: 'name_in_use' },
+      { node: {} },
+      { watch: watching(), devices: [node], anybody_hears: true }
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
+    const dialog = await screen.findByRole('dialog');
+    const name = within(dialog).getByRole('textbox', { name: /Name of the device/ });
+    expect(name).toHaveValue('Go-Node-67be043e');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Oracle');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), '123456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(name).toBeInvalid());
+    expect(sent).toHaveLength(1);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+    await waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[1]).toMatch(/^PUT .*\/nodes\/n1 \{"name":"Oracle"\}$/);
+    expect(sent[2]).toMatch(/^PUT .*\/server-watch .*"node_id":"n1"/);
+  });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Connect Telegram account' }));
-    dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(sent[2]).toMatch(/^POST .*\/server-watch\/telegram\/link /));
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(sent.at(-1)).toMatch(/^(POST|DELETE) .*\/server-watch\/telegram\/link/));
+  it('says that a device beside the server cannot tell', async () => {
+    show({ watch: watching({ beside_server: true }), devices: [oracle], anybody_hears: true });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/goes off with the server/);
+    expect(screen.getByRole('button', { name: 'Set up' })).toBeInTheDocument();
   });
 
   it('says that a device which watches no more still has the token', async () => {
@@ -100,8 +106,7 @@ describe("the device that tells when the server isn't responding", () => {
       telegram: { username: 'far_bot', refused: false, in_use: false, linked: true },
       anybody_hears: true
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/still has the token of @far_bot.*\/revoke/);
-    expect(screen.queryByRole('button', { name: 'Remove bot' })).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/keeps the token of @far_bot.*\/revoke/);
   });
 
   it('says to look at Telegram after a trial when a chat is linked', async () => {
@@ -111,13 +116,7 @@ describe("the device that tells when the server isn't responding", () => {
       telegram: { username: 'far_bot', refused: false, in_use: true, linked: true },
       anybody_hears: true
     });
-    expect(await screen.findByRole('status')).toHaveTextContent(/^Test message sent/);
-  });
-
-  it('offers no bot for a device that cannot write to Telegram', async () => {
-    show({ watch: watching({ can_write: false }), devices: [oracle], telegram: null, anybody_hears: true });
-    await screen.findByText('On');
-    expect(screen.queryByRole('button', { name: 'Set up Oracle bot' })).toBeNull();
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent\. Check Telegram/);
   });
 
   it('is tried, and says whether that arrived', async () => {
@@ -132,35 +131,37 @@ describe("the device that tells when the server isn't responding", () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Send test notification' }));
     expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent/);
     await userEvent.click(screen.getByRole('button', { name: 'Send test notification' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/on notifications on one of your phones or/);
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/of your browsers first/);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Oracle' }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
     expect(await within(dialog).findAllByRole('alert')).toHaveLength(1);
     await expectNoAxeViolations(dialog);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }));
-    expect(await screen.findByRole('button', { name: 'Select device' })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('button', { name: 'Set up' })).toBeInTheDocument();
     expect(sent.map((s) => s.split(' ')[0])).toEqual(['POST', 'POST', 'DELETE', 'DELETE']);
     expect(sent.at(-1)).toContain('{"current_password":"secret"}');
   });
 
   it('says when nothing would arrive', async () => {
     const { unmount } = show({ watch: watching(), devices: [], anybody_hears: false });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Turn one on above/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No channel receives/);
     unmount();
     const { unmount: next } = show({
       watch: watching({ trial: { sent: 0, of: 1, waiting: false } }),
       devices: [],
       anybody_hears: true
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Test notification not delivered/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not delivered/);
     next();
     const { unmount: last } = show({ watch: watching({ state: 'ended' }), devices: [], anybody_hears: true });
-    expect(await screen.findByText(/was blocked, removed or assigned to another user/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Off: device blocked/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send test notification' })).toBeNull();
     last();
     show({ watch: null, devices: [], anybody_hears: true });
-    expect(await screen.findByText(/No external device/)).toBeInTheDocument();
+    expect(await screen.findByText('No external device')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Add device' }));
+    expect(screen.getByText('adding')).toBeInTheDocument();
   });
 });

@@ -49,9 +49,9 @@ describe('what somebody has to see to, on the overview', () => {
       show({ ...mine, anybody_hears: false, phone_hears: false }, { servers: [] });
       expect(await screen.findByText('Alerts have no recipient')).toBeInTheDocument();
       expect(screen.queryByRole('alert')).toBeNull();
-      await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
       expect(asked).toHaveBeenCalledOnce();
-      expect(await screen.findByRole('alert')).toHaveTextContent(/the browser didn't allow them/);
+      expect(await screen.findByRole('alert')).toHaveTextContent("didn't allow them");
     } finally {
       Reflect.deleteProperty(navigator, 'serviceWorker');
     }

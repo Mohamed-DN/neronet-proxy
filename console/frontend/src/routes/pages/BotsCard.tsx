@@ -1,0 +1,367 @@
+import { useState, type ReactNode } from 'react';
+import { Ellipsis } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+import { because } from '../../services/because';
+import {
+  useAlerts,
+  useDoubleAlerts,
+  useDropWatchChat,
+  useRemoveBot,
+  useRenameBot,
+  useTryAlert,
+  useTurnOffAlerts,
+  type AlertsData,
+  type BotOf
+} from '../../services/queries/alerts';
+import { useChangeServerWatch, useServerWatch, type ServerWatch } from '../../services/queries/serverWatch';
+import {
+  Button,
+  Card,
+  CardHeader,
+  ConfirmDialog,
+  Disclosure,
+  FormField,
+  Input,
+  MENU_CONTENT,
+  MENU_ITEM,
+  Row,
+  RowList,
+  StatusBadge,
+  Switch,
+  cn,
+  isAboutPassword,
+  useToast
+} from '../../ui';
+import { BotDialog, LinkDialog, MakeDialog } from './botDialogs';
+import { FormDialog, Refusal, codeOf } from './FormDialog';
+
+type State = 'none' | 'refused' | 'unlinked' | 'failed' | 'on';
+type Open = 'make' | 'token' | 'link' | 'name' | 'remove';
+
+interface Bot {
+  of: BotOf;
+  name: string;
+  username?: string;
+  state: State;
+}
+
+/** One bot with the one step that is next, and the rest in its menu. `manage` is for who may change the bot itself. */
+function BotRow({
+  bot,
+  busy,
+  onTry,
+  onOpen,
+  onUnlink,
+  manage
+}: {
+  bot: Bot;
+  busy: boolean;
+  onTry: () => void;
+  onOpen: (what: Open) => void;
+  onUnlink: () => void;
+  manage: boolean;
+}) {
+  const { t } = useTranslation('alerts');
+  const { name, state } = bot;
+  const linked = state === 'on' || state === 'failed';
+  const about = (what: string) => ({ 'aria-label': `${what}: ${name}` });
+  const items: Array<[string, () => void]> = [
+    ...(manage ? ([[t('bots.rename'), () => onOpen('name')]] as Array<[string, () => void]>) : []),
+    ...(manage && state !== 'refused'
+      ? ([[t('bots.replace'), () => onOpen('token')]] as Array<[string, () => void]>)
+      : []),
+    ...(linked ? ([[t('bots.unlink'), onUnlink]] as Array<[string, () => void]>) : []),
+    ...(manage ? ([[t('bots.remove'), () => onOpen('remove')]] as Array<[string, () => void]>) : [])
+  ];
+  return (
+    <Row
+      title={name}
+      meta={
+        <>
+          <span className="block">{t(`bots.of.${bot.of === '/alerts' ? 'home' : 'watch'}`)}</span>
+          {bot.username && <span className="block">{`@${bot.username}`}</span>}
+        </>
+      }
+      status={
+        <StatusBadge
+          status={
+            state === 'on' ? 'ok' : state === 'none' ? 'not-measured' : state === 'refused' ? 'critical' : 'warning'
+          }
+          label={t(`bots.state.${state}`)}
+        />
+      }
+      actions={
+        <>
+          {state === 'none' && (
+            <Button variant="primary" size="sm" onClick={() => onOpen('make')} {...about(t('bots.add'))}>
+              {t('bots.add')}
+            </Button>
+          )}
+          {state === 'refused' && manage && (
+            <Button variant="primary" size="sm" onClick={() => onOpen('token')} {...about(t('bots.replace'))}>
+              {t('bots.replace')}
+            </Button>
+          )}
+          {state === 'unlinked' && (
+            <Button variant="primary" size="sm" onClick={() => onOpen('link')} {...about(t('bots.link'))}>
+              {t('bots.link')}
+            </Button>
+          )}
+          {linked && (
+            <Button variant="secondary" size="sm" loading={busy} onClick={onTry} {...about(t('bots.try'))}>
+              {t('bots.try')}
+            </Button>
+          )}
+          {state !== 'none' && items.length > 0 && (
+            <Disclosure
+              align="end"
+              triggerLabel={t('bots.more', { name })}
+              trigger={<Ellipsis aria-hidden="true" className="h-4 w-4" />}
+              triggerClassName="inline-flex h-9 w-9 items-center justify-center rounded-control text-muted hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
+              panelClassName={MENU_CONTENT}
+            >
+              {items.map(([label, act]) => (
+                <button key={label} type="button" className={cn(MENU_ITEM, 'w-full text-start')} onClick={act}>
+                  {label}
+                </button>
+              ))}
+            </Disclosure>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+function NameDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+  const { t } = useTranslation('alerts');
+  const { notify } = useToast();
+  const rename = useRenameBot(bot.of);
+  const [name, setName] = useState(bot.name);
+  const refused = codeOf(rename.error) === 'invalid_name';
+  const submit = () =>
+    rename.mutate(name.trim(), {
+      onSuccess: ({ renamed_there: there }) => {
+        if (!there) notify(t('bots.nameHere'), { tone: 'info' });
+        onClose();
+      }
+    });
+  return (
+    <FormDialog
+      title={t('bots.rename')}
+      action={t('bots.save')}
+      busy={rename.isPending}
+      ready={Boolean(name.trim())}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <FormField label={t('bots.name')} hint={t('bots.nameHint')} error={refused ? t('bots.nameWrong') : null} required>
+        <Input value={name} maxLength={64} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+      </FormField>
+      {rename.isError && !refused && <Refusal>{because(t('bots.failed'), rename.error)}</Refusal>}
+    </FormDialog>
+  );
+}
+
+const stateOf = (bot: { refused: boolean } | null | undefined, linked: boolean, failed = false): State =>
+  !bot ? 'none' : bot.refused ? 'refused' : !linked ? 'unlinked' : failed ? 'failed' : 'on';
+
+/** Whether somebody gave the device its name: until then it is called by its key. */
+const named = (device: string | null) => Boolean(device) && !/^Go-Node-/.test(device ?? '');
+
+/** The bot of the device outside, while that device can write with one. */
+const outsideOf = (data: ServerWatch | undefined): { watch: string | null; bot: ServerWatch['telegram'] } | null =>
+  data?.watch && data.watch.state !== 'ended' && data.watch.can_write
+    ? { watch: data.watch.name, bot: data.telegram }
+    : null;
+
+function Bots({
+  data,
+  watching,
+  mayManage,
+  codes
+}: {
+  data: AlertsData;
+  watching: ServerWatch | undefined;
+  mayManage: boolean;
+  codes: boolean;
+}) {
+  const { t } = useTranslation(['alerts', 'settings']);
+  const turnOff = useTurnOffAlerts();
+  const drop = useDropWatchChat();
+  const trial = useTryAlert();
+  const tryOutside = useChangeServerWatch('POST');
+  const double = useDoubleAlerts();
+  const [open, setOpen] = useState<{ what: Open; of: BotOf } | null>(null);
+  const [tried, setTried] = useState<BotOf | null>(null);
+  const [linked, setLinked] = useState<string>();
+
+  const { chat } = data;
+  const outside = outsideOf(watching);
+  const home: Bot = {
+    of: '/alerts',
+    name: data.bot?.name || t('bots.home'),
+    username: data.bot?.username,
+    state: stateOf(data.bot, Boolean(chat), Boolean(chat?.failed_at))
+  };
+  const far: Bot | null = outside && {
+    of: '/server-watch',
+    name: outside.bot?.name || (named(outside.watch) ? t('bots.ofDevice', { name: outside.watch }) : t('bots.outside')),
+    username: outside.bot?.username,
+    state: stateOf(outside.bot, Boolean(outside.bot?.linked))
+  };
+  const bots = [home, ...(far ? [far] : [])];
+  const chosen = open && bots.find((bot) => bot.of === open.of);
+  const remove = useRemoveBot(open?.of ?? '/alerts');
+
+  const clear = () => {
+    [turnOff, drop, trial, tryOutside, remove].forEach((each) => each.reset());
+    setLinked(undefined);
+    setTried(null);
+  };
+  const close = () => setOpen(null);
+  const outsideTrial = watching?.watch?.trial;
+  const outcome =
+    tried === '/server-watch'
+      ? tryOutside.isError
+        ? 'failed'
+        : outsideTrial && !outsideTrial.waiting
+          ? outsideTrial.sent
+            ? 'sent'
+            : 'failed'
+          : undefined
+      : trial.isError
+        ? 'failed'
+        : (trial.data?.outcome ?? linked);
+  const failure = turnOff.error ?? drop.error;
+
+  let dialog: ReactNode = null;
+  if (chosen && open) {
+    // From the first bot, once Telegram knows who is asking. Until then with a token, as the first one itself.
+    const canMake = chosen.of === '/server-watch' && data.bot && !data.bot.refused && chat;
+    const device = chosen.of === '/server-watch' ? (outside?.watch ?? null) : undefined;
+    if (open.what === 'make' && canMake) {
+      dialog = (
+        <MakeDialog
+          codes={codes}
+          device={device ?? null}
+          name={chosen.name}
+          maker={data.bot?.username ?? ''}
+          onByHand={() => setOpen({ what: 'token', of: chosen.of })}
+          onMade={() => setOpen({ what: 'link', of: chosen.of })}
+          onClose={close}
+        />
+      );
+    } else if (open.what === 'make' || open.what === 'token') {
+      dialog = (
+        <BotDialog codes={codes} name={chosen.name} renew={chosen.state !== 'none'} device={device} onClose={close} />
+      );
+    } else if (open.what === 'link') {
+      dialog = (
+        <LinkDialog
+          of={chosen.of}
+          onClose={(result) => {
+            setLinked(result);
+            close();
+          }}
+        />
+      );
+    } else if (open.what === 'name') dialog = <NameDialog bot={chosen} onClose={close} />;
+  }
+
+  return (
+    <div className="space-y-4 text-body text-content">
+      <RowList label={t('bots.title')} className="-mx-5">
+        {bots.map((bot) => (
+          <BotRow
+            key={bot.of}
+            bot={bot}
+            manage={mayManage}
+            busy={
+              bot.of === '/alerts'
+                ? trial.isPending
+                : tryOutside.isPending || (tried === bot.of && Boolean(outsideTrial?.waiting))
+            }
+            onOpen={(what) => {
+              clear();
+              setOpen({ what, of: bot.of });
+            }}
+            onTry={() => {
+              clear();
+              setTried(bot.of);
+              if (bot.of === '/server-watch') tryOutside.mutate();
+              else if (chat) trial.mutate(chat.id);
+            }}
+            onUnlink={() => {
+              clear();
+              if (bot.of === '/server-watch') drop.mutate();
+              else if (chat) turnOff.mutate({ id: chat.id, here: false });
+            }}
+          />
+        ))}
+      </RowList>
+      {failure && <Refusal>{because(t('bots.failed'), failure)}</Refusal>}
+      {outcome === 'sent' ? (
+        <p role="status">{t('settings:telegram.trialSent')}</p>
+      ) : (
+        outcome && <Refusal>{t('settings:telegram.trialFailed')}</Refusal>
+      )}
+      {chat && outside?.bot?.linked && (
+        <Switch
+          label={t('bots.double')}
+          hint={t('bots.doubleHint', { first: home.name, second: far?.name })}
+          checked={outside.bot.doubled === true}
+          disabled={double.isPending}
+          onCheckedChange={(on) => double.mutate(on)}
+        />
+      )}
+      {double.isError && <Refusal>{because(t('bots.failed'), double.error)}</Refusal>}
+      {dialog}
+      <ConfirmDialog
+        open={open?.what === 'remove'}
+        onOpenChange={(next) => !next && !remove.isPending && close()}
+        title={t('bots.removeTitle', { name: chosen?.name })}
+        description={
+          chosen?.of === '/server-watch'
+            ? t('settings:watch.botRevoke', { name: chosen.username })
+            : `${t('settings:telegram.removeBody')} ${t('bots.revokeHome', { name: chosen?.username })}`
+        }
+        confirmLabel={t('bots.remove')}
+        tone="danger"
+        busy={remove.isPending}
+        askPassword
+        passwordError={remove.error}
+        onConfirm={(password) => remove.mutate(password, { onSuccess: close })}
+      >
+        {remove.isError && !isAboutPassword(remove.error) && (
+          <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>
+        )}
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/** Every bot in one list, each with its name, where it belongs and whether it reaches the person at the page (ADR 0100). */
+export function BotsCard({ mayManage, codes }: { mayManage: boolean; codes: boolean }) {
+  const { t } = useTranslation(['alerts', 'settings']);
+  const { data } = useAlerts();
+  const { data: watching } = useServerWatch(mayManage);
+  // An older control plane has none.
+  if (!data?.may_turn_on || data.bot === undefined || (!data.bot && !mayManage)) return null;
+  return (
+    <Card>
+      <CardHeader
+        as="h2"
+        title={t('bots.title')}
+        hint={
+          <>
+            <span className="block">{t('settings:telegram.hint')}</span>
+            <span className="mt-1.5 block">{t('settings:telegram.privacy')}</span>
+          </>
+        }
+      />
+      <Bots data={data} watching={watching} mayManage={mayManage} codes={codes} />
+    </Card>
+  );
+}

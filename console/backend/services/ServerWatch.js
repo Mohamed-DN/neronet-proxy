@@ -4,6 +4,7 @@
  * other half is pkg/meshnode/serverwatch.go.
  */
 const crypto = require('crypto');
+const net = require('net');
 const { getPgPool, isPostgres } = require('../db/index');
 const AlertService = require('./AlertService');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
@@ -228,7 +229,35 @@ async function orderFor(node, report) {
   };
 }
 
-/** Which devices can be it, for the page: on, and not hidden. With whom each shares its way out to the Internet. */
+const HOME = new net.BlockList();
+for (const [range, bits, family] of [
+  ['10.0.0.0', 8, 'ipv4'],
+  ['172.16.0.0', 12, 'ipv4'],
+  ['192.168.0.0', 16, 'ipv4'],
+  ['127.0.0.0', 8, 'ipv4'],
+  ['fc00::', 7, 'ipv6'],
+  ['::1', 128, 'ipv6']
+]) {
+  HOME.addSubnet(range, bits, family);
+}
+
+/**
+ * Writes down whether a device is in the server's own network, as the gateway on the same machine is: its heartbeat then comes
+ * from a private address that the device itself has. Through the Internet or a proxy it never does.
+ */
+async function whereIs(node, ip, endpoints) {
+  if (!node.node_capabilities?.includes(CAPABILITY)) return;
+  const from = String(ip ?? '').replace(/^::ffff:/, '');
+  const beside =
+    net.isIP(from) !== 0 &&
+    HOME.check(from, net.isIPv4(from) ? 'ipv4' : 'ipv6') &&
+    Array.isArray(endpoints) &&
+    endpoints.some((e) => e?.ip_address === from && !e.is_stun_discovered);
+  if (beside === node.beside_server) return;
+  await getPgPool().query('UPDATE nodes SET beside_server = $1 WHERE id = $2', [beside, node.id]);
+}
+
+/** Which devices can be it, for the page: on, not hidden, and not in the server's own network. With whom each shares its way out to the Internet. */
 async function candidates(organizationId) {
   const { rows } = await getPgPool().query(
     `SELECT n.id, n.name,
@@ -238,7 +267,7 @@ async function candidates(organizationId) {
                    ORDER BY m.name LIMIT 2) AS beside
        FROM nodes n
       WHERE COALESCE(n.organization_id, 'org-default') = $1 AND $2 = ANY(n.node_capabilities) AND n.admission_hold IS NULL
-        AND NOT n.is_quarantined AND n.last_heartbeat > NOW() - INTERVAL '5 minutes' AND ${AlertService.visible}
+        AND NOT n.is_quarantined AND NOT n.beside_server AND n.last_heartbeat > NOW() - INTERVAL '5 minutes' AND ${AlertService.visible}
       ORDER BY n.name, n.id`,
     [organizationId, CAPABILITY]
   );
@@ -248,9 +277,10 @@ async function candidates(organizationId) {
 /** The bot of the watch, for the page: whether it is of use now, and whether the chat of who asks is linked. */
 async function botOf(userId) {
   const { rows } = await getPgPool().query(
-    `SELECT t.username, t.refused_at IS NOT NULL AS refused,
+    `SELECT t.username, t.name, t.refused_at IS NOT NULL AS refused,
             COALESCE(w.ended_at IS NULL AND w.node_id IS NOT NULL, FALSE) AS in_use,
-            EXISTS (SELECT 1 FROM watch_chats c WHERE c.user_id = $1 AND c.bot_id = t.bot_id) AS linked
+            EXISTS (SELECT 1 FROM watch_chats c WHERE c.user_id = $1 AND c.bot_id = t.bot_id) AS linked,
+            EXISTS (SELECT 1 FROM watch_chats c WHERE c.user_id = $1 AND c.bot_id = t.bot_id AND c.doubled) AS doubled
        FROM watch_bot t LEFT JOIN server_watch w ON w.chosen_at = t.watch_chosen_at`,
     [userId]
   );
@@ -261,9 +291,10 @@ async function view(organizationId, userId) {
   const { rows } = await getPgPool().query(
     `SELECT CASE WHEN ${AlertService.visible} THEN COALESCE(n.name, w.node_name) END AS name, w.node_id, w.chosen_at,
             w.ended_at IS NULL AND COALESCE('${TelegramBot.WATCH_CAPABILITY}' = ANY(n.node_capabilities), FALSE) AS can_write,
+            w.ended_at IS NULL AND COALESCE(n.beside_server, FALSE) AS beside_server,
             CASE WHEN w.node_id IS NULL OR w.ended_at IS NOT NULL OR NOT ${AlertService.visible} THEN 'ended'
                  WHEN COALESCE(w.heard_at, w.chosen_at) < NOW() - INTERVAL '2 minutes' THEN 'silent'
-                 WHEN w.ready THEN 'ready' ELSE 'preparing' END AS state,
+                 WHEN w.ready THEN 'ready' WHEN w.chosen_at < NOW() - INTERVAL '5 minutes' THEN 'stuck' ELSE 'preparing' END AS state,
             CASE WHEN w.trial_id IS NOT NULL THEN jsonb_build_object('sent', w.trial_sent, 'of', w.trial_of, 'waiting',
                  w.trial_sent IS NULL AND w.trial_asked_at > NOW() - INTERVAL '${TRIAL_MINUTES} minutes') END AS trial
        FROM server_watch w LEFT JOIN nodes n ON n.id = w.node_id`
@@ -297,7 +328,7 @@ async function choose(organizationId, nodeId, actor, { proof, ipAddress }) {
     const { rows } = await client.query(
       `SELECT n.id, n.name FROM nodes n
         WHERE n.id = $1 AND COALESCE(n.organization_id, 'org-default') = $2 AND $3 = ANY(n.node_capabilities)
-          AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${AlertService.visible} FOR UPDATE OF n`,
+          AND n.admission_hold IS NULL AND NOT n.is_quarantined AND NOT n.beside_server AND ${AlertService.visible} FOR UPDATE OF n`,
       [nodeId, organizationId, CAPABILITY]
     );
     if (rows.length === 0) throw refuse(409, 'cannot_watch', 'this device cannot watch the server');
@@ -373,6 +404,24 @@ async function dropChat(actor, ipAddress) {
   await auditChat(rows[0].organization_id, 'ALERTS_TURNED_OFF', actor, ipAddress, 'turned off');
 }
 
+/** Each alert of the server through both bots, or through the first alone. For the caller only. */
+async function double(on, actor, ipAddress) {
+  const { rows } = await getPgPool().query(
+    `UPDATE watch_chats c SET doubled = $2 WHERE user_id = $1
+        AND (NOT $2 OR EXISTS (SELECT 1 FROM alert_browsers b WHERE b.user_id = $1 AND b.way = 'telegram'))
+      RETURNING organization_id`,
+    [actor.id, on]
+  );
+  if (!rows[0]) throw refuse(409, 'telegram_link_first', 'your Telegram has to be linked with both bots');
+  await auditChat(
+    rows[0].organization_id,
+    on ? 'ALERTS_TURNED_ON' : 'ALERTS_TURNED_OFF',
+    actor,
+    ipAddress,
+    on ? 'doubled' : 'no longer doubles'
+  );
+}
+
 const auditChat = (organizationId, eventType, actor, ipAddress, what) =>
   logAuditEvent({
     eventType,
@@ -382,7 +431,7 @@ const auditChat = (organizationId, eventType, actor, ipAddress, what) =>
     actorUsername: actor.username,
     targetId: actor.id,
     targetType: 'user',
-    message: `${actor.username} ${what} alerts from outside on Telegram`,
+    message: `${actor.username} ${what} alerts through the bot outside on Telegram`,
     ipAddress
   });
 
@@ -436,11 +485,13 @@ function startSweeper() {
 module.exports = {
   CAPABILITY,
   answer,
+  whereIs,
   view,
   brief,
   choose,
   turnOff,
   askTrial,
+  double,
   linkChat,
   dropChat,
   stopOnPurpose,

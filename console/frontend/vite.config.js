@@ -112,8 +112,9 @@ export default defineConfig({
         // Seven letters are the fewest that Rollup takes for this many files.
         chunkFileNames: 'assets/[hash:7].js',
         // A file smaller than this goes in with another that loads beside it: each one has imports of its own and nothing to
-        // compress against. 4 kB gzip less in all, for 7 kB more on the first visit to the portal. More would cost more there.
-        experimentalMinChunkSize: 2500,
+        // compress against. 7 kB gzip less in all, for 7 kB more on the first visit to the portal and 3 kB more with the sign-in
+        // form. 4500 would put 8 kB more there.
+        experimentalMinChunkSize: 3500,
         /*
          * React and the icons, which the sign-in form needs anyway, in one file. Left
          * to Rollup each icon that two pages share became a file of its own, with its

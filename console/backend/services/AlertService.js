@@ -501,8 +501,8 @@ async function sweep({ settled: known = true } = {}) {
                             AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes')
                         OR (a.finished_at IS NULL AND a.tries - a.refused < 2
                             AND a.told_at < NOW() - INTERVAL '${CUT_OFF_MINUTES} minutes')
-                   RETURNING subject)
-     SELECT open.* FROM open JOIN told USING (subject)`,
+                   RETURNING subject, tries)
+     SELECT open.*, told.tries FROM open JOIN told USING (subject)`,
     [known, EXIT_ROLES]
   );
   if (fresh.length === 0) return 0;
@@ -549,9 +549,18 @@ async function tellAll(fresh, server, { only = null, known }) {
   const silent = off
     ? (await getPgPool().query(`SELECT * FROM (${OPEN}) open WHERE kind LIKE 'silent%'`, [true, EXIT_ROLES])).rows
     : [];
+  // Beside the alert itself, once for all that is new: whatever becomes of it, the first bot is the one that counts (ADR 0100).
+  const hints = [];
   const outcomes = await Promise.all(
     browsers.flatMap(({ on_platform, acts, ...browser }) => {
       const mine = fresh.filter((f) => concerns({ ...browser, on_platform, acts }, f));
+      if (browser.way === 'telegram' && mine.some((f) => !(f.tries > 1))) {
+        hints.push(
+          TelegramBot.hint(browser.user_id).catch((err) =>
+            logger.warn(`[ALERTS] ${browser.id} was not told a second time: ${err.message}`)
+          )
+        );
+      }
       // One message after the server was off, not one more for each thing that did not come back.
       const wasOff = off && mine.find((f) => BACK.includes(f.kind))?.kind;
       const kinds = Map.groupBy(mine, (f) =>
@@ -574,6 +583,7 @@ async function tellAll(fresh, server, { only = null, known }) {
       });
     })
   );
+  await Promise.all(hints);
   const ended = (outcome) => outcomes.filter((o) => o.outcome === outcome);
   const about = (list) => [...new Set(list.flatMap((o) => o.subjects))];
   const reached = about(ended('sent'));

@@ -89,8 +89,8 @@ function setUp({
 describe('alerts on this browser', () => {
   it('says why an account that is no member of the organization cannot turn them on', async () => {
     const { isSubscribed } = setUp({ notMember: true });
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
-    expect(await screen.findByText(/isn't part of the organization, so it would/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
+    expect(await screen.findByText(/not part of this organization/)).toBeInTheDocument();
     expect(isSubscribed()).toBe(false);
   });
 
@@ -101,28 +101,28 @@ describe('alerts on this browser', () => {
 
   it('turns them on, tries them and turns them off', async () => {
     const { sent, container, isSubscribed } = setUp();
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
-    expect(await screen.findByText('On for this device.')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
+    expect(await screen.findByText('On in this browser')).toBeInTheDocument();
     expect(sent[0]).toMatch(/^PUT \/alerts\/browser .*"keys":\{"p256dh":"k","auth":"a"\}.*"language":"en"/);
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Send test notification' }));
     expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent/);
     await userEvent.click(screen.getByRole('button', { name: /^Turn off notifications on/ }));
-    expect(await screen.findByRole('button', { name: 'Turn on for this device' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Turn on in this browser' })).toBeInTheDocument();
     await waitFor(() => expect(isSubscribed()).toBe(false));
     expect(sent.slice(1)).toEqual(['POST /alerts/browser/alr-1/trial', 'DELETE /alerts/browser/alr-1']);
   });
 
   it('says that the browser said no', async () => {
     const { sent } = setUp({ permission: 'refused' });
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("the browser didn't allow them");
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("didn't allow them");
     expect(sent).toEqual([]);
   });
 
   it('does not blame the browser, nor leave it subscribed, when the server refuses it', async () => {
     const { isSubscribed } = setUp({ refusing: true });
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for this device' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^Couldn't turn on notifications/);
     expect(isSubscribed()).toBe(false);
   });
@@ -130,7 +130,7 @@ describe('alerts on this browser', () => {
   it('says that a trial did not leave', async () => {
     setUp({ browsers: [browser('alr-1', 'Firefox', await hashOf(ENDPOINT))], outcome: 'failed' });
     await userEvent.click(await screen.findByRole('button', { name: 'Send test notification' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't send it");
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't send");
   });
 
   it('explains what is missing where it cannot work', async () => {
@@ -146,7 +146,7 @@ describe('alerts on this browser', () => {
     const phone = { ...browser('alr-2', 'Safari (iPhone)', 'other'), failed_at: '2026-12-21T10:00:00Z' };
     const { sent } = setUp({ browsers: [phone] });
     expect(await screen.findByText('Last notification not delivered')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off notifications on Safari (iPhone)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Safari (iPhone)' }));
     await waitFor(() => expect(sent).toEqual(['DELETE /alerts/browser/alr-2']));
   });
 

@@ -6,6 +6,7 @@
  * under another. The keys are the identifiers the navigation and the `chrome`
  * translations already use.
  */
+
 export const ROUTES = {
   overview: '/overview',
   /** What needs somebody now, and what did in the last days (ADR 0095). */

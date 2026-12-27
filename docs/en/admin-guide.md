@@ -870,7 +870,7 @@ first browser that turns them on, and an alert that reached nobody is tried agai
 - An alert never contains a name or an address. It travels encrypted through the maker of the
   browser (Apple, Google, Mozilla or Microsoft), who sees your server's address and when
   something was sent.
-- Signing out turns them off in that browser. "Send a trial" shows whether they arrive.
+- Signing out turns them off in that browser. "Send test notification" shows whether they arrive.
 - A phone you lost keeps getting them until you turn it off under **Other browsers**.
 - If you are no longer an administrator nothing arrives, and you find your browsers under
   **Privacy**, to turn them off.
@@ -889,12 +889,15 @@ yours.
 A server without power cannot tell you. **Alerts > Notification channels** lets one of your devices do it that
 is on in another place, for example a gateway on a small rented server ([ADR 0085](../adr/0085-told-from-outside.md)). It is off
 until whoever runs the platform chooses the device, with their password. After 5 minutes without an answer the alert comes, and
-when the server is back it says from when to when it was away. Send a trial after you chose it. A device in the same house is of no use:
-it goes off together with the server. An update announces itself and raises no alert. Before you stop the server by hand for longer,
+when the server is back it says from when to when it was away. Try it after you chose it. A device in the same house is of no use:
+it goes off together with the server. One that seems to be in the server's own network carries a warning. An update announces itself and raises no alert. Before you stop the server by hand for longer,
 run `node scripts/planned-stop.js` in the container of the backend: it is quiet for 30 minutes.
 
-This alert can come to Telegram as well ([ADR 0087](../adr/0087-telegram-from-outside.md)). Press **Set up Oracle bot** there and connect a second bot,
-not the one of the server: that device has to hold its token. Then link your chat and send a trial. If the device is stolen, sold or no longer
+This alert can come to Telegram as well ([ADR 0087](../adr/0087-telegram-from-outside.md)). It takes a second bot,
+not the one of the server: that device has to hold its token. Press **Set up** beside that bot ([ADR 0100](../adr/0100-the-bots-in-one-place.md)).
+If your own chat is linked with the first bot, NeroNet makes the second from it: confirm in Telegram, then here. For that the first bot
+needs **Bot Management Mode**, once, in the settings that @BotFather opens for it. With **Enter token** you make it by hand. Then link your chat and
+try it. **Double alert** has the second bot say too that there is an alert, without saying which. If the device is stolen, sold or no longer
 yours, write `/revoke` to @BotFather and choose that bot, and the old token is worth nothing.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page

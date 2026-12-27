@@ -1,20 +1,20 @@
+import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { ArrowLeft } from 'lucide-react';
 
 import { useAuth } from '../../context/AuthContext';
 import { effectiveRole } from '../../services/roles';
 import { PageHeader } from '../../ui';
 import { ROUTES } from '../paths';
 import { AlertsCard } from './AlertsCard';
+import { BotsCard } from './BotsCard';
 import { ServerWatchCard } from './ServerWatchCard';
-import { TelegramCard } from './TelegramCard';
 
-/** Where alerts arrive: this browser and others, Telegram, and the device that speaks when the server cannot. */
+/** Everything that decides where alerts arrive: the bots, the device outside, and the browsers of the person at the page. */
 export default function AlertsWhereRoute() {
   const { t } = useTranslation(['alerts', 'chrome']);
   const { user } = useAuth();
-  const superAdmin = effectiveRole(user) === 'super-admin';
+  const runsIt = effectiveRole(user) === 'super-admin';
   const codes = Boolean(user?.totp_enabled);
   return (
     <div className="max-w-[56rem] space-y-6">
@@ -26,9 +26,9 @@ export default function AlertsWhereRoute() {
         {t('chrome:nav.items.alerts')}
       </Link>
       <PageHeader title={t('whereTitle')} />
+      <BotsCard mayManage={runsIt} codes={codes} />
+      {runsIt && <ServerWatchCard codes={codes} />}
       <AlertsCard />
-      <TelegramCard mayManage={superAdmin} codes={codes} />
-      {superAdmin && <ServerWatchCard codes={codes} />}
     </div>
   );
 }
