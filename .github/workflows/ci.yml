@@ -576,6 +576,14 @@ jobs:
           sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_door" \
             python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door --pebble ./pebble
 
+      - name: Open a page from the Internet with a link
+        run: |
+          go build -o . ./cmd/neronet-entrance
+          PGPASSWORD=neronet_dev_password psql -h 127.0.0.1 -U neronet -d postgres -qc 'CREATE DATABASE neronet_link'
+          sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_link" \
+            python3 scripts/dev/test-link.py --node sovereign-node --neronet ./neronet --door ./neronet-door \
+              --entrance ./neronet-entrance --pebble ./pebble
+
   # On a disk that forgets what was not synced: single files, the server scripts, then all of it while it is busy.
   power-cut:
     name: power-cut
