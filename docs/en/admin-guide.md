@@ -21,6 +21,10 @@ super-admin and every organisation owner and admin sign in with a TOTP code. An 
 without an authenticator is taken through enrolment at its next sign-in, and shown its
 recovery codes once.
 
+**Settings** has two groups: *Everyday* (alerts, new devices, the gateway, the site filter, sign-in with NeroID) and
+*Advanced* (the rest). **Search** (Ctrl+K) finds every setting, also by another word for it, and each has an address of
+its own, such as `/settings#gateway`. A page with a change that is not saved says so and asks before you leave it.
+
 ## A server without a terminal
 
 `neronet-server` installs a server and looks after it ([ADR 0054](../adr/0054-a-server-without-a-terminal.md)).
@@ -285,7 +289,7 @@ platform administrator turns it on, and NeroNet works the same without it.
    address the command printed beside `issuer`.
 3. Compare the fingerprint of the key with that of `neroid-product show neronet`. If it differs, stop.
 4. Copy the secret from `/etc/neroid/neronet.secret`, then delete that file.
-5. People who have an account here connect it on **My devices**, or in **Settings**, with their password.
+5. People who have an account here connect it on **My devices**, or on **My access** under their name at the top, with their password.
    Whoever goes to the shared sign-in first is asked whether they have an account here, so nobody gets a second one by mistake.
 
 - **Who gets in.** People with one of the two NeroNet roles there: administrator of the organisation, or member. A change of
@@ -808,6 +812,9 @@ that somebody else changed yours. Whoever runs the platform hears of new owners 
 in every organisation. These come at most every ten minutes, with the number of people. A
 laptop that is switched off raises none. Turn it on in each browser where you want to be told.
 
+The page **Alerts**, after the overview, lists what waits now, since when, each with a button that leads to where it is
+dealt with, and what ended in the last 7 days.
+
 While nobody has alerts turned on, the **Overview** says so. Nothing is lost: what is still wrong is told to the
 first browser that turns them on, and an alert that reached nobody is tried again every hour.
 
@@ -847,7 +854,7 @@ yours, write `/revoke` to @BotFather and choose that bot, and the old token is w
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and
-administrators can change their own at any time under **Settings > Your password**. The other
+administrators can change their own at any time on **My access**, under their name at the top. The other
 sessions of the account end.
 
 ### How the NeroFS storage is

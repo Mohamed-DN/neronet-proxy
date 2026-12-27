@@ -21,6 +21,10 @@ piattaforma e ogni owner e admin di organizzazione accedono con un codice TOTP. 
 account senza app di autenticazione viene guidato all'attivazione al primo accesso, e
 vede i codici di recupero una volta sola.
 
+**Impostazioni** ha due gruppi: *Di ogni giorno* (avvisi, nuovi dispositivi, gateway, filtro dei siti, accesso con NeroID) e
+*Avanzate* (il resto). **Cerca** (Ctrl+K) trova ogni impostazione, anche con un'altra parola, e ognuna ha un indirizzo
+suo, per esempio `/settings#gateway`. Una pagina con una modifica non salvata lo dice e chiede prima di lasciarla.
+
 ## Un server senza terminale
 
 `neronet-server` installa un server e se ne prende cura ([ADR 0054](../adr/0054-a-server-without-a-terminal.md), in
@@ -292,7 +296,7 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
    l'indirizzo che il comando ha stampato accanto a `issuer`.
 3. Confronta l'impronta della chiave con quella di `neroid-product show neronet`. Se è diversa, fermati.
 4. Copia il segreto da `/etc/neroid/neronet.secret`, poi cancella quel file.
-5. Chi ha già un account lo collega da **I miei dispositivi**, o da **Impostazioni**, con la sua password.
+5. Chi ha già un account lo collega da **I miei dispositivi**, o da **Il mio accesso** sotto il suo nome in alto, con la sua password.
    A chi passa prima dall'accesso comune viene chiesto se ha già un account qui, così nessuno se ne ritrova due per sbaglio.
 
 - **Chi entra.** Chi ha lì uno dei due ruoli di NeroNet: amministratore dell'organizzazione, o membro. Un cambio di ruolo o
@@ -835,6 +839,9 @@ una password nuova, e quando qualcun altro cambia la tua. Chi gestisce la piatta
 gli owner e gli amministratori nuovi di ogni organizzazione. Questi avvisi arrivano al massimo ogni
 dieci minuti, con il numero delle persone. Un portatile spento non fa partire avvisi. Attivali in ogni browser in cui vuoi
 essere avvisato.
+
+La pagina **Avvisi**, dopo la panoramica, elenca che cosa aspetta adesso, da quando, ognuno con un pulsante che porta dove
+si risolve, e che cosa è finito negli ultimi 7 giorni.
 
 Finché nessuno ha attivato gli avvisi, la **Panoramica** lo dice. Non si perde niente: quello che non va ancora viene
 detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno viene ritentato ogni ora.
