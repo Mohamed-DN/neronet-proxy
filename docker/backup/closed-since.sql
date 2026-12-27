@@ -32,6 +32,13 @@ WITH ended AS (DELETE FROM service_links RETURNING 1)
 SELECT count(*) AS "links from the Internet ended: make new ones" FROM ended HAVING count(*) > 0;
 \endif
 
+SELECT to_regclass('passkeys') IS NOT NULL AS has_passkeys \gset
+\if :has_passkeys
+-- One that was removed since the backup, with a lost phone for example, would open the account again.
+WITH ended AS (DELETE FROM passkeys RETURNING 1)
+SELECT count(*) AS "passkeys removed: sign in with the password and add new ones" FROM ended HAVING count(*) > 0;
+\endif
+
 -- Whatever else was closed since the backup is open again: what to go through, and from when.
 SELECT max(created_at) AS "the backup knows nothing after" FROM audit_events;
 SELECT to_regclass('space_providers') IS NOT NULL AS has_file_servers \gset

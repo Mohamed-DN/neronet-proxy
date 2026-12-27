@@ -59,6 +59,7 @@ const ALERTS = {
       "A device can now reach your other devices. If you didn't allow this, revoke the access in NeroNet."
     ],
     connected: ['Sign-in with NeroID turned on', "If this wasn't you, disconnect NeroID from your account in NeroNet."],
+    passkey: ['New passkey added to your account', "If this wasn't you, remove it in NeroNet."],
     'keys-silent': [
       'NeroID unreachable',
       'Services stay accessible for a day after its last response, then they are blocked until NeroID responds.'
@@ -140,6 +141,7 @@ const ALERTS = {
       'Accesso con NeroID attivato',
       "Se non l'hai attivato tu, disconnetti NeroID dal tuo account in NeroNet."
     ],
+    passkey: ['Nuova passkey aggiunta al tuo account', "Se non l'hai aggiunta tu, rimuovila in NeroNet."],
     'keys-silent': [
       'NeroID non raggiungibile',
       "I servizi restano accessibili per un giorno dall'ultima risposta, poi vengono bloccati finché NeroID non risponde."

@@ -7,20 +7,28 @@ import { startSharedSignIn, useSharedOffer } from '../services/queries/sharedSig
 import { sharedCode } from '../services/sharedProblem';
 import { leaveFor, mustAskAgain, setArrival } from '../services/sharedSignIn';
 import { Button } from '../ui/Button';
+import { PasskeyButton } from './PasskeyButton';
 
 /** With these, going on as the same person would end the same way: NeroID asks who it is. */
 const ANOTHER_PERSON = ['no_access', 'address_taken', 'deleted', 'suspended', 'removed'];
 
-/** The other way in, under the form: it comes with the server's answer, and must not push the fields away. */
-export default function SharedSignInButton({
-  next,
-  problem,
-  onProblem
-}: {
+interface Props {
   next: string;
   problem: unknown;
   onProblem: (problem: unknown) => void;
-}) {
+}
+
+/** The other ways in, under the form: they come with the server's answer, and must not push the fields away. */
+export default function OtherWaysIn(props: Props) {
+  return (
+    <>
+      <PasskeyButton onProblem={props.onProblem} />
+      <SharedSignInButton {...props} />
+    </>
+  );
+}
+
+function SharedSignInButton({ next, problem, onProblem }: Props) {
   const { t } = useTranslation('signin');
   const { loading } = useAuth();
   // The page is drawn anew when the attempt to resume a session ends, so an earlier question is lost.

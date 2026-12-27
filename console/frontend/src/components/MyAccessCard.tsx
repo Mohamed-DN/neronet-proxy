@@ -12,15 +12,14 @@ import { Card, CardHeader } from '../ui/Card';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { FormField } from '../ui/FormField';
 import { Input } from '../ui/Input';
-import { OwnPasswordField } from '../ui/OwnPasswordField';
+import { OwnPasswordField, isAboutPassword } from '../ui/OwnPasswordField';
 import { useToast } from '../ui/Toast';
 import { AuthenticatorSetup } from './AuthenticatorSetup';
+import { Passkeys } from './Passkeys';
 import { PasswordForm } from './PasswordNote';
 import { WithHint } from '../ui/Hint';
 
 const codeOf = (error: unknown) => (error as { code?: string | null } | null)?.code ?? '';
-const aboutPassword = (error: unknown) =>
-  /^(own_password_|sign_in_again)/.test(codeOf(error)) || (error as { status?: number } | null)?.status === 429;
 
 /** Connects a code app, or a new one in place of the old: first who one is, then the new app shows that it works. */
 function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boolean) => void }) {
@@ -112,7 +111,7 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
           )}
         </>
       )}
-      {failed !== null && !wrongCode && !(aboutPassword(failed) && !setup) && (
+      {failed !== null && !wrongCode && !(isAboutPassword(failed) && !setup) && (
         <p role="alert" className="text-body text-danger">
           {because(t('app.failed'), failed)}
         </p>
@@ -134,7 +133,7 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
   );
 }
 
-/** How whoever is signed in comes in: their password, their code app, and leaving every place at once. */
+/** How whoever is signed in comes in: their password, their authenticator app, their passkeys, and leaving every place at once. */
 export default function MyAccessCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation(['access', 'ui']);
   const { user, refreshUser, logout } = useAuth();
@@ -143,6 +142,7 @@ export default function MyAccessCard({ className }: { className?: string }) {
   const leave = useRevokeUserSessions();
   const [open, setOpen] = useState<'password' | 'app' | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [changed, setChanged] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   if (!user) return null;
 
@@ -167,7 +167,12 @@ export default function MyAccessCard({ className }: { className?: string }) {
           {open === 'password' ? (
             <div className="w-full space-y-3">
               <p className="text-body text-muted">{t('password.body')}</p>
-              <PasswordForm onDone={end} />
+              <PasswordForm
+                onDone={() => {
+                  end();
+                  setChanged(true);
+                }}
+              />
               <Button variant="ghost" onClick={end}>
                 {t('ui:dialog.cancel')}
               </Button>
@@ -206,6 +211,8 @@ export default function MyAccessCard({ className }: { className?: string }) {
           <Button onClick={() => setOpen('app')}>{t(enrolled ? 'app.change' : 'app.turnOn')}</Button>
         )}
       </div>
+
+      <Passkeys changed={changed} />
 
       <div className={row}>
         <div className="min-w-0 max-w-[48ch]">

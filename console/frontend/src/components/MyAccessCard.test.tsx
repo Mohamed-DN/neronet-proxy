@@ -17,6 +17,7 @@ vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }));
 const ENROLMENT = { secret: 'ABC234', qrDataUrl: 'data:,', otpauthUri: '', recoveryCodes: ['one-1', 'two-2'] };
 let answers: Array<{ status: number; body: unknown }>;
 let hasPassword: boolean;
+let passkeys: unknown[];
 let sent: Array<[string, unknown]>;
 
 beforeEach(() => {
@@ -25,12 +26,14 @@ beforeEach(() => {
   auth.logout.mockClear();
   answers = [];
   hasPassword = true;
+  passkeys = [];
   sent = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const json = (body: unknown, status = 200) =>
         new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+      if (/\/passkeys/.test(url)) return json({ passkeys, code_needed: false, not_now: null });
       if (!init?.method || init.method === 'GET') return json({ available: false, has_password: hasPassword });
       sent.push([String(url).replace(/^.*\/api/, ''), JSON.parse(String(init.body ?? 'null'))]);
       const next = answers.shift() ?? { status: 200, body: {} };
@@ -113,6 +116,22 @@ describe('one’s own access', () => {
     hasPassword = false;
     show();
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument());
+  });
+
+  it('shows the passkeys that stay after a new password, and says that they stay after leaving every place', async () => {
+    passkeys = [{ id: 'pk', name: 'Phone', host: 'localhost', created_at: '2026-01-02T10:00:00Z', last_used_at: null }];
+    show();
+    await press('Change password');
+    const type = (label: RegExp, text: string) =>
+      userEvent.type(screen.getByLabelText(label, { selector: 'input, textarea, select' }), text);
+    await type(/Your current password/, 'mine');
+    await type(/New password/, 'a-new-password');
+    expect(screen.queryByText(/still work for your account/)).not.toBeInTheDocument();
+    await press('Change my password');
+    expect(await screen.findByText(/still work for your account/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove: Phone' })).toBeInTheDocument();
+    await press('Sign out of all sessions');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Your password and passkeys still work.');
   });
 
   it('leaves every place, this one too, after asking', async () => {

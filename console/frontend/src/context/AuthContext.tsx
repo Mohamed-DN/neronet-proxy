@@ -16,6 +16,7 @@ import {
   rememberRole,
   signIn,
   signInFromShared,
+  signInWithPasskey,
   signOut,
   type ConsoleUser
 } from '../services/session';
@@ -43,6 +44,7 @@ export interface AuthValue {
   login: (username: string, password: string) => Promise<ConsoleUser>;
   /** With what the browser brought back from the shared sign-in. Throws as login does. */
   loginFromShared: (code: string, state: string) => Promise<ConsoleUser>;
+  loginWithPasskey: () => Promise<ConsoleUser>;
   completeMfaSignIn: (mfaToken: string, proof: { code: string } | { recovery_code: string }) => Promise<ConsoleUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -219,6 +221,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       login: (username, password) => admit(() => signIn(username, password)),
       loginFromShared: (code, state) => admit(() => signInFromShared(code, state)),
+      loginWithPasskey: () => admit(signInWithPasskey),
       completeMfaSignIn: (mfaToken, proof) => admit(() => completeMfa(mfaToken, proof)),
       async logout() {
         admissionTicket.current++;

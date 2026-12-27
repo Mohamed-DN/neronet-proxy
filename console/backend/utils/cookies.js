@@ -10,13 +10,15 @@ function isCookieSecure(req) {
 }
 
 const OIDC_COOKIE = 'neronet_oidc';
+const PASSKEY_COOKIE = 'neronet_passkey';
+const NEW_PASSKEY_COOKIE = 'neronet_new_passkey';
 
 /**
  * The cookies that have the same name for everybody. A page at a neighbouring name of the domain could set one of them for
  * us with `Domain=`, and sign somebody in as another person. With this prefix a browser takes a cookie only from the host
  * itself. The credentials of the console carry their own unguessable names (utils/browserCredentials.js).
  */
-const FIXED = ['token', 'refreshToken', OIDC_COOKIE];
+const FIXED = ['token', 'refreshToken', OIDC_COOKIE, PASSKEY_COOKIE, NEW_PASSKEY_COOKIE];
 const nameOf = (req, name) => (isCookieSecure(req) ? `__Host-${name}` : name);
 
 function parseCookies(req) {
@@ -66,19 +68,26 @@ function clearAuthCookies(req, res) {
   for (const name of ['token', 'refreshToken']) res.clearCookie(nameOf(req, name), optionsOf(req));
 }
 
-/** Ties a sign-in at an identity provider to the browser that started it. */
-function setOidcCookie(req, res, pending, maxAge) {
-  res.cookie(nameOf(req, OIDC_COOKIE), pending, { ...optionsOf(req), maxAge });
-}
-
-function takeOidcCookie(req, res) {
-  res.clearCookie(nameOf(req, OIDC_COOKIE), optionsOf(req));
-  return parseCookies(req)[OIDC_COOKIE] || null;
-}
+/** Ties something that takes two requests to the browser that started it. Taking it ends it. */
+const pendingCookie = (name) => [
+  (req, res, pending, maxAge) => res.cookie(nameOf(req, name), pending, { ...optionsOf(req), maxAge }),
+  (req, res) => {
+    res.clearCookie(nameOf(req, name), optionsOf(req));
+    return parseCookies(req)[name] || null;
+  }
+];
+// A sign-in at an identity provider, the question a passkey answers, and the one that makes a new one.
+const [setOidcCookie, takeOidcCookie] = pendingCookie(OIDC_COOKIE);
+const [setPasskeyCookie, takePasskeyCookie] = pendingCookie(PASSKEY_COOKIE);
+const [setNewPasskeyCookie, takeNewPasskeyCookie] = pendingCookie(NEW_PASSKEY_COOKIE);
 
 module.exports = {
   setOidcCookie,
   takeOidcCookie,
+  setPasskeyCookie,
+  takePasskeyCookie,
+  setNewPasskeyCookie,
+  takeNewPasskeyCookie,
   isCookieSecure,
   parseCookies,
   cookieParser,

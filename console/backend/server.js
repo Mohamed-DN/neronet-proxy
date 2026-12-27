@@ -25,6 +25,7 @@ const metricsRoutes = require('./routes/metrics');
 const requestMetrics = require('./middleware/requestMetrics');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
+const passkeyRoutes = require('./routes/passkeys');
 const browserSessionRoutes = require('./routes/browserSessions');
 const usersRoutes = require('./routes/users');
 const nodesRoutes = require('./routes/nodes');
@@ -127,6 +128,8 @@ function createApp() {
 
   app.use('/api', healthRoutes);
   app.use('/api/auth/browser', browserSessionRoutes);
+  app.use('/api/auth/passkeys', passkeyRoutes.signIn);
+  app.use('/api/passkeys', passkeyRoutes.own);
   app.use('/api/auth', authRoutes);
   app.use('/api/shared-sign-in', sharedSignInRoutes);
   app.use('/api/users', usersRoutes);

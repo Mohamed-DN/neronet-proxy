@@ -24,6 +24,7 @@ function authFor(role: string): AuthValue {
     switchRole: () => {},
     login: async () => user,
     loginFromShared: async () => user,
+    loginWithPasskey: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}

@@ -23,6 +23,8 @@ const EXPIRED = [
   `DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL '${SESSION_DAYS} days'`,
   `DELETE FROM console_browser_contexts WHERE expires_at < NOW() - INTERVAL '${SESSION_DAYS} days'`,
   `DELETE FROM console_mfa_challenges WHERE expires_at < NOW() - INTERVAL '${SESSION_DAYS} days'`,
+  // An hour more, for a database whose clock is ahead of the server's: until then the same answer could come again.
+  "DELETE FROM passkey_questions_used WHERE expires_at < NOW() - INTERVAL '1 hour'",
   `DELETE FROM access_token_revocations WHERE expires_at < NOW() - INTERVAL '${SESSION_DAYS} days'`,
   `DELETE FROM probe_requests WHERE expires_at < NOW() - INTERVAL '${SESSION_DAYS} days'`,
   // An invitation holds an e-mail address.

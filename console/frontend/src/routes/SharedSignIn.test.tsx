@@ -235,8 +235,76 @@ describe('the button on the sign-in page', () => {
     const button = await neroId();
     await userEvent.type(screen.getByLabelText('Username or e-mail'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'right{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent('your account signs in with NeroID only');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your account signs in with NeroID only');
     expect(button).toHaveFocus();
+  });
+});
+
+describe('signing in with a passkey', () => {
+  const OFFER = '/auth/passkeys/offer?host=localhost';
+  const get = vi.fn();
+  const button = () => screen.findByRole('button', { name: 'Sign in with a passkey' });
+
+  beforeEach(() => {
+    answers[OFFER] = { body: { offered: true } };
+    answers['/auth/passkeys/sign-in/start'] = { body: { challenge: 'AQI', rpId: 'localhost' } };
+    answers['/auth/passkeys/sign-in'] = { body: { token: 'session', user: USER } };
+    get.mockReset().mockResolvedValue({
+      id: 'key',
+      type: 'public-key',
+      response: { signature: new Uint8Array([1]).buffer, userHandle: null }
+    });
+    vi.stubGlobal('PublicKeyCredential', class {});
+    Object.defineProperty(navigator, 'credentials', { value: { get }, configurable: true });
+  });
+
+  it('asks for no name and opens the page that was wanted', async () => {
+    const { container } = open(`${LOGIN_PATH}?next=${encodeURIComponent(ROUTES.me)}`);
+    await button();
+    await expectNoAxeViolations(container);
+    await userEvent.click(await button());
+    await waitFor(() => expect(router.location.pathname).toBe(ROUTES.me));
+    expect(readAccessToken()).toBe('session');
+    expect([...get.mock.calls[0]![0].publicKey.challenge]).toEqual([1, 2]);
+    expect(bodies('/auth/passkeys/sign-in')).toEqual([
+      { response: { id: 'key', rawId: 'key', type: 'public-key', response: { signature: 'AQ' } } }
+    ]);
+  });
+
+  it('is there only when the server offers it and the browser can', async () => {
+    answers[OFFER] = { body: { offered: false } };
+    const { unmount } = open(LOGIN_PATH);
+    await neroId();
+    expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull();
+    unmount();
+    answers[OFFER] = { body: { offered: true } };
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+    sent = [];
+    open(LOGIN_PATH);
+    await neroId();
+    expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull();
+    expect(bodies(OFFER)).toEqual([]);
+  });
+
+  it('says nothing when the person closes the window, and what to do when it is refused', async () => {
+    open(LOGIN_PATH);
+    get.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    await userEvent.click(await button());
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    await waitFor(async () => expect(await button()).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+    for (const [status, code, words] of [
+      [401, 'passkey_unknown', "This passkey isn't linked to an account here"],
+      [401, 'passkey_copied', 'may have been copied'],
+      [403, 'suspended', 'is blocked'],
+      [403, 'use_shared_sign_in', 'Your account signs in with NeroID only'],
+      [500, null, "Couldn't sign in."]
+    ] as const) {
+      answers['/auth/passkeys/sign-in'] = { status, body: { error: 'no', code } };
+      await userEvent.click(await button());
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(readAccessToken()).toBeNull();
+    }
   });
 });
 

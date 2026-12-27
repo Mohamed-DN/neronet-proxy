@@ -292,6 +292,18 @@ Tutte le sessioni della persona finiscono. La password da sola apre soltanto il 
 l'app non è obbligatoria. La persona legge chi l'ha fatto e quando, e per un giorno non conta come seconda persona per
 cancellare un'organizzazione ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md), in inglese).
 
+### Passkey
+
+In **Il mio account > Passkey** ogni utente aggiunge una passkey: conferma con la password (e con un codice di verifica, se
+l'account ne ha bisogno), poi con l'impronta, il volto o il PIN del dispositivo. Da quel momento nella pagina di accesso c'è **Accedi con passkey**,
+che apre la sessione ordinaria senza nome, password né codice ([ADR 0099](../adr/0099-sign-in-with-a-passkey.md), in inglese).
+
+- **Che cosa serve.** La console aperta con il suo nome, in https, e quell'indirizzo in `CORS_ORIGIN`. A un indirizzo fatto di numeri le
+  passkey non ci sono, e quella creata con un nome non vale con un altro: se cambi il nome della console vanno aggiunte di nuovo.
+- **Che cosa le fa finire.** Rimuoverle; una password nuova impostata da un amministratore o sul server; rimuovere l'app di
+  autenticazione. Cambiare la propria password no: la pagina mostra quelle che restano.
+- **«La passkey potrebbe essere stata copiata»** nel registro: quell'accesso è stato rifiutato. Fai rimuovere la passkey e aggiungerne una nuova.
+
 ### Un solo accesso per tutti i prodotti Nero
 
 NeroNet può far entrare le persone con NeroID, l'accesso comune ([ADR 0069](../adr/0069-shared-sign-in.md), in inglese). È

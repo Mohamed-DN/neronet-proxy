@@ -285,6 +285,18 @@ Every session of the person ends. The password alone then opens nothing but the 
 not mandatory. The person reads who did it and when, and for a day does not count as the second person for erasing an
 organisation ([ADR 0074](../adr/0074-a-lost-phone-and-a-block.md)).
 
+### Passkeys
+
+Under **My account > Passkey** users add a passkey: they confirm with their password (and a verification code,
+where the account needs one), then with the fingerprint, face or PIN of the device. From then on **Sign in with a passkey** is on the sign-in
+page and opens the ordinary session without a name, a password or a code ([ADR 0099](../adr/0099-sign-in-with-a-passkey.md)).
+
+- **What it needs.** The console opened by its name, over https, and that address in `CORS_ORIGIN`. At an address of numbers there
+  are no passkeys, and one made at one name works at no other: whoever changes the name of the console adds them anew.
+- **What ends them.** Removing one; a new password set by an administrator or on the server; taking the authenticator app
+  away. Changing one's own password does not: the page shows those that stay.
+- **"The passkey may have been copied"** in the log: that sign-in was refused. Have the person remove the passkey and add a new one.
+
 ### One sign-in for all Nero products
 
 NeroNet can let people in through NeroID, the shared sign-in ([ADR 0069](../adr/0069-shared-sign-in.md)). It is off until a

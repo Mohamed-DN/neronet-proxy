@@ -27,6 +27,7 @@ function authAs(role: string, orgRole: string | null): AuthValue {
     switchRole: () => {},
     login: async () => user,
     loginFromShared: async () => user,
+    loginWithPasskey: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}

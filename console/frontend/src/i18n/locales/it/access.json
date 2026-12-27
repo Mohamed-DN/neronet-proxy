@@ -35,7 +35,7 @@
     "title": "Sessioni attive",
     "body": "Usalo se hai lasciato NeroNet aperto da qualche parte, o hai perso il telefono.",
     "confirmTitle": "Disconnettere tutte le sessioni?",
-    "confirmBody": "Esci da ogni browser e da ogni app, anche da qui. I dispositivi connessi con WireGuard restano nella rete: si rimuovono da \"I miei dispositivi\".",
+    "confirmBody": "Esci da ogni browser e da ogni app, anche da qui. I dispositivi connessi con WireGuard restano nella rete: si rimuovono da \"I miei dispositivi\". La password e le passkey restano valide.",
     "failed": "La sessione è ancora attiva.",
     "button": "Disconnetti tutte le sessioni"
   },

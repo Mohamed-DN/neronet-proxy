@@ -192,6 +192,7 @@ describe('A route that asks again for the own password answers both ordinary ses
     ['post', '/api/spaces/providers', { name: 'Files', host: 'files.example.test', max_gib: 10 }, { status: 201 }],
     ['patch', '/api/spaces/providers/no-such', { host: 'files.example.test' }],
     ['post', '/api/spaces/providers/no-such/token', {}],
+    ['post', '/api/passkeys/start', {}],
     ['post', `${shared}/account/connect`, {}],
     ['post', `${shared}/account/disconnect`, {}],
     ['put', `${shared}/connection`, {}],
@@ -268,6 +269,38 @@ describe('A route that asks again for the own password answers both ordinary ses
       assert.deepEqual(answers[1], answers[0]);
     });
   }
+
+  it('leaves the passkeys as they are, whichever password confirmed a change of them', async () => {
+    const changes = [
+      ['post', () => '/api/auth/setup-passwords', { pwd_standard: 'chosen-Word-1' }],
+      ['post', () => '/api/auth/setup-passwords', { pwd_stealth: 'chosen-Word-1' }],
+      ['post', () => '/api/auth/setup-passwords', { remove: ['pwd_stealth'] }],
+      ['put', (w) => `/api/users/${w.id}`, { password: 'chosen-Word-1' }]
+    ];
+    for (const [method, address, body] of changes) {
+      const answers = [];
+      for (const password of [OWN, DURESS]) {
+        const who = await home();
+        await query(
+          `INSERT INTO passkeys (id, user_id, credential_id, handle, public_key, host, name)
+           VALUES (gen_random_uuid(), $1, 'key-' || $1::text, 'h', 'k', 'localhost', 'Phone')`,
+          [who.id]
+        );
+        const token = await signIn(who, password);
+        const list = () => request(app).get('/api/passkeys?host=localhost').set('Authorization', `Bearer ${token}`);
+        const seen = (await list()).body;
+        const res = await send(token, method, address(who), { ...body, current_password: password });
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+        assert.deepEqual((await list()).body, seen);
+        assert.deepEqual(
+          seen.passkeys.map(({ name }) => name),
+          ['Phone']
+        );
+        answers.push({ change: shape(res.body), list: shape(seen) });
+      }
+      assert.deepEqual(answers[1], answers[0], `${method} ${JSON.stringify(body)}`);
+    }
+  });
 
   it('knows every route that asks for it', () => {
     const routes = guardedRoutes();

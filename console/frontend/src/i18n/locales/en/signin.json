@@ -4,7 +4,7 @@
   "buttonNew": "Create a new account",
   "leaving": "Opening NeroID",
   "returning": "Signing you in. One moment.",
-  "failed": "Couldn't sign in with NeroID.",
+  "failed": "Couldn't sign in.",
   "problem": {
     "first_time": "This is your first sign-in from NeroID. If you already have a NeroNet account, sign in with your username and password, then connect NeroID under My devices.",
     "no_access": "NeroID recognizes you, but you don't have a role in NeroNet yet. Ask whoever runs NeroID for one, then try again.",
@@ -19,7 +19,7 @@
     "try_again": "NeroID didn't confirm the sign-in. Try again. If it keeps happening, tell whoever runs the server.",
     "not_enabled": "Sign-in with NeroID is off. Use your password, or ask an administrator.",
     "refused_there": "NeroID stopped the sign-in. Try again. If it keeps happening, tell whoever runs NeroID.",
-    "use_shared_sign_in": "The password is right, but your account signs in with NeroID only. Use the button below.",
+    "use_shared_sign_in": "Your account signs in with NeroID only. Use the button below.",
     "blocked_there": "NeroID revoked access for this account. Ask an administrator.",
     "provider_session_over": "Your NeroID session has ended. Sign in again.",
     "provider_unreachable": "NeroNet hasn't been able to reach NeroID for 15 minutes, so it signed you out. Try again shortly.",
@@ -36,7 +36,10 @@
     "no_usable_key": "NeroID answered, but without a key that NeroNet can use. Check the address.",
     "already_set_up": "There's already another connection. Remove it before you make a new one.",
     "other_provider": "The organization already has its own single sign-on. Remove it first: anyone who signs in through it would be locked out.",
-    "people_without_password": "In the meantime a user was left with no other way to sign in. Close and reopen this window to see how many users."
+    "people_without_password": "In the meantime a user was left with no other way to sign in. Close and reopen this window to see how many users.",
+    "passkey_unknown": "This passkey isn't linked to an account here. Sign in with your password.",
+    "passkey_copied": "This passkey may have been copied. Sign in with your password and remove it.",
+    "passkey_question_over": "More than 5 minutes have passed. Try again."
   },
   "account": {
     "title": "Your account and NeroID",
@@ -177,5 +180,26 @@
     "weak": "Choose a password of at least 8 characters, and not a very long one.",
     "failed": "The account is still connected to NeroID.",
     "done": "Done: {{name}} now signs in with the NeroNet password."
+  },
+  "passkey": {
+    "title": "Passkey",
+    "what": "Sign in with your device's fingerprint, face or PIN, without a password or verification code. Don't add one if somebody could force you to use it.",
+    "add": "Add passkey",
+    "name": "Name",
+    "added": "Added {{date}}",
+    "used": "Last used {{date}}",
+    "remove": "Remove",
+    "removeTitle": "Remove \"{{name}}\"?",
+    "removeBody": "Sessions opened with it end, except this one.",
+    "kept": "These passkeys still work for your account. Remove any you don't recognize.",
+    "why": {
+      "use_shared_sign_in": "Your account signs in with NeroID only.",
+      "own_password_first": "Choose your own password first.",
+      "authenticator_first": "Set up the authenticator app first.",
+      "passkey_not_here": "Passkeys need an up-to-date browser and NeroNet opened by name, with https.",
+      "passkeys_full": "You have 10. Remove one to add another.",
+      "InvalidStateError": "This device already has a passkey for your account."
+    },
+    "signIn": "Sign in with a passkey"
   }
 }

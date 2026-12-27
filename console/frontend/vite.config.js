@@ -89,10 +89,11 @@ export default defineConfig({
     target: ['chrome94', 'edge94', 'firefox93', 'safari15'],
     // Two passes of terser send 9 kB gzip less than esbuild's minifier, for a build some seconds longer.
     minify: 'terser',
+    // A function that is only called is not copied to where it is called (inline: 1): 0.6 kB gzip less in all.
     terserOptions: {
       module: true,
       ecma: 2021,
-      compress: { passes: 2 },
+      compress: { passes: 2, inline: 1 },
       // Vite asks by default for the workarounds of Safari 10, older than any browser in the target.
       mangle: { safari10: false },
       format: { comments: false }
@@ -112,9 +113,9 @@ export default defineConfig({
         // Seven letters are the fewest that Rollup takes for this many files.
         chunkFileNames: 'assets/[hash:7].js',
         // A file smaller than this goes in with another that loads beside it: each one has imports of its own and nothing to
-        // compress against. 7 kB gzip less in all, for 7 kB more on the first visit to the portal and 3 kB more with the sign-in
-        // form. 4500 would put 8 kB more there.
-        experimentalMinChunkSize: 3500,
+        // compress against. 9 kB gzip less in all, for 8 kB more on the first visit to the portal and 6 kB more with the sign-in
+        // form.
+        experimentalMinChunkSize: 4000,
         /*
          * React and the icons, which the sign-in form needs anyway, in one file. Left
          * to Rollup each icon that two pages share became a file of its own, with its

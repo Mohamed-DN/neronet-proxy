@@ -13,8 +13,8 @@ import { LoginBrandMap } from './LoginBrandMap';
 import { NEXT_PARAM, ROUTES, safeNextPath } from './paths';
 import { ServerAway } from './RequireAuth';
 
-// The words of the shared sign-in are not needed to draw the page, so the form does not wait for them.
-const SharedSignInButton = lazy(() => import('./SharedSignInButton'));
+// The words of the other ways in are not needed to draw the page, so the form does not wait for them.
+const OtherWaysIn = lazy(() => import('./SharedSignInButton'));
 const SharedProblem = lazy(() => import('./SharedProblem'));
 
 const INPUT_CLASS =
@@ -77,7 +77,7 @@ export default function LoginRoute() {
   // Set once the password is accepted and the account needs a TOTP code. With
   // `enrolment`, the account has no authenticator yet and enrols one here.
   const [mfa, setMfa] = useState<MfaStep | null>(() => readArrival().mfa ?? null);
-  // Why the shared sign-in did not go, or is needed instead of the password.
+  // Why the shared sign-in or a passkey did not go, or is needed instead of the password.
   const [problem, setProblem] = useState<unknown>(() => readArrival().problem);
   const [code, setCode] = useState('');
   const [useRecovery, setUseRecovery] = useState(false);
@@ -323,7 +323,7 @@ export default function LoginRoute() {
                 {t('login.submit')}
               </Button>
               <Suspense fallback={null}>
-                <SharedSignInButton next={`${next}${location.hash}`} problem={problem} onProblem={setProblem} />
+                <OtherWaysIn next={`${next}${location.hash}`} problem={problem} onProblem={setProblem} />
               </Suspense>
             </form>
           )}

@@ -28,7 +28,8 @@ sql "CREATE TABLE users (id text, username text, scheduled_deletion_at timestamp
     heartbeat_interval_seconds int, updated_at timestamptz, webhook_url text);
   CREATE TABLE audit_events (created_at timestamptz);
   CREATE TABLE node_credentials (id text); CREATE TABLE audit_checkpoints (id text);
-  CREATE TABLE preauth_keys (id text, revoked_at timestamptz, expires_at timestamptz, max_uses int, used_count int)"
+  CREATE TABLE preauth_keys (id text, revoked_at timestamptz, expires_at timestamptz, max_uses int, used_count int);
+  CREATE TABLE passkeys (id text); INSERT INTO passkeys VALUES ('removed since')"
 
 mkdir "$work/data" "$work/bin" "$work/cache"
 echo 'key of the backup' >"$work/data/control_plane_x25519.key"
@@ -72,6 +73,7 @@ restore() { # what to cut at, options
 word() { cat "$work/data/closed" 2>/dev/null || echo open; }
 restored() {
   [ "$(sql 'SELECT id FROM nodes')" = 'of the backup' ] || fail "$1: the database is not that of the backup"
+  [ "$(sql 'SELECT count(*) FROM passkeys')" = 0 ] || fail "$1: a passkey of the backup still opens an account"
   [ "$(sql 'SELECT epoch > 7 FROM mesh_epochs')" = t ] || fail "$1: the last step did not run"
   [ "$(cat "$work/data/control_plane_x25519.key")" = 'key of the backup' ] || fail "$1: the key is not that of the backup"
   [ "$(word)" = open ] || fail "$1: the server stays $(word)"

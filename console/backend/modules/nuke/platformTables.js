@@ -30,6 +30,8 @@ const ERASED = [
   'console_browser_issuances',
   'console_browser_contexts',
   'console_sessions',
+  'passkeys',
+  'passkey_questions_used',
   'decoy_touches',
   'decoy_expected',
   'decoys',

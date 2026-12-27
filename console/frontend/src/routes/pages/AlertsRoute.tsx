@@ -38,6 +38,7 @@ const HELP: Record<string, [string, Help]> = {
   administrator: [ROUTES.users, 'look'],
   password: [ROUTES.account, 'look'],
   connected: [ROUTES.account, 'look'],
+  passkey: [ROUTES.account, 'look'],
   'own-device': [ROUTES.me, 'look']
 };
 

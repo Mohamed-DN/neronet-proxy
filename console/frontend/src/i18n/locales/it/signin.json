@@ -4,7 +4,7 @@
   "buttonNew": "Crea nuovo account",
   "leaving": "Apro NeroID",
   "returning": "Accesso in corso. Un momento.",
-  "failed": "Accesso con NeroID non riuscito.",
+  "failed": "Accesso non riuscito.",
   "problem": {
     "first_time": "È il tuo primo accesso da NeroID. Se hai già un account in NeroNet, accedi con nome utente e password, poi connetti NeroID in «I miei dispositivi».",
     "no_access": "NeroID ti riconosce, ma non hai ancora un ruolo in NeroNet. Chiedilo a chi gestisce NeroID, poi riprova.",
@@ -19,7 +19,7 @@
     "try_again": "NeroID non ha confermato l'accesso. Riprova. Se continua, avvisa chi gestisce il server.",
     "not_enabled": "L'accesso con NeroID è disattivato. Accedi con la password, o chiedi a un amministratore.",
     "refused_there": "NeroID ha interrotto l'accesso. Riprova. Se continua, avvisa chi gestisce NeroID.",
-    "use_shared_sign_in": "La password è giusta, ma il tuo account accede solo con NeroID. Usa il pulsante qui sotto.",
+    "use_shared_sign_in": "Il tuo account accede solo con NeroID. Usa il pulsante qui sotto.",
     "blocked_there": "NeroID ha revocato l'accesso a questo account. Chiedi a un amministratore.",
     "provider_session_over": "La sessione con NeroID è scaduta. Accedi di nuovo.",
     "provider_unreachable": "NeroNet non riesce a raggiungere NeroID da 15 minuti, quindi ti ha disconnesso. Riprova tra poco.",
@@ -36,7 +36,10 @@
     "no_usable_key": "NeroID ha risposto, ma senza una chiave che NeroNet possa usare. Controlla l'indirizzo.",
     "already_set_up": "C’è già un'altra connessione. Rimuovila prima di crearne una nuova.",
     "other_provider": "L'organizzazione ha già il suo Single Sign-On. Rimuovilo prima: chi accede da lì resterebbe fuori.",
-    "people_without_password": "Nel frattempo un utente è rimasto senza un altro modo di accedere. Chiudi e riapri questa finestra per vedere quanti utenti."
+    "people_without_password": "Nel frattempo un utente è rimasto senza un altro modo di accedere. Chiudi e riapri questa finestra per vedere quanti utenti.",
+    "passkey_unknown": "Questa passkey non è associata a un account qui. Accedi con la password.",
+    "passkey_copied": "Questa passkey potrebbe essere stata copiata. Accedi con la password e rimuovila.",
+    "passkey_question_over": "Sono passati più di 5 minuti. Riprova."
   },
   "account": {
     "title": "Il tuo account e NeroID",
@@ -177,5 +180,26 @@
     "weak": "Scegli una password di almeno 8 caratteri, e non lunghissima.",
     "failed": "L'account è ancora connesso a NeroID.",
     "done": "Fatto: {{name}} ora accede con la password di NeroNet."
+  },
+  "passkey": {
+    "title": "Passkey",
+    "what": "Accedi con l'impronta, il volto o il PIN del dispositivo, senza password né codice di verifica. Non aggiungerla se qualcuno potrebbe costringerti a usarla.",
+    "add": "Aggiungi passkey",
+    "name": "Nome",
+    "added": "Aggiunta il {{date}}",
+    "used": "Ultimo uso il {{date}}",
+    "remove": "Rimuovi",
+    "removeTitle": "Rimuovere «{{name}}»?",
+    "removeBody": "Le sessioni aperte con questa passkey terminano, tranne questa.",
+    "kept": "Queste passkey sono ancora valide per il tuo account. Rimuovi quelle che non riconosci.",
+    "why": {
+      "use_shared_sign_in": "Il tuo account accede solo con NeroID.",
+      "own_password_first": "Prima scegli una tua password.",
+      "authenticator_first": "Prima configura l'app di autenticazione.",
+      "passkey_not_here": "Per le passkey servono un browser aggiornato e NeroNet aperto con il suo nome, in https.",
+      "passkeys_full": "Ne hai 10. Rimuovine una per aggiungerne un'altra.",
+      "InvalidStateError": "Questo dispositivo ha già una passkey per il tuo account."
+    },
+    "signIn": "Accedi con passkey"
   }
 }

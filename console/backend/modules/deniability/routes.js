@@ -10,7 +10,7 @@ const { matches } = require('../../utils/passwordMatch');
 const { retryDeadlock } = require('../../utils/retryDeadlock');
 const { NONE, sightOf } = require('../../services/HiddenGroups');
 const EnrollmentService = require('../../services/EnrollmentService');
-const { revokeUserSessionsWithClient } = require('../../services/ConsoleSessionService');
+const { keepPasskeys, revokeUserSessionsWithClient } = require('../../services/ConsoleSessionService');
 
 // Request field -> column, in the order sign-in tries them.
 const TIERS = [
@@ -109,6 +109,8 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
           'SELECT hidden_place, hidden_place_since::text AS since FROM users WHERE id = $1 FOR UPDATE',
           [req.user.id]
         );
+        // Whichever password confirmed it: the passkeys must not tell the two apart.
+        await keepPasskeys(client, req.user.id);
         await client.query(
           `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${queryArgs.length}`,
           queryArgs

@@ -8,7 +8,7 @@ const { authenticateToken, requireRole, requireSelfOrAdmin } = require('../middl
 const { matches } = require('../utils/passwordMatch');
 const { sightOf, hiddenNode } = require('../services/HiddenGroups');
 const { logAuditEvent, recordAuditEvent, forwardAuditEvent } = require('../utils/audit');
-const { revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
+const { keepPasskeys, revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const AccountEmail = require('../services/AccountEmail');
@@ -265,6 +265,7 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           const written = [];
+          if (own && req.body.password) await keepPasskeys(client, req.params.id);
           await client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.

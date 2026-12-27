@@ -95,6 +95,7 @@ function authAs(role: string): AuthValue {
     switchRole: () => {},
     login: async () => ({ id: `usr-${role}`, username: role, role }),
     loginFromShared: async () => ({ id: `usr-${role}`, username: role, role }),
+    loginWithPasskey: async () => ({ id: `usr-${role}`, username: role, role }),
     completeMfaSignIn: async () => ({ id: `usr-${role}`, username: role, role }),
     logout: async () => {},
     refreshUser: async () => {}

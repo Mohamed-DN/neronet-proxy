@@ -35,7 +35,7 @@
     "title": "Active sessions",
     "body": "Use this if you left NeroNet open somewhere, or lost your phone.",
     "confirmTitle": "Sign out of all sessions?",
-    "confirmBody": "You're signed out of every browser and app, this one too. Devices connected with WireGuard stay in the network: remove those under \"My devices\".",
+    "confirmBody": "You're signed out of every browser and app, this one too. Devices connected with WireGuard stay in the network: remove those under \"My devices\". Your password and passkeys still work.",
     "failed": "You're still signed in.",
     "button": "Sign out of all sessions"
   },

@@ -180,6 +180,10 @@ async function issueSessionWithClient(client, { user: verifiedUser, ipAddress, p
   return persistPair(client, user, family, ipAddress, root);
 }
 
+/** Before a person's own new password is written, in its transaction: their passkeys stay (migration 159). */
+const keepPasskeys = (client, userId) =>
+  client.query("SELECT set_config('neronet.own_password_of', $1, TRUE)", [userId]);
+
 /** From here on this session is one that began at the provider, for no longer than those last. The account is locked. */
 async function adoptProviderSignIn(client, userId, sessionId, signInId) {
   await lockFamily(client, userId, sessionId);
@@ -342,6 +346,7 @@ async function revokeUserSessionsWithClient(client, userId, { keepSessionId = nu
 }
 
 module.exports = {
+  keepPasskeys,
   PROVIDER_SESSION_MS,
   issueSession,
   issueSessionWithClient,

@@ -49,12 +49,13 @@ weeks, L is more.
 | Told from outside when the server does not answer ([ADR 0085](adr/0085-told-from-outside.md)) | After a power cut at home a device elsewhere rings on the phone within minutes, and the server says when it is back. It is there, not yet tried with a real power cut | S | False alarms | A device elsewhere |
 | Keys for other programs ([ADR 0084](adr/0084-keys-for-other-programs.md)) | Home automation or a dashboard reads which devices are connected, which services answer and the open alerts, and wakes one computer. It is there, not yet used by a real program | M | A leaked key: it opens no door and ends by itself | - |
 | Alerts on Telegram ([ADR 0086](adr/0086-alerts-on-telegram.md)) | The same alerts in a chat with one's own bot. Off until somebody makes the bot. The device outside can write there too, with a bot of its own ([ADR 0087](adr/0087-telegram-from-outside.md)), made from the first one without copying a token ([ADR 0100](adr/0100-the-bots-in-one-place.md)). Not yet tried with the real Telegram | S | Telegram reads the text, which holds no names | - |
+| Sign in with a passkey ([ADR 0099](adr/0099-sign-in-with-a-passkey.md)) | A finger, a face or the PIN of the device instead of name, password and code. It is there, not yet tried on a real phone | S | Somebody made to put a finger on it: only the ordinary session opens | A name and https |
 
 ### Later
 
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
-the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
+the owner says so. Then: desktop and terminal in the browser, several networks on one device, MASQUE
 over HTTP/3 only where measurements show networks the present methods do not pass
 ([ADR 0063](adr/0063-which-vpn-protocols.md)), a NeroFS folder as a ready-made service.
 

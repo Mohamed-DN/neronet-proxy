@@ -301,6 +301,10 @@
     "TRANSPORT_": "Connection protocols",
     "USER_": "Account",
     "VAULT_": "Hidden segments",
-    "APP_TOKEN_REUSE_DETECTED": "App disconnected: possibly copied"
+    "APP_TOKEN_REUSE_DETECTED": "App disconnected: possibly copied",
+    "AUTH_PASSKEY_ADDED": "Passkey added",
+    "AUTH_PASSKEY_REMOVED": "Passkey removed",
+    "AUTH_PASSKEY_ADD_REJECTED": "Passkey addition rejected",
+    "AUTH_PASSKEY_COPIED": "Sign-in rejected: the passkey may have been copied"
   }
 }

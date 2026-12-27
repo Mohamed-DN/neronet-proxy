@@ -288,6 +288,26 @@ const authenticatorCodeLimiter = rateLimit({
   keyFn: (req) => `user:${req.mfaCaller.user.id}`
 });
 
+// Signing in with a passkey. Nothing can be guessed: this is for the work it makes, wide enough for an office.
+const passkeyAddressLimiter = rateLimit({
+  name: 'passkey-address',
+  limit: 200,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// Adding one is where a code of the authenticator could be guessed from a session.
+const passkeyAddLimiter = rateLimit({
+  name: 'passkey-add',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many attempts to add a passkey; wait before trying again',
+  keyFn: (req) => `user:${req.user.id}`
+});
+
 // Account creation is cheap for the caller and expensive for us.
 const registerLimiter = rateLimit({
   name: 'register',
@@ -613,6 +633,8 @@ module.exports = {
   mfaChallengeLimiter,
   authenticatorSetupLimiter,
   authenticatorCodeLimiter,
+  passkeyAddressLimiter,
+  passkeyAddLimiter,
   registerLimiter,
   invitationAcceptLimiter,
   enrolmentLimiter,

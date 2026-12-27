@@ -125,6 +125,115 @@ paths:
           description: Refused; code says why (no_access, address_taken, new_key, attempt_unknown, attempt_expired, ...)
 
   # ----------------------------------------------------------------------------
+  # Sign in with a passkey (ADR 0099)
+  # ----------------------------------------------------------------------------
+  /auth/passkeys/offer:
+    get:
+      summary: Whether anybody has a passkey for the console at this name. Public
+      parameters:
+        - { name: host, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: offered
+
+  /auth/passkeys/sign-in/start:
+    post:
+      summary: Ask for a sign-in, with the Origin of the console. Good once and for 5 minutes, in a cookie of this browser. Public
+      responses:
+        "200":
+          description: PublicKeyCredentialRequestOptions, as JSON
+        "403":
+          description: passkey_not_here. No name of the console, or an address made of numbers
+
+  /auth/passkeys/sign-in:
+    post:
+      summary: Sign in with what the device answered. Always the ordinary session. Public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response]
+              properties:
+                response: { type: object, description: AuthenticationResponseJSON }
+      responses:
+        "200":
+          description: A session, as POST /auth/login. No second step follows
+        "400":
+          description: passkey_question_over
+        "401":
+          description: passkey_unknown, or passkey_copied when a key that counts its uses did not count up
+        "403":
+          description: suspended, or the account has to use the shared sign-in (use_shared_sign_in, blocked_there)
+
+  /passkeys:
+    get:
+      summary: The own passkeys
+      parameters:
+        - { name: host, in: query, description: The name of the console the page was opened at, schema: { type: string } }
+      responses:
+        "200":
+          description: >-
+            passkeys (id, name, host, synced, created_at, last_used_at), code_needed, and not_now: why none can be added
+            (use_shared_sign_in, own_password_first, authenticator_first, passkey_not_here,
+            passkeys_full), or null
+    post:
+      summary: Add the passkey the device made, in the session that asked for it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response, name]
+              properties:
+                response: { type: object, description: RegistrationResponseJSON }
+                name: { type: string, maxLength: 60 }
+      responses:
+        "201":
+          description: The passkey, as in the list
+        "400":
+          description: passkey_name_needed, passkey_not_made or passkey_question_over
+        "409":
+          description: passkeys_full
+
+  /passkeys/start:
+    post:
+      summary: Ask for a new passkey. Good once and for 5 minutes, in a cookie of this browser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: { type: string }
+                totp_code: { type: string, description: Where the account needs a second factor. Or recovery_code }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: PublicKeyCredentialCreationOptions, as JSON
+        "400":
+          description: own_password_needed, own_password_wrong, second_factor_required or second_factor_invalid
+        "403":
+          description: As not_now of GET /passkeys, or blocked_there
+        "409":
+          description: passkeys_full
+
+  /passkeys/{id}:
+    delete:
+      summary: Remove a passkey of one's own. The sessions it opened end, except the one that asks
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Removed
+        "404":
+          description: no_such_passkey
+
+  # ----------------------------------------------------------------------------
   # The shared sign-in of the Nero products (ADR 0069)
   # ----------------------------------------------------------------------------
   /shared-sign-in:

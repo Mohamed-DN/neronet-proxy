@@ -45,7 +45,8 @@
     "own-device": "Nuovo dispositivo con accesso ai tuoi dispositivi",
     "connected": "Account connesso a NeroID",
     "keys-silent": "NeroID non risponde sui ruoli",
-    "other": "Altro avviso"
+    "other": "Altro avviso",
+    "passkey": "Nuova passkey per il tuo account"
   },
   "whereTitle": "Canali di notifica",
   "bots": {

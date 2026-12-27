@@ -301,6 +301,10 @@
     "TRANSPORT_": "Protocolli di connessione",
     "USER_": "Account",
     "VAULT_": "Segmenti nascosti",
-    "APP_TOKEN_REUSE_DETECTED": "App disconnessa: possibile copia"
+    "APP_TOKEN_REUSE_DETECTED": "App disconnessa: possibile copia",
+    "AUTH_PASSKEY_ADDED": "Passkey aggiunta",
+    "AUTH_PASSKEY_REMOVED": "Passkey rimossa",
+    "AUTH_PASSKEY_ADD_REJECTED": "Aggiunta di una passkey rifiutata",
+    "AUTH_PASSKEY_COPIED": "Accesso rifiutato: la passkey potrebbe essere stata copiata"
   }
 }

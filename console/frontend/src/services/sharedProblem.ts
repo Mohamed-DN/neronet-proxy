@@ -7,7 +7,7 @@ export const sharedCode = (problem: unknown): string | null =>
   typeof problem === 'string' ? problem : problem instanceof ApiError ? problem.code : null;
 
 /**
- * What the server or the return page says, by its code: those with words of their own under
+ * What the server or the return page says, by its code, also about a passkey: those with words of their own under
  * `problem` in signin.json. Everything else gets the words every page uses, after `failed`, which says what did not happen.
  */
 export function sharedProblem(problem: unknown, failed: string, t: TFunction<['signin', 'ui']>): string {

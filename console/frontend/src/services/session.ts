@@ -10,6 +10,7 @@ import {
   storeActiveRole,
   storeSession
 } from './authToken';
+import { askDevice } from './passkeys';
 import {
   BROWSER_PROTOCOL,
   adoptedSelection,
@@ -156,8 +157,11 @@ async function adoptCandidate(
   return body.user;
 }
 
-/** The first step of a sign-in: a password, or what the browser brought back from NeroID. */
-type FirstStep = { path: '/auth/login' | '/auth/oidc/callback'; body: Record<string, string> };
+/** The first step of a sign-in: a password, what the browser brought back from NeroID, or the answer of a passkey. */
+type FirstStep = {
+  path: '/auth/login' | '/auth/oidc/callback' | '/auth/passkeys/sign-in';
+  body: Record<string, unknown>;
+};
 
 async function signInBrowser({ path, body: proof }: FirstStep): Promise<ConsoleUser> {
   beginSessionIntent();
@@ -197,6 +201,12 @@ export const signIn = (username: string, password: string): Promise<ConsoleUser>
 /** The same with what the browser brought back from the shared sign-in. */
 export const signInFromShared = (code: string, state: string): Promise<ConsoleUser> =>
   signInWith({ path: '/auth/oidc/callback', body: { code, state } });
+
+/** The device shows the passkeys it has for this address, so no name is asked for, and no second step follows. */
+export async function signInWithPasskey(): Promise<ConsoleUser> {
+  const response = await askDevice('get', '/auth/passkeys/sign-in/start');
+  return signInWith({ path: '/auth/passkeys/sign-in', body: { response } });
+}
 
 /** Start enrolling an authenticator, during a sign-in that requires one. */
 export async function startMfaEnrolment(mfaToken: string): Promise<MfaEnrolment> {
