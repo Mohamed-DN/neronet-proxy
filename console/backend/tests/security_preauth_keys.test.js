@@ -120,6 +120,19 @@ describe('M2: pre-auth key roles and max_uses', () => {
       assert.strictEqual(again.status, 200, JSON.stringify(again.body));
     }
 
+    // Nor does such a key, approved in advance, let a held device in.
+    const held = `public_key = $1`;
+    await pool.query(`UPDATE nodes SET admission_hold = 'pending_approval' WHERE ${held}`, [reusing]);
+    const approved = await PreAuthKeyService.createPreAuthKey({
+      ownerId: fx.ids.memberA,
+      organizationId: fx.orgs.A,
+      preApproved: true
+    });
+    assert.strictEqual((await join(reusing, approved)).status, 200);
+    const hold = async () =>
+      (await pool.query(`SELECT admission_hold FROM nodes WHERE ${held}`, [reusing])).rows[0].admission_hold;
+    assert.strictEqual(await hold(), 'pending_approval');
+
     await pool.query("UPDATE memberships SET role = 'owner' WHERE user_id = $1", [fx.ids.memberA]);
     const asOwner = await join(unknown, later);
     assert.strictEqual(asOwner.status, 200, JSON.stringify(asOwner.body));

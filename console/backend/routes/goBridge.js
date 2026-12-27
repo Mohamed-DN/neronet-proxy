@@ -410,7 +410,10 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
 
       // Who admits the device (ADR 0045). A held one is enrolled like any other and stays out of every netmap
       // until an administrator approves it.
-      const readmitted = existing.length > 0 && (await DeviceAdmission.onReturn(client, existing[0], consumedKey));
+      // Nor does a key admit it whose maker the shared sign-in refuses: it comes back as without one.
+      const admitting =
+        consumedKey && !(await EnrollmentService.refusedByProvider(client, ownerId)) ? consumedKey : null;
+      const readmitted = existing.length > 0 && (await DeviceAdmission.onReturn(client, existing[0], admitting));
       const admission =
         existing.length > 0 ? null : await DeviceAdmission.forNewDevice(client, organizationId, consumedKey);
 

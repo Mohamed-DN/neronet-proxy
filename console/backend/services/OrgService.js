@@ -53,7 +53,7 @@ const ORG_COLUMNS = [
 ];
 const COLUMNS_SQL = ORG_COLUMNS.join(', ');
 
-/** For the sentence in the log:nobody knows a person by their id, which the entry holds as its target. */
+/** For the sentence in the log: nobody knows a person by their id, which the entry holds as its target. */
 async function nameOf(userId) {
   const { rows } = await getPgPool().query('SELECT username FROM users WHERE id = $1', [userId]);
   return rows[0]?.username ?? userId;

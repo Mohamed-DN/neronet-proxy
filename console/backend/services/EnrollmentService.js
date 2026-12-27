@@ -85,4 +85,4 @@ async function authorizeConsole(client, actor, organizationIdAtIssue = actor.org
   return authorizeOwner(client, actor.id, organizationIdAtIssue, { consoleActor: true });
 }
 
-module.exports = { transaction, authorizeOwner, authorizeConsole, denied, LIFECYCLE_LOCK_ID };
+module.exports = { transaction, authorizeOwner, authorizeConsole, denied, refusedByProvider, LIFECYCLE_LOCK_ID };
