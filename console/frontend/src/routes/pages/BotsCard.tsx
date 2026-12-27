@@ -35,7 +35,7 @@ import {
   useToast
 } from '../../ui';
 import { BotDialog, LinkDialog, MakeDialog, NameField } from './botDialogs';
-import { FormDialog, Refusal, codeOf } from './FormDialog';
+import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
 
 type State = 'none' | 'refused' | 'unlinked' | 'failed' | 'on';
 type Open = 'make' | 'token' | 'link' | 'name' | 'remove';
@@ -167,6 +167,28 @@ function NameDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
     >
       <NameField value={name} program={bot.kind === 'programs'} error={reason} onChange={setName} />
       {rename.isError && reason !== 'invalid_name' && <Refusal>{because(t('bots.failed'), rename.error)}</Refusal>}
+    </FormDialog>
+  );
+}
+
+/** Removing a bot for programs ends its keys, and asks for the code too. */
+function RemoveDialog({ bot, codes, onClose }: { bot: Bot; codes: boolean; onClose: () => void }) {
+  const { t } = useTranslation('alerts');
+  const remove = useRemoveBot(bot.of);
+  const proof = useProof(remove.error, codes);
+  return (
+    <FormDialog
+      title={t('bots.removeTitle', { name: bot.name })}
+      action={t('bots.remove')}
+      variant="danger"
+      busy={remove.isPending}
+      ready
+      onSubmit={() => remove.mutate(proof.sent, { onSuccess: onClose })}
+      onClose={onClose}
+    >
+      <p>{`${t('bots.removeKeys', { count: bot.keys })} ${t('bots.revoke', { name: bot.username })}`}</p>
+      {proof.fields}
+      {remove.isError && !proof.told && <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>}
     </FormDialog>
   );
 }
@@ -320,6 +342,9 @@ function Bots({
         />
       );
     } else if (open.what === 'name') dialog = <NameDialog bot={chosen} onClose={close} />;
+    else if (open.what === 'remove' && chosen.kind === 'programs') {
+      dialog = <RemoveDialog bot={chosen} codes={codes} onClose={close} />;
+    }
   }
 
   return (
@@ -399,22 +424,20 @@ function Bots({
         {double.isError && <Refusal>{because(t('bots.failed'), double.error)}</Refusal>}
         {dialog}
         <ConfirmDialog
-          open={open?.what === 'remove'}
+          open={open?.what === 'remove' && chosen?.kind !== 'programs'}
           onOpenChange={(next) => !next && !remove.isPending && close()}
           title={t('bots.removeTitle', { name: chosen?.name })}
           description={
-            chosen?.kind === 'programs'
-              ? `${t('bots.removeKeys', { count: chosen.keys })} ${t('bots.revoke', { name: chosen.username })}`
-              : chosen?.kind === 'watch'
-                ? t('settings:watch.botRevoke', { name: chosen.username })
-                : `${t('settings:telegram.removeBody')} ${t('bots.revokeHome', { name: chosen?.username })}`
+            chosen?.kind === 'watch'
+              ? t('settings:watch.botRevoke', { name: chosen.username })
+              : `${t('settings:telegram.removeBody')} ${t('bots.revokeHome', { name: chosen?.username })}`
           }
           confirmLabel={t('bots.remove')}
           tone="danger"
           busy={remove.isPending}
           askPassword
           passwordError={remove.error}
-          onConfirm={(password) => remove.mutate(password, { onSuccess: close })}
+          onConfirm={(password) => remove.mutate({ current_password: password }, { onSuccess: close })}
         >
           {remove.isError && !isAboutPassword(remove.error) && (
             <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>

@@ -360,13 +360,20 @@ describe('the bots of Telegram', () => {
       expect(dialog).toHaveTextContent('2 API keys end with it.');
       expect(dialog).toHaveTextContent(/@kuma_bot.*\/revoke/);
       await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      await expectNoAxeViolations(dialog);
+      answers['DELETE /bots/bot-1/telegram'] = { status: 400, error: 'x', code: 'second_factor_invalid' };
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+      expect(await within(dialog).findByText(/^The code is not right/)).toBeVisible();
+      answers['DELETE /bots/bot-1/telegram'] = { removed: 'bot-1', ended_keys: ['Home', 'Kuma'] };
       answers['GET /bots'] = list([]);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
       await waitFor(() => expect(screen.queryByText('Kuma bot')).toBeNull());
       expect(sent.filter((what) => !what.includes('/name') && !what.startsWith('PUT'))).toEqual([
         'POST /bots/bot-1/telegram/try',
         'DELETE /bots/bot-1/telegram/chat',
-        'DELETE /bots/bot-1/telegram {"current_password":"secret"}'
+        'DELETE /bots/bot-1/telegram {"current_password":"secret","totp_code":"123456"}',
+        'DELETE /bots/bot-1/telegram {"current_password":"secret","totp_code":"123456"}'
       ]);
     });
 

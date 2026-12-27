@@ -159,8 +159,8 @@ export const useSetBot = (of?: BotOf) =>
   );
 
 export const useRemoveBot = (of: BotOf) =>
-  useAlertMutation((password: string) =>
-    apiRequest(`${of}/telegram`, { method: 'DELETE', body: { current_password: password } })
+  useAlertMutation((body: { current_password: string; totp_code?: string }) =>
+    apiRequest(`${of}/telegram`, { method: 'DELETE', body })
   );
 
 /** Another name, here and in Telegram. `renamed_there` is false when Telegram did not take it. */
