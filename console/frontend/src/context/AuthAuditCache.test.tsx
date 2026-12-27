@@ -109,6 +109,7 @@ describe('Audit cache follows the accepted console session', () => {
                 sequence_num: 1,
                 event_type: 'AUDIT_SCOPE_FIXTURE',
                 message: visibleEvent,
+                target_name: visibleEvent,
                 created_at: '2026-10-29T08:00:00Z'
               }
             ]
@@ -274,6 +275,7 @@ describe('Audit cache follows the accepted console session', () => {
                 sequence_num: 1,
                 event_type: 'LATE_A',
                 message: 'LATE_A_PRIVATE_CONTENT',
+                target_name: 'LATE_A_PRIVATE_CONTENT',
                 created_at: '2026-10-29T08:00:00Z'
               }
             ]

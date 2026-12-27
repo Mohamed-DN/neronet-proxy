@@ -217,10 +217,6 @@
       "term": "WireGuard",
       "body": "The encrypted tunnel protocol used to connect devices."
     },
-    "mebibyte": {
-      "term": "MiB (mebibyte)",
-      "body": "A unit of data equal to 1,048,576 bytes, slightly more than a megabyte."
-    },
     "gateway": {
       "term": "Gateway",
       "body": "The always-on computer that phones and computers with the WireGuard app go through."
@@ -258,7 +254,7 @@
   },
   "deviceType": {
     "EXIT_BRIDGE": "Internet exit",
-    "CLIENT_ORIGIN": "A person’s device",
+    "CLIENT_ORIGIN": "With NeroNet",
     "RELAY": "Forwards traffic",
     "HYBRID": "Mixed",
     "GATEWAY": "Gateway",
