@@ -803,7 +803,7 @@ somebody chose by hand, or iCloud Private Relay. If a device goes out through an
 
 ### Alerts on your phone or computer
 
-**Settings > Alerts** tells you, also while the console is closed,
+**Settings > Alerts in this browser** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
 gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
 for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs

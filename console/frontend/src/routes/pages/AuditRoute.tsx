@@ -467,7 +467,10 @@ export default function AuditRoute() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <Switch label={t('filters.signIns')} checked={signIns} onCheckedChange={setSignIns} />
+          <label className="flex cursor-pointer items-center gap-2 text-body text-content">
+            <span>{t('filters.signIns')}</span>
+            <Switch label={t('filters.signIns')} checked={signIns} onCheckedChange={setSignIns} />
+          </label>
           <div className="w-44">
             <Select
               value={severityFilter}

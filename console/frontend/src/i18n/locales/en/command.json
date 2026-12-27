@@ -29,7 +29,7 @@
   },
   "cards": {
     "alerts": {
-      "title": "Alerts",
+      "title": "Alerts in this browser",
       "words": "notifications push alert phone"
     },
     "telegram": {

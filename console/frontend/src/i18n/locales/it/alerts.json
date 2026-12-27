@@ -40,9 +40,9 @@
     "key-ends": "Chiave di un programma in scadenza",
     "link-used": "Link aperto per la prima volta",
     "lists-silent": "Elenchi dei certificati non letti",
-    "administrator": "Amministratore o password nuovi",
-    "password": "La tua password cambiata da altri",
-    "own-device": "Dispositivo che raggiunge gli altri tuoi",
+    "administrator": "Nuovo amministratore o nuova password",
+    "password": "La tua password, cambiata da altri",
+    "own-device": "Dispositivo che raggiunge i tuoi altri",
     "connected": "Account collegato a NeroID",
     "keys-silent": "NeroID senza risposta sulle chiavi",
     "other": "Altro avviso"

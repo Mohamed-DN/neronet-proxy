@@ -701,7 +701,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(screen.getByRole('button', { name: 'Older' }));
     await waitFor(() => expect(screen.getAllByText('Device added')).toHaveLength(70));
     expect(screen.queryByRole('button', { name: 'Older' })).toBeNull();
-    await user.click(screen.getByRole('switch', { name: 'Sign-ins and sign-outs' }));
+    await user.click(screen.getByText('Sign-ins and sign-outs'));
     await waitFor(() => expect(asked.at(-1)).toBe('limit=100&sign_ins=0'));
     // A search looks further back than what is shown.
     await user.type(screen.getByLabelText(/filter audit events search/i), 'x');

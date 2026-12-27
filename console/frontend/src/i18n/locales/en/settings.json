@@ -108,7 +108,7 @@
     "vlessRegenerateWarning": "Devices that use VLESS will stop connecting until they download their link again and import it in the app. Other devices do not change."
   },
   "alerts": {
-    "title": "Alerts",
+    "title": "Alerts in this browser",
     "description": "Decoys touched, devices and requests waiting, gateways or file servers that stop answering, disks that fill up or fail, late backups, new administrators. They arrive with the page closed too.",
     "leftOver": "You are no longer an administrator, so nothing is sent to these browsers. Turn them off, or they start again if you become one.",
     "turnOn": "Turn on alerts here",

@@ -831,7 +831,7 @@ scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 
-**Impostazioni > Avvisi** ti avvisa, anche con la console
+**Impostazioni > Avvisi in questo browser** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
 da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.

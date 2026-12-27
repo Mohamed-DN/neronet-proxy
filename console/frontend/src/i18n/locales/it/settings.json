@@ -108,7 +108,7 @@
     "vlessRegenerateWarning": "I dispositivi che usano VLESS smetteranno di collegarsi finché non scaricano di nuovo il loro collegamento e lo importano nell'app. Gli altri dispositivi non cambiano."
   },
   "alerts": {
-    "title": "Avvisi",
+    "title": "Avvisi in questo browser",
     "description": "Trappole toccate, dispositivi e richieste in attesa, gateway o server dei file che non rispondono, dischi pieni o guasti, copie in ritardo, nuovi amministratori. Arrivano anche con la pagina chiusa.",
     "leftOver": "Non sei più amministratore, quindi a questi browser non arriva niente. Disattivali, altrimenti riprendono se torni a esserlo.",
     "turnOn": "Attiva gli avvisi qui",

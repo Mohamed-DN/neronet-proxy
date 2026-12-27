@@ -29,7 +29,7 @@
   },
   "cards": {
     "alerts": {
-      "title": "Avvisi",
+      "title": "Avvisi in questo browser",
       "words": "notifiche notifica push avviso telefono"
     },
     "telegram": {
