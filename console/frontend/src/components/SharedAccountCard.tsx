@@ -12,11 +12,7 @@ import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { Card, CardHeader } from '../ui/Card';
 import { useToast } from '../ui/Toast';
-import { OwnPasswordField } from '../ui/OwnPasswordField';
-
-const aboutPassword = (error: unknown) =>
-  /^own_password_/.test((error as { code?: string } | null)?.code ?? '') ||
-  (error as { status?: number } | null)?.status === 429;
+import { OwnPasswordField, isAboutPassword } from '../ui/OwnPasswordField';
 
 /** One's own account and NeroID: connecting it, and taking the connection away again. */
 export default function SharedAccountCard({ className }: { className?: string }) {
@@ -154,7 +150,7 @@ export default function SharedAccountCard({ className }: { className?: string })
             )}
           </ul>
           <OwnPasswordField label={t('account.password')} value={password} onChange={setPassword} error={failed} />
-          {failed !== null && !aboutPassword(failed) && (
+          {failed !== null && !isAboutPassword(failed) && (
             <p role="alert" className="text-body text-danger">
               {sharedProblem(failed, t(`account.failed.${mode}`), t)}
             </p>

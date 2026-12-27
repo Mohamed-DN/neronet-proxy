@@ -40,51 +40,8 @@ export const labelOf = (name: string): string =>
     .replace(/^-|-$/g, '')
     .slice(0, 63);
 
-const KNOWN_REFUSALS = [
-  'invalid_dns_name',
-  'reserved_dns_name',
-  'dns_name_in_use',
-  'dns_name_resting',
-  'invalid_name',
-  'invalid_port',
-  'invalid_address',
-  'invalid_folder',
-  'no_home_network',
-  'outside_home_network',
-  'port_has_service',
-  'port_has_decoy',
-  'home_address_taken',
-  'too_many_services',
-  'too_many_grants',
-  'no_such_group',
-  'group_with_spaces',
-  'own_device',
-  'no_such_device',
-  'no_such_person',
-  'no_such_service',
-  'no_such_access',
-  'no_such_request',
-  'already_asked',
-  'too_many_requests',
-  'network_not_offered',
-  'network_has_service',
-  'network_name_taken',
-  'invalid_names',
-  'no_range_left',
-  'too_many_devices',
-  'last_device',
-  'other_place',
-  'not_a_page',
-  'no_door',
-  'door_elsewhere',
-  'private_ending',
-  'not_a_door',
-  'invalid_hours'
-] as const;
-
-/** Why a change was refused: the sentence for its code, or what can be said of any refusal. */
+/** Why a change was refused: the sentence for its code, where services.json has one, or what can be said of any refusal. */
 export function refusalText(t: TFunction<'services'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
-  const known = KNOWN_REFUSALS.find((one) => one === code);
-  return known ? t(`errors.${known}`) : changeFailed(t('errors.failed'), error);
+  return (code && t(`errors.${code}`, '')) || changeFailed(t('errors.failed'), error);
 }
