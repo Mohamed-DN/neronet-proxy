@@ -6,13 +6,16 @@ import { because } from '../../services/because';
 import {
   useAlerts,
   useDoubleAlerts,
-  useDropWatchChat,
+  useDropChat,
+  useProgramBots,
   useRemoveBot,
   useRenameBot,
   useTryAlert,
+  useTryBot,
   useTurnOffAlerts,
   type AlertsData,
-  type BotOf
+  type BotOf,
+  type ProgramBot
 } from '../../services/queries/alerts';
 import { useChangeServerWatch, useServerWatch, type ServerWatch } from '../../services/queries/serverWatch';
 import {
@@ -21,8 +24,6 @@ import {
   CardHeader,
   ConfirmDialog,
   Disclosure,
-  FormField,
-  Input,
   MENU_CONTENT,
   MENU_ITEM,
   Row,
@@ -33,7 +34,7 @@ import {
   isAboutPassword,
   useToast
 } from '../../ui';
-import { BotDialog, LinkDialog, MakeDialog } from './botDialogs';
+import { BotDialog, LinkDialog, MakeDialog, NameField } from './botDialogs';
 import { FormDialog, Refusal, codeOf } from './FormDialog';
 
 type State = 'none' | 'refused' | 'unlinked' | 'failed' | 'on';
@@ -41,19 +42,26 @@ type Open = 'make' | 'token' | 'link' | 'name' | 'remove';
 
 interface Bot {
   of: BotOf;
+  kind: 'home' | 'watch' | 'programs';
   name: string;
   username?: string;
   state: State;
+  /** Of a bot for programs: the API keys that end with it. */
+  keys?: number;
 }
 
-/** One bot with the one step that is next, and the rest in its menu. `manage` is for who may change the bot itself. */
+/**
+ * One bot with the one step that is next, and the rest in its menu. `manage` is for who may change the bot itself, `link`
+ * for who may connect the own chat.
+ */
 function BotRow({
   bot,
   busy,
   onTry,
   onOpen,
   onUnlink,
-  manage
+  manage,
+  link
 }: {
   bot: Bot;
   busy: boolean;
@@ -61,6 +69,7 @@ function BotRow({
   onOpen: (what: Open) => void;
   onUnlink: () => void;
   manage: boolean;
+  link: boolean;
 }) {
   const { t } = useTranslation('alerts');
   const { name, state } = bot;
@@ -79,7 +88,7 @@ function BotRow({
       title={name}
       meta={
         <>
-          <span className="block">{t(`bots.of.${bot.of === '/alerts' ? 'home' : 'watch'}`)}</span>
+          <span className="block">{t(`bots.of.${bot.kind}`)}</span>
           {bot.username && <span className="block">{`@${bot.username}`}</span>}
         </>
       }
@@ -103,7 +112,7 @@ function BotRow({
               {t('bots.replace')}
             </Button>
           )}
-          {state === 'unlinked' && (
+          {state === 'unlinked' && link && (
             <Button variant="primary" size="sm" onClick={() => onOpen('link')} {...about(t('bots.link'))}>
               {t('bots.link')}
             </Button>
@@ -139,7 +148,7 @@ function NameDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const { notify } = useToast();
   const rename = useRenameBot(bot.of);
   const [name, setName] = useState(bot.name);
-  const refused = codeOf(rename.error) === 'invalid_name';
+  const reason = codeOf(rename.error);
   const submit = () =>
     rename.mutate(name.trim(), {
       onSuccess: ({ renamed_there: there }) => {
@@ -156,10 +165,8 @@ function NameDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       onSubmit={submit}
       onClose={onClose}
     >
-      <FormField label={t('bots.name')} hint={t('bots.nameHint')} error={refused ? t('bots.nameWrong') : null} required>
-        <Input value={name} maxLength={64} autoComplete="off" onChange={(e) => setName(e.target.value)} />
-      </FormField>
-      {rename.isError && !refused && <Refusal>{because(t('bots.failed'), rename.error)}</Refusal>}
+      <NameField value={name} program={bot.kind === 'programs'} error={reason} onChange={setName} />
+      {rename.isError && reason !== 'invalid_name' && <Refusal>{because(t('bots.failed'), rename.error)}</Refusal>}
     </FormDialog>
   );
 }
@@ -179,21 +186,26 @@ const outsideOf = (data: ServerWatch | undefined): { watch: string | null; bot: 
 function Bots({
   data,
   watching,
+  programs,
   mayManage,
   codes
 }: {
   data: AlertsData;
   watching: ServerWatch | undefined;
+  /** Undefined with an older server. */
+  programs: { bots: ProgramBot[]; may_manage: boolean; may_link: boolean } | undefined;
   mayManage: boolean;
   codes: boolean;
 }) {
   const { t } = useTranslation(['alerts', 'settings']);
   const turnOff = useTurnOffAlerts();
-  const drop = useDropWatchChat();
+  const drop = useDropChat();
   const trial = useTryAlert();
+  const tryBot = useTryBot();
   const tryOutside = useChangeServerWatch('POST');
   const double = useDoubleAlerts();
-  const [open, setOpen] = useState<{ what: Open; of: BotOf } | null>(null);
+  // Without `of` it is about one more bot.
+  const [open, setOpen] = useState<{ what: Open; of?: BotOf } | null>(null);
   const [tried, setTried] = useState<BotOf | null>(null);
   const [linked, setLinked] = useState<string>();
 
@@ -201,22 +213,38 @@ function Bots({
   const outside = outsideOf(watching);
   const home: Bot = {
     of: '/alerts',
+    kind: 'home',
     name: data.bot?.name || t('bots.home'),
     username: data.bot?.username,
     state: stateOf(data.bot, Boolean(chat), Boolean(chat?.failed_at))
   };
   const far: Bot | null = outside && {
     of: '/server-watch',
+    kind: 'watch',
     name: outside.bot?.name || (named(outside.watch) ? t('bots.ofDevice', { name: outside.watch }) : t('bots.outside')),
     username: outside.bot?.username,
     state: stateOf(outside.bot, Boolean(outside.bot?.linked))
   };
-  const bots = [home, ...(far ? [far] : [])];
-  const chosen = open && bots.find((bot) => bot.of === open.of);
+  const bots: Bot[] = [
+    // Who may not set it up is not told that it is missing.
+    ...(data.bot || mayManage ? [home] : []),
+    ...(far ? [far] : []),
+    ...(programs?.bots ?? []).map(
+      (bot): Bot => ({
+        of: `/bots/${bot.id}`,
+        kind: 'programs',
+        name: bot.name,
+        username: bot.username,
+        keys: bot.keys,
+        state: stateOf(bot, bot.linked, bot.failed)
+      })
+    )
+  ];
+  const chosen = bots.find((bot) => bot.of === open?.of);
   const remove = useRemoveBot(open?.of ?? '/alerts');
 
   const clear = () => {
-    [turnOff, drop, trial, tryOutside, remove].forEach((each) => each.reset());
+    [turnOff, drop, trial, tryBot, tryOutside, remove].forEach((each) => each.reset());
     setLinked(undefined);
     setTried(null);
   };
@@ -231,20 +259,47 @@ function Bots({
             ? 'sent'
             : 'failed'
           : undefined
-      : trial.isError
+      : trial.isError || tryBot.isError
         ? 'failed'
-        : (trial.data?.outcome ?? linked);
+        : (trial.data?.outcome ?? tryBot.data?.outcome ?? linked);
   const failure = turnOff.error ?? drop.error;
 
+  // From the first bot, once Telegram knows who is asking. Until then with a token, as the first one itself.
+  const canMake = Boolean(data.bot && !data.bot.refused && chat);
+  const added = (id?: string) => setOpen(id && programs?.may_link ? { what: 'link', of: `/bots/${id}` } : null);
+
   let dialog: ReactNode = null;
-  if (chosen && open) {
-    // From the first bot, once Telegram knows who is asking. Until then with a token, as the first one itself.
-    const canMake = chosen.of === '/server-watch' && data.bot && !data.bot.refused && chat;
+  if (open && !open.of) {
+    dialog =
+      open.what === 'make' && canMake ? (
+        <MakeDialog
+          codes={codes}
+          maker={data.bot?.username ?? ''}
+          onByHand={() => setOpen({ what: 'token' })}
+          onMade={added}
+          onClose={close}
+        />
+      ) : (
+        <BotDialog codes={codes} onMade={added} onClose={close} />
+      );
+  } else if (open?.what === 'link') {
+    // Also for a bot so new that the list does not have it yet.
+    dialog = (
+      <LinkDialog
+        of={open.of!}
+        onClose={(result) => {
+          setLinked(result);
+          close();
+        }}
+      />
+    );
+  } else if (open && chosen) {
     const device = chosen.of === '/server-watch' ? (outside?.watch ?? null) : undefined;
-    if (open.what === 'make' && canMake) {
+    if (open.what === 'make' && canMake && chosen.of === '/server-watch') {
       dialog = (
         <MakeDialog
           codes={codes}
+          of={chosen.of}
           device={device ?? null}
           name={chosen.name}
           maker={data.bot?.username ?? ''}
@@ -255,102 +310,20 @@ function Bots({
       );
     } else if (open.what === 'make' || open.what === 'token') {
       dialog = (
-        <BotDialog codes={codes} name={chosen.name} renew={chosen.state !== 'none'} device={device} onClose={close} />
-      );
-    } else if (open.what === 'link') {
-      dialog = (
-        <LinkDialog
+        <BotDialog
+          codes={codes}
           of={chosen.of}
-          onClose={(result) => {
-            setLinked(result);
-            close();
-          }}
+          name={chosen.name}
+          renew={chosen.state !== 'none'}
+          device={device}
+          onClose={close}
         />
       );
     } else if (open.what === 'name') dialog = <NameDialog bot={chosen} onClose={close} />;
   }
 
   return (
-    <div className="space-y-4 text-body text-content">
-      <RowList label={t('bots.title')} className="-mx-5">
-        {bots.map((bot) => (
-          <BotRow
-            key={bot.of}
-            bot={bot}
-            manage={mayManage}
-            busy={
-              bot.of === '/alerts'
-                ? trial.isPending
-                : tryOutside.isPending || (tried === bot.of && Boolean(outsideTrial?.waiting))
-            }
-            onOpen={(what) => {
-              clear();
-              setOpen({ what, of: bot.of });
-            }}
-            onTry={() => {
-              clear();
-              setTried(bot.of);
-              if (bot.of === '/server-watch') tryOutside.mutate();
-              else if (chat) trial.mutate(chat.id);
-            }}
-            onUnlink={() => {
-              clear();
-              if (bot.of === '/server-watch') drop.mutate();
-              else if (chat) turnOff.mutate({ id: chat.id, here: false });
-            }}
-          />
-        ))}
-      </RowList>
-      {failure && <Refusal>{because(t('bots.failed'), failure)}</Refusal>}
-      {outcome === 'sent' ? (
-        <p role="status">{t('settings:telegram.trialSent')}</p>
-      ) : (
-        outcome && <Refusal>{t('settings:telegram.trialFailed')}</Refusal>
-      )}
-      {chat && outside?.bot?.linked && (
-        <Switch
-          label={t('bots.double')}
-          hint={t('bots.doubleHint', { first: home.name, second: far?.name })}
-          checked={outside.bot.doubled === true}
-          disabled={double.isPending}
-          onCheckedChange={(on) => double.mutate(on)}
-        />
-      )}
-      {double.isError && <Refusal>{because(t('bots.failed'), double.error)}</Refusal>}
-      {dialog}
-      <ConfirmDialog
-        open={open?.what === 'remove'}
-        onOpenChange={(next) => !next && !remove.isPending && close()}
-        title={t('bots.removeTitle', { name: chosen?.name })}
-        description={
-          chosen?.of === '/server-watch'
-            ? t('settings:watch.botRevoke', { name: chosen.username })
-            : `${t('settings:telegram.removeBody')} ${t('bots.revokeHome', { name: chosen?.username })}`
-        }
-        confirmLabel={t('bots.remove')}
-        tone="danger"
-        busy={remove.isPending}
-        askPassword
-        passwordError={remove.error}
-        onConfirm={(password) => remove.mutate(password, { onSuccess: close })}
-      >
-        {remove.isError && !isAboutPassword(remove.error) && (
-          <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>
-        )}
-      </ConfirmDialog>
-    </div>
-  );
-}
-
-/** Every bot in one list, each with its name, where it belongs and whether it reaches the person at the page (ADR 0100). */
-export function BotsCard({ mayManage, codes }: { mayManage: boolean; codes: boolean }) {
-  const { t } = useTranslation(['alerts', 'settings']);
-  const { data } = useAlerts();
-  const { data: watching } = useServerWatch(mayManage);
-  // An older control plane has none.
-  if (!data?.may_turn_on || data.bot === undefined || (!data.bot && !mayManage)) return null;
-  return (
-    <Card>
+    <>
       <CardHeader
         as="h2"
         title={t('bots.title')}
@@ -360,8 +333,108 @@ export function BotsCard({ mayManage, codes }: { mayManage: boolean; codes: bool
             <span className="mt-1.5 block">{t('settings:telegram.privacy')}</span>
           </>
         }
+        actions={
+          programs?.may_manage && (
+            <Button
+              size="sm"
+              onClick={() => {
+                clear();
+                setOpen({ what: 'make' });
+              }}
+            >
+              {t('bots.new')}
+            </Button>
+          )
+        }
       />
-      <Bots data={data} watching={watching} mayManage={mayManage} codes={codes} />
+      <div className="space-y-4 text-body text-content">
+        <RowList label={t('bots.title')} className="-mx-5">
+          {bots.map((bot) => (
+            <BotRow
+              key={bot.of}
+              bot={bot}
+              manage={bot.kind === 'programs' ? Boolean(programs?.may_manage) : mayManage}
+              link={bot.kind !== 'programs' || Boolean(programs?.may_link)}
+              busy={
+                bot.kind === 'home'
+                  ? trial.isPending
+                  : bot.kind === 'programs'
+                    ? tryBot.isPending && tryBot.variables === bot.of
+                    : tryOutside.isPending || (tried === bot.of && Boolean(outsideTrial?.waiting))
+              }
+              onOpen={(what) => {
+                clear();
+                setOpen({ what, of: bot.of });
+              }}
+              onTry={() => {
+                clear();
+                setTried(bot.of);
+                if (bot.kind === 'watch') tryOutside.mutate();
+                else if (bot.kind === 'programs') tryBot.mutate(bot.of);
+                else if (chat) trial.mutate(chat.id);
+              }}
+              onUnlink={() => {
+                clear();
+                if (bot.kind !== 'home') drop.mutate(bot.of);
+                else if (chat) turnOff.mutate({ id: chat.id, here: false });
+              }}
+            />
+          ))}
+        </RowList>
+        {failure && <Refusal>{because(t('bots.failed'), failure)}</Refusal>}
+        {outcome === 'sent' ? (
+          <p role="status">{t('settings:telegram.trialSent')}</p>
+        ) : (
+          outcome && <Refusal>{t('settings:telegram.trialFailed')}</Refusal>
+        )}
+        {chat && outside?.bot?.linked && (
+          <Switch
+            label={t('bots.double')}
+            hint={t('bots.doubleHint', { first: home.name, second: far?.name })}
+            checked={outside.bot.doubled === true}
+            disabled={double.isPending}
+            onCheckedChange={(on) => double.mutate(on)}
+          />
+        )}
+        {double.isError && <Refusal>{because(t('bots.failed'), double.error)}</Refusal>}
+        {dialog}
+        <ConfirmDialog
+          open={open?.what === 'remove'}
+          onOpenChange={(next) => !next && !remove.isPending && close()}
+          title={t('bots.removeTitle', { name: chosen?.name })}
+          description={
+            chosen?.kind === 'programs'
+              ? `${t('bots.removeKeys', { count: chosen.keys })} ${t('bots.revoke', { name: chosen.username })}`
+              : chosen?.kind === 'watch'
+                ? t('settings:watch.botRevoke', { name: chosen.username })
+                : `${t('settings:telegram.removeBody')} ${t('bots.revokeHome', { name: chosen?.username })}`
+          }
+          confirmLabel={t('bots.remove')}
+          tone="danger"
+          busy={remove.isPending}
+          askPassword
+          passwordError={remove.error}
+          onConfirm={(password) => remove.mutate(password, { onSuccess: close })}
+        >
+          {remove.isError && !isAboutPassword(remove.error) && (
+            <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>
+          )}
+        </ConfirmDialog>
+      </div>
+    </>
+  );
+}
+
+/** Every bot in one list, each with its name, where it belongs and whether it reaches the person at the page (ADR 0100). */
+export function BotsCard({ mayManage, codes }: { mayManage: boolean; codes: boolean }) {
+  const { data } = useAlerts();
+  const { data: watching } = useServerWatch(mayManage);
+  const { data: programs } = useProgramBots(Boolean(data?.may_turn_on));
+  // An older control plane has none.
+  if (!data?.may_turn_on || data.bot === undefined || (!data.bot && !mayManage && !programs?.bots.length)) return null;
+  return (
+    <Card>
+      <Bots data={data} watching={watching} programs={programs} mayManage={mayManage} codes={codes} />
     </Card>
   );
 }

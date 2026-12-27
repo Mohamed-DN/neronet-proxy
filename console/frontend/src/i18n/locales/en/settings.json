@@ -135,7 +135,7 @@
   },
   "telegram": {
     "hint": "Sends alerts to a Telegram chat, with a bot of your own.",
-    "privacy": "Telegram can read these alerts and sees when they arrive. They contain no names or addresses.",
+    "privacy": "Telegram can read these alerts and sees when they arrive. NeroNet's own contain no names or addresses.",
     "makeOpen": "Open BotFather in Telegram and send /newbot.",
     "makeRenew": "Open BotFather in Telegram, send /token and choose your bot.",
     "makeName": "Choose a name, then a username that ends in \"bot\".",
@@ -324,7 +324,7 @@
   },
   "programs": {
     "title": "API keys",
-    "hint": "They let a program, for example home automation, read only the data you authorize. They give no access to devices and change no settings. Hidden segments stay hidden.",
+    "hint": "They let a program, for example home automation, do only what you authorize. They give no access to devices and change no settings. Hidden segments stay hidden.",
     "make": "Create API key",
     "none": "No API keys",
     "loadError": "Couldn't load the API keys",
@@ -332,7 +332,8 @@
       "devices": "devices",
       "services": "services",
       "alerts": "alerts",
-      "wake": "no computer to turn on"
+      "wake": "no computer to turn on",
+      "tell": "notifications"
     },
     "wakes": "turns on {{name}}",
     "until": "expires on {{when}}",
@@ -355,12 +356,14 @@
       "devices": "Read devices: name and connection status",
       "services": "Read services: name and status",
       "alerts": "Read active alerts",
-      "wake": "Turn on a computer"
+      "wake": "Turn on a computer",
+      "tell": "Send notifications"
     },
     "canHint": {
       "devices": "Status over time can reveal who is at home. Addresses and owners are not included.",
       "alerts": "Only about devices, services, disks and backups. Never about users and sign-ins.",
-      "wake": "Only the selected computer, at most six times in ten minutes."
+      "wake": "Only the selected computer, at most six times in ten minutes.",
+      "tell": "Through a bot, and Telegram can read them. Such a key does nothing else."
     },
     "which": "Computer",
     "days": "Expiration",
@@ -376,9 +379,15 @@
       "name_in_use": "An API key with this name already exists.",
       "too_many_keys": "You've reached the limit of 20 API keys. Revoke one first.",
       "cannot_be_woken": "This computer can no longer be turned on remotely. Select another.",
-      "second_factor_setup": "Set up two-factor authentication on your account first."
+      "second_factor_setup": "Set up two-factor authentication on your account first.",
+      "tell_name": "Choose a name without NeroNet, NeroFS or NeroID."
     },
-    "toAccount": "My account"
+    "toAccount": "My account",
+    "tells": "notifications through {{name}}",
+    "bot": "Bot",
+    "noBot": "No bot for programs yet. Add one in",
+    "example": "Example",
+    "webhook": "Uptime Kuma and Apprise can use it as a JSON webhook, with the same Authorization header."
   },
   "own": {
     "title": "Same-user devices",

@@ -135,7 +135,7 @@
   },
   "telegram": {
     "hint": "Invia gli avvisi in una chat di Telegram, con un bot tuo.",
-    "privacy": "Telegram può leggere questi avvisi e vede quando arrivano. Non contengono nomi o indirizzi.",
+    "privacy": "Telegram può leggere questi avvisi e vede quando arrivano. Quelli di NeroNet non contengono nomi o indirizzi.",
     "makeOpen": "Apri BotFather in Telegram e invia /newbot.",
     "makeRenew": "Apri BotFather in Telegram, invia /token e scegli il tuo bot.",
     "makeName": "Scegli un nome, poi un nome utente che termina con \"bot\".",
@@ -324,7 +324,7 @@
   },
   "programs": {
     "title": "Chiavi API",
-    "hint": "Permettono a un programma, per esempio la domotica, di leggere solo i dati che autorizzi. Non danno accesso ai dispositivi e non modificano le impostazioni. I segmenti nascosti restano nascosti.",
+    "hint": "Permettono a un programma, per esempio la domotica, di fare solo quello che autorizzi. Non danno accesso ai dispositivi e non modificano le impostazioni. I segmenti nascosti restano nascosti.",
     "make": "Crea chiave API",
     "none": "Nessuna chiave API",
     "loadError": "Impossibile caricare le chiavi API",
@@ -332,7 +332,8 @@
       "devices": "dispositivi",
       "services": "servizi",
       "alerts": "avvisi",
-      "wake": "nessun computer da accendere"
+      "wake": "nessun computer da accendere",
+      "tell": "notifiche"
     },
     "wakes": "accende {{name}}",
     "until": "scade il {{when}}",
@@ -355,12 +356,14 @@
       "devices": "Lettura dei dispositivi: nome e stato della connessione",
       "services": "Lettura dei servizi: nome e stato",
       "alerts": "Lettura degli avvisi attivi",
-      "wake": "Accensione di un computer"
+      "wake": "Accensione di un computer",
+      "tell": "Inviare notifiche"
     },
     "canHint": {
       "devices": "Lo stato nel tempo può rivelare chi è in casa. Indirizzi e proprietari non sono inclusi.",
       "alerts": "Solo su dispositivi, servizi, dischi e backup. Mai su utenti e accessi.",
-      "wake": "Solo il computer selezionato, al massimo sei volte in dieci minuti."
+      "wake": "Solo il computer selezionato, al massimo sei volte in dieci minuti.",
+      "tell": "Con un bot, e Telegram può leggerle. Una chiave così non fa altro."
     },
     "which": "Computer",
     "days": "Scadenza",
@@ -376,9 +379,15 @@
       "name_in_use": "Esiste già una chiave API con questo nome.",
       "too_many_keys": "Hai raggiunto il limite di 20 chiavi API. Revocane una prima.",
       "cannot_be_woken": "Questo computer non si può più accendere a distanza. Selezionane un altro.",
-      "second_factor_setup": "Configura prima l'autenticazione a due fattori sul tuo account."
+      "second_factor_setup": "Configura prima l'autenticazione a due fattori sul tuo account.",
+      "tell_name": "Scegli un nome senza NeroNet, NeroFS o NeroID."
     },
-    "toAccount": "Il mio account"
+    "toAccount": "Il mio account",
+    "tells": "notifiche con {{name}}",
+    "bot": "Bot",
+    "noBot": "Ancora nessun bot per i programmi. Aggiungine uno in",
+    "example": "Esempio",
+    "webhook": "Uptime Kuma e Apprise possono usarlo come webhook JSON, con la stessa intestazione Authorization."
   },
   "own": {
     "title": "Dispositivi dello stesso utente",

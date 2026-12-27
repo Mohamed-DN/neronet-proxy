@@ -27,7 +27,11 @@ export function ProgramsCard({ user }: { user: ConsoleUser | null }) {
       : [
           key.can
             .map((one) =>
-              one === 'wake' && key.wakes ? t('programs.wakes', { name: key.wakes }) : t(`programs.short.${one}`)
+              one === 'wake' && key.wakes
+                ? t('programs.wakes', { name: key.wakes })
+                : one === 'tell' && key.bot
+                  ? t('programs.tells', { name: key.bot })
+                  : t(`programs.short.${one}`)
             )
             .join(', '),
           t('programs.until', { when: day(key.expires_at) }),

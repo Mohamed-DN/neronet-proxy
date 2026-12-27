@@ -313,4 +313,143 @@ describe('the bots of Telegram', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(old).toHaveTextContent('');
   });
+
+  describe('of other programs', () => {
+    const news = {
+      id: 'bot-1',
+      name: 'Kuma bot',
+      username: 'kuma_bot',
+      refused: false,
+      linked: true,
+      failed: false,
+      keys: 2
+    };
+    const list = (bots: unknown[], fields: object = {}) => ({ bots, may_manage: true, may_link: true, ...fields });
+
+    it('stand in the same list, and are tried, disconnected, renamed, replaced and removed there', async () => {
+      const answers: Answers = {
+        'GET /alerts': alerts(bot, [chat]),
+        'GET /bots': list([news]),
+        'POST /bots/bot-1/telegram/try': { outcome: 'sent' }
+      };
+      const { sent, container } = show(answers);
+      expect(await screen.findByText('Alerts from other programs')).toBeVisible();
+      expect(screen.getByText('@kuma_bot')).toBeVisible();
+      await expectNoAxeViolations(container);
+      await userEvent.click(screen.getByRole('button', { name: 'Send test notification: Kuma bot' }));
+      expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent/);
+      await more('Disconnect chat', 'Kuma bot');
+      await more('Rename', 'Kuma bot');
+      let dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByRole('textbox'), ' 2');
+      answers['PUT /bots/bot-1/telegram/name'] = { status: 400, error: 'x', code: 'invalid_name' };
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await within(dialog).findByText(/not NeroNet, NeroFS or NeroID/)).toBeVisible();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await more('Replace', 'Kuma bot');
+      dialog = await screen.findByRole('dialog', { name: 'Replace Kuma bot' });
+      expect(within(dialog).queryByRole('textbox', { name: /^Name/ })).toBeNull();
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      answers['PUT /bots/bot-1/telegram'] = { status: 409, error: 'x', code: 'telegram_same_bot' };
+      await userEvent.type(within(dialog).getByLabelText(/^Token/, { selector: 'input' }), '2:b');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+      expect(await within(dialog).findByText(/already in use in NeroNet/)).toBeVisible();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await more('Remove', 'Kuma bot');
+      dialog = await screen.findByRole('dialog', { name: 'Remove Kuma bot?' });
+      expect(dialog).toHaveTextContent('2 API keys end with it.');
+      expect(dialog).toHaveTextContent(/@kuma_bot.*\/revoke/);
+      await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      answers['GET /bots'] = list([]);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+      await waitFor(() => expect(screen.queryByText('Kuma bot')).toBeNull());
+      expect(sent.filter((what) => !what.includes('/name') && !what.startsWith('PUT'))).toEqual([
+        'POST /bots/bot-1/telegram/try',
+        'DELETE /bots/bot-1/telegram/chat',
+        'DELETE /bots/bot-1/telegram {"current_password":"secret"}'
+      ]);
+    });
+
+    it('show somebody without rights only what they can do', async () => {
+      const answers: Answers = {
+        'GET /alerts': alerts(null),
+        'GET /bots': list([{ ...news, linked: false }], { may_manage: false }),
+        'POST /bots/bot-1/telegram/link': { url: URL },
+        'GET /bots/bot-1/telegram/link': { state: 'waiting' }
+      };
+      const { unmount } = show(answers, { mayManage: false });
+      await userEvent.click(await screen.findByRole('button', { name: 'Connect chat: Kuma bot' }));
+      expect(await screen.findByRole('link', { name: 'Open Telegram' })).toHaveAttribute('href', URL);
+      expect(screen.queryByText('Casa bot')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add bot' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'More actions for Kuma bot' })).toBeNull();
+      unmount();
+      answers['GET /bots'] = list([{ ...news, linked: false }], { may_manage: false, may_link: false });
+      show(answers, { mayManage: false });
+      expect(await screen.findByText('Kuma bot')).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Kuma bot/ })).toBeNull();
+    });
+
+    it('are added with a token while the first bot does not know who asks, and then the chat is connected', async () => {
+      const answers: Answers = {
+        'GET /alerts': alerts(null),
+        'GET /bots': list([]),
+        'POST /bots': { status: 409, error: 'x', code: 'too_many_bots' }
+      };
+      const { sent } = show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Add bot' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add bot' });
+      const connect = within(dialog).getByRole('button', { name: 'Connect' });
+      await userEvent.type(within(dialog).getByLabelText(/^Token/, { selector: 'input' }), '1:a');
+      expect(connect).toBeDisabled();
+      await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), ' Kuma bot ');
+      await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      await expectNoAxeViolations(dialog);
+      await userEvent.click(connect);
+      expect(await within(dialog).findByText('There are 20 bots already.')).toBeVisible();
+      answers['POST /bots'] = { status: 201, id: 'bot-1' };
+      answers['POST /bots/bot-1/telegram/link'] = { url: URL };
+      answers['GET /bots/bot-1/telegram/link'] = { state: 'waiting' };
+      await userEvent.click(connect);
+      expect(await screen.findByRole('dialog', { name: 'Connect your chat' })).toBeInTheDocument();
+      expect(sent[1]).toBe(
+        'POST /bots {"token":"1:a","name":"Kuma bot","current_password":"secret","totp_code":"123456"}'
+      );
+    });
+
+    it('are made in Telegram from the first bot when that one is connected', async () => {
+      const answers: Answers = {
+        'GET /alerts': alerts(bot, [chat]),
+        'GET /bots': list([]),
+        'POST /bots/make': { url: URL },
+        'GET /bots/make': { state: 'came', username: 'kuma_bot' },
+        'POST /bots/make/confirm': { id: 'bot-1' },
+        'POST /bots/bot-1/telegram/link': { url: `${URL}2` },
+        'GET /bots/bot-1/telegram/link': { state: 'waiting' }
+      };
+      const { sent } = show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Add bot' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Add bot' });
+      expect(dialog).not.toHaveTextContent(/receives the token/);
+      await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Kuma bot');
+      await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Create in Telegram' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Yes, connect' }, { timeout: 4000 }));
+      expect(await screen.findByRole('dialog', { name: 'Connect your chat' })).toBeInTheDocument();
+      expect(sent.slice(0, 2)).toEqual([
+        'POST /bots/make {"name":"Kuma bot","current_password":"secret","totp_code":"123456"}',
+        'POST /bots/make/confirm'
+      ]);
+    });
+
+    it('are not spoken of by an older server', async () => {
+      show({ 'GET /alerts': alerts(bot, [chat]), 'GET /bots': { status: 404, error: 'x' } });
+      expect(await screen.findByText('Connected')).toBeVisible();
+      await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/bots$/), expect.anything()));
+      expect(screen.queryByRole('button', { name: 'Add bot' })).toBeNull();
+      expect(screen.queryByText('Alerts from other programs')).toBeNull();
+    });
+  });
 });

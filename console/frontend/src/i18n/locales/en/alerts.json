@@ -55,7 +55,8 @@
     "outside": "External bot",
     "of": {
       "home": "Network alerts",
-      "watch": "Server unreachable alert"
+      "watch": "Server unreachable alert",
+      "programs": "Alerts from other programs"
     },
     "state": {
       "none": "Not set up",
@@ -97,6 +98,13 @@
     "revokeHome": "To cancel the old token, open BotFather in Telegram, send /revoke and choose @{{name}}. That token also gives access to the bots created from this one.",
     "other": "{{now}} is already set up. If you replace it with {{next}}, it will stop sending alerts and every chat must be reconnected.",
     "ofDevice": "{{name}} bot",
-    "replaceFor": "Replace {{name}}"
+    "replaceFor": "Replace {{name}}",
+    "new": "Add bot",
+    "programName": "1 to 64 characters, with a letter or a digit, not NeroNet, NeroFS or NeroID.",
+    "inUse": "This bot is already in use in NeroNet. Use another one.",
+    "tooMany": "There are 20 bots already.",
+    "removeKeys_one": "{{count}} API key ends with it.",
+    "removeKeys_other": "{{count}} API keys end with it.",
+    "revoke": "To cancel the token of @{{name}}, open BotFather in Telegram and send /revoke."
   }
 }

@@ -490,7 +490,8 @@ with your password here for this, not with NeroID.
 
 ### API keys
 
-**Settings > API keys** lets another program, such as one for home automation, read a little of the network
+**Settings > API keys** lets another program, such as one for home automation, read a little of the network,
+or send notifications through a bot
 ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Tick what it may do, choose for how long, and copy the key into the
 program: it is shown once.
 
@@ -500,9 +501,12 @@ program: it is shown once.
 | `GET /api/connect/v1/services` | `services`: `id`, `name`, `answers` (`true`, `false`, or `null` where nobody looks) |
 | `GET /api/connect/v1/alerts` | `alerts`: `id`, `kind`, `since`, `about` |
 | `POST /api/connect/v1/wake` | `202` when the computer of the key will be woken, within about 15 seconds |
+| `POST /api/connect/v1/tell` | `202` when the message is taken: `title` (optional) and `text`, or `message` or `msg` |
 
 - The key goes in the header `Authorization: Bearer nnk_...`, only over https, at most 60 times a minute.
 - New fields and new kinds may appear: the program must pass over what it does not know.
+- A key with **Send notifications** does nothing else and writes through one bot, 30 times an hour at most. Uptime Kuma and
+  Apprise can use the address as a JSON webhook, with the same `Authorization` header.
 - A key opens no device and changes nothing. What is in a hidden segment is told to no key.
 - Whoever has the key for devices and watches for long can tell who is at home. If a key is lost, press **Revoke**.
 - Waking works for things of a home network with waking ticked in their service.
@@ -911,6 +915,11 @@ If your own chat is linked with the first bot, NeroNet makes the second from it:
 needs **Bot Management Mode**, once, in the settings that @BotFather opens for it. With **Enter token** you make it by hand. Then link your chat and
 try it. **Double alert** has the second bot say too that there is an alert, without saying which. If the device is stolen, sold or no longer
 yours, write `/revoke` to @BotFather and choose that bot, and the old token is worth nothing.
+
+**Bots for other programs.** On the same page, **Add bot** makes a bot that carries only what your programs send: made
+from the server's bot when that one is connected, otherwise with a token. Owners and administrators then connect their
+own chat to it, and give the program a key under **Settings > API keys**. Telegram can read what the programs
+send. Removing the bot ends its keys; the page says how many first.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and

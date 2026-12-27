@@ -20,6 +20,31 @@ import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
 const BOT_FATHER = 'https://t.me/BotFather';
 const TROUBLES = ['telegram_token_refused', 'telegram_same_bot', 'telegram_bot_in_use', 'telegram_no_answer'];
 
+/** `program` for a bot of programs, whose names have one more rule. */
+export function NameField({
+  value,
+  program,
+  error,
+  onChange
+}: {
+  value: string;
+  program: boolean;
+  error: string;
+  onChange: (name: string) => void;
+}) {
+  const { t } = useTranslation('alerts');
+  return (
+    <FormField
+      label={t('bots.name')}
+      hint={t('bots.nameHint')}
+      error={error === 'invalid_name' ? t(program ? 'bots.programName' : 'bots.nameWrong') : null}
+      required
+    >
+      <Input value={value} maxLength={64} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+    </FormField>
+  );
+}
+
 function ToTelegram({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a
@@ -48,24 +73,33 @@ function OtherBot({ now, next }: { now: string; next: string }) {
   );
 }
 
-/** `device` is the name of the one outside, for the bot that it gets for itself. */
+/**
+ * `device` is the name of the one outside, for the bot that it gets for itself. Without `of` it adds a bot for programs,
+ * which gets its name here.
+ */
 export function BotDialog({
   codes,
+  of,
   name,
   renew,
   device,
+  onMade,
   onClose
 }: {
   codes: boolean;
-  name: string;
-  renew: boolean;
+  of?: BotOf;
+  name?: string;
+  renew?: boolean;
   device?: string | null;
+  onMade?: (id?: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation(['settings', 'alerts']);
   const size = useLayoutSize();
-  const save = useSetBot(device === undefined ? '/alerts' : '/server-watch');
+  const save = useSetBot(of);
   const [token, setToken] = useState('');
+  const [called, setCalled] = useState('');
+  const program = of !== '/alerts' && of !== '/server-watch';
   const reason = codeOf(save.error);
   const trouble = TROUBLES.find((known) => known === reason);
   // Another bot stands here: it goes, with every chat linked to it, only after a yes.
@@ -74,19 +108,23 @@ export function BotDialog({
 
   return (
     <FormDialog
-      title={t(renew ? 'alerts:bots.replaceFor' : 'alerts:bots.addFor', { name })}
+      title={of ? t(renew ? 'alerts:bots.replaceFor' : 'alerts:bots.addFor', { name }) : t('alerts:bots.new')}
       action={t(other ? 'alerts:bots.replace' : 'telegram.save')}
       busy={save.isPending}
-      ready={Boolean(token.trim())}
+      ready={Boolean(token.trim() && (of || called.trim()))}
       variant={other ? 'danger' : 'primary'}
       onSubmit={() =>
-        save.mutate({ token: token.trim(), ...proof.sent, ...(other && { replace: true }) }, { onSuccess: onClose })
+        save.mutate(
+          { token: token.trim(), ...(!of && { name: called.trim() }), ...proof.sent, ...(other && { replace: true }) },
+          { onSuccess: (made) => (onMade ? onMade(made.id) : onClose()) }
+        )
       }
       onClose={onClose}
     >
       {device !== undefined && (
         <p className="border-l-2 border-warning pl-3">{t('watch.botGiven', { name: device ?? '' })}</p>
       )}
+      {!of && <NameField value={called} program error={reason} onChange={setCalled} />}
       <ol className="list-decimal space-y-1.5 pl-5">
         <li>
           <ToTelegram href={BOT_FATHER}>
@@ -125,8 +163,16 @@ export function BotDialog({
       </FormField>
       {proof.fields}
       {other && <OtherBot {...other} />}
-      {save.isError && !other && !proof.told && trouble !== 'telegram_token_refused' && (
-        <Refusal>{trouble ? t(`telegram.error.${trouble}`) : because(t('failed'), save.error)}</Refusal>
+      {save.isError && !other && !proof.told && reason !== 'invalid_name' && trouble !== 'telegram_token_refused' && (
+        <Refusal>
+          {program && trouble === 'telegram_same_bot'
+            ? t('alerts:bots.inUse')
+            : reason === 'too_many_bots'
+              ? t('alerts:bots.tooMany')
+              : trouble
+                ? t(`telegram.error.${trouble}`)
+                : because(t('failed'), save.error)}
+        </Refusal>
       )}
     </FormDialog>
   );
@@ -213,31 +259,37 @@ export function LinkDialog({ of, onClose }: { of: BotOf; onClose: (outcome?: str
 
 const MAKING_TROUBLES = [...TROUBLES, 'telegram_may_not_make', 'telegram_link_first', 'watch_cannot_write'];
 
-/** The bot of the device outside, made in Telegram from the server's own (ADR 0100): no token passes through anybody's hands. */
+/**
+ * A bot made in Telegram from the server's own (ADR 0100), so that no token passes through anybody's hands: the one of the
+ * device outside, or without `of` one more for programs.
+ */
 export function MakeDialog({
   codes,
+  of,
   device,
-  name: called,
+  name: called = '',
   maker,
   onByHand,
   onMade,
   onClose
 }: {
   codes: boolean;
-  device: string | null;
-  name: string;
+  of?: '/server-watch';
+  device?: string | null;
+  name?: string;
   maker: string;
   onByHand: () => void;
-  onMade: () => void;
+  onMade: (id?: string) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation(['alerts', 'settings']);
   const size = useLayoutSize();
-  const { start, stop } = useStartMaking();
+  const at = of ? `${of}/telegram/make` : '/bots/make';
+  const { start, stop } = useStartMaking(at);
   const url = start.data?.url;
-  const { data } = useMaking(url);
+  const { data } = useMaking(at, url);
   const [name, setName] = useState(called);
-  const take = useTakeMade();
+  const take = useTakeMade(at);
   const other = otherBot(take.error);
 
   const reason = codeOf(start.error);
@@ -255,10 +307,12 @@ export function MakeDialog({
         ? t('bots.mayNotMake', { name: `@${maker}` })
         : trouble === 'telegram_link_first' || trouble === 'watch_cannot_write'
           ? t(`bots.${trouble === 'telegram_link_first' ? 'linkFirst' : 'cannotWrite'}`)
-          : t(`settings:telegram.error.${trouble}`)}
+          : !of && trouble === 'telegram_same_bot'
+            ? t('bots.inUse')
+            : t(`settings:telegram.error.${trouble}`)}
     </Refusal>
   );
-  const title = t('bots.addFor', { name: called });
+  const title = of ? t('bots.addFor', { name: called }) : t('bots.new');
   if (!url) {
     return (
       <FormDialog
@@ -270,19 +324,14 @@ export function MakeDialog({
         onSubmit={() => start.mutate({ name: name.trim(), ...proof.sent })}
         onClose={onClose}
       >
-        <p className="border-l-2 border-warning pl-3">{t('settings:watch.botGiven', { name: device ?? called })}</p>
-        <FormField
-          label={t('bots.name')}
-          hint={t('bots.nameHint')}
-          error={reason === 'invalid_name' ? t('bots.nameWrong') : null}
-          required
-        >
-          <Input value={name} maxLength={64} autoComplete="off" onChange={(e) => setName(e.target.value)} />
-        </FormField>
+        {of && (
+          <p className="border-l-2 border-warning pl-3">{t('settings:watch.botGiven', { name: device ?? called })}</p>
+        )}
+        <NameField value={name} program={!of} error={reason} onChange={setName} />
         {proof.fields}
         {told ||
           (start.isError && !proof.told && reason !== 'invalid_name' && (
-            <Refusal>{because(t('bots.failed'), start.error)}</Refusal>
+            <Refusal>{reason === 'too_many_bots' ? t('bots.tooMany') : because(t('bots.failed'), start.error)}</Refusal>
           ))}
       </FormDialog>
     );
@@ -298,7 +347,7 @@ export function MakeDialog({
               <Button
                 variant={other ? 'danger' : 'primary'}
                 loading={take.isPending}
-                onClick={() => take.mutate(Boolean(other), { onSuccess: onMade })}
+                onClick={() => take.mutate(Boolean(other), { onSuccess: (made) => onMade(made.id) })}
               >
                 {t(other ? 'bots.replace' : 'bots.yes')}
               </Button>

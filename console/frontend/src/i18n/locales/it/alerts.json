@@ -55,7 +55,8 @@
     "outside": "Bot esterno",
     "of": {
       "home": "Avvisi della rete",
-      "watch": "Avviso di server non raggiungibile"
+      "watch": "Avviso di server non raggiungibile",
+      "programs": "Avvisi di altri programmi"
     },
     "state": {
       "none": "Non configurato",
@@ -97,6 +98,13 @@
     "revokeHome": "Per annullare il vecchio token apri BotFather in Telegram, invia /revoke e scegli @{{name}}. Con quel token si accede anche ai bot creati da questo.",
     "other": "{{now}} è già configurato. Se lo sostituisci con {{next}}, non invierà più avvisi e ogni chat andrà riconnessa.",
     "ofDevice": "{{name}} bot",
-    "replaceFor": "Sostituisci {{name}}"
+    "replaceFor": "Sostituisci {{name}}",
+    "new": "Aggiungi bot",
+    "programName": "Da 1 a 64 caratteri, con una lettera o un numero, senza NeroNet, NeroFS o NeroID.",
+    "inUse": "Questo bot è già usato in NeroNet. Usane un altro.",
+    "tooMany": "Ci sono già 20 bot.",
+    "removeKeys_one": "Con il bot termina {{count}} chiave API.",
+    "removeKeys_other": "Con il bot terminano {{count}} chiavi API.",
+    "revoke": "Per annullare il token di @{{name}} apri BotFather in Telegram e invia /revoke."
   }
 }

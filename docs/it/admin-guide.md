@@ -509,7 +509,7 @@ chiave: `photos` per il gruppo `nero_neronet_open_photos`. Per questo si accede 
 ### Chiavi API
 
 **Impostazioni > Chiavi API** permette a un altro programma, per esempio quello della domotica, di leggere un
-poco della rete ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Spunta che cosa può fare, scegli per quanto tempo e
+poco della rete, o di inviare notifiche con un bot ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Spunta che cosa può fare, scegli per quanto tempo e
 copia la chiave nel programma: si vede una volta sola.
 
 | Il programma chiede | Riceve |
@@ -518,9 +518,12 @@ copia la chiave nel programma: si vede una volta sola.
 | `GET /api/connect/v1/services` | `services`: `id`, `name`, `answers` (`true`, `false`, o `null` dove nessuno guarda) |
 | `GET /api/connect/v1/alerts` | `alerts`: `id`, `kind`, `since`, `about` |
 | `POST /api/connect/v1/wake` | `202` quando il computer della chiave verrà acceso, entro circa 15 secondi |
+| `POST /api/connect/v1/tell` | `202` quando il messaggio è preso in carico: `title` (facoltativo) e `text`, o `message` o `msg` |
 
 - La chiave va nell'intestazione `Authorization: Bearer nnk_...`, solo con https, al massimo 60 volte al minuto.
 - Possono comparire campi e tipi nuovi: il programma deve ignorare quello che non conosce.
+- Una chiave con **Inviare notifiche** non fa altro e scrive con un solo bot, al massimo 30 volte in un'ora. Uptime Kuma e
+  Apprise possono usare l'indirizzo come webhook JSON, con la stessa intestazione `Authorization`.
 - Una chiave non apre nessun dispositivo e non cambia niente. Quello che sta in un segmento nascosto non si dice a
   nessuna chiave.
 - Chi ha la chiave dei dispositivi e guarda a lungo può capire chi è in casa. Se perdi una chiave, premi **Revoca**.
@@ -942,6 +945,11 @@ Telegram, poi qui. Il primo bot deve avere **Bot Management Mode** acceso, una v
 **Inserisci token** lo crei a mano. Poi collega la tua chat e fai una prova. Con **Doppio avviso** anche il secondo bot ti dice che c'è un avviso,
 senza dire quale. Se il dispositivo viene rubato, venduto
 o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio token non vale più niente.
+
+**Bot per altri programmi.** Nella stessa pagina, **Aggiungi bot** crea un bot che porta solo quello che inviano i tuoi
+programmi: creato dal bot del server quando è connesso, altrimenti con un token. Poi owner e amministratori gli
+connettono la propria chat, e al programma si dà una chiave in **Impostazioni > Chiavi API**. Telegram può
+leggere quello che inviano i programmi. Rimuovendo il bot terminano le sue chiavi; la pagina prima dice quante.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.

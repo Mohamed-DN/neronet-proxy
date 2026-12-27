@@ -128,12 +128,34 @@ export const useTryAlert = () =>
   );
 
 /** Whose bot it is: of the server, or the one that the device outside has for itself (ADR 0087). */
-export type BotOf = '/alerts' | '/server-watch';
+export type BotOf = '/alerts' | '/server-watch' | `/bots/${string}`;
 
-/** Sets a bot, or a new token of it. */
-export const useSetBot = (of: BotOf) =>
-  useAlertMutation((body: { token: string; current_password: string; totp_code?: string; replace?: boolean }) =>
-    apiRequest(`${of}/telegram`, { method: 'PUT', body })
+export interface ProgramBot {
+  id: string;
+  name: string;
+  username: string;
+  refused: boolean;
+  /** These two are about who asks. */
+  linked: boolean;
+  failed: boolean;
+  /** How many API keys send through it. */
+  keys: number;
+}
+
+/** The bots of other programs (ADR 0102). An older server has no such route, and then there is no data. */
+export const useProgramBots = (enabled = true) =>
+  useQuery({
+    enabled,
+    queryKey: [...queryKeys.alerts, 'bots'],
+    queryFn: ({ signal }) =>
+      apiRequest<{ bots: ProgramBot[]; may_manage: boolean; may_link: boolean }>('/bots', { signal })
+  });
+
+/** Sets a bot, or a new token of it. Without `of`, one more bot for programs. */
+export const useSetBot = (of?: BotOf) =>
+  useAlertMutation(
+    (body: { name?: string; token: string; current_password: string; totp_code?: string; replace?: boolean }) =>
+      apiRequest<{ id?: string }>(of ? `${of}/telegram` : '/bots', { method: of ? 'PUT' : 'POST', body })
   );
 
 export const useRemoveBot = (of: BotOf) =>
@@ -151,33 +173,30 @@ export const useRenameBot = (of: BotOf) =>
 export const useDoubleAlerts = () =>
   useAlertMutation((on: boolean) => apiRequest('/server-watch/telegram/double', { method: 'PUT', body: { on } }));
 
-/** Makes the second bot from the first (ADR 0100): the address of the form in Telegram, good for ten minutes. */
-export const useStartMaking = () => ({
+/** Makes a bot from the first one (ADR 0100): the address of the form in Telegram, good for ten minutes. */
+export const useStartMaking = (at: string) => ({
   start: useMutation({
     mutationFn: (body: { name: string; current_password: string; totp_code?: string }) =>
-      apiRequest<{ url: string }>('/server-watch/telegram/make', { method: 'POST', body })
+      apiRequest<{ url: string }>(at, { method: 'POST', body })
   }),
-  stop: useMutation({ mutationFn: () => apiRequest('/server-watch/telegram/make', { method: 'DELETE' }) })
+  stop: useMutation({ mutationFn: () => apiRequest(at, { method: 'DELETE' }) })
 });
 
 /** Whether the new bot is there. The first one listens only while this asks. */
-export const useMaking = (url: string | undefined) =>
+export const useMaking = (at: string, url: string | undefined) =>
   useQuery({
     queryKey: [...queryKeys.telegramLink, url],
     queryFn: ({ signal }) =>
-      apiRequest<{ state: 'none' | 'waiting' | 'came'; username?: string; trouble?: string }>(
-        '/server-watch/telegram/make',
-        { signal }
-      ),
+      apiRequest<{ state: 'none' | 'waiting' | 'came'; username?: string; trouble?: string }>(at, { signal }),
     enabled: Boolean(url),
     refetchInterval: ({ state: { data } }) => (!data || data.state === 'waiting' ? 2000 : false),
     refetchIntervalInBackground: true
   });
 
 /** The new bot is the one that the person made. */
-export const useTakeMade = () =>
+export const useTakeMade = (at: string) =>
   useAlertMutation((replace: boolean) =>
-    apiRequest('/server-watch/telegram/make/confirm', { method: 'POST', body: { replace } })
+    apiRequest<{ id?: string }>(`${at}/confirm`, { method: 'POST', body: { replace } })
   );
 
 export interface TelegramLink {
@@ -220,6 +239,10 @@ export const useAnswerLink = (of: BotOf) =>
     })
   );
 
-/** Forgets the caller's chat with the bot of the device outside. */
-export const useDropWatchChat = () =>
-  useAlertMutation(() => apiRequest('/server-watch/telegram/chat', { method: 'DELETE' }));
+/** Forgets the caller's chat with a bot other than the server's own. */
+export const useDropChat = () =>
+  useAlertMutation((of: BotOf) => apiRequest(`${of}/telegram/chat`, { method: 'DELETE' }));
+
+/** A test through a bot of programs. */
+export const useTryBot = () =>
+  useAlertMutation((of: BotOf) => apiRequest<{ outcome: 'sent' | 'failed' }>(`${of}/telegram/try`, { method: 'POST' }));
