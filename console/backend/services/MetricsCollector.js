@@ -2,6 +2,7 @@ const { isPostgres, getPgPool, getDatabase } = require('../db/index');
 const { derivePostureStatus, emptyPostureCounts } = require('../utils/posture');
 const { nodeVisibility } = require('./FleetVisibility');
 const { MAX_COUNTER } = require('./HeartbeatBuffer');
+const ProfileHandshake = require('./ProfileHandshake');
 
 // Nodes report every 15 seconds. A node is counted as live if it has been heard
 // from within four of those intervals, which absorbs one lost datagram and a slow
@@ -216,7 +217,7 @@ async function collectOnce() {
        (node_id, organization_id, user_id, is_hidden, is_live, is_quarantined,
         rx_bytes, tx_bytes, cpu_usage_pct, memory_usage_pct,
         native_generation, native_sequence, native_received_at, native_status,
-        native_traffic_available, native_rx_bytes, native_tx_bytes, native_memory_runtime_sys_bytes)
+        native_traffic_available, native_rx_bytes, native_tx_bytes, native_memory_runtime_sys_bytes, handshake_live)
      SELECT n.id, COALESCE(n.organization_id, 'org-default'), n.user_id,
             COALESCE(c.is_hidden, FALSE),
             COALESCE(n.last_heartbeat > NOW() - make_interval(secs => $1), FALSE),
@@ -227,13 +228,15 @@ async function collectOnce() {
             CASE WHEN t.received_at IS NULL THEN 'unknown'
                  WHEN t.received_at BETWEEN clock_timestamp()-interval '60 seconds' AND clock_timestamp() THEN 'fresh'
                  ELSE 'stale' END,
-            t.traffic_available,t.rx_bytes,t.tx_bytes,t.memory_runtime_sys_bytes
+            t.traffic_available,t.rx_bytes,t.tx_bytes,t.memory_runtime_sys_bytes,
+            -- A store app sends no heartbeat, so is_live is false for it always. Without a handshake: not measured.
+            CASE WHEN n.device_kind = 'profile' THEN n.last_handshake_at >= NOW() - make_interval(secs => $2) END
        FROM nodes n LEFT JOIN compartments c
          ON c.id=COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
        LEFT JOIN node_native_telemetry t ON t.node_id=n.id
          AND t.organization_id=COALESCE(n.organization_id,'org-default')
          AND t.user_id IS NOT DISTINCT FROM n.user_id AND t.source='wireguard-device'`,
-    [LIVENESS_WINDOW_SECONDS]
+    [LIVENESS_WINDOW_SECONDS, ProfileHandshake.windowSeconds()]
   );
   await getPgPool().query('DELETE FROM node_metric_samples WHERE sampled_at < NOW() - make_interval(hours => $1)', [
     RETENTION_HOURS
