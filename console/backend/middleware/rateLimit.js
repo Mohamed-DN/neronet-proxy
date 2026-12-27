@@ -536,12 +536,20 @@ function gatewayDomain(req) {
     .slice(0, 253);
 }
 
-// Everything else, metered per authenticated user where possible.
+// Everything else, by address: this stands before the sign-in is read.
 const apiLimiter = rateLimit({
   name: 'api',
   limit: 600,
   windowMs: 60_000,
-  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : clientIp(req))
+  keyFn: clientIp
+});
+
+// The same for a person who has signed in, however many addresses the requests come from (middleware/auth.js).
+const personLimiter = rateLimit({
+  name: 'api-person',
+  limit: 600,
+  windowMs: 60_000,
+  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
 });
 
 // A program with a key of its own (ADR 0084). By address before the key is looked for, so that wrong keys cost no database,
@@ -571,15 +579,6 @@ const connectWakeLimiter = rateLimit({
   failClosed: true,
   message: 'too many wakings with this key',
   keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
-});
-
-// Writes are the expensive half and get their own, tighter budget.
-const writeLimiter = rateLimit({
-  name: 'write',
-  limit: 120,
-  windowMs: 60_000,
-  message: 'too many write requests',
-  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : clientIp(req))
 });
 
 /**
@@ -623,10 +622,10 @@ module.exports = {
   appApproveLimiter,
   appRefreshLimiter,
   apiLimiter,
+  personLimiter,
   connectAddressLimiter,
   connectKeyLimiter,
   connectWakeLimiter,
-  writeLimiter,
   dmsUnlockLimiter,
   ownPasswordLimiter,
   ownerCheckInLimiter,

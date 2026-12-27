@@ -1,5 +1,6 @@
 const { signToken, signRefreshToken, verifyToken, verifyRefreshToken } = require('../services/ConsoleTokens');
 const { authenticateConsoleRequest } = require('../services/SessionAuthority');
+const { personLimiter } = require('./rateLimit');
 
 async function authenticateToken(req, res, next) {
   try {
@@ -10,7 +11,10 @@ async function authenticateToken(req, res, next) {
       ...(err.status && err.code ? { code: err.code } : {})
     });
   }
-  return next();
+  // Some routes come by here twice: one request counts once.
+  if (req.personCounted) return next();
+  req.personCounted = true;
+  return personLimiter(req, res, next);
 }
 
 function requireRole(...roles) {
