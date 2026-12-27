@@ -1,4 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import commands from '../../i18n/locales/en/command.json';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -119,6 +120,7 @@ interface RenderOptions {
   withOrg?: boolean;
   modulesFail?: boolean;
   policyRefused?: boolean;
+  path?: string;
   access?: { wireguard_wss: boolean; amneziawg: boolean; amneziawg_ready: boolean };
 }
 
@@ -131,6 +133,7 @@ function render({
   withOrg = true,
   modulesFail = false,
   policyRefused = false,
+  path = '/settings',
   access = { wireguard_wss: true, amneziawg: false, amneziawg_ready: false }
 }: RenderOptions = {}) {
   let accessNow = access;
@@ -206,7 +209,7 @@ function render({
     <AuthContext.Provider value={authFor(role, withOrg)}>
       <QueryClientProvider client={client}>
         <ShellProvider>
-          <MemoryRouter initialEntries={['/settings']}>
+          <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path="/settings" element={<SettingsRoute />} />
             </Routes>
@@ -309,10 +312,39 @@ describe('SettingsRoute', () => {
     expect(await screen.findByText('Could not load the features')).toBeInTheDocument();
   });
 
+  it('has two groups, and keeps what is typed in the one that is not in sight', async () => {
+    const u = userEvent.setup();
+    render();
+    const life = await screen.findByDisplayValue('300');
+    expect(life.closest('[role=tabpanel]')).toHaveAttribute('data-state', 'inactive');
+    await u.click(screen.getByRole('tab', { name: 'Advanced' }));
+    expect(life.closest('[role=tabpanel]')).toHaveAttribute('data-state', 'active');
+    expect(screen.getByRole('button', { name: 'Save: Life of the list (seconds)' })).toBeDisabled();
+    await u.type(life, '0');
+    expect(screen.getByText('To save: Life of the list (seconds)')).toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Everyday' }));
+    await u.click(screen.getByRole('tab', { name: 'Advanced' }));
+    expect(screen.getByDisplayValue('3000')).toBeInTheDocument();
+  });
+
+  it('opens the card in the address, with the titles that the search knows', async () => {
+    render({ role: 'super-admin', path: '/settings#modules' });
+    const title = await screen.findByRole('heading', { level: 2, name: 'Features' });
+    await waitFor(() => expect(title).toHaveFocus());
+    for (const group of ['Everyday', 'Advanced']) {
+      await userEvent.click(screen.getByRole('tab', { name: group }));
+      for (const heading of screen.getAllByRole('heading', { level: 2 })) {
+        const card = heading.closest('[data-card]');
+        if (!card || card.closest('[data-state=inactive]')) continue;
+        expect(heading.textContent).toContain(commands.cards[card.id as keyof typeof commands.cards].title);
+      }
+    }
+  });
+
   it('says so when the caller may not change the settings', async () => {
     const u = userEvent.setup();
     render({ putStatus: 403 });
-    await screen.findByDisplayValue('300');
+    await u.type(await screen.findByDisplayValue('300'), '0');
     await u.click(screen.getByRole('button', { name: 'Save: Life of the list (seconds)' }));
     expect(
       await screen.findByText("Only the organization's owner or an administrator can change these settings.")

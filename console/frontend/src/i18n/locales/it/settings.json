@@ -395,5 +395,10 @@
     "forwards": "Porta il traffico di altri: gli altri lo raggiungono, lui non raggiunge loro.",
     "open": "Ora si raggiungono già tutti, anche quelli di persone diverse, perché passa anche ciò che non ha una regola.",
     "close": "Blocca ciò che non ha una regola"
+  },
+  "groups": {
+    "label": "Gruppi di impostazioni",
+    "everyday": "Di ogni giorno",
+    "advanced": "Avanzate"
   }
 }

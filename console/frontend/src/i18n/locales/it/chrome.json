@@ -28,7 +28,8 @@
       "nuke": "Cancellazione dei dati",
       "me": "I miei dispositivi",
       "drop": "Invia un file",
-      "glossary": "Glossario"
+      "glossary": "Glossario",
+      "account": "Il mio accesso"
     },
     "alertCount_one": "{{count}} richiede attenzione",
     "alertCount_other": "{{count}} richiedono attenzione",

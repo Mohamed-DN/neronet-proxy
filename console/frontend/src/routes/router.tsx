@@ -55,6 +55,7 @@ const PrivacyRoute = lazy(() => import('./pages/PrivacyRoute'));
 const AuditRoute = lazy(() => import('./pages/AuditRoute'));
 const UsersRoute = lazy(() => import('./pages/UsersRoute'));
 const SettingsRoute = lazy(() => import('./pages/SettingsRoute'));
+const AccountRoute = lazy(() => import('./pages/AccountRoute'));
 const NukeRoute = lazy(() => import('./pages/NukeRoute'));
 
 /**
@@ -186,6 +187,7 @@ export const routes: RouteObject[] = [
           page(ROUTES.privacy, 'privacy', <PrivacyRoute />, 'nav.items.privacy'),
           page(ROUTES.users, 'users', <UsersRoute />, 'nav.items.users'),
           page(ROUTES.settings, 'settings', <SettingsRoute />, 'nav.items.settings'),
+          page(ROUTES.account, 'account', <AccountRoute />, 'nav.items.account'),
           page(ROUTES.nuke, 'nuke', <NukeRoute />, 'nav.items.nuke'),
           page(ROUTES.glossary, 'glossary', <GlossaryRoute />, 'nav.items.glossary'),
           // Inside the layout, so an operator who mistypes an address keeps

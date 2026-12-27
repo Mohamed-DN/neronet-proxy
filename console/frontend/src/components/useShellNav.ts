@@ -32,7 +32,7 @@ export function useShellNav({ features, nodeCount, quarantinedCount, highRiskCou
   const role = effectiveRole(user);
   const { pathname } = useLocation();
   const here = locate(pathname);
-  const groups = visibleGroups(role, features);
+  const groups = visibleGroups(role, features, here?.id);
 
   // Who waits for a yes, for those who can say it. Read when the console is opened or looked at again, never polled here.
   const decides = mayDecideAccess(user);

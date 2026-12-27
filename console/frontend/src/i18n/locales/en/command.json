@@ -1,16 +1,99 @@
 {
-  "open": "Search pages and devices",
+  "open": "Search pages, settings and devices",
   "trigger": "Search",
   "hint": "Type and pick from the list. With a keyboard: arrows, Enter, Esc.",
-  "placeholder": "Type a page or a device name",
+  "placeholder": "Type a page, a setting or a device name",
   "groups": {
     "pages": "Pages",
+    "settings": "Settings",
     "devices": "Devices",
     "actions": "Actions"
   },
   "actions": {
     "addDevice": "Add a device"
   },
-  "noResults": "No page or device matches “{{q}}”.",
-  "keywords": "help words meaning"
+  "noResults": "Nothing found for “{{q}}”.",
+  "words": {
+    "audit": "log events history who did",
+    "users": "users accounts invitations password",
+    "nodes": "phone computer pc",
+    "acls": "firewall permissions",
+    "privacy": "data kept past addresses",
+    "topology": "network past reach",
+    "subnets": "lan subnets vlan",
+    "glossary": "help words meaning",
+    "me": "phone",
+    "overview": "home status",
+    "account": "password authenticator sign out"
+  },
+  "cards": {
+    "alerts": {
+      "title": "Alerts",
+      "words": "notifications push alert phone"
+    },
+    "telegram": {
+      "title": "Alerts on Telegram",
+      "words": "bot notifications chat"
+    },
+    "watch": {
+      "title": "Server down alert",
+      "words": "blackout power watch from outside"
+    },
+    "admission": {
+      "title": "New devices",
+      "words": "approval approve expiry key lifetime"
+    },
+    "gateway": {
+      "title": "Gateways",
+      "words": "home default phones"
+    },
+    "filter": {
+      "title": "Site filter",
+      "words": "ads trackers adblock dns block"
+    },
+    "connection": {
+      "title": "Sign-in with NeroID",
+      "words": "login single sign-on sso oidc"
+    },
+    "policy": {
+      "title": "Traffic with no rule",
+      "words": "default open closed deny lifetime list"
+    },
+    "own": {
+      "title": "Devices of the same person",
+      "words": "my devices each other"
+    },
+    "ending": {
+      "title": "Names in the network",
+      "words": "domain dns suffix addresses"
+    },
+    "methods": {
+      "title": "Ways to connect",
+      "words": "wireguard blocked vpn censorship amnezia"
+    },
+    "programs": {
+      "title": "Keys for other programs",
+      "words": "api token home assistant"
+    },
+    "order": {
+      "title": "Connection order",
+      "words": "connection path direct relay"
+    },
+    "signed": {
+      "title": "Signed list",
+      "words": "signature owner"
+    },
+    "quantum": {
+      "title": "Quantum protection",
+      "words": "post-quantum encryption"
+    },
+    "level": {
+      "title": "Security level",
+      "words": "profile regulated"
+    },
+    "modules": {
+      "title": "Features",
+      "words": "modules active"
+    }
+  }
 }

@@ -34,6 +34,7 @@ const MATRIX: Record<PageId, number[]> = {
   cloudpc: [1, 1, 1, 0, 0, 0, 0],
   nuke: [1, 1, 0, 0, 0, 0, 0],
   peering: [1, 0, 0, 0, 0, 0, 0],
+  account: [1, 1, 1, 1, 1, 1, 1],
   me: [1, 1, 1, 1, 1, 1, 1],
   meAdd: [1, 1, 1, 1, 1, 1, 1],
   drop: [1, 1, 1, 1, 1, 1, 1],

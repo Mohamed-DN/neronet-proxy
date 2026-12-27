@@ -48,7 +48,7 @@
     "confirm": "Take the app away",
     "done": "Done. The next time {{name}} comes in, they connect a new app.",
     "failed": "The app was not taken away.",
-    "own_authenticator_needed": "First turn on the authenticator app for yourself, in Settings.",
+    "own_authenticator_needed": "First turn on the authenticator app for yourself, in \"My access\".",
     "is_an_owner": "For an owner, or somebody who was one until yesterday, this is done on the server, with the command reset-authenticator from the guide.",
     "no_authenticator": "This person has no authenticator app.",
     "belongs_elsewhere": "This person is also part of another organization: only an administrator of the platform can do this."

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 
 import { cn } from '../../../ui';
 
@@ -7,10 +8,17 @@ interface Section {
   title: string;
 }
 
+const headingsIn = (root: HTMLElement) =>
+  [...root.querySelectorAll<HTMLElement>('[data-card] h2')].filter(
+    (heading) => !heading.closest('[data-state="inactive"]')
+  );
+const cardOf = (heading: HTMLElement | undefined) => heading?.closest('[data-card]')?.id ?? null;
+
 /**
  * The sections of a long page as stops on a vertical line, beside the page. It
- * reads them from the h2 headings inside `root`, because which cards are there
- * depends on the role and on what the server answers.
+ * reads them from the cards inside `root` that have a heading, because which are
+ * there depends on the role and on what the server answers. The group that is not
+ * in sight stays in the document and is left out.
  */
 export function SectionLine({ root, label }: { root: React.RefObject<HTMLElement>; label: string }) {
   const [sections, setSections] = useState<Section[]>([]);
@@ -20,21 +28,18 @@ export function SectionLine({ root, label }: { root: React.RefObject<HTMLElement
     const container = root.current;
     if (!container) return;
     const read = () => {
-      const next = [...container.querySelectorAll<HTMLElement>('h2')].map((heading, index) => {
-        if (!heading.id) heading.id = `section-${index}-${Math.random().toString(36).slice(2, 7)}`;
-        heading.style.scrollMarginTop = 'calc(var(--top-bar-height, 3.5rem) + 2rem)';
-        return { id: heading.id, title: heading.textContent ?? '' };
-      });
+      const next = headingsIn(container).map((heading) => ({
+        id: cardOf(heading) ?? '',
+        title: heading.textContent ?? ''
+      }));
       setSections((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
     };
     // The section you are in is the last one whose heading has passed the upper third of the window.
     const locate = () => {
-      const passed = [...container.querySelectorAll<HTMLElement>('h2')].filter(
-        (heading) => heading.getBoundingClientRect().top < window.innerHeight / 3
-      );
+      const all = headingsIn(container);
+      const passed = all.filter((heading) => heading.getBoundingClientRect().top < window.innerHeight / 3);
       const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-      const all = container.querySelectorAll<HTMLElement>('h2');
-      setHere((atEnd && window.scrollY > 0 ? all[all.length - 1] : (passed.at(-1) ?? all[0]))?.id ?? null);
+      setHere(cardOf(atEnd && window.scrollY > 0 ? all.at(-1) : (passed.at(-1) ?? all[0])));
     };
     const update = () => {
       read();
@@ -69,8 +74,8 @@ export function SectionLine({ root, label }: { root: React.RefObject<HTMLElement
                   current ? 'bg-signal' : 'bg-sheet'
                 )}
               />
-              <a
-                href={`#${section.id}`}
+              <Link
+                to={`#${section.id}`}
                 aria-current={current ? 'location' : undefined}
                 className={cn(
                   'block rounded-control text-body text-ink hover:underline focus-visible:outline-focus',
@@ -78,7 +83,7 @@ export function SectionLine({ root, label }: { root: React.RefObject<HTMLElement
                 )}
               >
                 {section.title}
-              </a>
+              </Link>
             </li>
           );
         })}

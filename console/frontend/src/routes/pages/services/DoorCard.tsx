@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { settingsPath } from '../settings/cards';
 import { LockKeyhole } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -36,7 +37,7 @@ export function DoorCard() {
           {t(waits, { ending: door.ending })}{' '}
           {!door.ending_public && <Hint about={door.ending}>{t('door.privateBody')}</Hint>}{' '}
           {!door.ending_public && (
-            <Link className="underline" to="/settings">
+            <Link className="underline" to={settingsPath('ending')}>
               {t('door.settings')}
             </Link>
           )}

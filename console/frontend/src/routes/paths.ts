@@ -28,6 +28,8 @@ export const ROUTES = {
   users: '/users',
   settings: '/settings',
   nuke: '/nuke',
+  /** How whoever is signed in comes in, for people who work in the console; the others have it on `/me`. */
+  account: '/account',
   me: '/me',
   meAdd: '/me/add',
   /** NeroDrop (ADR 0033): send and receive end-to-end encrypted files. Every signed-in member. */

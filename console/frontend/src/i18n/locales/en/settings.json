@@ -395,5 +395,10 @@
     "forwards": "It carries the traffic of others: they reach it, it does not reach them.",
     "open": "All devices reach each other now, also those of different people, because what no rule names passes too.",
     "close": "Block what no rule names"
+  },
+  "groups": {
+    "label": "Groups of settings",
+    "everyday": "Everyday",
+    "advanced": "Advanced"
   }
 }

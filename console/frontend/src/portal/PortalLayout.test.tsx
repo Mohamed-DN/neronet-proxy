@@ -6,6 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import PortalLayout from './PortalLayout';
 
+const drop = vi.hoisted(() => ({ data: { enabled: true, available: true } }));
+vi.mock('../drop/config', async (original) => ({
+  ...(await original<typeof import('../drop/config')>()),
+  useDropConfig: () => drop
+}));
+
 const auth = vi.hoisted(() => ({ user: null as unknown, logout: vi.fn(async () => undefined) }));
 
 vi.mock('../context/AuthContext', () => ({
@@ -45,6 +51,16 @@ describe('PortalLayout', () => {
     expect(within(nav).getByRole('link', { name: 'My devices' })).toHaveAttribute('href', '/me');
     expect(within(nav).getByRole('link', { name: 'Send a file' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'My devices' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the page for files out of the places where nothing carries them, and in the footer', () => {
+    auth.user = MEMBER;
+    drop.data.available = false;
+    renderLayout('/me');
+    drop.data.available = true;
+    const nav = screen.getByRole('navigation', { name: 'Navigation' });
+    expect(within(nav).queryByRole('link', { name: 'Send a file' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Send a file' })).toHaveAttribute('href', '/drop');
   });
 
   it('keeps "My devices" marked on the add page, which is part of it', () => {

@@ -30,6 +30,7 @@ export type PageId =
   | 'users'
   | 'settings'
   | 'nuke'
+  | 'account'
   | 'me'
   | 'meAdd'
   | 'drop'
@@ -72,6 +73,7 @@ export const ACCESS: Record<PageId, readonly ConsoleRole[]> = {
   cloudpc: MANAGERS,
   nuke: ['super-admin', 'owner'],
   peering: ['super-admin'],
+  account: EVERYONE,
   me: EVERYONE,
   meAdd: EVERYONE,
   // NeroDrop (ADR 0033): every member sends to and receives from their organisation.

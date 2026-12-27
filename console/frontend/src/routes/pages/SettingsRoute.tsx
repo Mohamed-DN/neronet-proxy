@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 
-import SharedAccountCard from '../../components/SharedAccountCard';
-import MyAccessCard from '../../components/MyAccessCard';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
@@ -22,6 +21,7 @@ import { ServerWatchCard } from './ServerWatchCard';
 import { TelegramCard } from './TelegramCard';
 import { SignedListCard } from './SignedListCard';
 import { RestPolicyDialog } from './acl/RestPolicyDialog';
+import { SETTINGS_GROUPS, type SettingsCard, type SettingsGroup } from './settings/cards';
 import { SectionLine } from './settings/SectionLine';
 import { effectiveRole, mayDecideAccess } from '../../services/roles';
 import {
@@ -35,11 +35,53 @@ import {
   PageHeader,
   Select,
   Skeleton,
+  Tabs,
+  Unsaved,
   useLayoutSize,
   useToast
 } from '../../ui';
 
 const MIN_STALENESS_SECONDS = 60;
+const GROUPS = Object.keys(SETTINGS_GROUPS) as SettingsGroup[];
+
+/**
+ * The group in sight, and the card that the address names (`/settings#gateway`). What stands above that card is still
+ * being fetched when the page opens and pushes it down, so it is brought back until it rests or the person moves.
+ */
+function useNamedCard() {
+  const location = useLocation();
+  const card = location.hash.slice(1);
+  const named = GROUPS.find((group) => (SETTINGS_GROUPS[group] as readonly string[]).includes(card));
+  const [group, setGroup] = useState<SettingsGroup>(named ?? 'everyday');
+
+  useEffect(() => {
+    if (!named) return;
+    setGroup(named);
+    let focused = false;
+    const bring = () => {
+      const heading = document.getElementById(card)?.querySelector('h2');
+      if (!heading) return;
+      document.getElementById(card)?.scrollIntoView?.();
+      if (focused) return;
+      focused = true;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    };
+    const every = setInterval(bring, 100);
+    const stop = () => {
+      clearInterval(every);
+      clearTimeout(end);
+      MOVES.forEach((move) => window.removeEventListener(move, stop));
+    };
+    const end = setTimeout(stop, 3000);
+    MOVES.forEach((move) => window.addEventListener(move, stop, { passive: true }));
+    return stop;
+    // The key too: the same card can be asked for again.
+  }, [card, named, location.key]);
+
+  return [group, setGroup] as const;
+}
+const MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /**
  * The organisation's settings, read from and written to the control plane.
@@ -53,6 +95,7 @@ const MIN_STALENESS_SECONDS = 60;
  */
 export default function SettingsRoute() {
   const size = useLayoutSize();
+  const [group, setGroup] = useNamedCard();
   const content = useRef<HTMLDivElement>(null);
   const { t } = useTranslation(['settings', 'ui']);
   const { user } = useAuth();
@@ -111,136 +154,142 @@ export default function SettingsRoute() {
 
   const regulated = org.data?.profile === 'regulated';
 
+  const superAdmin = effectiveRole(user) === 'super-admin';
+  const codes = Boolean(user?.totp_enabled);
+  const cards: Record<SettingsCard, React.ReactNode> = {
+    alerts: <AlertsCard />,
+    telegram: <TelegramCard mayManage={superAdmin} codes={codes} />,
+    watch: superAdmin && <ServerWatchCard codes={codes} />,
+    admission: org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />,
+    gateway: <GatewaysCard user={user} />,
+    filter: <NameFilterCard user={user} />,
+    connection: superAdmin && <SharedConnectionCard orgId={orgId} />,
+    policy: org.isLoading ? (
+      <Skeleton lines={6} />
+    ) : (
+      <Card>
+        <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
+        <FormField label={t('sectionPolicy')} hideLabel>
+          <Select
+            value={policy}
+            disabled={!mayDecideAccess(user)}
+            onValueChange={(value) => value !== policy && setNextPolicy(value === 'open' ? 'open' : 'deny')}
+            options={[
+              { value: 'deny', label: t('policyDeny') },
+              { value: 'open', label: t('policyOpen') }
+            ]}
+          />
+        </FormField>
+        <form onSubmit={save} className="mt-6 space-y-4">
+          <FormField
+            label={t('fieldStaleness')}
+            hint={t('fieldStalenessHint')}
+            error={staleness !== '' && stalenessInvalid ? t('stalenessInvalid') : null}
+          >
+            <Input
+              type="number"
+              min={MIN_STALENESS_SECONDS}
+              step={1}
+              mono
+              value={staleness}
+              invalid={staleness !== '' && stalenessInvalid}
+              onChange={(e) => setStaleness(e.target.value)}
+            />
+          </FormField>
+
+          <Unsaved when={staleness !== storedStaleness} what={t('fieldStaleness')} />
+          <Button
+            type="submit"
+            aria-label={`${t('btnSave')}: ${t('fieldStaleness')}`}
+            loading={update.isPending}
+            loadingLabel={t('saving')}
+            disabled={stalenessInvalid || staleness === storedStaleness}
+          >
+            {t('btnSave')}
+          </Button>
+        </form>
+        {nextPolicy && (
+          <RestPolicyDialog
+            next={nextPolicy}
+            onClose={() => setNextPolicy(null)}
+            onSaved={() => notify(t('saved'), { tone: 'success' })}
+          />
+        )}
+      </Card>
+    ),
+    own: org.data && mayDecideAccess(user) && <OwnDevicesCard key={org.data.id} organization={org.data} />,
+    ending: org.data && <EndingCard key={org.data.id} organization={org.data} />,
+    methods: <AccessMethodsCard orgId={orgId} user={user} />,
+    programs: <ProgramsCard user={user} />,
+    order: <ConnectionOrderCard user={user} />,
+    signed: <SignedListCard orgId={orgId} user={user} />,
+    quantum: org.data && <QuantumCard organization={org.data} />,
+    level: !org.isLoading && (
+      <Card>
+        <CardHeader
+          as="h2"
+          title={t('sectionProfile')}
+          hint={regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
+          actions={
+            <Badge tone={regulated ? 'warning' : 'neutral'}>
+              {regulated ? t('profileRegulated') : t('profileStandard')}
+            </Badge>
+          }
+        />
+      </Card>
+    ),
+    modules: !org.isLoading && (
+      <Card>
+        <CardHeader as="h2" title={t('sectionModules')} />
+        {modules.isLoading ? (
+          <Skeleton lines={3} />
+        ) : modules.isError ? (
+          <ErrorState title={t('modulesError')} error={modules.error} onRetry={() => modules.refetch()} />
+        ) : (
+          <ul className="space-y-2">
+            {(modules.data ?? []).map((m) => (
+              <li key={m.module_id} className="flex items-center justify-between text-body">
+                <span className="text-content">{t(`moduleNames.${m.module_id}`, { defaultValue: m.module_id })}</span>
+                <Badge tone={m.enabled ? 'success' : 'neutral'}>{m.enabled ? t('moduleOn') : t('moduleOff')}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    )
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} />
 
       <div className="grid gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
-        {size === 'desktop' ? <SectionLine root={content} label={t('sections')} /> : null}
-        <div ref={content} className="min-w-0 max-w-[56rem] space-y-6">
-          {org.isLoading ? (
-            <Skeleton lines={6} />
-          ) : (
-            <Card>
-              <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
-              <FormField label={t('sectionPolicy')} hideLabel>
-                <Select
-                  value={policy}
-                  disabled={!mayDecideAccess(user)}
-                  onValueChange={(value) => value !== policy && setNextPolicy(value === 'open' ? 'open' : 'deny')}
-                  options={[
-                    { value: 'deny', label: t('policyDeny') },
-                    { value: 'open', label: t('policyOpen') }
-                  ]}
-                />
-              </FormField>
-              <form onSubmit={save} className="mt-6 space-y-4">
-                <FormField
-                  label={t('fieldStaleness')}
-                  hint={t('fieldStalenessHint')}
-                  error={staleness !== '' && stalenessInvalid ? t('stalenessInvalid') : null}
-                >
-                  <Input
-                    type="number"
-                    min={MIN_STALENESS_SECONDS}
-                    step={1}
-                    mono
-                    value={staleness}
-                    invalid={staleness !== '' && stalenessInvalid}
-                    onChange={(e) => setStaleness(e.target.value)}
-                  />
-                </FormField>
-
-                <Button
-                  type="submit"
-                  aria-label={`${t('btnSave')}: ${t('fieldStaleness')}`}
-                  loading={update.isPending}
-                  loadingLabel={t('saving')}
-                  disabled={stalenessInvalid}
-                >
-                  {t('btnSave')}
-                </Button>
-              </form>
-              {nextPolicy && (
-                <RestPolicyDialog
-                  next={nextPolicy}
-                  onClose={() => setNextPolicy(null)}
-                  onSaved={() => notify(t('saved'), { tone: 'success' })}
-                />
-              )}
-            </Card>
-          )}
-
-          {org.data && mayDecideAccess(user) && <OwnDevicesCard key={`${org.data.id} own`} organization={org.data} />}
-
-          {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
-
-          {org.data && <EndingCard key={`${org.data.id} ending`} organization={org.data} />}
-
-          <AlertsCard />
-
-          <TelegramCard mayManage={effectiveRole(user) === 'super-admin'} codes={Boolean(user?.totp_enabled)} />
-
-          {effectiveRole(user) === 'super-admin' && <ServerWatchCard codes={Boolean(user?.totp_enabled)} />}
-
-          <MyAccessCard />
-
-          <SharedAccountCard />
-
-          {effectiveRole(user) === 'super-admin' && <SharedConnectionCard orgId={orgId} />}
-
-          <GatewaysCard user={user} />
-
-          <NameFilterCard user={user} />
-
-          <AccessMethodsCard orgId={orgId} user={user} />
-
-          <ProgramsCard user={user} />
-
-          <ConnectionOrderCard user={user} />
-
-          <SignedListCard orgId={orgId} user={user} />
-
-          {org.data && <QuantumCard organization={org.data} />}
-
-          {!org.isLoading && (
-            <>
-              <Card>
-                <CardHeader
-                  as="h2"
-                  title={t('sectionProfile')}
-                  hint={regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
-                  actions={
-                    <Badge tone={regulated ? 'warning' : 'neutral'}>
-                      {regulated ? t('profileRegulated') : t('profileStandard')}
-                    </Badge>
-                  }
-                />
-              </Card>
-
-              <Card>
-                <CardHeader as="h2" title={t('sectionModules')} />
-                {modules.isLoading ? (
-                  <Skeleton lines={3} />
-                ) : modules.isError ? (
-                  <ErrorState title={t('modulesError')} error={modules.error} onRetry={() => modules.refetch()} />
-                ) : (
-                  <ul className="space-y-2">
-                    {(modules.data ?? []).map((m) => (
-                      <li key={m.module_id} className="flex items-center justify-between text-body">
-                        <span className="text-content">
-                          {t(`moduleNames.${m.module_id}`, { defaultValue: m.module_id })}
-                        </span>
-                        <Badge tone={m.enabled ? 'success' : 'neutral'}>
-                          {m.enabled ? t('moduleOn') : t('moduleOff')}
-                        </Badge>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            </>
-          )}
+        {size === 'desktop' ? <SectionLine key={group} root={content} label={t('sections')} /> : null}
+        <div ref={content} className="min-w-0 max-w-[56rem]">
+          <Tabs
+            label={t('groups.label')}
+            value={group}
+            onValueChange={(value) => setGroup(value as SettingsGroup)}
+            keep
+            items={GROUPS.map((value) => ({
+              value,
+              label: t(`groups.${value}`),
+              content: (
+                <div className="space-y-6">
+                  {SETTINGS_GROUPS[value].map((card) => (
+                    <section
+                      key={card}
+                      id={card}
+                      data-card=""
+                      className="scroll-mt-[calc(var(--top-bar-height,3.5rem)+2rem)] empty:hidden"
+                    >
+                      {cards[card]}
+                    </section>
+                  ))}
+                </div>
+              )
+            }))}
+          />
         </div>
       </div>
     </div>

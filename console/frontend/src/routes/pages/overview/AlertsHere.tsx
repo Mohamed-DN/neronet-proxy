@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { QrCode } from '../../../devices/QrCode';
 import { useAlerts, useTurnOnAlerts } from '../../../services/queries/alerts';
 import { Button, Dialog, Hint, useLayoutSize } from '../../../ui';
-import { ROUTES } from '../../paths';
+import { settingsPath } from '../settings/cards';
 import { whyNot } from '../AlertsCard';
 
 /** Alerts turned on where one is told that they reach nobody: in this browser, or on the phone that is always at hand. */
@@ -16,7 +16,7 @@ export function AlertsHere() {
   const [phone, setPhone] = useState(false);
   if (!data?.public_key || !data.may_turn_on) return null;
   const { support, here } = data;
-  const address = `${window.location.origin}${ROUTES.settings}`;
+  const address = `${window.location.origin}${settingsPath('alerts')}`;
   return (
     <>
       <div className="mt-1.5 flex flex-wrap items-center gap-3">

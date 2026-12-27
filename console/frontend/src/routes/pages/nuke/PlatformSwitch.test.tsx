@@ -104,7 +104,7 @@ describe('the switch that erases the platform', () => {
     const user = userEvent.setup();
     show({ ...ON, reminder_heard: false, webhook_url_configured: true });
     expect(await screen.findByText(/nobody is warned before the deadline/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Turn on alerts' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('link', { name: 'Turn on alerts' })).toHaveAttribute('href', '/settings#alerts');
     await user.click(screen.getByRole('button', { name: 'Change' }));
     expect(await screen.findByText('The address of before does not stay: write it again.')).toBeInTheDocument();
     const dialog = screen.getByRole('dialog');

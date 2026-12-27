@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
+import { dropWorks, useDropConfig } from '../drop/config';
 import { usePageTitle } from '../routes/pageTitle';
 import { PORTAL_PRIVACY_PATH, PORTAL_SHEET_PATH, ROUTES } from '../routes/paths';
 import { effectiveRole, roleTier } from '../services/roles';
@@ -34,6 +35,7 @@ export default function PortalLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const sends = dropWorks(useDropConfig().data) || pathname === ROUTES.drop;
   const isSelf = roleTier(effectiveRole(user)) === 'self';
   const name = user?.username ?? '';
   usePageTitle();
@@ -93,7 +95,7 @@ export default function PortalLayout() {
             <ul className="flex flex-wrap gap-x-6">
               {[
                 { to: ROUTES.me, label: t('layout.navDevices') },
-                { to: ROUTES.drop, label: t('layout.navDrop') }
+                ...(sends ? [{ to: ROUTES.drop, label: t('layout.navDrop') }] : [])
               ].map((item) => (
                 <li key={item.to}>
                   <NavLink
@@ -135,7 +137,7 @@ export default function PortalLayout() {
       <footer
         className={cn(
           'mx-auto w-full max-w-[640px] flex flex-wrap gap-x-6 px-4 pb-8 print:hidden',
-          pathname === ROUTES.me && 'max-sm:pb-28'
+          pathname === ROUTES.me && 'max-md:pb-28'
         )}
       >
         <Link
@@ -150,6 +152,14 @@ export default function PortalLayout() {
         >
           {t('layout.sheet')}
         </Link>
+        {!sends && (
+          <Link
+            to={ROUTES.drop}
+            className="inline-flex min-h-11 items-center text-body text-muted underline focus-visible:outline-focus"
+          >
+            {t('layout.navDrop')}
+          </Link>
+        )}
       </footer>
     </div>
   );

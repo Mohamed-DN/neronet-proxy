@@ -28,7 +28,8 @@
       "nuke": "Data erasure",
       "me": "My devices",
       "drop": "Send a file",
-      "glossary": "Glossary"
+      "glossary": "Glossary",
+      "account": "My access"
     },
     "alertCount_one": "{{count}} needs attention",
     "alertCount_other": "{{count}} need attention",

@@ -6,6 +6,7 @@ import { formatBytes, formatDateTime } from '../../../i18n/format';
 import { useErasesAt, useServerDisk, useServerStop, useWatchBrief } from '../../../services/queries/storage';
 import { cn } from '../../../ui/cn';
 import { Hint } from '../../../ui/Hint';
+import { settingsPath } from '../settings/cards';
 import { ROUTES } from '../../paths';
 import { AlertsHere } from './AlertsHere';
 
@@ -59,7 +60,7 @@ export function TakeCare() {
             })}
           </p>
           {watch === null && (
-            <Link to={ROUTES.settings} className="underline underline-offset-4 focus-visible:outline-focus">
+            <Link to={settingsPath('watch')} className="underline underline-offset-4 focus-visible:outline-focus">
               {t('care.watchAction')}
             </Link>
           )}
@@ -68,7 +69,7 @@ export function TakeCare() {
       {watch?.ended && (
         <div className="border-l-2 border-warning pl-3 text-body text-ink">
           <p className="font-medium">{t('care.watchEnded')}</p>
-          <Link to={ROUTES.settings} className="underline underline-offset-4 focus-visible:outline-focus">
+          <Link to={settingsPath('watch')} className="underline underline-offset-4 focus-visible:outline-focus">
             {t('care.watchAgain')}
           </Link>
         </div>
