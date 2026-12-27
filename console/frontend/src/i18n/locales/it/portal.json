@@ -316,7 +316,11 @@
       "left": "Il vecchio collegamento di {{name}} non è stato tolto.",
       "retry": "Riprova a toglierlo"
     },
-    "openSettings": "Apri Impostazioni"
+    "openSettings": "Apri Impostazioni",
+    "noGateway": {
+      "admin": "Prima scegli il computer sempre acceso da cui passano i telefoni.",
+      "member": "Un amministratore deve prima scegliere il computer da cui passano i telefoni."
+    }
   },
   "homeScreen": {
     "title": "Schermata Home",

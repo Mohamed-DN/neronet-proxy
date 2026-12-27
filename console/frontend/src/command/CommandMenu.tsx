@@ -13,6 +13,7 @@ import { Dialog } from '../ui';
 /** The pages in navigation order. The menu lists only the ones this role may see. */
 const PAGE_IDS: readonly RouteId[] = [
   'overview',
+  'alerts',
   'topology',
   'subnets',
   'nodes',

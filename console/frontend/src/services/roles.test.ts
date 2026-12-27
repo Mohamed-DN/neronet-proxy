@@ -19,6 +19,7 @@ const ROLE_ORDER: ConsoleRole[] = ['super-admin', 'owner', 'admin', 'network_adm
 
 const MATRIX: Record<PageId, number[]> = {
   overview: [1, 1, 1, 1, 1, 0, 0],
+  alerts: [1, 1, 1, 0, 0, 0, 0],
   topology: [1, 1, 1, 1, 1, 0, 0],
   subnets: [1, 1, 1, 1, 1, 0, 0],
   nodes: [1, 1, 1, 1, 1, 0, 0],

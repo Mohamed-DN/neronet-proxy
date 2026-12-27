@@ -24,7 +24,8 @@
     "glossary": "help words meaning",
     "me": "phone",
     "overview": "home status",
-    "account": "password authenticator sign out"
+    "account": "password authenticator sign out",
+    "alerts": "notifications problems history"
   },
   "cards": {
     "alerts": {

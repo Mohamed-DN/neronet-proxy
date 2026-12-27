@@ -316,7 +316,7 @@ describe('AddDeviceRoute, the access', () => {
   it('says before the form that no gateway serves phones yet, instead of after it', async () => {
     stubApi({ methods: [{ id: 'wireguard' }], gateway: false });
     renderAdd();
-    expect(await screen.findByText(/Phones and computers cannot be added yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/An administrator first has to choose/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
     // A member cannot choose one, so there is no button to where it is chosen.
     expect(screen.queryByRole('link', { name: 'Open Settings' })).toBeNull();

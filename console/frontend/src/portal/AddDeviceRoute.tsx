@@ -282,11 +282,12 @@ export default function AddDeviceRoute() {
 
   // Said before the form is filled, and not after.
   if (noGateway) {
+    const chooses = canChooseGateway(user);
     return (
       <>
         <PageHeader title={t('add.title')} className="mb-7" />
-        <p className="text-body text-content">{t('add.error.noGateway')}</p>
-        {canChooseGateway(user) && (
+        <p className="text-body text-content">{t(chooses ? 'add.noGateway.admin' : 'add.noGateway.member')}</p>
+        {chooses && (
           <Link to={`${ROUTES.settings}#gateway`} className={cn(SECONDARY_LARGE, 'mt-4')}>
             {t('add.openSettings')}
           </Link>

@@ -29,7 +29,8 @@
       "me": "I miei dispositivi",
       "drop": "Invia un file",
       "glossary": "Glossario",
-      "account": "Il mio accesso"
+      "account": "Il mio accesso",
+      "alerts": "Avvisi"
     },
     "alertCount_one": "{{count}} richiede attenzione",
     "alertCount_other": "{{count}} richiedono attenzione",

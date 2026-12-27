@@ -27,6 +27,7 @@ export interface NavGroup {
 /** Every route id is a page id. */
 const PAGE_OF: Record<RouteId, PageId> = {
   overview: 'overview',
+  alerts: 'alerts',
   topology: 'topology',
   subnets: 'subnets',
   nodes: 'nodes',
@@ -54,7 +55,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'network',
     // Cloud PC is listed here and shown only when its feature flag is on.
-    items: [{ id: 'overview' }, { id: 'topology' }, { id: 'nodes' }, { id: 'subnets' }, { id: 'cloudpc' }]
+    items: [
+      { id: 'overview' },
+      { id: 'alerts' },
+      { id: 'topology' },
+      { id: 'nodes' },
+      { id: 'subnets' },
+      { id: 'cloudpc' }
+    ]
   },
   {
     key: 'access',

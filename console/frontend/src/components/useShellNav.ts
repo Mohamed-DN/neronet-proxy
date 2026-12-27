@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import type { RouteId } from '../routes/paths';
 import { canSeeRoute, locate, visibleGroups, type NavGroup } from '../routes/navModel';
+import { useAlertsLog } from '../services/queries/alertsLog';
 import { useServices } from '../services/queries/services';
 import { useFileServers } from '../services/queries/spaces';
 import { effectiveRole, mayDecideAccess } from '../services/roles';
@@ -38,6 +39,8 @@ export function useShellNav({ features, nodeCount, quarantinedCount, highRiskCou
   const decides = mayDecideAccess(user);
   const services = useServices(decides, false);
   const servers = useFileServers(decides, false);
+  const told = canSeeRoute('alerts', role, features);
+  const toSee = useAlertsLog(told).data?.now?.length ?? 0;
   const waiting =
     (services.data ?? []).reduce((n, service) => n + (service.requests?.length ?? 0), 0) +
     (servers.data ?? [])
@@ -46,6 +49,7 @@ export function useShellNav({ features, nodeCount, quarantinedCount, highRiskCou
 
   const counts: Partial<Record<RouteId, number>> = nodeCount === null ? {} : { nodes: nodeCount };
   const alerts: Partial<Record<RouteId, number>> = {
+    alerts: told ? toSee : 0,
     risk: highRiskCount,
     audit: quarantinedCount,
     // A role can change while the page is open, and what was read then stays in the cache.

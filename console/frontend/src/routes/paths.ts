@@ -8,6 +8,8 @@
  */
 export const ROUTES = {
   overview: '/overview',
+  /** What needs somebody now, and what did in the last days (ADR 0095). */
+  alerts: '/alerts',
   topology: '/topology',
   subnets: '/subnets',
   nodes: '/nodes',

@@ -55,6 +55,7 @@ const PrivacyRoute = lazy(() => import('./pages/PrivacyRoute'));
 const AuditRoute = lazy(() => import('./pages/AuditRoute'));
 const UsersRoute = lazy(() => import('./pages/UsersRoute'));
 const SettingsRoute = lazy(() => import('./pages/SettingsRoute'));
+const AlertsRoute = lazy(() => import('./pages/AlertsRoute'));
 const AccountRoute = lazy(() => import('./pages/AccountRoute'));
 const NukeRoute = lazy(() => import('./pages/NukeRoute'));
 
@@ -171,6 +172,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <RoleLanding /> },
           page(ROUTES.overview, 'overview', <OverviewRoute />, 'nav.items.overview'),
+          page(ROUTES.alerts, 'alerts', <AlertsRoute />, 'nav.items.alerts'),
           page(ROUTES.topology, 'topology', <TopologyRoute />, 'nav.items.topology'),
           page(ROUTES.subnets, 'subnets', <SubnetsRoute />, 'nav.items.subnets'),
           page(ROUTES.nodes, 'nodes', <NodesRoute />, 'nav.items.nodes'),

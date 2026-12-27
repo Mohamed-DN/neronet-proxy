@@ -29,7 +29,8 @@
       "me": "My devices",
       "drop": "Send a file",
       "glossary": "Glossary",
-      "account": "My access"
+      "account": "My access",
+      "alerts": "Alerts"
     },
     "alertCount_one": "{{count}} needs attention",
     "alertCount_other": "{{count}} need attention",

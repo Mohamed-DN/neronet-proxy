@@ -316,7 +316,11 @@
       "left": "The old connection of {{name}} was not removed.",
       "retry": "Try removing it again"
     },
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "noGateway": {
+      "admin": "First choose the always-on computer that phones go through.",
+      "member": "An administrator first has to choose the computer that phones go through."
+    }
   },
   "homeScreen": {
     "title": "Home Screen",

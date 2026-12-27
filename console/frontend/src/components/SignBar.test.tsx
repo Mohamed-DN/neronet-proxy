@@ -81,7 +81,7 @@ describe('the groups and their stops, by role', () => {
       label('nav.groups.security'),
       item('settings')
     ]);
-    expect(stops()).toEqual([item('overview'), item('topology'), item('nodes'), item('subnets')]);
+    expect(stops()).toEqual([item('overview'), item('alerts'), item('topology'), item('nodes'), item('subnets')]);
   });
 
   it.each([
