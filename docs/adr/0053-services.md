@@ -43,4 +43,5 @@ and may ask for one that is marked as open to requests.
 - A service on every device would cost one rule per admitted device: at most 200 services
   with 200 entries each.
 - A service names a port, not a program: whatever answers there is what people reach.
-- Nothing is published on the Internet.
+- Nothing is published on the Internet. Since [ADR 0092](0092-a-link-for-somebody-who-installs-nothing.md) an administrator can
+  open single web pages there, each to whoever has a link that ends.
