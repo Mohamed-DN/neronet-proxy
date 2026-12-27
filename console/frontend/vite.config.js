@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { namesOnce, thirdPartyNotices, unkeyedIcons } from './scripts/vite-savings.mjs';
+import products from './src/products.json' with { type: 'json' };
+import { namesOnce, productNames, thirdPartyNotices, unkeyedIcons } from './scripts/vite-savings.mjs';
 
 /*
  * The dev proxy pointed at 127.0.0.1:8082 while the stack that `scripts/dev/stack.sh`
@@ -37,7 +38,15 @@ function offlinePageVersion() {
 }
 
 export default defineConfig({
-  plugins: [react(), offlinePageVersion(), thirdPartyNotices(), unkeyedIcons(), namesOnce(readFileSync)],
+  // The names first: the cache of the offline page is named after what it says.
+  plugins: [
+    react(),
+    productNames(products, { readFile: readFileSync, writeFile: writeFileSync }),
+    offlinePageVersion(),
+    thirdPartyNotices(),
+    unkeyedIcons(),
+    namesOnce(readFileSync, products)
+  ],
   // Their text is in third-party-notices.txt (scripts/vite-savings.mjs).
   esbuild: { legalComments: 'none' },
   /*

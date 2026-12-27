@@ -3,6 +3,7 @@
  * request may be passed on or logged as it is.
  */
 const { wordsOf } = require('./alertWords');
+const { shown } = require('../utils/products');
 
 const HOST = 'https://api.telegram.org';
 const TOKEN = /^(\d{5,19}):[A-Za-z0-9_-]{30,64}$/;
@@ -11,7 +12,10 @@ const TIMEOUT_MS = 8_000;
 const AT_ONCE = 20;
 const MOST_BYTES = 2 * 1024 * 1024;
 /** Below every message, because one that asks for a password there would not be from this server. */
-const FOOT = { en: 'NeroNet never asks for a password here.', it: 'NeroNet non chiede mai una password qui.' };
+const FOOT = {
+  en: shown('NeroNet never asks for a password here.'),
+  it: shown('NeroNet non chiede mai una password qui.')
+};
 
 /** Telegram asked for a pause: until when, for each chat of a bot. One chat with too many texts holds up nobody else. */
 const pauses = new Map();

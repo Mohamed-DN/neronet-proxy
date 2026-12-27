@@ -11,6 +11,7 @@ const MfaSessionService = require('./MfaSessionService');
 const Telegram = require('./Telegram');
 const logger = require('../utils/logger');
 const { logAuditEvent, recordAuditEvent } = require('../utils/audit');
+const { shown } = require('../utils/products');
 
 /**
  * The two bots: of the server, and the one that is for the watch alone (ADR 0087). Two, because the watch has to hold the token of
@@ -23,8 +24,8 @@ const LINK_MINUTES = 10;
 const MOST_READS = 3;
 const START = /^\/start ([A-Za-z0-9_-]{22})$/;
 const COME_BACK = {
-  en: 'One more step: confirm in NeroNet that this is you.',
-  it: 'Manca un passo: conferma in NeroNet che sei tu.'
+  en: shown('One more step: confirm in NeroNet that this is you.'),
+  it: shown('Manca un passo: conferma in NeroNet che sei tu.')
 };
 
 /** What a node announces that can write to Telegram as the watch. */

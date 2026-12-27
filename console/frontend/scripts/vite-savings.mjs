@@ -47,6 +47,34 @@ export function unkeyedIcons() {
   };
 }
 
+/**
+ * A text for people, with the products by the names that are shown (src/products.json). The texts are written with the names
+ * that the code keeps for good. Headers and notes such as X-NeroNet-… are not for people.
+ */
+export const shown = (text, products) =>
+  typeof text === 'string'
+    ? text.replace(/(?<![\w-])Nero(?:Net|ID|FS|Drop)(?![\w-])/g, (name) => products[name] ?? name)
+    : text;
+
+/** The same for the files that go out as they are, and for index.html. */
+export function productNames(products, { readFile, writeFile }) {
+  let outDir;
+  return {
+    name: 'product-names',
+    apply: 'build',
+    configResolved(config) {
+      outDir = `${config.root}/${config.build.outDir}`;
+      if (config.build.outDir.startsWith('/')) outDir = config.build.outDir;
+    },
+    transformIndexHtml: (html) => shown(html, products),
+    closeBundle() {
+      for (const file of ['manifest.webmanifest', 'offline.html', 'sw.js']) {
+        writeFile(`${outDir}/${file}`, shown(readFile(`${outDir}/${file}`, 'utf8'), products));
+      }
+    }
+  };
+}
+
 const TEXTS = /\/locales\/(\w+)\/(\w+)\.json$/;
 const SHARED = '\0texts/';
 
@@ -80,7 +108,7 @@ export function fill(names, texts) {
  * Every language has the same names (parity.test.ts), and each file of texts carried them all. They travel once now, and
  * texts without names between them compress better.
  */
-export function namesOnce(readFile) {
+export function namesOnce(readFile, products = {}) {
   const read = (language, area, dir) => JSON.parse(readFile(`${dir}/${language}/${area}.json`, 'utf8'));
   let dir;
   return {
@@ -102,7 +130,9 @@ export function namesOnce(readFile) {
       const names = namesOf(read('en', area, dir));
       if (language === 'names') return `export default ${JSON.stringify(names)}`;
       this.addWatchFile(`${dir}/${language}/${area}.json`);
-      const texts = textsOf(names, read(language, area, dir), `${language}/${area}`);
+      const texts = textsOf(names, read(language, area, dir), `${language}/${area}`).map((text) =>
+        shown(text, products)
+      );
       return [
         `import fill from ${JSON.stringify(`${SHARED}fill`)}`,
         `import names from ${JSON.stringify(`${SHARED}names/${area}`)}`,

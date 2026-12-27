@@ -8,6 +8,7 @@ import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
 import { Skeleton, SkipLink, cn, useLayoutSize } from '../ui';
+import products from '../products.json';
 import { usePageTitle } from './pageTitle';
 import { useShell } from './shell';
 
@@ -58,7 +59,7 @@ export function RootLayout() {
       page.scrollPaddingBottom = '';
     };
   }, [size]);
-  usePageTitle('NeroNet');
+  usePageTitle(products.NeroNet);
   // One socket for the whole console, held for as long as there is a session.
   useLiveUpdates(true);
 

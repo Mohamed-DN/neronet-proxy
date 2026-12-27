@@ -15,6 +15,7 @@ const { getPgPool, isPostgres } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const Protocol = require('./OidcProtocol');
+const { shown } = require('../utils/products');
 
 const PREFIX = 'nero_neronet_open_';
 const ASK_MINUTES = 5;
@@ -218,12 +219,13 @@ async function tie(organizationId, groupId, name) {
       await client.query('UPDATE access_groups SET provider_group = NULL, updated_at = NOW() WHERE id = $1', [groupId]);
       return { group, before: group.provider_group };
     }
-    if (group.provider_group) throw refuse(409, 'group_from_provider', 'the group is filled from NeroID already');
+    if (group.provider_group)
+      throw refuse(409, 'group_from_provider', shown('the group is filled from NeroID already'));
     const { rows } = await client.query(
       'SELECT * FROM organization_oidc_configs WHERE strict AND enabled AND organization_id = $1 FOR UPDATE',
       [organizationId]
     );
-    if (rows.length === 0) throw refuse(409, 'not_enabled', 'NeroID is not connected to this organisation');
+    if (rows.length === 0) throw refuse(409, 'not_enabled', shown('NeroID is not connected to this organisation'));
     const full = `${PREFIX}${name}@${hostOf(rows[0])}`;
     const { rows: state } = await client.query(
       `SELECT EXISTS (SELECT 1 FROM access_group_members WHERE group_id = $1) AS people,
@@ -275,7 +277,7 @@ async function refuseBlocking(client, action, groupIds) {
     [ids]
   );
   if (rowCount > 0) {
-    throw refuse(409, 'provider_group_blocks', 'a group filled from NeroID cannot stand in a rule that blocks');
+    throw refuse(409, 'provider_group_blocks', shown('a group filled from NeroID cannot stand in a rule that blocks'));
   }
 }
 

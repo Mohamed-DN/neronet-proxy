@@ -12,6 +12,7 @@ const { effectiveSearchDomain } = require('../utils/meshNames');
 const { getDistributedLeaderService } = require('./DistributedLeaderService');
 const { EXIT_ROLES } = require('./ExitService');
 const NameLists = require('./NameLists');
+const { shown } = require('../utils/products');
 
 /** What a device that can do it reports at registration. */
 const CAPABILITY = 'name-filter-v1';
@@ -142,7 +143,7 @@ async function choose(organizationId, nodeId, { mode, resolver }, actor) {
   if (!device) throw refuse(404, 'unknown_device', 'this device does not answer names for others');
   if (!['none', 'lists', 'own'].includes(mode)) throw refuse(400, 'invalid_request', 'mode must be none, lists or own');
   if (mode !== 'none' && !device.ready) {
-    throw refuse(409, 'device_too_old', 'the NeroNet on this device can not filter names yet: update it first');
+    throw refuse(409, 'device_too_old', shown('the NeroNet on this device can not filter names yet: update it first'));
   }
   const at = mode === 'own' ? parseResolver(resolver) : null;
   if (mode === 'none') {

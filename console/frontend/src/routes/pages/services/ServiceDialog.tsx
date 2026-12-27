@@ -10,6 +10,7 @@ import {
   type NetworkService,
   type ServiceKind
 } from '../../../services/queries/services';
+import products from '../../../products.json';
 import type { MeshNode } from '../../../services/types';
 import type { Person } from '../../../services/queries/members';
 import { Button, Checkbox, Dialog, FormField, Input, Select } from '../../../ui';
@@ -237,7 +238,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
             <Input
               value={folder}
               onChange={(e) => setFolder(e.target.value)}
-              placeholder="NeroFS"
+              placeholder={products.NeroFS}
               maxLength={200}
               autoComplete="off"
               autoCapitalize="none"

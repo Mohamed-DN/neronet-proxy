@@ -268,6 +268,7 @@ async function refuseTooMany(client, group, seesHidden) {
 }
 
 const change = (...args) => require('./ServiceAccess').change(...args);
+const { shown } = require('../utils/products');
 
 async function create(organizationId, { name, description, members }, actor) {
   return change(organizationId, async (client) => {
@@ -320,7 +321,7 @@ async function remove(organizationId, groupId, { seesHidden }) {
 
 /** Who is in a group from NeroID is decided there (ADR 0089). */
 function refuseFilled(group) {
-  if (group.provider_group) throw refuse(409, 'group_from_provider', 'the group is filled from NeroID');
+  if (group.provider_group) throw refuse(409, 'group_from_provider', shown('the group is filled from NeroID'));
 }
 
 async function add(client, organizationId, groupId, members, actor) {

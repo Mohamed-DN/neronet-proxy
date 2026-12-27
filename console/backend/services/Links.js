@@ -50,6 +50,7 @@ const MANAGER_PORTS = [81, 8006, 8007, 8123, 9443, 10000];
 
 const refuse = (status, code, message, more = {}) => Object.assign(new Error(message), { status, code, ...more });
 const access = () => require('./ServiceAccess');
+const { shown } = require('../utils/products');
 
 /** Of an organisation: its door, its entrance, and what decides whether links are given out at all. */
 const STATE = `
@@ -468,7 +469,7 @@ const REFUSED = {
   same_machine: 'the entrance has to be another machine than the door and than this server',
   old_program: 'the program of the door or of the entrance is too old for links',
   foreign_certificates: 'others can get certificates for these names, and could read what passes at the entrance',
-  no_certificate: 'NeroNet has no certificate for the pages yet'
+  no_certificate: shown('NeroNet has no certificate for the pages yet')
 };
 
 async function create(organizationId, { serviceId, secretSha256, minutes }, actor) {

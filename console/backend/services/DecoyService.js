@@ -45,6 +45,7 @@ async function transaction(work) {
 }
 
 const moveVersion = (client) => require('./AclEngine').bumpEpoch('acl', client);
+const { shown } = require('../utils/products');
 
 /** The decoy ports for the network map of a node, or none for one that cannot hold them. */
 async function portsOf(node) {
@@ -97,7 +98,11 @@ async function create(organizationId, { node_id: nodeId, kind, port }, { actorId
     );
     if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
     if (!(rows[0].node_capabilities || []).includes(CAPABILITY)) {
-      throw refuse(409, 'device_cannot', 'this device cannot hold a decoy: it is a phone, or its NeroNet is too old');
+      throw refuse(
+        409,
+        'device_cannot',
+        shown('this device cannot hold a decoy: it is a phone, or its NeroNet is too old')
+      );
     }
     const service = await client.query("SELECT 1 FROM services WHERE node_id = $1 AND port = $2 AND protocol = 'TCP'", [
       nodeId,

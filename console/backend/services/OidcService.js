@@ -33,6 +33,7 @@ const AccountEmail = require('./AccountEmail');
 const AccountName = require('./AccountName');
 const Protocol = require('./OidcProtocol');
 const ProviderGroups = require('./ProviderGroups');
+const { shown } = require('../utils/products');
 
 const { OidcError } = Protocol;
 
@@ -83,7 +84,7 @@ function roleFrom(config, claims) {
   const groups = Array.isArray(claims.groups) ? claims.groups : [];
   if (!config.strict) return mapGroupsToOrgRole(groups, config.group_mappings, config.default_role);
   const mine = Object.entries(config.group_mappings).filter(([group]) => groups.includes(group));
-  if (mine.length === 0) throw new OidcError('This account has no access to NeroNet', 'no_access');
+  if (mine.length === 0) throw new OidcError(shown('This account has no access to NeroNet'), 'no_access');
   return mapGroupsToOrgRole(groups, config.group_mappings);
 }
 

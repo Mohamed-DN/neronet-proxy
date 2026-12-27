@@ -1,3 +1,5 @@
+const { shown } = require('../utils/products');
+
 /**
  * What an alert says where no browser puts the words to it (ADR 0086): the same as console/frontend/public/sw.js, which has to
  * hold them itself. tests/telegram.test.js compares the two.
@@ -147,7 +149,7 @@ function wasOff({ kind, from, to, away }, language, timeZone) {
 function wordsOf(alert, language, timeZone) {
   const words = language === 'it' ? ALERTS.it : ALERTS.en;
   const kind = Object.hasOwn(words, alert.kind) ? alert.kind : 'other';
-  const [title, text] = words[kind];
+  const [title, text] = words[kind].map(shown);
   return {
     title: alert.count > 1 ? `${title} (${alert.count})` : title,
     body: kind === 'server-off' || kind === 'server-away' ? wasOff(alert, language, timeZone) : text
