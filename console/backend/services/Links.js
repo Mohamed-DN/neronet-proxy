@@ -61,7 +61,8 @@ const STATE = `
          e.node_capabilities AS entrance_capabilities, e.profile_gateway_endpoint AS entrance_gateway,
          e.overlay_ipv4 AS address, e.overlay_ipv6 AS address6, e.endpoints, e.last_heartbeat,
          same_public_address(e.endpoints, d.endpoints) AS same_as_door,
-         c.chain IS NOT NULL AS has_chain, c.name AS certificate_name, c.problem, c.other_records, c.accepted_records,
+         c.chain IS NOT NULL AS has_chain, c.name AS certificate_name, c.only_ours_for, c.caa_too_old, c.other_records,
+         c.accepted_records,
          c.organization_id IS NOT NULL AS gets_certificates
     FROM organizations o
     LEFT JOIN nodes d ON d.id = o.door_node_id AND COALESCE(d.organization_id, '${DEFAULT_ORG}') = o.id
@@ -99,9 +100,10 @@ async function reasonOf(state, client = getPgPool()) {
   if (!has(state.door_capabilities, DOOR_CAPABILITY) || !has(state.entrance_capabilities, ENTRANCE_CAPABILITY)) {
     return 'old_program';
   }
-  const foreign = some(state.other_records) || some(state.accepted_records);
-  if (foreign || ['no_caa', 'open_caa', 'other_caa'].includes(state.problem)) return 'foreign_certificates';
   if (!state.gets_certificates || !state.has_chain || state.certificate_name !== `*.${ending}`) return 'no_certificate';
+  const foreign = some(state.other_records) || some(state.accepted_records);
+  if (foreign || state.only_ours_for !== state.certificate_name) return 'foreign_certificates';
+  if (state.caa_too_old) return 'records_unread';
   return null;
 }
 
@@ -469,6 +471,7 @@ const REFUSED = {
   same_machine: 'the entrance has to be another machine than the door and than this server',
   old_program: 'the program of the door or of the entrance is too old for links',
   foreign_certificates: 'others can get certificates for these names, and could read what passes at the entrance',
+  records_unread: 'nobody could read for three days who can get certificates for these names',
   no_certificate: shown('NeroNet has no certificate for the pages yet')
 };
 

@@ -58,7 +58,8 @@
     "unfit_entrance": "Questo dispositivo ora non può fare da ingresso: è bloccato, oppure ci passano i telefoni. Scegline un altro.",
     "same_machine": "L'ingresso deve essere un computer diverso da quello che apre le pagine e da questo server. Scegline un altro.",
     "old_program": "Il computer che apre le pagine o quello d'ingresso ha una versione vecchia di NeroNet. Aggiornali tutti e due.",
-    "foreign_certificates": "Il tuo dominio lascia prendere un certificato anche ad altri, che potrebbero leggere quello che passa. Togli dal dominio i record CAA che non sono di NeroNet.",
+    "foreign_certificates": "Il tuo dominio lascia prendere un certificato anche ad altri, che potrebbero leggere quello che passa. Togli dal dominio i record CAA che non sono di NeroNet e controlla che il suo ci sia.",
+    "records_unread": "I server dei nomi del tuo dominio non rispondono da tre giorni, e NeroNet non sa chi può prendere un certificato. I link si riaprono quando rispondono.",
     "no_certificate": "Manca il certificato che NeroNet prende da solo per le pagine. Prima attivalo.",
     "other": "Ora non si possono creare link. Aggiorna questa pagina."
   },

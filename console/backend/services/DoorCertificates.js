@@ -157,9 +157,19 @@ function readCaa(value) {
  */
 async function lookAtRecords(row) {
   if (!isPublicEnding(endingOf(row))) return { problem: 'private_ending', others: [] };
-  const [cname, caa] = recordsOf(row);
+  const [cname] = recordsOf(row);
+  // First, and whatever the CNAME says: links ask for this answer alone.
+  const caa = await lookAtCaa(row).catch((err) => err);
   const targets = await look(cname.name, 'resolveCname');
-  if (!targets.some((t) => bare(t) === cname.value)) return { problem: 'no_cname', others: row.other_records };
+  const others = caa instanceof Error ? row.other_records : caa.others;
+  if (!targets.some((t) => bare(t) === cname.value)) return { problem: 'no_cname', others };
+  if (caa instanceof Error) throw caa;
+  return { problem: caa.problem || (others.length > 0 && !row.accepted_records ? 'other_caa' : null), others };
+}
+
+/** Reads the CAA records, and writes down whether ours alone lets somebody order for these names (Links.reasonOf). */
+async function lookAtCaa(row) {
+  const [, caa] = recordsOf(row);
   const found = (await look(caa.name, 'resolveCaa')).flatMap((r) =>
     ['issue', 'issuewild']
       .filter((tag) => r[tag] !== undefined)
@@ -169,12 +179,16 @@ async function lookAtRecords(row) {
   const others = [...new Set(found.filter((r) => r.who !== '' && !isOurs(r)).map((r) => `${r.tag} ${r.value}`))]
     .map((r) => r.slice(0, 300))
     .sort();
+  let problem = null;
   // As `issuewild` alone it would leave the single names open to every authority (RFC 8659).
-  if (!found.some((r) => r.tag === 'issue' && isOurs(r))) return { problem: 'no_caa', others };
-  if (!found.filter(isOurs).every((r) => r.conditions.validationmethods === 'dns-01')) {
-    return { problem: 'open_caa', others };
-  }
-  return { problem: others.length > 0 && !row.accepted_records ? 'other_caa' : null, others };
+  if (!found.some((r) => r.tag === 'issue' && isOurs(r))) problem = 'no_caa';
+  else if (!found.filter(isOurs).every((r) => r.conditions.validationmethods === 'dns-01')) problem = 'open_caa';
+  await getPgPool().query(
+    `UPDATE door_certificates SET only_ours_for = $3, caa_read_at = NOW(), caa_too_old = FALSE
+      WHERE organization_id = $1 AND account_url = $2`,
+    [row.organization_id, row.account_url, problem || others.length > 0 ? null : nameOf(row)]
+  );
+  return { problem, others };
 }
 
 /** Keeps which records let others order, and writes down one that an administrator has not accepted. */
@@ -567,19 +581,21 @@ const keepProblem = (row, problem) =>
     [row.organization_id, problem, nameOf(row)]
   );
 
+const HAS_LINKS = `EXISTS (SELECT 1 FROM service_links l WHERE l.organization_id = c.organization_id AND l.ends_at > NOW())`;
 const UNSEEN = `(c.records_seen_at IS NULL OR c.records_seen_at NOT BETWEEN NOW() - INTERVAL '1 day' AND NOW())`;
 
 /**
  * Looks at the records once a day while a link runs (ADR 0092): a certificate is renewed after two months, and somebody else could
  * be let in meanwhile. What it finds closes the links or opens them again (Links.reasonOf). While something is wrong, or the name
- * servers do not answer, it looks again after an hour. Silence alone closes nothing.
+ * servers do not answer, it looks again after an hour. Silence changes nothing for three days. Then no link is given out until the
+ * CAA records could be read again.
  */
 async function watchRecords() {
   const pool = getPgPool();
   const { rows } = await pool.query(
-    `UPDATE door_certificates c SET records_seen_at = NOW() - INTERVAL '23 hours'
-      WHERE ${UNSEEN} AND EXISTS (SELECT 1 FROM service_links l WHERE l.organization_id = c.organization_id AND l.ends_at > NOW())
-      RETURNING c.organization_id`
+    `UPDATE door_certificates c SET records_seen_at = NOW() - INTERVAL '23 hours',
+            caa_read_at = CASE WHEN c.caa_read_at > NOW() THEN NOW() ELSE c.caa_read_at END
+      WHERE ${UNSEEN} AND (c.caa_too_old OR ${HAS_LINKS}) RETURNING c.organization_id`
   );
   for (const { organization_id: org } of rows) {
     try {
@@ -594,6 +610,10 @@ async function watchRecords() {
       logger.warn(`[DOOR] the records of ${org} could not be looked at: ${err.message}`);
     }
   }
+  await pool.query(
+    `UPDATE door_certificates c SET caa_too_old = TRUE
+      WHERE NOT c.caa_too_old AND COALESCE(c.caa_read_at, '-infinity') < NOW() - INTERVAL '3 days' AND ${HAS_LINKS}`
+  );
 }
 
 /** Turns it off, and says which records are left in the domain of the person. The door goes on with what it has. */

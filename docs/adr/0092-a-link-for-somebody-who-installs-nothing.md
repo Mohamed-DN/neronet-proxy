@@ -25,8 +25,9 @@ passes. Until now NeroNet published nothing at all.
    the server, whoever takes the entrance over has the server too, which can order a certificate.
 8. **No link while others may get a certificate for the names.** Who stands at the entrance and has a certificate could read everything. So the
    CAA record that names our account has to be the only one, and foreign ones that were accepted (point 7 of ADR 0066) mean no links. The records
-   are looked at again for each new link, and once a day while one runs: a foreign record closes the links, and they open again when it is gone. Name
-   servers that do not answer close nothing. With a certificate that somebody got without NeroNet there are no links, because nothing is known then about
+   are looked at again for each new link, and once a day while one runs: a foreign record closes the links, and they open again when it is gone. That is an
+   answer of its own, from the CAA records alone (`only_ours_for`, migration 156): no other problem of the certificate changes it. Name servers that do
+   not answer change nothing for three days. After that no link is given out until the records could be read. With a certificate that somebody got without NeroNet there are no links, because nothing is known then about
    who else can get one.
 9. **None where the devices are on a signed list** ([ADR 0047](0047-signed-device-list.md)): the server could add a link that the owner never signed.
 10. **Not every page.** Refused are file spaces, the console, the shared sign-in, and what is known by its name or its port to manage machines, the home,

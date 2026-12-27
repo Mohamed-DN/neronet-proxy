@@ -58,7 +58,8 @@
     "unfit_entrance": "This device cannot be the entrance now: it is blocked, or phones go through it. Choose another.",
     "same_machine": "The entrance has to be another computer than the one that opens the pages and than this server. Choose another.",
     "old_program": "The computer that opens the pages or the entrance has an old version of NeroNet. Update both.",
-    "foreign_certificates": "Your domain lets others get a certificate too, and they could read what passes. Remove the CAA records that are not NeroNet's from the domain.",
+    "foreign_certificates": "Your domain lets others get a certificate too, and they could read what passes. Remove the CAA records that are not NeroNet's from the domain, and check that NeroNet's is there.",
+    "records_unread": "The name servers of your domain have not answered for three days, so NeroNet does not know who can get a certificate. The links open again once they answer.",
     "no_certificate": "The certificate that NeroNet gets by itself for the pages is missing. Turn it on first.",
     "other": "No links can be made now. Reload this page."
   },

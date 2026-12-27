@@ -15,6 +15,7 @@ const REASONS = [
   'same_machine',
   'old_program',
   'foreign_certificates',
+  'records_unread',
   'no_certificate'
 ] as const;
 const REFUSALS = [
@@ -37,7 +38,7 @@ export const DOOR_CARD = 'door';
 export const placeOf = (reason: string | undefined): typeof ENTRANCE_CARD | typeof DOOR_CARD | null =>
   reason === 'no_entrance' || reason === 'same_machine'
     ? ENTRANCE_CARD
-    : reason === 'no_door' || reason === 'foreign_certificates' || reason === 'no_certificate'
+    : ['no_door', 'foreign_certificates', 'records_unread', 'no_certificate'].includes(reason ?? '')
       ? DOOR_CARD
       : null;
 

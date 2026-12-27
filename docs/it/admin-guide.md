@@ -607,7 +607,8 @@ affitto, che passa i dati senza poterli leggere.
 - Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Prendilo da solo**. Con un
   certificato tuo non ci sono link.
 - Nel tuo dominio, nessun record CAA che lasci prendere un certificato ad altri: potrebbero leggere quello che passa. NeroNet guarda una volta
-  al giorno finché c'è un link, e finché ne trova uno nessun link si apre.
+  al giorno finché c'è un link, e finché ne trova uno nessun link si apre. Lo stesso se
+  i server dei nomi del dominio non rispondono per tre giorni.
 - Un server in affitto con un indirizzo su Internet, con la porta TCP 443 libera e aperta. È un nodo della rete. Non può essere il
   computer delle pagine, quello della console o quello da cui passano i telefoni.
 - Su quel server, `neronet-entrance`: sta nel pacchetto `neronet-gateway`, installato e spento. La guida del pacchetto, alla parte

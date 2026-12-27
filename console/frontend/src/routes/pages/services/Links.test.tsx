@@ -249,6 +249,7 @@ describe('a link to a page', () => {
     ['same_machine', /another computer/],
     ['old_program', /old version/],
     ['foreign_certificates', /CAA records/],
+    ['records_unread', /have not answered for three days/],
     ['no_certificate', /certificate that NeroNet gets/],
     ['tomorrow', /Reload this page/]
   ])('has words for the reason %s', async (reason, words) => {

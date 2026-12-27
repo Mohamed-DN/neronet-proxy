@@ -586,7 +586,7 @@ cannot read it.
 - A device with pages with https and the certificate that NeroNet gets by itself, with **Get it by itself**. With a
   certificate of your own there are no links.
 - In your domain, no CAA record that lets others get a certificate: they could read what passes. NeroNet looks once a day while a
-  link runs, and while there is one no link opens.
+  link runs, and while there is one no link opens. The same holds when the name servers of the domain do not answer for three days.
 - A rented server with an address on the Internet, with TCP port 443 free and open. It is a node of the network. It cannot be the
   computer with the pages, the one with the console or the one that phones go through.
 - On that server, `neronet-entrance`: it comes with the package `neronet-gateway`, installed and off. The package's guide, at the

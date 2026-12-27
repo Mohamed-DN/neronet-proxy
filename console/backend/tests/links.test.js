@@ -53,6 +53,7 @@ describe('a link', () => {
   let app;
   let hash;
   let caa;
+  let cname;
   const as = {};
   const real = { Resolver: dns.Resolver, url: config.CONTROL_PLANE_URL, endpoint: config.SERVER_ENDPOINT };
 
@@ -220,19 +221,21 @@ describe('a link', () => {
     await org(`door_node_id = '${idOf('door')}'`);
     await pool.query(
       `INSERT INTO door_certificates (organization_id, directory, account_url, account_key, authority, proof_domain, proof_token,
-                                      name, chain, not_before, not_after)
+                                      name, chain, not_before, not_after, only_ours_for, caa_read_at)
        VALUES ($1, 'https://authority.example/directory', $2, 'x', 'authority.example', 'proof.example', 'x', $3, 'chain',
-               NOW(), NOW() + INTERVAL '90 days')`,
+               NOW(), NOW() + INTERVAL '90 days', $3, NOW())`,
       [ORG, ACCOUNT, `*.${ENDING}`]
     );
     caa = [{ critical: 0, issue: OURS }];
+    cname = ['_acme-challenge.proof.example.'];
     dns.Resolver = class {
       setServers() {}
       async resolveNs() {
         throw Object.assign(new Error('none'), { code: 'ENODATA' });
       }
       async resolveCname() {
-        return ['_acme-challenge.proof.example.'];
+        if (cname instanceof Error) throw cname;
+        return cname;
       }
       async resolveCaa() {
         if (caa instanceof Error) throw caa;
@@ -590,10 +593,13 @@ describe('a link', () => {
     await isRefused('foreign_certificates', () => change('door_certificates', "other_records = '{}'"));
     await moves(() => change('door_certificates', "accepted_records = '{issue letsencrypt.org}'"));
     await isRefused('foreign_certificates', () => change('door_certificates', 'accepted_records = NULL'));
-    for (const problem of ['no_caa', 'open_caa', 'other_caa']) {
-      await moves(() => change('door_certificates', `problem = '${problem}'`));
-      await isRefused('foreign_certificates', () => change('door_certificates', 'problem = NULL'));
-    }
+    await moves(() => change('door_certificates', 'only_ours_for = NULL'));
+    await isRefused('foreign_certificates', () => change('door_certificates', 'only_ours_for = name'));
+    // An answer for the names of an earlier domain is none for those of today.
+    await change('door_certificates', "only_ours_for = '*.old.example'");
+    await isRefused('foreign_certificates', () => change('door_certificates', 'only_ours_for = name'));
+    await moves(() => change('door_certificates', 'caa_too_old = TRUE'));
+    await isRefused('records_unread', () => change('door_certificates', 'caa_too_old = FALSE'));
     await change('door_certificates', 'chain = NULL');
     await isRefused('no_certificate', () => change('door_certificates', "chain = 'chain'"));
     await org("search_domain = 'casa.internal'");
@@ -624,16 +630,16 @@ describe('a link', () => {
     caa = [];
     assert.deepStrictEqual(code(await ask(photos)), [409, 'foreign_certificates']);
     caa = Object.assign(new Error('silent'), { code: 'ETIMEOUT' });
-    await change('door_certificates', 'problem = NULL');
+    await change('door_certificates', 'only_ours_for = name');
     assert.deepStrictEqual(code(await ask(photos)), [409, 'dns_silent']);
     caa = [
       { critical: 0, issue: OURS },
       { critical: 0, issue: 'other.example' }
     ];
-    await change('door_certificates', 'problem = NULL');
+    await change('door_certificates', 'only_ours_for = name');
     assert.deepStrictEqual(code(await ask(photos)), [409, 'foreign_certificates']);
     // Accepted before, so that the look finds nothing wrong: still not alone.
-    await change('door_certificates', "problem = NULL, other_records = '{}'");
+    await change('door_certificates', "only_ours_for = name, other_records = '{}'");
     caa = [{ critical: 0, issue: OURS }];
     await made(photos);
   });
@@ -685,6 +691,75 @@ describe('a link', () => {
     caa = other;
     await DoorCertificates.watchRecords();
     assert.strictEqual(await given(), 0);
+  });
+
+  it('asks the CAA records alone who may get a certificate, whatever else is wrong with the names', async () => {
+    const silent = Object.assign(new Error('silent'), { code: 'ETIMEOUT' });
+    const ours = caa;
+    const theirs = cname;
+    const given = async () => ((await selfOf('door')).links || []).length;
+    const watch = async () => {
+      await change('door_certificates', "records_seen_at = NOW() - INTERVAL '25 hours'");
+      await DoorCertificates.watchRecords();
+      return given();
+    };
+    const problem = async () =>
+      (await pool.query('SELECT problem FROM door_certificates WHERE organization_id = $1', [ORG])).rows[0].problem;
+    await choose('entrance');
+    await made(await service('Photos', 2342));
+    // A missing CNAME holds up a renewal, and lets nobody in.
+    cname = [];
+    assert.deepStrictEqual([await watch(), await problem()], [1, 'no_cname']);
+    // Both gone, as after a move to another provider.
+    caa = [];
+    assert.deepStrictEqual([await watch(), await problem()], [0, 'no_cname']);
+    cname = theirs;
+    caa = ours;
+    assert.strictEqual(await watch(), 1);
+    // The CAA goes first, then the CNAME.
+    caa = [];
+    assert.deepStrictEqual([await watch(), await problem()], [0, 'no_caa']);
+    cname = [];
+    assert.deepStrictEqual([await watch(), await problem()], [0, 'no_cname']);
+    cname = theirs;
+    assert.strictEqual(await watch(), 0);
+    // Silence is no answer, also when somebody asks for a look.
+    caa = silent;
+    assert.deepStrictEqual(await DoorCertificates.check(ORG), { problem: 'dns_silent', accepted: null });
+    assert.deepStrictEqual([await given(), await watch()], [0, 0]);
+    // What the CAA says counts also when the CNAME cannot be asked.
+    caa = ours;
+    cname = silent;
+    assert.strictEqual(await watch(), 1);
+    caa = [];
+    assert.strictEqual(await watch(), 0);
+  });
+
+  it('is not given out after three days in which nobody could read the records, and again after a look', async () => {
+    const ours = caa;
+    const given = async () => ((await selfOf('door')).links || []).length;
+    const watch = async (read) => {
+      await change(
+        'door_certificates',
+        `records_seen_at = NOW() - INTERVAL '25 hours'${read ? `, caa_read_at = NOW() - INTERVAL '${read}'` : ''}`
+      );
+      await DoorCertificates.watchRecords();
+      return given();
+    };
+    await choose('entrance');
+    const { link } = await made(await service('Photos', 2342));
+    caa = Object.assign(new Error('silent'), { code: 'ETIMEOUT' });
+    assert.strictEqual(await watch('71 hours'), 1);
+    const before = await version();
+    assert.strictEqual(await watch('73 hours'), 0);
+    assert.ok((await version()) > before);
+    assert.strictEqual((await list()).reason, 'records_unread');
+    assert.strictEqual(await running(), 1, 'the link is still there');
+    // Also without a link, or the page would say so for ever.
+    await pool.query('UPDATE service_links SET ends_at = NOW() WHERE id = $1', [link.id]);
+    caa = ours;
+    await watch();
+    assert.strictEqual((await list()).can_make, true);
   });
 
   it('has an entrance on a machine of its own, as far as that can be known', async () => {

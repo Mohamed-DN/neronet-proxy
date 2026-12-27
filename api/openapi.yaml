@@ -633,7 +633,7 @@ paths:
         "200":
           description: >-
             The links, the entrance and the devices that could be it; can_make, and the reason when it is false: signed_list,
-            no_door, no_entrance, same_machine, old_program, foreign_certificates or no_certificate. Of the entrance
+            no_door, no_entrance, same_machine, old_program, foreign_certificates, records_unread or no_certificate. Of the entrance
             same_as_door and same_as_console are true when both are seen at one public address, null when that cannot be told,
             and false otherwise, which is no proof for a console behind a proxy of somebody else. Of a link, open says whether
             it lets somebody in now, and managing is always "unknown": what a page manages is for whoever shares it to know.
