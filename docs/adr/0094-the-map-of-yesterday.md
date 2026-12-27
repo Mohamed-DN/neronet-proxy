@@ -30,7 +30,10 @@ organization and the person that the device has today, and was not taken in a hi
 Otherwise the device is "absent", as one that did not exist yet: the answer does not tell which. When the server did not
 measure is the same for everybody.
 
-Nothing is kept longer or more often than before. New is one yes or no for the devices with a store app.
+Nothing is kept longer or more often than before, but more of it can be read. The charts give sums. This gives, for the device of
+each person, when it was on, minute by minute for 7 days, to owners, administrators, network administrators and auditors. In a
+family that shows when somebody was awake or at home. So the Privacy page of every person says it, and so do the guides. New in the
+database is one yes or no for the devices with a store app.
 
 ## What it does not know
 

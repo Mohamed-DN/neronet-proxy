@@ -835,6 +835,9 @@ Nothing is deleted while an organisation has a legal hold, or when the old part 
 altered: check it on the Log page first. Backups, downloaded logs and the copies sent to a SIEM
 are not touched.
 
+**Past**, on the map, shows owners, administrators, network administrators and auditors when each device was connected, minute by
+minute, for the last 7 days. In a family that tells when somebody was awake or at home. Everybody reads this on their Privacy page.
+
 The web server's own log has no visitor addresses, and every service keeps about 30 MB of
 logs. nginx still writes the address of a client that causes an error.
 

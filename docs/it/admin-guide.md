@@ -863,6 +863,10 @@ Non si cancella nulla se un'organizzazione ha un blocco legale sui dati, o se la
 del registro è stata alterata: in quel caso controllala prima nella pagina Registro. Le copie di
 sicurezza, i registri scaricati e le copie inviate a un SIEM non vengono toccati.
 
+**Passato**, sulla mappa, mostra a proprietari, amministratori, amministratori di rete e revisori quando ogni dispositivo era
+collegato, minuto per minuto, negli ultimi 7 giorni. In una famiglia dice quando qualcuno era sveglio o a casa. Ognuno lo legge
+nella propria pagina Privacy.
+
 Il registro del server web non contiene gli indirizzi dei visitatori, e ogni servizio conserva
 circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoca un errore.
 
