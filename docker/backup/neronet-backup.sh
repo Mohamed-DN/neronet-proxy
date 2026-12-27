@@ -264,6 +264,30 @@ check_dump() {
   echo "dump snapshot $_id lists $_entries objects, including public.nodes"
 }
 
+# The files with keys that the server needs back with its database. Each counts from its first use, which the database
+# knows: a new server has none yet, and its first backup is a good one. What .env sets is not in the volume.
+check_keys() {
+  _id=$(snapshot_of primary "$SET" volume) || return 1
+  _list=$(primary ls --json "$_id") || return 1
+  _files=$(printf '%s\n' "$_list" | jq -r 'select(.type == "file" and .size > 0) | .path') || return 1
+  _used=$(psql -X -q -tA -F ' ' -v ON_ERROR_STOP=1 \
+    -c 'SELECT EXISTS (SELECT 1 FROM node_credentials), EXISTS (SELECT 1 FROM audit_checkpoints)') || return 1
+  _lost=0
+  if [ "${_used% *}" = t ] && [ -z "${SOVEREIGN_CONTROL_PLANE_KEY:-}" ]; then
+    has_key control_plane_x25519.key 'devices have enrolled with it' || _lost=1
+  fi
+  if [ "${_used#* }" = t ] && [ -z "${SOVEREIGN_AUDIT_SIGNING_KEY:-}" ]; then
+    has_key audit_checkpoint_ed25519.pem 'the audit ledger is signed with it' || _lost=1
+  fi
+  return "$_lost"
+}
+has_key() { # file why
+  printf '%s\n' "$_files" | grep -Fqx "$SOURCE/$1" || {
+    err "$1 is missing from $SOURCE, or empty, and $2. Is this the volume of this server? If so, put the file back from an earlier set"
+    return 1
+  }
+}
+
 # Every snapshot is written as unchecked. A cycle that is killed, or a machine that loses power, leaves it so.
 mark_checked() {
   primary tag --retry-lock 10m --remove unchecked --tag "$TAG,set:$SET"
@@ -353,6 +377,7 @@ cycle() {
     step "gateway identity snapshot" backup_gateway &&
     step "database dump snapshot" backup_database &&
     step "dump read back" check_dump &&
+    step "keys of the server in the set" check_keys &&
     step "set $SET marked as checked" mark_checked; then
     state_put primary_ok_epoch "$(date +%s)"
     state_put last_set "$SET"

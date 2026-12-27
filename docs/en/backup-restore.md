@@ -22,6 +22,9 @@ Then write `NERONET_BACKUP=on` in `.env`. Only with it does `stack.sh up` start 
 [the unit that starts the stack after a reboot](../../scripts/ops/HEALTH.md#start-the-stack-again-after-a-reboot):
 rootless Podman starts nothing by itself. With Docker the service also comes back with the machine.
 
+An attempt also fails when a key file that the server has already used, `control_plane_x25519.key` or
+`audit_checkpoint_ed25519.pem`, is missing from its data or empty: a restore would bring back another server. The log names the file.
+
 A failed attempt is repeated every 15 minutes. Of failed attempts only the newest complete set is kept, so they do not
 fill the disk; the copies made before stay as they are until a new one succeeds. `sets` shows it as `FAILED`, or as
 `UNCHECKED` where a power cut came before the check. `latest` passes over both, and the second repository gets nothing from a cycle that failed.

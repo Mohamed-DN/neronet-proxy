@@ -121,6 +121,9 @@ x-backup: &backup
     # until its .env had one. The service itself refuses to run without it.
     RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
     NERONET_BACKUP_PROJECT: ${COMPOSE_PROJECT_NAME:-}
+    # A key that is set here is not looked for in the volume.
+    SOVEREIGN_CONTROL_PLANE_KEY: ${SOVEREIGN_CONTROL_PLANE_KEY:-}
+    SOVEREIGN_AUDIT_SIGNING_KEY: ${SOVEREIGN_AUDIT_SIGNING_KEY:-}
     # The second repository: any restic repository URL. A path (/secondary is the
     # volume or directory mounted below), sftp:user@host:/path, s3:https://host/bucket,
     # rest:https://host:8000/. Empty: backups exist on this host only, and the service
