@@ -1,0 +1,47 @@
+# ADR 0091: The map shows what was connected at a past minute
+
+Status: accepted. 27 December 2026. Builds on [scoped statistics](../scoped-metrics.md) and [ADR 0029](0029-device-apps-and-profile-gateway.md).
+
+## Context
+
+"Was the NAS on yesterday evening?" had no answer, though the server knows it: for the charts it writes one row a minute for
+each device and keeps it for 169 hours. Only sums were ever shown.
+
+## Decision
+
+The map has "Past" beside "Map" and "List". Under the map a slider goes through the 24 hours of one of the last 7 days, in the time
+zone of the reader. The stops show the states of that minute.
+
+- `GET /api/stats/past?from&to` sends for each device its state at the start and then only the changes, and the times without
+  samples. A window has at most 25 hours, the longest day there is: 500 devices for a day are about 1 second and 125 kB (16 kB
+  compressed), so the console asks for one day at a time.
+- The state is blocked, connected or not connected, as sampled. A phone or computer with a store WireGuard app sends no
+  heartbeat, so migration 151 adds `handshake_live`: connected by the last handshake, with the three minutes of the live page.
+  `is_live` keeps its meaning. NULL is "not measured".
+- A time without samples is hatched and says "not measured". The server was off or could not write, and no device is called off.
+- The moment stands in the address (`?at=20261226T2040Z`, UTC), so it can be sent to somebody.
+- It cannot be taken for the present: another ground, a bar over the map with the day and the time, no connections, no details, no
+  blocking and no editing. Until the past is read, the stops say "not measured" and never the states of today.
+
+## Who may see it
+
+Whoever sees the device on the map today, by the rules of the charts (`sampleVisibility`): a sample counts only if it has the
+organization and the person that the device has today, and was not taken in a hidden sub-network, unless hidden groups are unlocked.
+Otherwise the device is "absent", as one that did not exist yet: the answer does not tell which. When the server did not
+measure is the same for everybody.
+
+Nothing is kept longer or more often than before. New is one yes or no for the devices with a store app.
+
+## What it does not know
+
+- Which devices were connected to each other. That was never kept, so it is not drawn.
+- Names, lines and gateways of then: they are the ones of today. A device that was deleted took its samples with it.
+- Why a device was blocked. One that waited for an administrator is in the samples as blocked.
+- The exact second. A device counts as connected for a minute after its last heartbeat, one with a store app for three minutes after
+  its last handshake, and the sample comes up to a minute later.
+- Store apps before the update: "not measured".
+
+## For several servers
+
+The state is in the database and the time is the database's. Only the leader samples. An older version beside a new one writes
+NULL in the new column, which reads as "not measured".
