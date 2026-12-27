@@ -89,7 +89,7 @@
   "remove": {
     "named": "Remove: {{kind}} on {{device}}",
     "title": "Remove this decoy?",
-    "body": "The list of who tried it goes with it. The activity log keeps its own record.",
+    "body": "The list of who tried it goes with it. The log keeps its own record.",
     "confirm": "Remove"
   },
   "errors": {

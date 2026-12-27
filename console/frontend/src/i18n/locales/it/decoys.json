@@ -89,7 +89,7 @@
   "remove": {
     "named": "Togli: {{kind}} su {{device}}",
     "title": "Togliere questa trappola?",
-    "body": "Sparisce anche l'elenco di chi l'ha provata. Il registro delle attività resta com'è.",
+    "body": "Sparisce anche l'elenco di chi l'ha provata. Il registro resta com'è.",
     "confirm": "Togli"
   },
   "errors": {
