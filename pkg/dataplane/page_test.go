@@ -206,7 +206,7 @@ func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
 		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
 		_, err := c.Read(make([]byte, 1))
 		var late net.Error
-		return err != nil && !(errors.As(err, &late) && late.Timeout())
+		return err != nil && (!errors.As(err, &late) || !late.Timeout())
 	}
 	as, said1 := open()
 	if said1 != "entrance false\n" {

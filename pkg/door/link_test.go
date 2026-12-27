@@ -210,6 +210,26 @@ func TestALinkOpensItsPage(t *testing.T) {
 	}
 }
 
+// The names of the pages and the links come in two files, and a page can get another name in between.
+func TestALinkIsForTheNameItWasMadeFor(t *testing.T) {
+	l := open(t, nil)
+	page := program(t, "s1", photos, nil)
+	link, secret := newLink("l1", page, time.Now().Add(time.Hour))
+	link.Name = notes
+	l.serveAll(page)
+	l.setLinks(link)
+	if a := send(t, l.outsider("s1", false), photos, secret); a.StatusCode != 403 || len(a.Cookies()) > 0 {
+		t.Errorf("its secret: %d %v", a.StatusCode, a.Cookies())
+	}
+	value, err := l.sessions.start(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := ask(t, l.outsider("s1", false), "GET", "https://"+photos+"/", map[string]string{"Cookie": linkCookie + "=" + value}); a.StatusCode != 403 {
+		t.Errorf("its session: %d", a.StatusCode)
+	}
+}
+
 // echo is a program with a WebSocket.
 func echo(t *testing.T) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -399,7 +419,7 @@ func TestVisitorsFromOutsideHavePlacesOfTheirOwn(t *testing.T) {
 	places := func(want int) bool {
 		for range 300 {
 			l.Door.mu.Lock()
-			n := l.Door.outside
+			n := l.outside
 			l.Door.mu.Unlock()
 			if n == want {
 				return true
