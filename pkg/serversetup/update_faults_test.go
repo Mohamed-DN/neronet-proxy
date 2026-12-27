@@ -249,12 +249,11 @@ func TestClosedStaysClosed(t *testing.T) {
 			if (err == nil) == i.Status().Closing {
 				t.Fatalf("cut %d: %v, and the page says closing %v", cut, err, i.Status().Closing)
 			}
-			// As soon as something is taken away it has been written down, and then nothing of it may start by itself.
-			if taking := slices.ContainsFunc(h.said, func(line string) bool { return strings.HasPrefix(line, "rm --force") }); taking && !podman {
-				h.again(true, false)
-				if len(gatewaysOf(h)) > 0 {
-					t.Fatalf("cut %d: it is closed, and a gateway starts with the machine", cut)
-				}
+			// What was taken away does not start by itself, also before this program runs again.
+			gone := len(gatewaysOf(h)) == 0
+			h.again(true, false)
+			if gone && len(gatewaysOf(h)) > 0 {
+				t.Fatalf("cut %d: a gateway that was taken away starts with the machine", cut)
 			}
 			reopened(t, h, dir, "v1.0.0")
 		}
@@ -327,7 +326,50 @@ func TestClosedStaysClosed(t *testing.T) {
 	})
 }
 
-// Closing begins with the policy of what carries the devices. When the word is never written, access is open, and stays so.
+// The power goes when the ways are taken away and the word is not written yet. Nothing of them comes back, and the page offers
+// to open them again. The same when only one that had stopped by itself is left, which starts with the machine.
+func TestWhatClosingTookAwayStaysAwayWithoutTheWord(t *testing.T) {
+	both(t, func(t *testing.T, podman bool) {
+		for _, stopped := range []bool{false, true} {
+			h, dir := livedIn(t, podman)
+			if stopped {
+				for _, b := range h.boxes {
+					b.running = b.running && b.service != "gateway"
+				}
+			}
+			before, err := os.ReadFile(filepath.Join(dir, recordFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := at(t, dir, "v1.0.0", h).CloseAccess(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, recordFile), before, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			h.again(true, false)
+			if len(gatewaysOf(h)) > 0 {
+				t.Fatalf("stopped %v: a gateway starts with the machine", stopped)
+			}
+			i := at(t, dir, "v1.0.0", h)
+			if err := i.Settle(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			if s := finish(t, i); !s.Record.Closed || len(gatewaysOf(h)) > 0 {
+				t.Fatalf("%+v, gateways %v", s, gatewaysOf(h))
+			}
+			if err := i.OpenAccess(ctxOf(t)); err != nil {
+				t.Fatal(err)
+			}
+			if s := finish(t, i); s.Record.Closed || len(gatewaysOf(h)) != 1 {
+				t.Fatalf("%+v, gateways %v", s, gatewaysOf(h))
+			}
+		}
+	})
+}
+
+// When the word cannot be written nothing is taken away. An earlier version of this program began with the policy of what
+// carries the devices, and could end there.
 func TestAccessThatWasNeverClosedComesBackWithTheMachine(t *testing.T) {
 	policies := func(h *house) (all []string) {
 		for _, b := range h.boxes {
