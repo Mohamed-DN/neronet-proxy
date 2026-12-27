@@ -89,6 +89,17 @@
     "howLong": "Durata",
     "howLongHint": "Puoi toglierlo anche prima."
   },
+  "hours": {
+    "when": "Quando",
+    "hint": "Fuori da questi orari si chiude da solo, e la volta dopo si riapre.",
+    "always": "Sempre",
+    "chosen": "In certi giorni e orari",
+    "days": "Giorni",
+    "from": "Dalle",
+    "to": "Alle",
+    "nextDay": "Fino alle {{time}} del giorno dopo",
+    "closed": "Ora chiuso"
+  },
   "card": {
     "edit": "Modifica {{name}}",
     "remove": "Togli {{name}}",
@@ -189,7 +200,8 @@
     "atOnce": "Sei amministratore: entri subito.",
     "enter": "Entra",
     "needsDeviceBody": "In «I miei dispositivi» segna quali usi solo tu, oppure chiedi a un amministratore di farti entrare.",
-    "unavailableBody": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore."
+    "unavailableBody": "In questo momento non si raggiunge dai tuoi dispositivi. Chiedi a un amministratore.",
+    "opens": "Aperto {{when}}"
   },
   "errors": {
     "failed": "Non è cambiato nulla.",
@@ -231,7 +243,8 @@
     "no_door": "Prima scegli quale dispositivo mette il lucchetto alle pagine.",
     "door_elsewhere": "Il lucchetto lo mette un altro dispositivo. Aggiungi il servizio lì.",
     "private_ending": "Serve un nome dentro un dominio pubblico. Scegli la parte finale dei nomi in Impostazioni.",
-    "not_a_door": "Su questo dispositivo non c'è ancora il programma che apre le pagine con https."
+    "not_a_door": "Su questo dispositivo non c'è ancora il programma che apre le pagine con https.",
+    "invalid_hours": "Scegli almeno un giorno e tutti e due gli orari."
   },
   "home": {
     "title": "Reti intere",

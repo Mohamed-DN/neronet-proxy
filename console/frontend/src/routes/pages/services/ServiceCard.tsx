@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from '../../../i18n/format';
+import { hoursWords } from '../../../i18n/hours';
 import type { NetworkService, ServiceAccess } from '../../../services/queries/services';
 import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../ui';
 import { HomeDetails } from './HomeDetails';
@@ -30,6 +31,7 @@ function troubleOf(t: TFunction<'services'>, access: ServiceAccess): string | nu
           : 'trouble.noOther'
     );
   }
+  if (access.outside_hours) return null;
   if (access.kept_out_by_rule) {
     return access.kept_out_by_rule.description
       ? t('trouble.namedRule', { rule: access.kept_out_by_rule.description })
@@ -151,6 +153,12 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
                         : t('card.noEnd')}
                     </span>
                   </p>
+                  {access.hours && (
+                    <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
+                      {hoursWords(i18n.language, access.hours)}
+                      {access.outside_hours && <Badge>{t('hours.closed')}</Badge>}
+                    </p>
+                  )}
                   {trouble && (
                     <p className="mt-0.5 flex items-start gap-1.5 text-caption text-warning">
                       <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />

@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { HERE } from '../i18n/hours';
 import type { MyService } from '../services/queries/services';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import MyServices from './MyServices';
@@ -89,6 +90,20 @@ describe('MyServices', () => {
     renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
     expect(await screen.findByText('Say which device is yours')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('says when a resting service opens, and shows the hours of an open one', async () => {
+    const hours = { days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00', time_zone: HERE };
+    const { container } = renderWith([
+      { ...PHOTOS, available: false, reason: 'hours', hours },
+      { ...PHOTOS, id: 'svc-2', name: 'Films', hours }
+    ]);
+    expect(await screen.findAllByText('Open Mon-Fri 9:00-17:00')).toHaveLength(2);
+    expect(screen.queryByText('Not reachable')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Photos/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Photos/ })).toBeNull();
+    expect(screen.getByRole('link', { name: /Films/ })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
   });
 
   it('asks for a service', async () => {

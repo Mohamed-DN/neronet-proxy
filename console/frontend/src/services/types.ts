@@ -40,6 +40,8 @@ export interface MeshNode {
   /** Null once admitted; absent from a control plane that has no admission. */
   admission_hold?: AdmissionHold | null;
   key_expires_at?: string | null;
+  /** Set for the pass of a visitor, which ends by itself (ADR 0090). */
+  pass_ends_at?: string | null;
   /** True when being heard from moves the expiry forward. */
   key_auto_renew?: boolean;
   key_lifetime_days?: number | null;

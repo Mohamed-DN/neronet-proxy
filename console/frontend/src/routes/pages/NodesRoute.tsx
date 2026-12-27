@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react';
+import { Suspense, lazy, useContext, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Search, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
@@ -61,7 +61,11 @@ import {
   countryOptions,
   useNow
 } from './liveValues';
+import { Badge } from '../../ui/Badge';
 import { Hint } from '../../ui/Hint';
+
+const NewPassDialog = lazy(() => import('./nodes/Passes').then((m) => ({ default: m.NewPassDialog })));
+const PassCard = lazy(() => import('./nodes/Passes').then((m) => ({ default: m.PassCard })));
 
 export type FilterKey = 'ALL' | 'ACTIVE' | 'QUARANTINED' | 'UNVERIFIED' | 'HIGH_RISK';
 
@@ -148,6 +152,7 @@ export default function NodesRoute() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterKey>('ALL');
 
+  const [makingPass, setMakingPass] = useState(false);
   const [quarantineDialogOpen, setQuarantineDialogOpen] = useState(false);
   const [quarantineReason, setQuarantineReason] = useState('');
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
@@ -201,6 +206,7 @@ export default function NodesRoute() {
   // What a row is, before what role it plays: the profile gateway and a WireGuard-app
   // device both carry CLIENT_ORIGIN, which would read "User device" for either.
   const typeLabel = (node: MeshNode) => {
+    if (node.pass_ends_at) return t('pass.badge');
     if (isProfileGateway(node)) return t('deviceType.GATEWAY', { ns: 'glossary' });
     if (node.device_kind === 'profile') return t('deviceType.PROFILE', { ns: 'glossary' });
     const known = KNOWN_ROLES.find((r) => r === node.role);
@@ -282,6 +288,12 @@ export default function NodesRoute() {
     return { kind: 'interrupted', word: t('reachability.offline') };
   };
 
+  /** What a row says under the name: of a pass also when it ends. */
+  const wordsOf = (n: MeshNode) =>
+    n.pass_ends_at
+      ? `${stationOf(n).word}, ${t('pass.ends', { when: formatRelativeTime(i18n.language, n.pass_ends_at, new Date(now)) })}`
+      : stationOf(n).word;
+
   const riskBand = (score: number) => (score > 75 ? 'high' : score > 30 ? 'medium' : 'low');
 
   // A column of dashes says nothing. The same facts are on each device's page and on the risk page.
@@ -301,7 +313,7 @@ export default function NodesRoute() {
       id: 'device',
       header: t('columns.device'),
       cell: (n) => {
-        const { kind, word } = stationOf(n);
+        const { kind } = stationOf(n);
         return (
           <div className="flex items-center gap-3">
             <StationSymbol kind={kind} size={24} className={STATION_TONE[kind]} />
@@ -316,7 +328,7 @@ export default function NodesRoute() {
                 data-state={kind === 'unmeasured' ? 'not-measured' : undefined}
                 className="text-caption text-ink-muted"
               >
-                {word}
+                {wordsOf(n)}
               </span>
             </div>
           </div>
@@ -343,7 +355,8 @@ export default function NodesRoute() {
     {
       id: 'type',
       header: t('columns.type'),
-      cell: (n) => <span className="text-ink-muted">{typeLabel(n)}</span>
+      cell: (n) =>
+        n.pass_ends_at ? <Badge>{typeLabel(n)}</Badge> : <span className="text-ink-muted">{typeLabel(n)}</span>
     },
     {
       id: 'location',
@@ -449,6 +462,7 @@ export default function NodesRoute() {
     <>
       <PageHeader
         title={t('title')}
+        actions={mayNamePerson && <Button onClick={() => setMakingPass(true)}>{t('pass.new')}</Button>}
         primaryAction={
           <Button variant="primary" onClick={shell.openEnroll}>
             {t('addDevice')}
@@ -534,7 +548,8 @@ export default function NodesRoute() {
                 key={n.id}
                 kind={kind}
                 title={n.name || n.hostname || n.id}
-                meta={n.overlay_ipv4 ? `${word}, ${n.overlay_ipv4}` : word}
+                meta={n.overlay_ipv4 && !n.pass_ends_at ? `${word}, ${n.overlay_ipv4}` : wordsOf(n)}
+                trailing={n.pass_ends_at && <Badge>{t('pass.badge')}</Badge>}
                 selected={n.id === id}
                 onSelect={() => handleOpenDetail(n.id)}
               />
@@ -555,6 +570,10 @@ export default function NodesRoute() {
           error={selectedNodeQuery.error}
           onRetry={() => void selectedNodeQuery.refetch()}
         />
+      ) : selectedNode?.pass_ends_at ? (
+        <Suspense fallback={<Skeleton lines={4} />}>
+          <PassCard key={selectedNode.id} device={selectedNode} mayChange={mayNamePerson} onGone={handleCloseDetail} />
+        </Suspense>
       ) : selectedNode ? (
         <div className="gap-6 xl:columns-2 [&>*]:mb-6 [&>*]:break-inside-avoid">
           {selectedNode.is_quarantined && !holdOf(selectedNode) ? (
@@ -870,12 +889,14 @@ export default function NodesRoute() {
                 status={stationOf(selectedNode).word}
                 type={typeLabel(selectedNode)}
                 actions={
-                  <>
-                    <ProbeOutcome view={probe.view} now={now} />
-                    <Button variant="secondary" icon={Zap} onClick={() => void probe.start()} loading={probe.running}>
-                      {probe.running ? t('detail.testing') : t('detail.testButton')}
-                    </Button>
-                  </>
+                  !selectedNode.pass_ends_at && (
+                    <>
+                      <ProbeOutcome view={probe.view} now={now} />
+                      <Button variant="secondary" icon={Zap} onClick={() => void probe.start()} loading={probe.running}>
+                        {probe.running ? t('detail.testing') : t('detail.testButton')}
+                      </Button>
+                    </>
+                  )
                 }
               />
             )
@@ -887,6 +908,12 @@ export default function NodesRoute() {
           {detail}
         </ResponsiveDetail>
       </div>
+
+      {makingPass && (
+        <Suspense fallback={null}>
+          <NewPassDialog onClose={() => setMakingPass(false)} />
+        </Suspense>
+      )}
 
       <Dialog
         open={quarantineDialogOpen}

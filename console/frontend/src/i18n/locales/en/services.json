@@ -89,6 +89,17 @@
     "howLong": "Duration",
     "howLongHint": "You can take it away sooner."
   },
+  "hours": {
+    "when": "When",
+    "hint": "Outside these hours it closes by itself, and opens again the next time.",
+    "always": "Always",
+    "chosen": "On days and hours",
+    "days": "Days",
+    "from": "From",
+    "to": "To",
+    "nextDay": "Until {{time}} of the day after",
+    "closed": "Closed now"
+  },
   "card": {
     "edit": "Change {{name}}",
     "remove": "Remove {{name}}",
@@ -189,7 +200,8 @@
     "atOnce": "You are an administrator: you get in at once.",
     "enter": "Come in",
     "needsDeviceBody": "In “My devices” mark the ones only you use, or ask an administrator to let you in.",
-    "unavailableBody": "It cannot be reached from your devices right now. Ask an administrator."
+    "unavailableBody": "It cannot be reached from your devices right now. Ask an administrator.",
+    "opens": "Open {{when}}"
   },
   "errors": {
     "failed": "Nothing was changed.",
@@ -231,7 +243,8 @@
     "no_door": "First choose which device puts the padlock on the pages.",
     "door_elsewhere": "Another device puts the padlock on. Add the service there.",
     "private_ending": "It takes a name inside a public domain. Choose how names end in Settings.",
-    "not_a_door": "This device does not have the program that opens pages over https yet."
+    "not_a_door": "This device does not have the program that opens pages over https yet.",
+    "invalid_hours": "Choose at least one day, and both times."
   },
   "home": {
     "title": "Whole networks",

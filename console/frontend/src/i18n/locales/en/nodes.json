@@ -292,5 +292,51 @@
     "save": "Save",
     "saved": "Saved. The other devices learn it within seconds.",
     "failed": "The person was not saved."
+  },
+  "pass": {
+    "new": "New pass",
+    "badge": "Pass",
+    "hint": "For a visitor, without an account. It opens only the services you choose and ends by itself.",
+    "name": "Name",
+    "nameExample": "Plumber",
+    "services": "Services",
+    "nothing": "None",
+    "until": "Until",
+    "date": "Day and time",
+    "by": "Made by",
+    "end": {
+      "hours": "3 hours",
+      "today": "Today, until midnight",
+      "tomorrow": "Tomorrow, until midnight",
+      "weekend": "Sunday, until midnight",
+      "week": "1 week",
+      "own": "Another date"
+    },
+    "make": "Create",
+    "for": "Pass for {{name}}",
+    "once": "This code is shown only once.",
+    "step": {
+      "install": "On the visitor's phone, install the free app “WireGuard”.",
+      "scan": "In the app press +, choose the entry for a QR code, and point the camera at this one:",
+      "open": "Switch the connection on in the app, then open:"
+    },
+    "code": "QR code for {{name}}",
+    "noCode": "The code could not be drawn. Take this pass back and make another.",
+    "done": "Done",
+    "ends": "ends {{when}}",
+    "endsAt": "The pass ends on {{when}}.",
+    "move": "Change the end",
+    "takeBack": "Take back",
+    "takeBackTitle": "Take back the pass of {{name}}?",
+    "takeBackBody": "It stops working at once and for good. To let the visitor in again, make a new one.",
+    "noServices": "There are no services yet. Add one under Access, Services, then make the pass.",
+    "error": {
+      "invalid_name": "Choose a name with at least one letter or number.",
+      "invalid_minutes": "Choose an end between 15 minutes and 30 days from now.",
+      "no_profile_gateway": "Phones cannot connect yet. First choose in Settings the computer that is always on and that they go through.",
+      "too_many_passes": "There are too many passes. Take one back first.",
+      "signed_list": "In this network each new device waits for the owner's signature, so a pass would not open anything. Add the visitor's phone as a device instead.",
+      "no_such_service": "One of these services is no longer there. Close and choose again."
+    }
   }
 }

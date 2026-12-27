@@ -90,7 +90,10 @@ export default function MeRoute() {
   // The gateway that serves the organisation's WireGuard profiles is infrastructure, not
   // a personal device: removing it would cut every profile device, so it is not listed here.
   const mine = useMemo(
-    () => (user ? (nodes.data ?? []).filter((node) => node.user_id === user.id && !isProfileGateway(node)) : []),
+    () =>
+      user
+        ? (nodes.data ?? []).filter((node) => node.user_id === user.id && !isProfileGateway(node) && !node.pass_ends_at)
+        : [],
     [nodes.data, user]
   );
   const statuses = mine.map((node) => ({ node, status: deviceStatus(node, now) }));

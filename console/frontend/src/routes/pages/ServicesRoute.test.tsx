@@ -1,10 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../context/AuthContext';
+import { HERE } from '../../i18n/hours';
 import { createQueryClient } from '../../services/queries/client';
 import type { Door, DoorCertificate, NetworkService, ServiceAccess } from '../../services/queries/services';
 import { actionButtons, expectNoAxeViolations, renderUI } from '../../test/harness';
@@ -441,6 +442,78 @@ describe('ServicesRoute', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Take anna off Photos' }));
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Take off' }));
     expect(await screen.findByText('anna still gets into Photos through: Family.')).toBeInTheDocument();
+  });
+
+  it('lets somebody in on days and hours', async () => {
+    services = [PHOTOS];
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Add ?: Photos/ }));
+    await choose(/^People/, 'anna (person)');
+    await choose(/^When/, 'On days and hours');
+    expect(screen.getByRole('button', { name: 'Friday', pressed: true })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Saturday', pressed: false }));
+    await userEvent.click(screen.getByRole('button', { name: 'Monday' }));
+    fireEvent.change(screen.getByLabelText(/^From/), { target: { value: '18:00' } });
+    fireEvent.change(screen.getByLabelText(/^To/), { target: { value: '06:00' } });
+    expect(screen.getByText('Until 6:00 of the day after')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toEqual({
+      subject: 'user',
+      id: 'u-anna',
+      minutes: 7 * 24 * 60,
+      hours: { days: [2, 3, 4, 5, 6], from: '18:00', to: '06:00' },
+      time_zone: HERE
+    });
+  });
+
+  it('keeps the last day, without which nobody would ever get in', async () => {
+    services = [PHOTOS];
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /^Add ?: Photos/ }));
+    await choose(/^When/, 'On days and hours');
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+      await userEvent.click(screen.getByRole('button', { name: day }));
+    }
+    expect(screen.getByRole('button', { name: 'Friday', pressed: true })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('shows the hours of somebody, and that they rest now without calling it a fault', async () => {
+    const hours = { days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00', time_zone: HERE };
+    services = [{ ...PHOTOS, access: [access({ hours, outside_hours: true, devices_open: 0 })] }];
+    renderPage();
+    expect(await screen.findByText('Mon-Fri 9:00-17:00')).toBeInTheDocument();
+    expect(screen.getByText('Closed now')).toBeInTheDocument();
+    expect(screen.queryByText(/Kept out/)).toBeNull();
+  });
+
+  it('answers a request with hours', async () => {
+    services = [
+      {
+        ...PHOTOS,
+        requests: [
+          {
+            id: 'req-1',
+            user_id: 'u-anna',
+            username: 'anna',
+            minutes: 60,
+            reason: '',
+            created_at: '2026-12-01',
+            devices: 1
+          }
+        ]
+      }
+    ];
+    renderPage();
+    await screen.findByRole('button', { name: /^Let anna/ });
+    await choose(/^When/, 'On days and hours');
+    await userEvent.click(screen.getByRole('button', { name: /^Let anna/ }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({
+      path: '/services/requests/req-1/approve',
+      body: { hours: { days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' }, time_zone: HERE }
+    });
   });
 
   it('answers a request', async () => {

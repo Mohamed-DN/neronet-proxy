@@ -292,5 +292,51 @@
     "save": "Salva",
     "saved": "Salvato. Gli altri dispositivi lo sanno entro pochi secondi.",
     "failed": "La persona non è stata salvata."
+  },
+  "pass": {
+    "new": "Nuovo pass",
+    "badge": "Pass",
+    "hint": "Per un ospite, senza account. Apre solo i servizi che scegli e finisce da solo.",
+    "name": "Nome",
+    "nameExample": "Idraulico",
+    "services": "Servizi",
+    "nothing": "Nessuno",
+    "until": "Fino a",
+    "date": "Giorno e ora",
+    "by": "Creato da",
+    "end": {
+      "hours": "3 ore",
+      "today": "Oggi, fino a mezzanotte",
+      "tomorrow": "Domani, fino a mezzanotte",
+      "weekend": "Domenica, fino a mezzanotte",
+      "week": "1 settimana",
+      "own": "Un'altra data"
+    },
+    "make": "Crea",
+    "for": "Pass per {{name}}",
+    "once": "Questo codice si vede una volta sola.",
+    "step": {
+      "install": "Sul telefono dell'ospite installa l'app gratuita «WireGuard».",
+      "scan": "Nell'app tocca +, scegli la voce del codice QR e inquadra questo:",
+      "open": "Accendi il collegamento nell'app, poi apri:"
+    },
+    "code": "Codice QR per {{name}}",
+    "noCode": "Non è stato possibile disegnare il codice. Ritira questo pass e creane un altro.",
+    "done": "Fatto",
+    "ends": "finisce {{when}}",
+    "endsAt": "Il pass finisce il {{when}}.",
+    "move": "Cambia la scadenza",
+    "takeBack": "Ritira",
+    "takeBackTitle": "Ritirare il pass di {{name}}?",
+    "takeBackBody": "Smette di funzionare subito e per sempre. Per far rientrare l'ospite ne serve uno nuovo.",
+    "noServices": "Non ci sono ancora servizi. Aggiungine uno in Accesso, Servizi, poi crea il pass.",
+    "error": {
+      "invalid_name": "Scegli un nome con almeno una lettera o un numero.",
+      "invalid_minutes": "Scegli una fine tra 15 minuti e 30 giorni da adesso.",
+      "no_profile_gateway": "I telefoni non si possono ancora collegare. Prima scegli in Impostazioni il computer sempre acceso da cui passano.",
+      "too_many_passes": "Ci sono troppi pass. Prima ritirane uno.",
+      "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un pass non aprirebbe nulla. Aggiungi il telefono dell'ospite come dispositivo.",
+      "no_such_service": "Uno di questi servizi non c'è più. Chiudi e scegli di nuovo."
+    }
   }
 }
