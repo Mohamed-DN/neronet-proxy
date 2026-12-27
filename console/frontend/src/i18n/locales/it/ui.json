@@ -136,7 +136,7 @@
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
-    "session": "La tua sessione è finita. Entra di nuovo.",
+    "session": "Sessione finita. Entra di nuovo.",
     "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
     "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
     "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",

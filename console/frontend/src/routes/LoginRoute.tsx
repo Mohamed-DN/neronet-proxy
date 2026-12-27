@@ -5,7 +5,7 @@ import { Navigate, useLocation, useSearchParams } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
 import { causeOf, tooMany } from '../services/because';
-import { MfaChallenge, startMfaEnrolment, type MfaEnrolment } from '../services/session';
+import { MfaChallenge, startMfaEnrolment, wasSignedIn, type MfaEnrolment } from '../services/session';
 import { readArrival, setArrival } from '../services/sharedSignIn';
 import { AuthenticatorSetup } from '../components/AuthenticatorSetup';
 import { Button, LanguageSwitcher, Logo, ThemeToggle } from '../ui';
@@ -63,7 +63,7 @@ interface MfaStep {
  */
 export default function LoginRoute() {
   const { t } = useTranslation('chrome');
-  const { login, completeMfaSignIn, isAuthenticated, away } = useAuth();
+  const { login, completeMfaSignIn, isAuthenticated, loading, away } = useAuth();
   const [params] = useSearchParams();
   const location = useLocation();
   const [username, setUsername] = useState('');
@@ -106,6 +106,9 @@ export default function LoginRoute() {
     // The fragment (a NeroDrop link) is re-attached here; it never went to the server.
     return <Navigate to={`${next}${location.hash}`} replace />;
   }
+
+  // What NeroID says about a session that came from there takes the place of this line.
+  const sessionOver = !loading && !mfa && !error && !submitting && problem === undefined && wasSignedIn();
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -187,6 +190,12 @@ export default function LoginRoute() {
         </div>
         <div className="my-auto w-full max-w-md space-y-7 self-center py-8">
           <h2 className="text-display font-extrabold text-ink">{t('login.subtitle')}</h2>
+
+          {sessionOver && (
+            <p role="status" className="rounded-control bg-surface-sunken p-3.5 text-body text-content">
+              {t('ui:why.session')}
+            </p>
+          )}
 
           {!mfa && problem !== undefined && (
             <Suspense fallback={null}>

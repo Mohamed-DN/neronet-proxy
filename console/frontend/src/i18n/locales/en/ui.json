@@ -136,7 +136,7 @@
   },
   "why": {
     "unreachable": "The server did not answer. Check your connection, then try again.",
-    "session": "Your session has ended. Sign in again.",
+    "session": "Session over. Sign in again.",
     "forbidden": "Your role does not allow it. Ask an administrator, or whoever runs the server.",
     "gone": "It is not there any more, or your role does not show it to you. Reload the page.",
     "changed": "Something has changed in the meantime. Reload the page and check before you do it again.",
