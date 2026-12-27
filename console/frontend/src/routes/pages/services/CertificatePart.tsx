@@ -331,7 +331,7 @@ function Lists({ lists }: { lists: NonNullable<Running['lists']> }) {
 const waitingText = (t: TFunction<'services'>, certificate: Running, device: string) =>
   certificate.door_asked ? t('certificate.ordering') : t('certificate.asking', { device });
 
-function Records({ records }: { records: Running['records'] }) {
+export function Records({ records }: { records: Running['records'] }) {
   const { t } = useTranslation('services');
   return (
     <ul className="space-y-3">

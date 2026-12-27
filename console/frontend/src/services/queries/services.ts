@@ -296,7 +296,7 @@ export function useMyServices(): UseQueryResult<MyService[], Error> {
 }
 
 /** Every change to a service changes who reaches what, so the previews of the rules are read again too. */
-function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
+export function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,

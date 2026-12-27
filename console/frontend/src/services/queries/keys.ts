@@ -26,6 +26,8 @@ export const queryKeys = {
   servicesMine: ['services', 'mine'] as const,
   servicesDoor: ['services', 'door'] as const,
   servicesCertificate: ['services', 'door', 'certificate'] as const,
+  // Under the services: a change to one, or to the door, changes its links too.
+  servicesLinks: ['services', 'links'] as const,
   spaces: ['spaces'] as const,
   spacesAll: ['spaces', 'all'] as const,
   spacesMine: ['spaces', 'mine'] as const,

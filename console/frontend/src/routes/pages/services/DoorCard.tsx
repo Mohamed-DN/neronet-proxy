@@ -7,6 +7,7 @@ import { useChooseDoor, useDoor } from '../../../services/queries/services';
 import { Button, Card, CardHeader, FormField, OwnPasswordField, Select } from '../../../ui';
 import { CertificatePart } from './CertificatePart';
 import { Refusal, isAboutPassword } from './Refusal';
+import { DOOR_CARD } from './linkModel';
 import { Hint } from '../../../ui/Hint';
 
 /** Which device opens the pages of the network over https (ADR 0064), and what has to be there before one can. */
@@ -21,7 +22,7 @@ export function DoorCard() {
   const waits = !door.ending_public ? 'door.private' : door.devices.length === 0 && !door.node_id ? 'door.none' : null;
 
   return (
-    <Card data-testid="door">
+    <Card id={DOOR_CARD} tabIndex={-1} data-testid="door">
       <CardHeader as="h2" title={t('door.title')} hint={t('door.body')} />
       {door.node_id && (
         <p className="flex items-center gap-2 text-body text-content">

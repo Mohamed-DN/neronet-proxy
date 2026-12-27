@@ -1,4 +1,4 @@
-import { Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { Link2, Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -48,11 +48,24 @@ export interface ServiceCardProps {
   onEdit: () => void;
   onRemove: () => void;
   onWithdraw: (access: ServiceAccess) => void;
+  /** Opens the page to somebody with a link; absent where that is not this person's, or not known to the server. */
+  onLink?: () => void;
+  /** The links that run (ADR 0092). */
+  links?: React.ReactNode;
 }
 
 /** One service: what it is, where it runs, and everybody who may use it. */
-export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWithdraw }: ServiceCardProps) {
-  const { t, i18n } = useTranslation('services');
+export function ServiceCard({
+  service,
+  mayDecide,
+  onGive,
+  onEdit,
+  onRemove,
+  onWithdraw,
+  onLink,
+  links
+}: ServiceCardProps) {
+  const { t, i18n } = useTranslation(['services', 'links']);
   return (
     <Card data-testid={`service-${service.id}`}>
       <CardHeader
@@ -185,11 +198,20 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         </ul>
       )}
       {mayDecide && (
-        <Button className="mt-2" size="sm" icon={UserPlus} onClick={onGive}>
-          {t('access.give')}
-          <span className="sr-only">: {service.name}</span>
-        </Button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" icon={UserPlus} onClick={onGive}>
+            {t('access.give')}
+            <span className="sr-only">: {service.name}</span>
+          </Button>
+          {onLink && service.page?.open && (
+            <Button size="sm" icon={Link2} onClick={onLink}>
+              {t('make', { ns: 'links' })}
+              <span className="sr-only">: {service.name}</span>
+            </Button>
+          )}
+        </div>
       )}
+      {links}
     </Card>
   );
 }
