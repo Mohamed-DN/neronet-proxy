@@ -188,7 +188,7 @@ describe('whether a person gets to a service', () => {
       'Open devices'
     ],
     ['hours', { allowed: false, reason: 'hours' }, 'access', /outside its hours/, 'Open services', '/services'],
-    ['a reason of a newer server', { allowed: false, reason: 'moon' }, 'access', /it is closed/, 'Open the rules'],
+    ['a reason of a newer server', { allowed: false, reason: 'moon' }, 'access', /access is closed/, 'Open the rules'],
     [
       'computer off',
       { computer: { ...nas, on: false }, program: 'unknown' },
@@ -205,7 +205,7 @@ describe('whether a person gets to a service', () => {
       'Open the device',
       '/nodes/nas'
     ],
-    ['program silent', { program: 'silent' }, 'program', /Start it again on NAS/, null],
+    ['program silent', { program: 'silent' }, 'program', /Restart the program on NAS/, null],
     ['a thing at home', { computer: { ...nas, on: true, beside: true }, program: 'silent' }, 'program', /is on/, null]
   ])('ends at the stop with one repair: %s', async (_, found, stop, words, button, leads) => {
     answers = [found];
@@ -306,7 +306,7 @@ describe('whether a person gets to a service', () => {
     refused = { status: 429, code: 'too_many_checks' };
     const user = userEvent.setup();
     show();
-    expect(await screen.findByText(/^It could not be checked\. ./)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(/^The check failed\. ./)).toHaveAttribute('role', 'alert');
     refused = null;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Gets through')).toBeInTheDocument();
@@ -316,7 +316,7 @@ describe('whether a person gets to a service', () => {
   it('takes the answer of an older server, which is about somebody else, for none', async () => {
     answers = [{ person: undefined, devices: undefined }];
     show();
-    expect(await screen.findByText(/^It could not be checked/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The check failed/)).toBeInTheDocument();
     expect(screen.queryByText('Gets through')).not.toBeInTheDocument();
   });
 

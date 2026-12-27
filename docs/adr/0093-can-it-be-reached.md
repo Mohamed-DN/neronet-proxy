@@ -12,8 +12,8 @@ without technical knowledge does not know in which order to look.
 ## Decision
 
 On the map, "Gets through?" ("Arriva?") takes a person and a service and draws the way as a line with four stops: the person's
-device, the access, the computer, the service. Stops that are passed are filled, the one where it ends has the sign for
-interrupted, with one sentence and one button that repairs it. The map marks the device and its connection to the computer.
+device, the access, the computer, the service. Stops that are passed are filled, the one where it ends has the sign of its
+reason (blocked, or interrupted), with one sentence and one button that repairs it. The map marks the device and its connection to the computer.
 
 1. **The same check as ADR 0079**, asked for another person: `POST /services/:id/checks` with `person`. The computer is asked
    with its next heartbeat, as there. No table and no migration: the row belongs to the administrator, `found` holds the answer.

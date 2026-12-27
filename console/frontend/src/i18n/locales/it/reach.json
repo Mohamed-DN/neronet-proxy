@@ -3,7 +3,7 @@
   "service": "Servizio",
   "choose": "Scegli…",
   "again": "Riprova",
-  "failed": "Non è stato possibile controllare.",
+  "failed": "Controllo non riuscito.",
   "way": "Da {{who}} a {{name}}",
   "stop": {
     "device": "Dispositivo",
@@ -18,7 +18,7 @@
     "later": "non raggiunto"
   },
   "from": {
-    "user": "Con il suo nome",
+    "user": "Personale",
     "group": "Gruppo {{name}}",
     "everyone": "Tutti",
     "device": "Solo {{name}}"
@@ -35,19 +35,19 @@
     "subnet": "{{device}} e {{computer}} sono in sotto-reti non collegate tra loro.",
     "outdated": "Prima aggiorna NeroNet su {{devices}}.",
     "hours": "Il servizio adesso è fuori orario.",
-    "closed": "L'accesso c'è, ma è chiuso.",
+    "closed": "Accesso chiuso. Controlla le regole.",
     "held": "{{computer}} è bloccato o aspetta un'approvazione.",
     "off": "{{computer}} è spento o senza Internet.",
-    "asleep": "Non risponde: forse dorme.",
+    "asleep": "Non risponde. Forse è in stand-by.",
     "beside": "Non risponde. Controlla che sia acceso e collegato alla rete di casa.",
-    "silent": "Non risponde. Avvialo di nuovo su {{computer}}.",
+    "silent": "Non risponde. Riavvia il programma su {{computer}}.",
     "asked": "{{computer}} sta provando. Ci vogliono al massimo 25 secondi.",
     "waking": "Si sta svegliando. Può volerci un minuto.",
     "partly": "Alcune regole chiudono una parte di questa rete.",
     "unseen": "Da qui non si vede se risponde.",
     "well": "Arriva"
   },
-  "heard": "Ultime notizie {{ago}}.",
+  "heard": "Ultimo contatto {{ago}}.",
   "do": {
     "devices": "Apri i dispositivi",
     "device": "Apri il dispositivo",
@@ -61,5 +61,5 @@
     "title": "Consentire a {{who}} di usare {{name}}?",
     "body": "L'accesso dura 1 settimana. Si può cambiare o togliere in Servizi."
   },
-  "wakeFailed": "Non è stato possibile svegliarlo."
+  "wakeFailed": "Sveglia non riuscita."
 }

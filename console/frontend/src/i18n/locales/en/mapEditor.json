@@ -139,5 +139,6 @@
     "title": "Lines and devices",
     "description": "Choose devices with the checkboxes, then move them or cut them into a new line. A line's name opens its settings."
   },
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "enterShort": "Edit"
 }

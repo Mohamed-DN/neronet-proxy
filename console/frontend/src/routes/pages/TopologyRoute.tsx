@@ -743,58 +743,70 @@ export function TopologyRoute() {
           title={t('title')}
           hint={t('description')}
           actions={
-            <div className="flex flex-wrap items-center gap-2">
-              {!(topologyQuery.isSuccess && noNodesAtAll) && !editor.active && !isPast && <MapEditorBar api={editor} />}
+            <div className="flex flex-wrap items-center gap-2 max-sm:[&_button:not([data-hint])_svg]:hidden">
               {!(topologyQuery.isSuccess && noNodesAtAll) && (
                 <>
-                  {mayReach && (
-                    <Button size="sm" icon={Route} aria-expanded={reachOpen && !isPast} onClick={toggleReach}>
-                      {t('reach')}
-                    </Button>
-                  )}
-                  <Button
-                    variant={viewMode === 'CANVAS' && !isPast ? 'primary' : 'secondary'}
-                    size="sm"
-                    icon={Network}
-                    aria-pressed={viewMode === 'CANVAS' && !isPast}
-                    onClick={() => {
-                      setViewMode('CANVAS');
-                      if (isPast) past.close();
-                    }}
-                  >
-                    {t('view.canvasMode')}
-                  </Button>
-                  <Button
-                    variant={viewMode === 'LIST' ? 'primary' : 'secondary'}
-                    size="sm"
-                    icon={List}
-                    aria-pressed={viewMode === 'LIST'}
-                    onClick={() => {
-                      setViewMode('LIST');
-                      if (isPast) past.close();
-                    }}
-                  >
-                    {t('view.listMode')}
-                  </Button>
-                  {!editor.active && (
-                    <span className="inline-flex items-center gap-1">
+                  <span className="mr-2 inline-flex items-center gap-1 max-md:w-full">
+                    <span
+                      role="group"
+                      aria-label={t('views')}
+                      className="inline-flex gap-1 rounded-control bg-surface-sunken p-1"
+                    >
                       <Button
-                        ref={pastButton}
-                        variant={isPast ? 'primary' : 'secondary'}
+                        variant={viewMode === 'CANVAS' && !isPast ? 'primary' : 'ghost'}
                         size="sm"
-                        icon={History}
-                        aria-pressed={isPast}
+                        icon={Network}
+                        aria-pressed={viewMode === 'CANVAS' && !isPast}
                         onClick={() => {
                           setViewMode('CANVAS');
-                          clearSelection();
                           if (isPast) past.close();
-                          else past.open();
                         }}
                       >
-                        {t('past.button')}
+                        {t('view.canvasMode')}
                       </Button>
-                      <Hint about={t('past.button')}>{t('past.hint')}</Hint>
+                      <Button
+                        variant={viewMode === 'LIST' ? 'primary' : 'ghost'}
+                        size="sm"
+                        icon={List}
+                        aria-pressed={viewMode === 'LIST'}
+                        onClick={() => {
+                          setViewMode('LIST');
+                          if (isPast) past.close();
+                        }}
+                      >
+                        {t('view.listMode')}
+                      </Button>
+                      {!editor.active && (
+                        <Button
+                          ref={pastButton}
+                          variant={isPast ? 'primary' : 'ghost'}
+                          size="sm"
+                          icon={History}
+                          aria-pressed={isPast}
+                          onClick={() => {
+                            setViewMode('CANVAS');
+                            clearSelection();
+                            if (isPast) past.close();
+                            else past.open();
+                          }}
+                        >
+                          {t('past.button')}
+                        </Button>
+                      )}
                     </span>
+                    {!editor.active && <Hint about={t('past.button')}>{t('past.hint')}</Hint>}
+                  </span>
+                  {!editor.active && !isPast && <MapEditorBar api={editor} short />}
+                  {mayReach && (
+                    <Button
+                      variant={reachOpen && !isPast ? 'primary' : 'secondary'}
+                      size="sm"
+                      icon={Route}
+                      aria-expanded={reachOpen && !isPast}
+                      onClick={toggleReach}
+                    >
+                      {t('reach')}
+                    </Button>
                   )}
                 </>
               )}
@@ -828,12 +840,7 @@ export function TopologyRoute() {
 
         {reachOpen && !isPast && (
           <Suspense fallback={<Skeleton lines={3} />}>
-            <Reach
-              onMark={setReach}
-              colourOf={(id) =>
-                mapLines.find((line) => line.stations.some((station) => station.id === id))?.colour ?? 'blue'
-              }
-            />
+            <Reach onMark={setReach} />
           </Suspense>
         )}
 

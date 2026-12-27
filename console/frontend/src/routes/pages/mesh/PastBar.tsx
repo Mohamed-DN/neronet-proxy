@@ -160,9 +160,10 @@ export function PastBar({ at, onMove, onStates, nodes, picked, onEveryDevice }: 
                 icon={step < 0 ? ArrowLeft : ArrowRight}
                 // Not `disabled`: the last jump would take the focus away with it.
                 aria-disabled={nextChange(day, minute, step) === undefined || undefined}
+                aria-label={t(step < 0 ? 'past.previous' : 'past.next')}
                 onClick={() => jump(step)}
               >
-                <span className="max-md:sr-only">{t(step < 0 ? 'past.previous' : 'past.next')}</span>
+                <span className="max-md:hidden">{t(step < 0 ? 'past.back' : 'past.on')}</span>
               </Button>
             ))}
           </span>

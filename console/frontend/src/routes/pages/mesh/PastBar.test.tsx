@@ -165,7 +165,7 @@ describe('the map of yesterday', () => {
   it('never shows the states of today while the past is not read', async () => {
     refuse = true;
     open(yesterday(12));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The past could not be read.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The past is not available');
     expect(stop('NAS')).toHaveAccessibleName(/Not measured$/);
     expect(screen.queryByText(/No changes/)).not.toBeInTheDocument();
   });

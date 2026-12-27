@@ -7,12 +7,19 @@ import { ColourDot } from './ColourDot';
 import type { MapEditorApi } from './useMapEditor';
 import { Hint, WithHint } from '../../../ui/Hint';
 
+interface MapEditorBarProps {
+  api: MapEditorApi;
+  collapsed?: boolean;
+  /** One word on a phone, on the page that is called Map. */
+  short?: boolean;
+}
+
 /**
  * The entry to editing and, while it is on, the banner that says what is going on: "Stai
  * modificando la rete", the end button, "Nuova linea", and what can be done with the devices
  * chosen. Renders nothing for a role that cannot change lines.
  */
-export function MapEditorBar({ api, collapsed = false }: { api: MapEditorApi; collapsed?: boolean }) {
+export function MapEditorBar({ api, collapsed = false, short = false }: MapEditorBarProps) {
   const { t } = useTranslation('mapEditor');
   if (!api.canEdit) return null;
 
@@ -22,11 +29,13 @@ export function MapEditorBar({ api, collapsed = false }: { api: MapEditorApi; co
         size="sm"
         ref={api.enterRef}
         data-map-editor-enter
+        aria-label={short ? t('enter') : undefined}
         icon={Pencil}
         onClick={api.start}
         title={t('enterHint')}
       >
-        {t('enter')}
+        {short && <span className="md:hidden">{t('enterShort')}</span>}
+        <span className={short ? 'max-md:hidden' : undefined}>{t('enter')}</span>
       </Button>
     );
   }

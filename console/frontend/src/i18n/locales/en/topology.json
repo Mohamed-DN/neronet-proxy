@@ -163,7 +163,7 @@
     "yesterday": "Yesterday",
     "time": "Time",
     "moment": "{{day}}, {{time}}",
-    "signs": "A mark is a change, slanted lines are a time when the server did not measure. A change can show a few minutes late.",
+    "signs": "Mark: a change, sometimes a few minutes late. Slanted lines: not measured.",
     "previous": "Previous change",
     "next": "Next change",
     "now": "Back to now",
@@ -174,13 +174,16 @@
     "none": "No changes up to {{time}}",
     "gap": "Not measured from {{from}} to {{to}}",
     "absent": "Absent",
-    "failed": "The past could not be read.",
+    "failed": "The past is not available",
     "line": {
       "on": "{{name}}: connected at {{time}}",
       "off": "{{name}}: disconnected at {{time}}",
       "blocked": "{{name}}: blocked at {{time}}",
       "unmeasured": "{{name}}: not measured from {{time}}",
       "absent": "{{name}}: absent from {{time}}"
-    }
-  }
+    },
+    "back": "Previous",
+    "on": "Next"
+  },
+  "views": "View"
 }

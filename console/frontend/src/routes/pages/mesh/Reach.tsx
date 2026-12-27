@@ -2,7 +2,6 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
-import type { MapLineColour } from '../../../charts/TransitMap';
 import AuthContext from '../../../context/AuthContext';
 import { formatRelativeTime } from '../../../i18n/format';
 import { because } from '../../../services/because';
@@ -27,14 +26,6 @@ export interface ReachMark {
 const WAKING_MS = 120_000;
 const LOOK_AGAIN_MS = 8_000;
 
-const TONE: Record<MapLineColour, string> = {
-  red: 'text-line-red',
-  green: 'text-line-green',
-  blue: 'text-line-blue',
-  orange: 'text-line-orange',
-  violet: 'text-line-violet',
-  sky: 'text-line-sky'
-};
 const PAGES: Partial<Record<Repair, string>> = {
   devices: ROUTES.nodes,
   rules: ROUTES.acls,
@@ -44,8 +35,6 @@ const PAGES: Partial<Record<Repair, string>> = {
 
 interface Marking {
   onMark: (mark: ReachMark | null) => void;
-  /** The colour of the line a device is on. */
-  colourOf: (id: string) => MapLineColour;
 }
 
 /** Whether a person gets to a service, and the stop where the way ends (ADR 0093). Both stand in the address. */
@@ -98,7 +87,7 @@ export default function Reach(marking: Marking) {
   );
 }
 
-function Way({ person, service, name, onMark, colourOf }: Marking & { person: string; service: string; name: string }) {
+function Way({ person, service, name, onMark }: Marking & { person: string; service: string; name: string }) {
   const { t, i18n } = useTranslation('reach');
   const navigate = useNavigate();
   const { begin, found, error } = useServiceCheck<PersonsWay>(service, person);
@@ -214,15 +203,25 @@ function Way({ person, service, name, onMark, colourOf }: Marking & { person: st
                 className={cn(
                   'reach-track',
                   state === 'passed'
-                    ? TONE[from ? colourOf(from) : 'blue']
+                    ? 'text-ink'
                     : state === 'end'
-                      ? 'text-warning'
+                      ? end?.barred
+                        ? 'text-danger'
+                        : 'text-warning'
                       : 'text-border-strong'
                 )}
               >
                 <StationSymbol
                   size={28}
-                  kind={state === 'passed' ? 'service' : state === 'end' ? 'interrupted' : 'unmeasured'}
+                  kind={
+                    state === 'passed'
+                      ? 'service'
+                      : state === 'end'
+                        ? end?.barred
+                          ? 'blocked'
+                          : 'interrupted'
+                        : 'unmeasured'
+                  }
                 />
               </span>
               <div className="min-w-0">

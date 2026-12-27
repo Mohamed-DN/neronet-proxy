@@ -163,24 +163,27 @@
     "yesterday": "Ieri",
     "time": "Ora",
     "moment": "{{day}}, {{time}}",
-    "signs": "Un trattino segna un cambio, le righe oblique un tempo in cui il server non ha misurato. Un cambio può comparire qualche minuto dopo.",
-    "previous": "Cambio precedente",
-    "next": "Cambio successivo",
+    "signs": "Trattino: un cambiamento, anche con qualche minuto di ritardo. Righe oblique: nessuna misura.",
+    "previous": "Cambiamento precedente",
+    "next": "Cambiamento successivo",
     "now": "Torna ad adesso",
-    "changes": "Cambi",
-    "changesOf": "Cambi di {{name}}",
+    "changes": "Cambiamenti",
+    "changesOf": "Cambiamenti di {{name}}",
     "everyDevice": "Tutti i dispositivi",
     "all": "Mostra tutti ({{count}})",
-    "none": "Nessun cambio fino alle {{time}}",
+    "none": "Nessun cambiamento fino alle {{time}}",
     "gap": "Nessuna misura dalle {{from}} alle {{to}}",
     "absent": "Assente",
-    "failed": "Il passato non è stato letto.",
+    "failed": "Passato non disponibile",
     "line": {
       "on": "{{name}}: collegato alle {{time}}",
       "off": "{{name}}: scollegato alle {{time}}",
       "blocked": "{{name}}: bloccato alle {{time}}",
       "unmeasured": "{{name}}: non misurato dalle {{time}}",
       "absent": "{{name}}: assente dalle {{time}}"
-    }
-  }
+    },
+    "back": "Precedente",
+    "on": "Successivo"
+  },
+  "views": "Vista"
 }

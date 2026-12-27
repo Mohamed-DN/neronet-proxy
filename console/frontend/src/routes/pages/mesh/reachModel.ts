@@ -6,7 +6,7 @@ export type Stop = (typeof STOPS)[number];
 
 export type Repair = 'devices' | 'device' | 'rules' | 'subnets' | 'services' | 'allow' | 'wake';
 
-/** Reasons to be closed that have words of their own. Any other one is only said to be closed. */
+/** Why an access is closed all the same, and where that is changed. Of a reason not known here only that it is closed. */
 const CLOSED: Record<string, Repair> = { rule: 'rules', subnet: 'subnets', outdated: 'devices', hours: 'services' };
 
 export interface End {
@@ -16,6 +16,8 @@ export interface End {
   repair?: Repair;
   /** The device to open, for `device`. */
   node?: string;
+  /** Somebody or a rule keeps it closed. Otherwise something is missing, off or late. */
+  barred?: boolean;
   /** Not an end: the last stop is still being looked at, or nobody can look. */
   open?: boolean;
 }
@@ -26,16 +28,32 @@ export function endOf(way: PersonsWay): End | null {
   const from = way.devices.find((d) => d.id === way.via);
   if (!from) return { at: 'device', why: 'noDevice', repair: 'devices' };
   if (from.held || !from.connected) {
-    return { at: 'device', why: from.held ?? 'away', repair: 'device', node: from.id };
+    return {
+      at: 'device',
+      why: from.held ?? 'away',
+      repair: 'device',
+      node: from.id,
+      ...(from.held === 'isolated' && { barred: true })
+    };
   }
-  if (way.access.length === 0) return { at: 'access', why: 'noAccess', repair: 'allow' };
+  if (way.access.length === 0) return { at: 'access', why: 'noAccess', repair: 'allow', barred: true };
   if (!way.allowed) {
-    const repair = CLOSED[way.reason ?? ''];
-    const named = way.rule?.description ? 'namedRule' : way.reason;
-    return { at: 'access', why: repair && named ? named : 'closed', repair: repair ?? 'rules' };
+    const reason = way.reason && CLOSED[way.reason] ? way.reason : 'closed';
+    return {
+      at: 'access',
+      why: way.rule?.description ? 'namedRule' : reason,
+      repair: CLOSED[reason] ?? 'rules',
+      ...((reason === 'rule' || reason === 'closed') && { barred: true })
+    };
   }
   if (!computer.on) {
-    return { at: 'computer', why: computer.held ? 'held' : 'off', repair: 'device', node: computer.id };
+    return {
+      at: 'computer',
+      why: computer.held ? 'held' : 'off',
+      repair: 'device',
+      node: computer.id,
+      ...(computer.held && { barred: true })
+    };
   }
   if (program === 'answers') return null;
   if (program === 'asked') return { at: 'program', why: 'asked', open: true };

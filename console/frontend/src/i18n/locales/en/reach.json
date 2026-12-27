@@ -3,7 +3,7 @@
   "service": "Service",
   "choose": "Choose…",
   "again": "Try again",
-  "failed": "It could not be checked.",
+  "failed": "The check failed.",
   "way": "From {{who}} to {{name}}",
   "stop": {
     "device": "Device",
@@ -18,7 +18,7 @@
     "later": "not reached"
   },
   "from": {
-    "user": "By name",
+    "user": "Personal",
     "group": "Group {{name}}",
     "everyone": "Everyone",
     "device": "Only {{name}}"
@@ -35,19 +35,19 @@
     "subnet": "{{device}} and {{computer}} are in sub-networks that are not connected.",
     "outdated": "Update NeroNet on {{devices}} first.",
     "hours": "The service is outside its hours.",
-    "closed": "There is an access, but it is closed.",
+    "closed": "The access is closed. Check the rules.",
     "held": "{{computer}} is blocked or waits for approval.",
     "off": "{{computer}} is off or has no Internet.",
-    "asleep": "No answer: it may be asleep.",
+    "asleep": "No answer. It may be in standby.",
     "beside": "No answer. Check that it is on and connected to the home network.",
-    "silent": "No answer. Start it again on {{computer}}.",
+    "silent": "No answer. Restart the program on {{computer}}.",
     "asked": "{{computer}} is trying. This takes at most 25 seconds.",
     "waking": "Waking up. This can take a minute.",
     "partly": "Some rules close a part of this network.",
     "unseen": "It cannot be seen from here whether it answers.",
     "well": "Gets through"
   },
-  "heard": "Last heard of {{ago}}.",
+  "heard": "Last contact {{ago}}.",
   "do": {
     "devices": "Open devices",
     "device": "Open the device",
@@ -61,5 +61,5 @@
     "title": "Allow {{who}} to use {{name}}?",
     "body": "The access lasts 1 week. It can be changed or removed in Services."
   },
-  "wakeFailed": "It could not be woken."
+  "wakeFailed": "Waking failed."
 }
