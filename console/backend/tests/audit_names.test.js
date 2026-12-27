@@ -40,6 +40,12 @@ describe('GET /api/audit/events', () => {
     await write('SERVICE_DELETED', 'service', 'svc-gone', { metadata: { before: { name: 'Photos' } } });
     await write('NODE_APPROVE', 'node', NODES.b1.id);
     await write('AUTH_LOGOUT', 'user', 'usr-sec-owner');
+    // Hidden and still there: its name is in the sentence and in what was before a renaming.
+    await write('NODE_REGISTER', 'node', NODES.h1.id, { message: `Node Secret box (${NODES.h1.id}) created by x` });
+    await write('NODE_RENAME', 'node', NODES.h1.id, { metadata: { before: { name: 'Old secret' } } });
+    await write('COMPARTMENT_UPDATE', 'compartment', HIDDEN_COMPARTMENT, { metadata: { before: { name: 'Vault' } } });
+    // Somebody of another organization, whom the entry does not name.
+    await write('USER_UPDATED', 'user', 'usr-sec-owner-b');
     await settleAuditWrites();
   });
   after(async () => {
@@ -60,7 +66,11 @@ describe('GET /api/audit/events', () => {
       'Photos',
       // Of another organization, whatever the entry says.
       null,
-      'usr-sec-owner'
+      'usr-sec-owner',
+      null,
+      null,
+      null,
+      null
     ]);
     const [entry] = (await read()).slice(-1);
     assert.deepEqual([entry.target_type, entry.target_id], ['node', NODES.v1.id]);
@@ -74,10 +84,10 @@ describe('GET /api/audit/events', () => {
 
   it('leaves out who came and went', async () => {
     const all = await read({ sign_ins: '0' });
-    assert.equal(all.length, 7);
+    assert.equal(all.length, 11);
     assert.ok(!all.some((row) => row.event_type.startsWith('AUTH_')));
     assert.equal((await read({ sign_ins: '0', limit: 7 })).length, 7);
-    assert.equal((await read({ sign_ins: '0' }, 'superAdmin')).length, 7);
+    assert.equal((await read({ sign_ins: '0' }, 'superAdmin')).length, 11);
   });
 
   it('keeps the entries of another organization away', async () => {

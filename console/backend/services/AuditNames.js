@@ -7,6 +7,14 @@
 const { getPgPool } = require('../db');
 const { nodeVisibility } = require('./FleetVisibility');
 
+/** Which ids are still there, seen or not. A person is not a secret of a hidden sub-network, so the entry may name them. */
+const STILL_THERE = {
+  node: 'SELECT id FROM nodes WHERE id = ANY($1)',
+  service: 'SELECT id FROM services WHERE id = ANY($1)',
+  compartment: 'SELECT id FROM compartments WHERE id = ANY($1)',
+  access_group: 'SELECT id FROM access_groups WHERE id = ANY($1)'
+};
+
 /** $1: the ids. A device in a hidden sub-network, what runs on it and the sub-network itself are not looked up. */
 function lookups(accessTier, { organizationId }) {
   const visible = nodeVisibility(accessTier, { organizationId }, 1);
@@ -28,8 +36,11 @@ function lookups(accessTier, { organizationId }) {
       own
     ],
     access_group: [`SELECT x.id, x.name FROM access_groups x WHERE x.id = ANY($1) AND ${ofNetwork}`, own],
-    // Whoever may read an entry may know whom it is about: its sentence says it too.
-    user: ['SELECT id, username AS name FROM users WHERE id = ANY($1)', []]
+    user: [
+      `SELECT x.id, x.username AS name FROM users x WHERE x.id = ANY($1) AND (${ofNetwork}
+         ${own.length ? 'OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = x.id AND m.organization_id = $2)' : ''})`,
+      own
+    ]
   };
 }
 
@@ -44,17 +55,25 @@ function writtenDown(entry, details) {
 /** A map from the id of an entry to the name of what it is about, for those that have one. */
 async function namesOf(entries, accessTier, scope, detailsOf) {
   const live = new Map();
+  // There, but not for this reader: the entry must not say the name instead.
+  const withheld = new Set();
   await Promise.all(
     Object.entries(lookups(accessTier, scope)).map(async ([type, [statement, params]]) => {
       const ids = [...new Set(entries.filter((e) => e.target_type === type && e.target_id).map((e) => e.target_id))];
       if (ids.length === 0) return;
       const { rows } = await getPgPool().query(statement, [ids, ...params]);
       for (const { id, name } of rows) live.set(`${type}:${id}`, name);
+      const missing = ids.filter((id) => !live.has(`${type}:${id}`));
+      if (missing.length === 0 || !STILL_THERE[type]) return;
+      const there = await getPgPool().query(STILL_THERE[type], [missing]);
+      for (const { id } of there.rows) withheld.add(`${type}:${id}`);
     })
   );
   const names = new Map();
   for (const entry of entries) {
-    const name = live.get(`${entry.target_type}:${entry.target_id}`) ?? writtenDown(entry, detailsOf(entry));
+    const key = `${entry.target_type}:${entry.target_id}`;
+    if (withheld.has(key)) continue;
+    const name = live.get(key) ?? writtenDown(entry, detailsOf(entry));
     if (name) names.set(entry.id, name);
   }
   return names;
