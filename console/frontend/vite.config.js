@@ -90,6 +90,9 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
+        // The hash alone. Every import between two chunks, and the list of what a page needs, repeats the file names, and
+        // the names of the source files made them 3.6 kB gzip longer in all.
+        chunkFileNames: 'assets/[hash].js',
         /*
          * React and the icons, which the sign-in form needs anyway, in one file. Left
          * to Rollup each icon that two pages share became a file of its own, with its
