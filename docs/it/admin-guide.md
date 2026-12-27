@@ -492,6 +492,9 @@ Sotto ogni servizio c'è **Non si apre?**. Dice in quattro righe se un loro disp
 computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). Con un pulsante lo
 mandano a te: lo trovi in cima a **Servizi**, finché premi «Fatto».
 
+Per guardare tu, premi **Arriva?** sulla mappa e scegli una persona e un servizio. Una linea mostra la strada fermata per
+fermata, dove finisce, e un pulsante che la ripara ([ADR 0090](../adr/0090-can-it-be-reached.md), in inglese).
+
 **Ogni servizio ha un nome nella rete**, per esempio `nerofs.casa.neronet`, da aprire al posto di
 un indirizzo: `smb://nerofs.casa.neronet` nell'app File di un iPhone, per esempio. Nasce dal nome
 che dai al servizio, e puoi scriverne un altro.
