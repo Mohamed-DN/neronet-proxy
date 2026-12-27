@@ -99,9 +99,36 @@ function homeTtlSeconds() {
   return positiveSeconds('SOVEREIGN_RELAY_HOME_TTL_SECONDS', 120, 86400);
 }
 
+let servingSince = null;
+
+/**
+ * How old a report may be to count for the map. A server that was away heard none, which says nothing about the nodes:
+ * for one lifetime after its start the last ones count for a day, or every pair on a relay would lose the other end
+ * until both have reported again.
+ */
+function homeAgeLimit() {
+  const ttl = homeTtlSeconds();
+  return servingSince !== null && Date.now() - servingSince < ttl * 1000 ? Math.max(ttl, 86400) : ttl;
+}
+
 /** Absolute lifetime of an admission snapshot at the relay. */
 function admissionStalenessSeconds() {
   return positiveSeconds('SOVEREIGN_RELAY_ADMISSION_MAX_STALENESS_SECONDS', 60, 86400);
+}
+
+/** Lifetime of the same snapshot while the relay hears nothing from here at all. The relay keeps to an hour by itself. */
+function admissionSilenceSeconds() {
+  return positiveSeconds('SOVEREIGN_RELAY_ADMISSION_MAX_SILENCE_SECONDS', 3600, 3600);
+}
+
+const lastAlone = new Map();
+
+/** Whether a relay's word that it was alone for so long is worth an entry in the log: two such times cannot overlap. */
+function livedAlone(relayId, seconds) {
+  const now = Date.now();
+  if (seconds < admissionStalenessSeconds() || now - (lastAlone.get(relayId) ?? 0) < seconds * 1000) return false;
+  lastAlone.set(relayId, now);
+  return true;
 }
 
 /**
@@ -259,7 +286,7 @@ async function recordRelayHomes(nodeId, body, client = null) {
   const ageOf = (stamp) => (stamp ? (Date.now() - new Date(stamp).getTime()) / 1000 : Infinity);
   const age = ageOf(current.relay_homes_reported_at);
   // What peers were last told: nothing once the stored homes are past their TTL.
-  const published = age > ttl ? [] : (current.relay_homes || []).map((h) => h.relay_id);
+  const published = age > homeAgeLimit() ? [] : (current.relay_homes || []).map((h) => h.relay_id);
   const next = homes.map((h) => h.relay_id);
   const changed = !sameList(published, next);
   // The timestamps move every beat but only the set of relays is the document. Writing
@@ -282,7 +309,7 @@ async function expireRelayHomes(client = null) {
       WHERE relay_homes_reported_at IS NOT NULL
         AND relay_homes_reported_at < NOW() - make_interval(secs => $1)
       RETURNING id`,
-    [homeTtlSeconds()]
+    [homeAgeLimit()]
   );
   if (res.rowCount > 0) await AclEngine.bumpNetmap(client);
   return res.rowCount;
@@ -318,7 +345,7 @@ async function enabledRelays(client = null) {
 function freshHomes(row, relayIds) {
   if (!row.relay_homes_reported_at) return [];
   const age = (Date.now() - new Date(row.relay_homes_reported_at).getTime()) / 1000;
-  if (age > homeTtlSeconds()) return [];
+  if (age > homeAgeLimit()) return [];
   const homes = Array.isArray(row.relay_homes) ? row.relay_homes : [];
   return homes.filter((h) => relayIds.has(h.relay_id)).slice(0, MAX_HOMES);
 }
@@ -602,7 +629,12 @@ async function admissionSnapshot() {
       )
     ].sort();
   }
-  return { keys, generated_at_unix: generatedAt, max_staleness_seconds: admissionStalenessSeconds() };
+  return {
+    keys,
+    generated_at_unix: generatedAt,
+    max_staleness_seconds: admissionStalenessSeconds(),
+    max_silence_seconds: admissionSilenceSeconds()
+  };
 }
 
 // --- Organisation policy -------------------------------------------------------
@@ -651,6 +683,7 @@ let sweepTimer = null;
 /** Expire unreported homes in the background. */
 function startSweeper(intervalMs = 15000) {
   if (sweepTimer) return;
+  servingSince = Date.now();
   sweepTimer = setInterval(() => {
     expireRelayHomes().catch((err) => logger.warn(`[TRANSPORT] relay home expiry failed: ${err.message}`));
   }, intervalMs);
@@ -660,9 +693,11 @@ function startSweeper(intervalMs = 15000) {
 function stopSweeper() {
   if (sweepTimer) clearInterval(sweepTimer);
   sweepTimer = null;
+  servingSince = null;
 }
 
 module.exports = {
+  livedAlone,
   CAPABILITY,
   KNOWN_TRANSPORTS,
   ceiling,

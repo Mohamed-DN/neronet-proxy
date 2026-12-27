@@ -249,6 +249,8 @@ services:
       - SOVEREIGN_TRANSPORT_CEILING=${NERONET_TRANSPORT_CEILING:-udp}
       - SOVEREIGN_RELAY_HOME_TTL_SECONDS=${NERONET_RELAY_HOME_TTL_SECONDS:-120}
       - SOVEREIGN_RELAY_ADMISSION_MAX_STALENESS_SECONDS=${NERONET_RELAY_ADMISSION_MAX_STALENESS_SECONDS:-60}
+      # How long a relay goes on admitting the devices of its last list while this server is silent. An hour at most.
+      - SOVEREIGN_RELAY_ADMISSION_MAX_SILENCE_SECONDS=${NERONET_RELAY_ADMISSION_MAX_SILENCE_SECONDS:-3600}
       # "off" stops device keys from expiring on this server (ADR 0045).
       - SOVEREIGN_DEVICE_KEY_EXPIRY=${SOVEREIGN_DEVICE_KEY_EXPIRY:-}
       # Another place with the lists of names, over https (ADR 0072). Empty: where they are published.

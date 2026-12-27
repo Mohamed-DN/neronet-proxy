@@ -608,6 +608,30 @@ describe('Transport policy authority', () => {
       assert.strictEqual(await TransportPolicyService.expireRelayHomes(), 0);
     });
 
+    it('goes on with the last homes when the server itself was away', async () => {
+      await setOrgPolicy('org-default', ['udp', 'derp']);
+      await heartbeat(app, b.id, homes('relay-a'));
+      await db.pool.query("UPDATE nodes SET relay_homes_reported_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [b.id]);
+      const told = async () => peer(await netmap(app, a.id), b.id).relay_homes?.map((h) => h.relay_id);
+      assert.strictEqual(await told(), undefined);
+      TransportPolicyService.startSweeper();
+      try {
+        const before = await NetmapService.getVersion();
+        assert.deepStrictEqual(await told(), ['relay-a']);
+        assert.strictEqual(await TransportPolicyService.expireRelayHomes(), 0);
+        // The same homes again are no news for anybody, and are fresh from now on.
+        await heartbeat(app, b.id, homes('relay-a'));
+        assert.strictEqual(await NetmapService.getVersion(), before);
+        await db.pool.query("UPDATE nodes SET relay_homes_reported_at = NOW() - INTERVAL '2 days' WHERE id = $1", [
+          b.id
+        ]);
+        assert.strictEqual(await told(), undefined, 'homes of days ago count');
+      } finally {
+        TransportPolicyService.stopSweeper();
+      }
+      assert.strictEqual(await TransportPolicyService.expireRelayHomes(), 1);
+    });
+
     it('moves the version when a node re-registers with a different binary, and only then', async () => {
       const node = await registerNode(app, LEGACY);
       assert.strictEqual((await netmap(app, node.id)).transport_policy_version, undefined);
@@ -666,6 +690,41 @@ describe('Transport policy authority', () => {
       const now = Math.floor(Date.now() / 1000);
       assert.ok(Math.abs(res.body.generated_at_unix - now) <= 5);
       assert.ok(res.body.max_staleness_seconds > 0 && res.body.max_staleness_seconds <= 86400);
+    });
+
+    it('gives a relay an hour for silence, and never more', async () => {
+      const name = 'SOVEREIGN_RELAY_ADMISSION_MAX_SILENCE_SECONDS';
+      const ask = () => admission(app, relayCredentials['relay-a']);
+      assert.strictEqual((await ask()).body.max_silence_seconds, 3600);
+      process.env[name] = '120';
+      try {
+        assert.strictEqual((await ask()).body.max_silence_seconds, 120);
+        process.env[name] = '3601';
+        assert.strictEqual((await ask()).status, 500);
+      } finally {
+        delete process.env[name];
+      }
+    });
+
+    it('writes down once how long a relay was alone', async () => {
+      const alone = (seconds) =>
+        admission(app, relayCredentials['relay-a']).set('X-Sovereign-Relay-Silence', String(seconds));
+      const rows = async () => {
+        await settleAuditWrites();
+        return (
+          await db.pool.query(
+            "SELECT target_id, metadata_json FROM audit_events WHERE event_type = 'RELAY_LIVED_ON_OLD_LIST'"
+          )
+        ).rows;
+      };
+      for (const nothing of ['', 'long', '-5', '59']) assert.strictEqual((await alone(nothing)).status, 200);
+      assert.strictEqual((await rows()).length, 0);
+      for (let i = 0; i < 3; i += 1) assert.strictEqual((await alone(754)).status, 200);
+      const written = await rows();
+      assert.strictEqual(written.length, 1);
+      assert.strictEqual(written[0].target_id, 'relay-a');
+      const metadata = written[0].metadata_json;
+      assert.strictEqual((typeof metadata === 'string' ? JSON.parse(metadata) : metadata).seconds, 754);
     });
 
     it('drops quarantined and revoked nodes, the other tenant and everybody above the ceiling', async () => {

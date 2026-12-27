@@ -220,6 +220,7 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 	if err != nil {
 		return err
 	}
+	cache.LogTo(func(format string, args ...any) { cfg.Logf("[SOVEREIGN-DERP-RELAY] "+format, args...) })
 	r, err := derpwire.NewRelay(identity, cache.Allows, cfg.Limits, cfg.Logf)
 	if err != nil {
 		return err

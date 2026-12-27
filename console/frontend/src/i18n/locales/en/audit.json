@@ -173,6 +173,7 @@
     "LINK_ENTRANCE_CHOSEN": "Link gateway set or removed",
     "LINK_REJECTED": "Link change rejected",
     "LINK_TAKEN_BACK": "Page link revoked",
+    "RELAY_LIVED_ON_OLD_LIST": "Relay running without the server",
     "NODE_AWAITS_APPROVAL": "Device waiting for approval",
     "NODE_APPROVE": "Device approved",
     "NODE_QUARANTINE": "Device blocked",

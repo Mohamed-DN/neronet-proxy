@@ -617,15 +617,30 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
 // (internal/derpwire/admission.go). Service-only: the caller must present an enabled
 // relay's own credential. A fleet token, a node credential or a console session names
 // no relay and is refused, so no node can list the fleet's keys. The snapshot carries
-// its own absolute lifetime; a relay that cannot refresh stops admitting when it ends.
+// its own absolute lifetimes, a short one and a longer one for a relay that hears nothing
+// from here at all; a relay that cannot refresh stops admitting when they end. One that
+// lived on the longer one says so with its first question that is answered.
 router.post('/relay/admission', async (req, res) => {
   try {
     const relayId = await TransportPolicyService.authenticateRelay(req.get('authorization'));
     if (!relayId) {
       return res.status(401).json({ error: 'relay credential required' });
     }
+    const snapshot = await TransportPolicyService.admissionSnapshot();
+    const alone = Math.floor(clampNumber(req.get('x-sovereign-relay-silence'), 0, 86400, 0));
+    if (TransportPolicyService.livedAlone(relayId, alone)) {
+      logAuditEvent({
+        eventType: 'RELAY_LIVED_ON_OLD_LIST',
+        severity: 'warn',
+        targetId: relayId,
+        targetType: 'relay',
+        message: `Relay ${relayId} heard nothing from this server and kept the devices of a list that was ${alone} seconds old`,
+        ipAddress: req.ip,
+        metadata: { seconds: alone }
+      }).catch((err) => logger.error(`[GO-BRIDGE] Relay silence audit failed: ${err.message}`));
+    }
     res.set('Cache-Control', 'no-store');
-    return res.json(await TransportPolicyService.admissionSnapshot());
+    return res.json(snapshot);
   } catch (err) {
     logger.error(`[GO-BRIDGE] Relay admission failed: ${err.message}`);
     return res.status(500).json({ error: 'admission snapshot unavailable' });

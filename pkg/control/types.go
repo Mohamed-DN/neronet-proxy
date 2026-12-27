@@ -423,12 +423,14 @@ type DecoyTouch struct {
 
 // RelayAdmissionSnapshot is the service-only answer of POST /v4/control/relay/admission:
 // the WireGuard public keys (hex) a DERP relay may admit. Its expiry is absolute,
-// generated_at_unix + max_staleness_seconds: failing to refresh cannot prolong it.
+// generated_at_unix + max_staleness_seconds: failing to refresh cannot prolong it. While nobody
+// answers at all it is max_silence_seconds instead, which the relay limits itself; 0 or absent is no longer life.
 // A key here grants a relay session, never a peer; peers come only from the netmap.
 type RelayAdmissionSnapshot struct {
 	Keys                []string `json:"keys"`
 	GeneratedAtUnix     int64    `json:"generated_at_unix"`
 	MaxStalenessSeconds int64    `json:"max_staleness_seconds"`
+	MaxSilenceSeconds   int64    `json:"max_silence_seconds,omitempty"`
 }
 
 type RelayCandidate struct {
