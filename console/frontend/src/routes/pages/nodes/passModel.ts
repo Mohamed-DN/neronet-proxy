@@ -8,6 +8,7 @@ export interface EndChoice {
   end: PassEnd;
   own: string;
 }
+export const FIRST_END: EndChoice = { end: 'hours', own: '' };
 
 const MINUTE = 60_000;
 const SHORTEST = 15;

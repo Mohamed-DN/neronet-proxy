@@ -29,13 +29,12 @@ import {
   ErrorState,
   FormField,
   Input,
-  Select,
   Skeleton
 } from '../../../ui';
-import { endsOffered, minutesTo, passConfig, type EndChoice, type PassEnd } from './passModel';
+import { EndFields } from './EndFields';
+import { FIRST_END, minutesTo, passConfig } from './passModel';
 
 const MOST_SERVICES = 20;
-const FIRST: EndChoice = { end: 'hours', own: '' };
 const REFUSALS = [
   'invalid_name',
   'invalid_minutes',
@@ -63,31 +62,6 @@ function refusalText(t: TFunction<['nodes', 'portal']>, error: unknown): string 
   const known = REFUSALS.find((code) => error instanceof ApiError && error.code === code);
   const { name } = ((error as ApiError).details as { service?: { name?: string } } | null)?.service ?? {};
   return known ? t(`pass.error.${known}`, { name }) : because(t('actionFailed'), error);
-}
-
-function EndFields({ value, onChange }: { value: EndChoice; onChange: (value: EndChoice) => void }) {
-  const { t } = useTranslation('nodes');
-  const late = value.own !== '' && !minutesTo(value);
-  return (
-    <>
-      <FormField label={t('pass.length')} required>
-        <Select
-          value={value.end}
-          onValueChange={(end) => end && onChange({ ...value, end: end as PassEnd })}
-          options={endsOffered().map((end) => ({ value: end, label: t(`pass.end.${end}`) }))}
-        />
-      </FormField>
-      {value.end === 'own' && (
-        <FormField label={t('pass.date')} error={late ? t('pass.error.invalid_minutes') : null} required>
-          <Input
-            type="datetime-local"
-            value={value.own}
-            onChange={(event) => onChange({ ...value, own: event.target.value })}
-          />
-        </FormField>
-      )}
-    </>
-  );
 }
 
 /** What the visitor does, with the two things only this browser has now: the profile, and where to go with it. */
@@ -150,7 +124,7 @@ export function NewPassDialog({ onClose }: { onClose: () => void }) {
   const make = useMakePass();
   const [name, setName] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
-  const [until, setUntil] = useState(FIRST);
+  const [until, setUntil] = useState(FIRST_END);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   // The private key is in here and nowhere else: it goes with the dialog.
@@ -282,7 +256,7 @@ export function PassCard({ device, mayChange, onGone }: { device: MeshNode; mayC
   const move = useMovePassEnd();
   const takeBack = useTakeBackPass();
   const [open, setOpen] = useState<'end' | 'back' | null>(null);
-  const [until, setUntil] = useState(FIRST);
+  const [until, setUntil] = useState(FIRST_END);
   const pass = passes.data?.passes.find(({ id }) => id === device.id);
   // Whoever came in is removed; a code that nobody used is taken back.
   const end = pass?.last_seen_at ? 'remove' : 'takeBack';
