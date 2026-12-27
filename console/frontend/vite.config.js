@@ -80,7 +80,14 @@ export default defineConfig({
     target: ['chrome94', 'edge94', 'firefox93', 'safari15'],
     // Two passes of terser send 9 kB gzip less than esbuild's minifier, for a build some seconds longer.
     minify: 'terser',
-    terserOptions: { module: true, ecma: 2021, compress: { passes: 2 }, format: { comments: false } },
+    terserOptions: {
+      module: true,
+      ecma: 2021,
+      compress: { passes: 2 },
+      // Vite asks by default for the workarounds of Safari 10, older than any browser in the target.
+      mangle: { safari10: false },
+      format: { comments: false }
+    },
     /*
      * Fetches ahead of time what a page needs, for Firefox before 115 and Safari before 17. Without it they fetch the same
      * files a moment later.
