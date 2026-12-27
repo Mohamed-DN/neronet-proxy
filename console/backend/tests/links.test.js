@@ -15,6 +15,7 @@ const { createApp } = require('../server');
 const AclEngine = require('../services/AclEngine');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
 const AlertService = require('../services/AlertService');
+const DoorCertificates = require('../services/DoorCertificates');
 const { openRanges } = require('../services/AclImpact');
 const Links = require('../services/Links');
 const NetmapService = require('../services/NetmapService');
@@ -637,6 +638,55 @@ describe('a link', () => {
     await made(photos);
   });
 
+  it('looks at the records once a day while it runs, and lets nobody in while others may get a certificate', async () => {
+    const seen = async (ago) =>
+      ago
+        ? change('door_certificates', `records_seen_at = NOW() - INTERVAL '${ago}'`)
+        : (
+            await pool.query(
+              `SELECT EXTRACT(EPOCH FROM NOW() - records_seen_at) / 3600 AS hours FROM door_certificates WHERE organization_id = $1`,
+              [ORG]
+            )
+          ).rows[0].hours;
+    const given = async () => ((await selfOf('door')).links || []).length;
+    const photos = await service('Photos', 2342);
+    await choose('entrance');
+    await DoorCertificates.watchRecords();
+    assert.strictEqual(await seen(), null, 'nobody asks without a link');
+    await made(photos);
+    await DoorCertificates.watchRecords();
+    assert.ok(Number(await seen()) < 0.1);
+    const other = [
+      { critical: 0, issue: OURS },
+      { critical: 0, issue: 'other.example' }
+    ];
+    caa = other;
+    await DoorCertificates.watchRecords();
+    assert.strictEqual(await given(), 1, 'not before a day is over');
+    await seen('25 hours');
+    // Name servers that do not answer close nothing, and are asked again in an hour.
+    caa = Object.assign(new Error('silent'), { code: 'ETIMEOUT' });
+    await DoorCertificates.watchRecords();
+    assert.deepStrictEqual([await given(), Math.round(Number(await seen()))], [1, 23]);
+    caa = other;
+    await seen('25 hours');
+    const before = await version();
+    await DoorCertificates.watchRecords();
+    assert.strictEqual(await given(), 0);
+    assert.ok((await version()) > before);
+    assert.strictEqual((await list()).reason, 'foreign_certificates');
+    assert.strictEqual(Math.round(Number(await seen())), 23, 'and again in an hour');
+    caa = [{ critical: 0, issue: OURS }];
+    await seen('25 hours');
+    await DoorCertificates.watchRecords();
+    assert.strictEqual(await given(), 1);
+    // A clock that was ahead.
+    await seen('-3 days');
+    caa = other;
+    await DoorCertificates.watchRecords();
+    assert.strictEqual(await given(), 0);
+  });
+
   it('has an entrance on a machine of its own, as far as that can be known', async () => {
     assert.deepStrictEqual(code(await choose('door')), [409, 'same_machine']);
     assert.deepStrictEqual(code(await choose('laptop')), [409, 'not_an_entrance']);
@@ -692,6 +742,16 @@ describe('a link', () => {
     await refused('manages', 'Boxes', 3002, { description: 'The Portainer of the house' });
     await refused('manages', 'Something', 3003, { dns_label: 'nero-id' });
     await refused('manages', 'Machines', 3004, { lan_host: '192.168.7.50', lan_port: 8006, port: undefined });
+    for (const [i, name] of [
+      'Pi hole',
+      'home-assistant',
+      'Vaultwarden',
+      'Nginx Proxy Manager',
+      'Authentik'
+    ].entries()) {
+      await refused('manages', name, 3011 + i);
+    }
+    await refused('manages', 'The way in', 81);
     config.CONTROL_PLANE_URL = `https://rete.${ENDING}/v4/control`;
     await refused('console', 'Rete', 3005);
     config.CONTROL_PLANE_URL = 'https://192.168.7.60/v4/control';
@@ -719,6 +779,35 @@ describe('a link', () => {
     assert.strictEqual(await Links.endExpired(), 0);
     await call('admin', 'put', `/services/${photos}`, { name: 'Portainer' });
     assert.strictEqual(await Links.endExpired(), 1);
+  });
+
+  it('ends when the entrance goes to another organisation, which gets it blocked', async () => {
+    const photos = await service('Photos', 2342);
+    await choose('entrance');
+    await made(photos);
+    const { rows } = await pool.query('SELECT * FROM nodes WHERE id = $1', [idOf('entrance')]);
+    try {
+      await change('nodes', `organization_id = '${OTHER}'`, 'entrance');
+      const now = await pool.query('SELECT is_quarantined, is_healthy, quarantine_reason FROM nodes WHERE id = $1', [
+        idOf('entrance')
+      ]);
+      assert.deepStrictEqual(now.rows[0], {
+        is_quarantined: true,
+        is_healthy: false,
+        quarantine_reason: 'it was the entrance for links'
+      });
+      assert.strictEqual((await list()).entrance, null);
+      assert.strictEqual(await running(), 0);
+      await change('nodes', `organization_id = '${OTHER}'`, 'laptop');
+      const laptop = await pool.query('SELECT is_quarantined FROM nodes WHERE id = $1', [idOf('laptop')]);
+      assert.strictEqual(laptop.rows[0].is_quarantined, false, 'any other device moves as it is');
+    } finally {
+      await change('nodes', `organization_id = '${ORG}'`, 'laptop');
+      await pool.query(
+        'UPDATE nodes SET organization_id = $2, is_quarantined = FALSE, is_healthy = $3, quarantine_reason = NULL WHERE id = $1',
+        [idOf('entrance'), ORG, rows[0].is_healthy]
+      );
+    }
   });
 
   it('ends at its time, once, whoever looks', async () => {

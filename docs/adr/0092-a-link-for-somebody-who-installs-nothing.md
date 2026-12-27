@@ -25,11 +25,12 @@ passes. Until now NeroNet published nothing at all.
    the server, whoever takes the entrance over has the server too, which can order a certificate.
 8. **No link while others may get a certificate for the names.** Who stands at the entrance and has a certificate could read everything. So the
    CAA record that names our account has to be the only one, and foreign ones that were accepted (point 7 of ADR 0066) mean no links. The records
-   are looked at again for each new link. With a certificate that somebody got without NeroNet there are no links, because nothing is known then about
+   are looked at again for each new link, and once a day while one runs: a foreign record closes the links, and they open again when it is gone. Name
+   servers that do not answer close nothing. With a certificate that somebody got without NeroNet there are no links, because nothing is known then about
    who else can get one.
 9. **None where the devices are on a signed list** ([ADR 0047](0047-signed-device-list.md)): the server could add a link that the owner never signed.
-10. **Not every page.** Refused are file spaces, the console, the shared sign-in, and what is known by its name or its port to manage machines, containers
-    or accounts. That catches a mistake and nobody who hides one. The console is also known by a header on its answers
+10. **Not every page.** Refused are file spaces, the console, the shared sign-in, and what is known by its name or its port to manage machines, the home,
+    the network or accounts. That catches a mistake and nobody who hides one. The console is also known by a header on its answers
     (`X-Nero-Console`), so the door closes it to visitors at whatever address the page leads. What a page manages is not known here, and every answer says so
     (`managing: "unknown"`): whoever shares it has to look.
 11. **A link ends with what it was made for**: with its time, with its maker's right to run the organization, when the page is switched off, leads to
@@ -53,6 +54,8 @@ removes what is over and writes it into the audit trail, also while a new server
 this server does not answer. After a restore from a backup all links are gone: one taken back since then would work again.
 
 The door reports when a link was last used, by the minute. The first time is an alert for the administrators.
+
+An entrance that is moved to another organization is blocked and ends its links, as one that is no longer chosen (migration 154).
 
 **Whether two devices are one machine** is told from the public addresses they are seen at, for IPv6 from the network. The
 server's own addresses are those behind the names in its settings. Where one of the two sides is unknown the page says

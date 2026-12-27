@@ -552,14 +552,48 @@ async function check(organizationId, { accept = null } = {}) {
     if (err.code !== 'dns_silent') throw err;
     problem = err.code;
   }
-  // The pause after a refusal of the authority stays, and so does the rest after a certificate: who asks too often is not
-  // answered for a week.
-  await pool.query(
+  await keepProblem(row, problem);
+  return { problem, accepted };
+}
+
+/**
+ * Writes down what a look at the records found. The pause after a refusal of the authority stays, and so does the rest after a
+ * certificate: who asks too often is not answered for a week.
+ */
+const keepProblem = (row, problem) =>
+  getPgPool().query(
     `UPDATE door_certificates SET problem = $2::text, detail = NULL, next_try_at = CASE WHEN attempts > 0 OR name = $3::text THEN next_try_at ELSE NOW() END
       WHERE organization_id = $1 AND (attempts = 0 OR $2::text IS NOT NULL)`,
-    [organizationId, problem, nameOf(row)]
+    [row.organization_id, problem, nameOf(row)]
   );
-  return { problem, accepted };
+
+const UNSEEN = `(c.records_seen_at IS NULL OR c.records_seen_at NOT BETWEEN NOW() - INTERVAL '1 day' AND NOW())`;
+
+/**
+ * Looks at the records once a day while a link runs (ADR 0092): a certificate is renewed after two months, and somebody else could
+ * be let in meanwhile. What it finds closes the links or opens them again (Links.reasonOf). While something is wrong, or the name
+ * servers do not answer, it looks again after an hour. Silence alone closes nothing.
+ */
+async function watchRecords() {
+  const pool = getPgPool();
+  const { rows } = await pool.query(
+    `UPDATE door_certificates c SET records_seen_at = NOW() - INTERVAL '23 hours'
+      WHERE ${UNSEEN} AND EXISTS (SELECT 1 FROM service_links l WHERE l.organization_id = c.organization_id AND l.ends_at > NOW())
+      RETURNING c.organization_id`
+  );
+  for (const { organization_id: org } of rows) {
+    try {
+      const row = await readRow(org);
+      if (!row) continue;
+      const { problem, others } = await lookAtRecords(row);
+      await noteOthers(row, others);
+      await keepProblem(row, problem);
+      if (problem || others.length > 0) continue;
+      await pool.query('UPDATE door_certificates SET records_seen_at = NOW() WHERE organization_id = $1', [org]);
+    } catch (err) {
+      logger.warn(`[DOOR] the records of ${org} could not be looked at: ${err.message}`);
+    }
+  }
 }
 
 /** Turns it off, and says which records are left in the domain of the person. The door goes on with what it has. */
@@ -586,6 +620,9 @@ function startSweeper(intervalMs = 15_000) {
     getDistributedLeaderService()
       .executeAsLeader('certificate-lists', sweepLists)
       .catch(() => {});
+    getDistributedLeaderService()
+      .executeAsLeader('door-records', watchRecords)
+      .catch(() => {});
   }, intervalMs);
   timer.unref();
 }
@@ -603,6 +640,7 @@ module.exports = {
   readCaa,
   sweep,
   sweepLists,
+  watchRecords,
   startSweeper,
   /** For tests: how long to wait between two looks. */
   setPace: (value) => {

@@ -585,7 +585,8 @@ cannot read it.
 
 - A device with pages with https and the certificate that NeroNet gets by itself, with **Get it by itself**. With a
   certificate of your own there are no links.
-- In your domain, no CAA record that lets others get a certificate: they could read what passes.
+- In your domain, no CAA record that lets others get a certificate: they could read what passes. NeroNet looks once a day while a
+  link runs, and while there is one no link opens.
 - A rented server with an address on the Internet, with TCP port 443 free and open. It is a node of the network. It cannot be the
   computer with the pages, the one with the console or the one that phones go through.
 - On that server, `neronet-entrance`: it comes with the package `neronet-gateway`, installed and off. The package's guide, at the
@@ -621,8 +622,10 @@ To close at once, stop `neronet-gateway-entrance` on the rented server.
 
 - **Whoever has the link is in.** They can pass it on, and it opens everything that the page shows without a sign-in. Do not give a
   link to a page that takes whoever arrives for somebody of the home.
-- Files, the console, the shared sign-in and pages that manage computers or accounts have no links. NeroNet knows them by kind,
+- Files, the console, the shared sign-in and pages that manage computers, the home, the network or accounts have no links. NeroNet knows them by kind,
   name and port: that stops a mistake, but it does not know what each page does. Open it and look first.
+- **To the program every visitor has the same address.** If one of them types wrong passwords and the program blocks that address, it blocks
+  all the others who come with a link too.
 - The hours of an access do not hold for links: a link has only its end.
 - At most 20 links at a time, 5 for one page.
 - With the [signed device list](#a-device-list-the-server-cannot-change) there are no links.

@@ -606,7 +606,8 @@ affitto, che passa i dati senza poterli leggere.
 
 - Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Prendilo da solo**. Con un
   certificato tuo non ci sono link.
-- Nel tuo dominio, nessun record CAA che lasci prendere un certificato ad altri: potrebbero leggere quello che passa.
+- Nel tuo dominio, nessun record CAA che lasci prendere un certificato ad altri: potrebbero leggere quello che passa. NeroNet guarda una volta
+  al giorno finché c'è un link, e finché ne trova uno nessun link si apre.
 - Un server in affitto con un indirizzo su Internet, con la porta TCP 443 libera e aperta. È un nodo della rete. Non può essere il
   computer delle pagine, quello della console o quello da cui passano i telefoni.
 - Su quel server, `neronet-entrance`: sta nel pacchetto `neronet-gateway`, installato e spento. La guida del pacchetto, alla parte
@@ -642,8 +643,10 @@ chiudere subito, ferma `neronet-gateway-entrance` sul server in affitto.
 
 - **Chi ha il link entra.** Lo può passare ad altri, e apre tutto quello che la pagina mostra senza chiedere un accesso. Non dare
   un link a una pagina che tratta chi arriva come uno di casa.
-- File, console, accesso unico e pagine che comandano computer o account non hanno link. NeroNet li riconosce dal tipo, dal nome
+- File, console, accesso unico e pagine che comandano computer, casa, rete o account non hanno link. NeroNet li riconosce dal tipo, dal nome
   e dalla porta: un errore lo ferma, ma non sa che cosa fa ogni pagina. Aprila e guarda prima.
+- **Per il programma tutti i visitatori hanno lo stesso indirizzo.** Se uno sbaglia la password più volte e il programma blocca
+  quell'indirizzo, restano fuori anche gli altri che entrano con un link.
 - Gli orari di un accesso non valgono per i link: un link ha solo la sua scadenza.
 - Al massimo 20 link alla volta, 5 per pagina.
 - Con la [lista firmata dei dispositivi](#un-elenco-dei-dispositivi-che-il-server-non-può-cambiare) non ci sono link.

@@ -199,7 +199,7 @@ describe('a link to a page', () => {
   });
 
   it.each([
-    [{ code: 'not_for_a_link', why: 'manages' }, /runs computers or accounts/],
+    [{ code: 'not_for_a_link', why: 'manages' }, /runs computers, the home, the network or accounts/],
     [{ code: 'not_for_a_link', why: 'something new' }, /Only a web page/],
     [{ code: 'dns_silent', problem: 'dns_silent' }, /name servers of your domain do not answer/],
     [{ code: 'foreign_certificates', problem: 'open_caa' }, /Remove the CAA records/],

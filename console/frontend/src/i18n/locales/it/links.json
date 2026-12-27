@@ -66,7 +66,7 @@
     "files": "Un server di file non si apre con un link. Per dare un file a qualcuno, mandaglielo.",
     "console": "Questa è la console di NeroNet: non si apre con un link.",
     "sign_in": "Con questa pagina si entra in tutto il resto: non si apre con un link.",
-    "manages": "Questa pagina comanda dei computer o degli account: non si apre con un link. A chi ti aiuta dai un accesso con il suo nome.",
+    "manages": "Questa pagina comanda computer, casa, rete o account: non si apre con un link. A chi ti aiuta dai un accesso con il suo nome.",
     "kind": "Solo una pagina web si apre con un link."
   },
   "error": {

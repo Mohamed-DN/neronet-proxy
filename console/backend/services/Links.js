@@ -30,12 +30,23 @@ const LOOKUP_MS = 2000;
 const REMEMBERED_MS = 5 * 60_000;
 
 /**
- * What manages machines, containers, files or accounts, by the name people give it and by a port that is its own. It catches
- * mistakes and nobody who hides one: of every other page we do not know, and say so.
+ * What manages machines, the home, the network, files or accounts, by the name people give it and by a port that is its own. It
+ * catches mistakes and nobody who hides one: of every other page we do not know, and say so.
  */
-const MANAGERS =
-  /proxmox|portainer|cockpit|webmin|virtualmin|unraid|truenas|freenas|synology|diskstation|qnap|esxi|vcenter|vsphere|rancher|kubernetes|k3s|dockge|yacht|coolify|openwrt|opnsense|pfsense|unifi|guacamole|nero ?(net|id|fs)/i;
-const MANAGER_PORTS = [8006, 8007, 9443, 10000];
+const MANAGERS = new RegExp(
+  [
+    'proxmox|portainer|cockpit|webmin|virtualmin|unraid|truenas|freenas|openmediavault|synology|diskstation|qnap|casaos|\\bumbrel\\b',
+    'esxi|vcenter|vsphere|rancher|kubernetes|k3s|argo.?cd|dockge|dozzle|komodo|yacht|coolify|dokploy|caprover|\\b(idrac|ipmi|ilo)\\b',
+    'code.?server|\\bvs.?code|webtop|\\b(ttyd|wetty)\\b|guacamole|rustdesk|meshcentral|semaphore|jenkins',
+    'openwrt|opnsense|pfsense|\\bunifi\\b|omada|mikrotik|adguard|pi.?hole|technitium|headscale|netbird|tailscale|wg.?easy|wireguard',
+    'nginx.?proxy|proxy.?manager|\\bnpm\\b|traefik|\\bcaddy\\b|haproxy|zoraxy|pangolin',
+    'authentik|authelia|keycloak|zitadel|kanidm|\\bl?ldap\\b|casdoor|pocket.?id|vaultwarden|bitwarden|passbolt|infisical',
+    'home.?assistant|\\bhass\\b|openhab|homebridge|iobroker|domoticz|node.?red',
+    'phpmyadmin|pgadmin|\\badminer\\b|nero.?(net|id|fs)'
+  ].join('|'),
+  'i'
+);
+const MANAGER_PORTS = [81, 8006, 8007, 8123, 9443, 10000];
 
 const refuse = (status, code, message, more = {}) => Object.assign(new Error(message), { status, code, ...more });
 const access = () => require('./ServiceAccess');
@@ -251,7 +262,7 @@ function whyNot(service, state, { issuers, files, own }) {
   if (at.some((one) => own.includes(one))) return 'console';
   if (at.some((one) => issuers.includes(one))) return 'sign_in';
   const port = service.lan_port ?? service.port;
-  const said = `${service.name}\n${service.description || ''}\n${service.dns_label.replaceAll('-', ' ')}`;
+  const said = [service.name, service.description, service.dns_label].join('\n');
   return MANAGERS.test(said) || MANAGER_PORTS.includes(port) ? 'manages' : null;
 }
 

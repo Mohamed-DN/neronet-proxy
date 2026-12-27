@@ -1138,9 +1138,6 @@ function startSweeper(intervalMs = 5000) {
       .endExpired()
       .catch((err) => logger.warn(`[SERVICES] ending passes failed: ${err.message}`));
     await endExpired().catch((err) => logger.warn(`[SERVICES] ending expired access failed: ${err.message}`));
-    await require('./Links')
-      .endExpired()
-      .catch((err) => logger.warn(`[SERVICES] ending links failed: ${err.message}`));
     await keepHours().catch((err) => logger.warn(`[SERVICES] keeping the hours of access failed: ${err.message}`));
     await require('./ServiceCheck')
       .forget()
@@ -1150,6 +1147,10 @@ function startSweeper(intervalMs = 5000) {
     if (steadyMs() > require('./WholeNetwork').GONE_AFTER_MS) {
       await takeOver().catch((err) => logger.warn(`[SERVICES] looking after home networks failed: ${err.message}`));
     }
+    // Last: with links it asks the DNS, and one that does not answer would hold up the others.
+    await require('./Links')
+      .endExpired()
+      .catch((err) => logger.warn(`[SERVICES] ending links failed: ${err.message}`));
     running = false;
   }, intervalMs);
   timer.unref();

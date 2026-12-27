@@ -66,7 +66,7 @@
     "files": "A file server does not open with a link. To give somebody a file, send it to them.",
     "console": "This is the console of NeroNet: it does not open with a link.",
     "sign_in": "This page is the way into everything else: it does not open with a link.",
-    "manages": "This page runs computers or accounts: it does not open with a link. Give whoever helps you an access in their own name.",
+    "manages": "This page runs computers, the home, the network or accounts: it does not open with a link. Give whoever helps you an access in their own name.",
     "kind": "Only a web page opens with a link."
   },
   "error": {
