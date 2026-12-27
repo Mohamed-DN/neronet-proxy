@@ -423,8 +423,8 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     renderNuke(['/nuke?tab=countdown']);
 
     // Another administrator may have set it, or replaced it.
-    expect(await screen.findByText(/^Set by second_admin, .*2026/)).toBeInTheDocument();
-    expect(screen.getByText(/everything is erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Set by second_admin, .*\d{2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText(/everything is erased on .*\d{2}:\d{2}/)).toBeInTheDocument();
 
     // Nothing on the page may state, in the operator's name, that no legal order was received.
     expect(screen.queryByText(/Transparency signal|Valid signature|SUBPOENAS|WARRANT CANARY/i)).toBeNull();

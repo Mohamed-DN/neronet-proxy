@@ -125,7 +125,7 @@ describe('deciding about a device', () => {
       key_lifetime_days: 180
     });
     show(<DeviceKeyCard device={device} mayChange />);
-    expect(screen.getByText(/Good until June 20, 2027. The date moves forward/)).toBeInTheDocument();
+    expect(screen.getByText(/Good until Jun 20(, 2027)?. The date moves forward/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save: Key' })).toBeDisabled();
     await user.click(screen.getByRole('combobox', { name: 'Expires after a silence of' }));
     await user.click(await screen.findByRole('option', { name: 'Never' }));
@@ -140,7 +140,7 @@ describe('deciding about a device', () => {
     const { unmount } = show(
       <DeviceKeyCard device={replaceable({ key_rotated_at: '2026-11-02T12:00:00Z' })} mayChange />
     );
-    expect(screen.getByText(/Replaced on November 2, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Replaced on Nov 2(, 2026)?/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/rotate-key', {}]]));
     unmount();

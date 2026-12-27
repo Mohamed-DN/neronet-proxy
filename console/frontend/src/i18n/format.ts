@@ -76,18 +76,33 @@ export function formatBytes(locale: string, value: number | null | undefined, fr
   }).format(sign * amount);
 }
 
-export function formatDateTime(locale: string, value: Date | string | number | null | undefined): string | null {
+type When = Date | string | number | null | undefined;
+
+/** A day in the reader's language. The year is said only when it is not this year. */
+function dayOf(locale: string, value: When, now: Date, clock: Intl.DateTimeFormatOptions): string | null {
   if (value === null || value === undefined) return null;
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return dateFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  const year = date.getFullYear() === now.getFullYear() ? {} : ({ year: 'numeric' } as const);
+  return dateFormat(locale, { day: 'numeric', month: 'short', ...year, ...clock }).format(date);
 }
 
-export function formatDate(locale: string, value: Date | string | number | null | undefined): string | null {
-  if (value === null || value === undefined) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return dateFormat(locale, { dateStyle: 'medium' }).format(date);
+/** Day and time, on a clock of 24 hours in every language. `seconds` for the lines of a log. */
+export function formatDateTime(
+  locale: string,
+  value: When,
+  { seconds = false, now = new Date() }: { seconds?: boolean; now?: Date } = {}
+): string | null {
+  return dayOf(locale, value, now, {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
+    hourCycle: 'h23'
+  });
+}
+
+export function formatDate(locale: string, value: When, now: Date = new Date()): string | null {
+  return dayOf(locale, value, now, {});
 }
 
 const RELATIVE_STEPS: Array<[Intl.RelativeTimeFormatUnit, number]> = [

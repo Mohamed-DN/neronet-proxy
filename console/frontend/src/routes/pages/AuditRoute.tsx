@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
+import { formatDateTime } from '../../i18n/format';
 import {
   useAuditCheckpoints,
   useAuditEvents,
@@ -228,9 +229,12 @@ export default function AuditRoute() {
   const nameOf = useCallback(
     (key: 'aria.inspect' | 'detailModal.title', e: AuditEvent) =>
       e.sequence_num == null
-        ? t(`${key}Unnumbered`, { type: what(e.event_type), time: new Date(e.created_at).toLocaleString() })
+        ? t(`${key}Unnumbered`, {
+            type: what(e.event_type),
+            time: formatDateTime(i18n.language, e.created_at, { seconds: true })
+          })
         : t(key, { seq: e.sequence_num }),
-    [t, what]
+    [t, what, i18n.language]
   );
   const numbered = events.some((e) => e.sequence_num != null);
 
@@ -250,7 +254,7 @@ export default function AuditRoute() {
         header: t('columns.timestamp'),
         cell: (e) => (
           <span className="font-mono text-caption text-muted tabular-nums whitespace-nowrap">
-            {new Date(e.created_at).toLocaleString()}
+            {formatDateTime(i18n.language, e.created_at, { seconds: true })}
           </span>
         ),
         width: '180px'
@@ -319,7 +323,7 @@ export default function AuditRoute() {
       }
     ];
     return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
-  }, [t, what, nameOf, numbered]);
+  }, [t, what, nameOf, numbered, i18n]);
 
   if (isLoading && events.length === 0) {
     return <Skeleton className="h-[400px] w-full rounded-plate" />;
@@ -598,7 +602,7 @@ export default function AuditRoute() {
                 <div key={cp.id} className="space-y-1 border-t border-border-subtle py-3 text-body">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-accent">#{cp.sequence_num}</span>
-                    <span className="text-muted tabular-nums">{new Date(cp.created_at).toLocaleString()}</span>
+                    <span className="text-muted tabular-nums">{formatDateTime(i18n.language, cp.created_at)}</span>
                   </div>
                   <div className="text-caption text-muted truncate">
                     {t('checkpointModal.signature')}: <CodeText>{cp.signature}</CodeText>
@@ -775,7 +779,7 @@ export default function AuditRoute() {
               <div>
                 <span className="text-muted block text-caption">{t('columns.timestamp')}</span>
                 <span className="text-content font-bold tabular-nums">
-                  {new Date(detailEvent.created_at).toLocaleString()}
+                  {formatDateTime(i18n.language, detailEvent.created_at, { seconds: true })}
                 </span>
               </div>
               <div>

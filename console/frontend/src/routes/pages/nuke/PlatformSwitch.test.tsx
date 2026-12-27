@@ -76,7 +76,7 @@ describe('the switch that erases the platform', () => {
   it('says until when, and is turned off with the own password', async () => {
     const user = userEvent.setup();
     const { sent, now } = show(ON);
-    expect(await screen.findByText(/everything is erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/everything is erased on .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByText(/No administrator gets alerts/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Turn off' }));

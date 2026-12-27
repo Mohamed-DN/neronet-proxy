@@ -60,7 +60,7 @@ describe('ProgramsCard', () => {
       ]
     });
     const { container } = show();
-    expect(await screen.findByText(/devices, wakes NAS · until .*2027 · last used on/)).toBeInTheDocument();
+    expect(await screen.findByText(/devices, wakes NAS · until .*\d{1,2}.* · last used on/)).toBeInTheDocument();
     expect(screen.getByText(/who made it no longer runs the network/)).toBeInTheDocument();
     expect(screen.getByText(/when a backup was restored/)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^End the key/ })).toHaveLength(1);

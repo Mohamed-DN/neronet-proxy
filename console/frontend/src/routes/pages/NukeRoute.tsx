@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
 import { because, refusedSecret } from '../../services/because';
+import { formatDateTime } from '../../i18n/format';
 import {
   useApproveDualAuthDestruction,
   useDualAuthRequests,
@@ -44,7 +45,7 @@ import { WithHint } from '../../ui/Hint';
 const SERVER_PURGE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
 
 export default function NukeRoute() {
-  const { t } = useTranslation(['nuke', 'ui']);
+  const { t, i18n } = useTranslation(['nuke', 'ui']);
 
   // A value the server did not send reads "Not measured"; a value this page does not know reads "Unknown".
   const keysLabel = (status?: string) => {
@@ -232,7 +233,9 @@ export default function NukeRoute() {
     {
       id: 'expiresAt',
       header: t('dualAuth.columns.expiresAt'),
-      cell: (r) => <span className="font-mono text-caption text-muted">{new Date(r.expires_at).toLocaleString()}</span>
+      cell: (r) => (
+        <span className="font-mono text-caption text-muted">{formatDateTime(i18n.language, r.expires_at)}</span>
+      )
     },
     {
       id: 'actions',
@@ -300,7 +303,9 @@ export default function NukeRoute() {
     {
       id: 'createdAt',
       header: t('legalHolds.columns.createdAt'),
-      cell: (h) => <span className="font-mono text-caption text-muted">{new Date(h.created_at).toLocaleString()}</span>
+      cell: (h) => (
+        <span className="font-mono text-caption text-muted">{formatDateTime(i18n.language, h.created_at)}</span>
+      )
     },
     {
       id: 'status',
@@ -904,7 +909,9 @@ export default function NukeRoute() {
               </div>
               <div className="flex justify-between py-1.5 border-b border-border">
                 <span className="text-subtle">{t('dualAuth.inspect.expiresAt')}</span>
-                <span className="font-mono text-content">{new Date(inspectTarget.expires_at).toLocaleString()}</span>
+                <span className="font-mono text-content">
+                  {formatDateTime(i18n.language, inspectTarget.expires_at)}
+                </span>
               </div>
             </div>
           )}

@@ -262,7 +262,7 @@ describe('the groups page', () => {
       renderPage('admin', 'super-admin');
       const card = await screen.findByTestId('group-agr-1');
       expect(card).toHaveTextContent('Filled from NeroID: photos');
-      expect(card).toHaveTextContent(/NeroID has not said who has the key since .*2026/);
+      expect(card).toHaveTextContent(/NeroID has not said who has the key since .*\d{2}:\d{2}/);
       expect(within(card).queryByRole('button', { name: /Take|Add/ })).toBeNull();
       const user = userEvent.setup();
       await user.click(within(card).getByRole('button', { name: /^No longer from NeroID ?: Family/ }));

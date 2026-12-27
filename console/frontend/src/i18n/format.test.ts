@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatBitsPerSecond,
   formatBytes,
+  formatDate,
   formatDateTime,
   formatDuration,
   formatNumber,
@@ -23,14 +24,26 @@ describe('formatters', () => {
 
   it('follows the locale for dates', () => {
     const when = new Date(Date.UTC(2026, 8, 19, 10, 30));
-    const english = formatDateTime('en', when);
-    const italian = formatDateTime('it', when);
+    const english = formatDateTime('en', when, { now: new Date(2027, 0, 1) });
+    const italian = formatDateTime('it', when, { now: new Date(2027, 0, 1) });
     expect(english).toMatch(/Sep 19, 2026/);
     expect(italian).toMatch(/19 set 2026/);
     expect(english).not.toBe(italian);
   });
 
-  it('formats bytes in binary multiples with a translated unit', () => {
+  it('says the year only when it is not this year, on a clock of 24 hours', () => {
+    const now = new Date(2026, 11, 27);
+    const afternoon = new Date(2026, 8, 19, 14, 5, 9);
+    expect(formatDateTime('en', afternoon, { now })).toBe('Sep 19, 14:05');
+    expect(formatDateTime('it', afternoon, { now })).toBe('19 set, 14:05');
+    expect(formatDateTime('en', afternoon, { now, seconds: true })).toBe('Sep 19, 14:05:09');
+    expect(formatDateTime('en', new Date(2026, 0, 2, 0, 0), { now })).toBe('Jan 2, 00:00');
+    expect(formatDate('en', new Date(2028, 2, 1), now)).toBe('Mar 1, 2028');
+    expect(formatDate('it', new Date(2025, 11, 31), now)).toBe('31 dic 2025');
+    expect(formatDate('it', afternoon, now)).toBe('19 set');
+  });
+
+  it('formats bytes in powers of ten with a translated unit', () => {
     expect(formatBytes('en', 512)).toBe('512 byte');
     expect(formatBytes('en', 1500)).toBe('1.5 kB');
     expect(formatBytes('it', 1500)).toBe('1,5 kB');

@@ -772,7 +772,7 @@ describe('ServicesRoute', () => {
           next_try_at: '2026-12-26T12:00:00Z'
         };
         const { unmount } = renderPage();
-        expect(await within(await part()).findByText(/a key that nas does not have.*2026/)).toBeInTheDocument();
+        expect(await within(await part()).findByText(/a key that nas does not have.*\d{2}:\d{2}/)).toBeInTheDocument();
         unmount();
         // Until the device asks there is no date to give.
         certificate = { ...certificate, door_asked: false };
@@ -803,7 +803,7 @@ describe('ServicesRoute', () => {
         door = OPEN;
         certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true };
         renderPage();
-        expect(await within(await part()).findByText(/until .*2027.*renewed by itself/)).toBeInTheDocument();
+        expect(await within(await part()).findByText(/until .*\d{2}.*renewed by itself/)).toBeInTheDocument();
         expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();

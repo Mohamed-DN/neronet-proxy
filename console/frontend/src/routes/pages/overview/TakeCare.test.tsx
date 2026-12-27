@@ -81,7 +81,7 @@ describe('what somebody has to see to, on the overview', () => {
       { anybody_hears: true },
       { server_stop: { ...stop, seen_by: 'Oracle' }, server_watch: { ended: false } }
     );
-    expect(await screen.findByText(/^Oracle could not reach the server: .*2026/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Oracle could not reach the server: .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
     next();
     show({ anybody_hears: true }, { server_watch: { ended: true } });
@@ -94,13 +94,13 @@ describe('what somebody has to see to, on the overview', () => {
       { anybody_hears: true },
       { servers: [], server_stop: { stopped_at: '2026-12-25T02:12:00Z', back_at: '2026-12-25T02:40:00Z' } }
     );
-    expect(await screen.findByText(/^The server was off: .*2026.* to .*2026/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The server was off: .*\d{2}:\d{2}.* to .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says when everything on the server is erased, and where to stop that', async () => {
     show({ anybody_hears: true }, { servers: [], erases_at: '2026-12-27T10:00:00Z' });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Everything on this server is erased on .*2026/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Everything on this server is erased on .*\d{2}:\d{2}/);
     expect(screen.getByRole('link')).toHaveAttribute('href', '/nuke?tab=countdown');
   });
 
