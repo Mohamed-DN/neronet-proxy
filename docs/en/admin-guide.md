@@ -894,6 +894,10 @@ minute, for the last 7 days. In a family that tells when somebody was awake or a
 If nobody should see it, turn **Past** off there, under **Map**: it goes away for everybody, you included. Turned on again, it shows only
 what comes after. The samples behind the charts are kept for 7 days either way.
 
+**Past alerts** are kept for 7 days: what it was, when it began and when it was over, without a name. Only those who are told of an alert
+can look back at it, and nothing is said of a device in a hidden group. With **Past** turned off, nobody can look back at when a device did not answer
+([ADR 0095](../adr/0095-alerts-that-are-over.md)).
+
 The web server's own log has no visitor addresses, and every service keeps about 30 MB of
 logs. nginx still writes the address of a client that causes an error.
 

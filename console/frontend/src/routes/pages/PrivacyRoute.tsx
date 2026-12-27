@@ -221,6 +221,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
                 term={days(query.data.keeps.requests_days)}
               />
               <Kept what={t('keeps.decoys')} term={days(query.data.keeps.decoys_days)} />
+              <Kept what={t('keeps.alerts')} detail={t('keeps.alertsBody')} term={days(query.data.keeps.alerts_days)} />
               <Kept what={t('keeps.spaces')} detail={t('keeps.spacesBody')} term={t('keeps.whileThere')} />
               <Kept
                 what={t('keeps.log')}

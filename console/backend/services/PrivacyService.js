@@ -55,6 +55,7 @@ async function overview({ serverWide }) {
       sessions_days: SESSION_DAYS,
       requests_days: REQUEST_DAYS,
       decoys_days: require('./DecoyService').KEEP_DAYS,
+      alerts_days: require('./AlertLog').KEEP_DAYS,
       traffic_days: Math.floor(require('./MetricsCollector').RETENTION_HOURS / 24)
     }
   };

@@ -922,6 +922,10 @@ collegato, minuto per minuto, negli ultimi 7 giorni. In una famiglia dice quando
 nella propria pagina Privacy. Se non deve vederlo nessuno, spegni **Passato** in quella pagina, alla voce **Mappa**: sparisce per
 tutti, anche per te. Riacceso, mostra solo quello che viene dopo. Le misure dietro ai grafici restano 7 giorni in ogni caso.
 
+Gli **avvisi passati** restano 7 giorni: che cos'era, quando è cominciato e quando è finito, senza nomi. Li può rileggere solo chi riceve
+quell'avviso, e di un dispositivo in un gruppo nascosto non si dice niente. Con **Passato** spento nessuno può rileggere quando un dispositivo non rispondeva
+([ADR 0095](../adr/0095-alerts-that-are-over.md), in inglese).
+
 Il registro del server web non contiene gli indirizzi dei visitatori, e ogni servizio conserva
 circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoca un errore.
 

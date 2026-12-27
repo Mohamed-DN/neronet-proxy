@@ -45,6 +45,8 @@
     "appsBody": "Device name and system. Counted from when you disconnect them; 1 year if you never do.",
     "requests": "Invitations and requests",
     "decoys": "Decoys touched",
+    "alerts": "Past alerts",
+    "alertsBody": "What it was, when it began and when it was over.",
     "spaces": "Spaces",
     "spacesBody": "Whose each space is. The name stays after the account, as long as the files may be there.",
     "log": "Log",

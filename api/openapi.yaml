@@ -958,6 +958,24 @@ paths:
           description: >-
             `public_key` and `browsers`; `endpoint_hash` is the SHA-256 of a subscription's endpoint, by which
             a browser finds itself, and `failed_at` is set while its last alert did not get through
+  /alerts/log:
+    get:
+      summary: What needs a hand now, and what was over in the last 7 days (ADR 0095). For whoever may be told of it
+      responses:
+        "200":
+          description: >-
+            `now` holds for each kind and target the `count`, and `since`, when this server first saw it. `past` holds at most 200, the
+            latest first, with `ended_at`. `name` and `target` are there only for what still exists and is not hidden. While the
+            past of the devices is turned off, `past` leaves out which device was silent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  now: { type: array, items: { $ref: "#/components/schemas/LoggedAlert" } }
+                  past: { type: array, items: { $ref: "#/components/schemas/LoggedAlert" } }
+        "403":
+          description: "`not_a_member`, or no administrator"
   /alerts/browser:
     put:
       summary: Tell this browser from now on
@@ -1470,6 +1488,20 @@ components:
       description: A key for another program (ADR 0084). It opens /connect/v1 and nothing else.
 
   schemas:
+    LoggedAlert:
+      type: object
+      required: [kind, since]
+      properties:
+        kind: { type: string }
+        since: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+        count: { type: integer }
+        name: { type: string }
+        target:
+          type: object
+          properties:
+            type: { type: string, enum: [device, service, person] }
+            id: { type: string }
     Links:
       type: object
       required: [entrance, can_be_entrance, links, can_make]

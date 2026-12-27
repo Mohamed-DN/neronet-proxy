@@ -20,6 +20,7 @@ export interface PrivacyData extends PrivacySettings {
     sessions_days: number;
     requests_days: number;
     decoys_days: number;
+    alerts_days: number;
     traffic_days: number;
   };
   /** Only with may_change. */

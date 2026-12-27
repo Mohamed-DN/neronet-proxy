@@ -4,6 +4,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const AlertLog = require('../services/AlertLog');
 const AlertService = require('../services/AlertService');
 const Telegram = require('../services/Telegram');
 const TelegramBot = require('../services/TelegramBot');
@@ -46,6 +47,16 @@ router.get('/', async (req, res, next) => {
       ...(told && { telegram: await TelegramBot.view() }),
       ...(heard && { anybody_hears: heard.anybody, phone_hears: heard.phone })
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/log', requireTold, async (req, res, next) => {
+  try {
+    const log = await AlertLog.read(req.user.id, orgOf(req));
+    if (!log) return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
+    res.set('Cache-Control', 'no-store').json(log);
   } catch (err) {
     next(err);
   }

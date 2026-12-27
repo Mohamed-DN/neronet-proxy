@@ -104,6 +104,7 @@ const ERASED_LAST = [
   'provider_group_people',
   'alert_browsers',
   'alerts_told',
+  'alert_log',
   'push_identity',
   // What vouches for the entries goes with them, or the next ledger would be measured against the old one.
   'audit_checkpoints',
