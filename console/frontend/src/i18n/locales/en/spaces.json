@@ -94,7 +94,7 @@
   },
   "lost": {
     "title": "Passwords to renew",
-    "body": "Make it on the file server, give it only to the person who waits for it, then press “I have done it”.",
+    "body": "Make it on the file server, give it only to the person who waits for it, then press Done.",
     "line": "{{who}} waits for a new password for the space {{name}} on {{server}}"
   },
   "mine": {
