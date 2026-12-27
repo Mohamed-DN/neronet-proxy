@@ -46,6 +46,8 @@ An update leaves it on.
   does what was before. That time is hatched like one that was not measured.
 - Off, `handshake_live` is not written, because nothing else reads it. The other samples go on for 7 days, as before this decision:
   the charts of traffic and devices are made of them. Whoever can read the database can still read them there.
+- Off, the charts still tell those who may see them how many devices were connected at each moment. In a home with two or three
+  devices that count can be enough to tell who was on.
 - A backup brings back the setting it was made with.
 
 ## What it does not know
