@@ -153,5 +153,33 @@
     "more_other": "Show {{count}} more devices",
     "none": "No line leaves from here: while it stays so, this device does not reach the others.",
     "stopped": "not reachable from here"
+  },
+  "past": {
+    "button": "Past",
+    "hint": "The network as it was at a moment of the last 7 days. Connections between devices are not kept, so they are not drawn.",
+    "day": "Day",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "time": "Time",
+    "moment": "{{day}}, {{time}}",
+    "signs": "A mark is a change, slanted lines are a time when the server did not measure. A change can show a few minutes late.",
+    "previous": "Previous change",
+    "next": "Next change",
+    "now": "Back to now",
+    "changes": "Changes",
+    "changesOf": "Changes of {{name}}",
+    "everyDevice": "All devices",
+    "all": "Show all ({{count}})",
+    "none": "No changes up to {{time}}",
+    "gap": "Not measured from {{from}} to {{to}}",
+    "absent": "Absent",
+    "failed": "The past could not be read.",
+    "line": {
+      "on": "{{name}}: connected at {{time}}",
+      "off": "{{name}}: disconnected at {{time}}",
+      "blocked": "{{name}}: blocked at {{time}}",
+      "unmeasured": "{{name}}: not measured from {{time}}",
+      "absent": "{{name}}: absent from {{time}}"
+    }
   }
 }

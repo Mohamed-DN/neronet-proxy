@@ -11,6 +11,7 @@ export const queryKeys = {
   statsOverview: ['stats', 'overview'] as const,
   statsTimeseries: (range: string) => ['stats', 'timeseries', range] as const,
   statsTopology: ['stats', 'topology'] as const,
+  statsPast: ['stats', 'past'] as const,
   statsGeoMatrix: ['stats', 'geo-matrix'] as const,
   riskSummary: ['risk', 'summary'] as const,
   peering: ['peering'] as const,

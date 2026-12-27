@@ -556,6 +556,9 @@ export interface GeoMatrixEntry {
   status: 'Online' | 'Degraded' | 'Offline';
 }
 
+/** What a sample of the past says of a device (ADR 0091). `absent`: it had none, while others did. */
+export type PastState = 'on' | 'off' | 'blocked' | 'unmeasured' | 'absent';
+
 export interface TopologyNode {
   id: string;
   name: string;
@@ -576,6 +579,8 @@ export interface TopologyNode {
   is_profile_gateway?: boolean;
   last_seen_at?: string | null;
   handshake_status?: 'connected' | 'not_connected' | 'not_measured' | null;
+  /** Set by the map while it shows a moment of the past: it is drawn instead of all the facts of today. */
+  past_state?: PastState;
   [key: string]: unknown;
 }
 

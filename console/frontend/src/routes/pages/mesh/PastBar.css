@@ -1,0 +1,119 @@
+/* The look into the past under the map (ADR 0091). The map stands on a darker ground meanwhile (TopologyRoute.css). */
+.past-sign {
+  position: sticky;
+  top: calc(var(--top-bar-height, 5rem) + 0.5rem);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-radius: 8px;
+}
+/* A long map scrolls between the sign and the time. */
+.past-time {
+  --thumb: 1.25rem;
+  position: sticky;
+  bottom: 0;
+  z-index: 24;
+  margin-top: 1.25rem;
+  padding: 0.75rem 0 0.25rem;
+  border-top: 1px solid rgb(var(--color-border));
+  background: rgb(var(--color-surface-sunken));
+}
+@media (max-width: 767px) {
+  .past-time {
+    /* Above the bar with the groups. */
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}
+.past-strip {
+  position: relative;
+  height: 0.875rem;
+  /* The middle of the thumb never reaches the ends of the slider. */
+  margin: 0.75rem calc(var(--thumb) / 2) 0;
+}
+.past-strip > * {
+  position: absolute;
+  bottom: 0;
+  height: 100%;
+}
+.past-strip > .past-line {
+  height: 2px;
+  background: rgb(var(--color-border-strong));
+}
+.past-strip > .past-gap {
+  min-width: 3px;
+  background: repeating-linear-gradient(
+    135deg,
+    rgb(var(--color-content-subtle)) 0 1px,
+    rgb(var(--color-surface-sunken)) 1px 5px
+  );
+}
+.past-strip svg {
+  width: 100%;
+  overflow: visible;
+}
+.past-strip path {
+  stroke: rgb(var(--color-ink));
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.past-range {
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  margin: -0.5rem 0 -0.75rem;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  /* Sideways is the slider, up and down still scrolls the page. */
+  touch-action: pan-y;
+}
+.past-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(var(--color-border-strong));
+}
+.past-range::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(var(--color-border-strong));
+}
+.past-range::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: -7px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--color-ink));
+  -webkit-appearance: none;
+}
+.past-range::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--color-ink));
+}
+.past-hours {
+  position: relative;
+  height: 1.25rem;
+  margin: 0 calc(var(--thumb) / 2);
+  font-size: var(--font-size-caption);
+  color: rgb(var(--color-content-muted));
+}
+.past-hours span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.past-changes {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.past-changes li {
+  padding: 0.125rem 0;
+}

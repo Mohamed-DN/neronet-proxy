@@ -1,6 +1,6 @@
 import { holdOf } from '../../services/admission';
 import { LIVENESS_WINDOW_MS, PROFILE_HANDSHAKE_WINDOW_MS } from '../../services/queries/nodes';
-import type { MeshNode, TopologyLink, TopologyNode } from '../../services/types';
+import type { MeshNode, PastState, TopologyLink, TopologyNode } from '../../services/types';
 
 /*
  * What the network map knows of each device and of each pair: its kind, its state and
@@ -76,7 +76,16 @@ export function lastSeenAge(node: TopologyNode, now: number): number | null {
   return Number.isNaN(at) ? null : Math.max(0, now - at);
 }
 
+const STATE_THEN: Record<PastState, NodeState> = {
+  on: 'online',
+  off: 'offline',
+  blocked: 'quarantined',
+  unmeasured: 'unmeasured',
+  absent: 'unmeasured'
+};
+
 export function nodeState(node: TopologyNode, now: number): NodeState {
+  if (node.past_state) return STATE_THEN[node.past_state];
   if (node.is_quarantined) return 'quarantined';
   const age = lastSeenAge(node, now);
   if (age !== null && age > offlineAfter(node)) return 'offline';

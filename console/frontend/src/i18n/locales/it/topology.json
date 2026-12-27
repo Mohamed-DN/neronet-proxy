@@ -153,5 +153,33 @@
     "more_other": "Mostra altri {{count}} dispositivi",
     "none": "Nessuna linea parte da qui: finché resta così, questo dispositivo non raggiunge gli altri.",
     "stopped": "non raggiungibile da qui"
+  },
+  "past": {
+    "button": "Passato",
+    "hint": "La rete com’era in un momento degli ultimi 7 giorni. I collegamenti tra i dispositivi non vengono conservati, quindi non sono disegnati.",
+    "day": "Giorno",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "time": "Ora",
+    "moment": "{{day}}, {{time}}",
+    "signs": "Un trattino segna un cambio, le righe oblique un tempo in cui il server non ha misurato. Un cambio può comparire qualche minuto dopo.",
+    "previous": "Cambio precedente",
+    "next": "Cambio successivo",
+    "now": "Torna ad adesso",
+    "changes": "Cambi",
+    "changesOf": "Cambi di {{name}}",
+    "everyDevice": "Tutti i dispositivi",
+    "all": "Mostra tutti ({{count}})",
+    "none": "Nessun cambio fino alle {{time}}",
+    "gap": "Nessuna misura dalle {{from}} alle {{to}}",
+    "absent": "Assente",
+    "failed": "Il passato non è stato letto.",
+    "line": {
+      "on": "{{name}}: collegato alle {{time}}",
+      "off": "{{name}}: scollegato alle {{time}}",
+      "blocked": "{{name}}: bloccato alle {{time}}",
+      "unmeasured": "{{name}}: non misurato dalle {{time}}",
+      "absent": "{{name}}: assente dalle {{time}}"
+    }
   }
 }
