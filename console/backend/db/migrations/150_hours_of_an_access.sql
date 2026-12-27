@@ -64,6 +64,9 @@ BEGIN
     IF days IS NULL OR service_hours_outside(days, starts, ends, zone, at) THEN
         RETURN NULL;
     END IF;
+    IF starts = ends AND days @> '{1,2,3,4,5,6,7}'::smallint[] THEN
+        RETURN NULL; -- it never closes, and the search below is long
+    END IF;
     ahead_later := (at AT TIME ZONE zone) - (at AT TIME ZONE 'UTC');
     FOR i IN 1..9 LOOP
         early := late;

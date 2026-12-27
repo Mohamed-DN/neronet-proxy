@@ -129,7 +129,7 @@ async function seenBy(organizationId, userId) {
     `SELECT d.name FROM nodes d JOIN name_filters f ON f.mode = 'own' AND f.node_id = COALESCE(d.exit_node_id,
             CASE WHEN d.device_kind = 'profile' THEN COALESCE(d.gateway_node_id, (SELECT g.id FROM nodes g
               WHERE g.organization_id = d.organization_id AND g.is_default_profile_gateway LIMIT 1)) END)
-      WHERE COALESCE(d.organization_id, '${DEFAULT_ORG}') = $3 AND (d.user_id = $2 OR d.id = ANY($1))
+      WHERE COALESCE(d.organization_id, '${DEFAULT_ORG}') = $3 AND (d.user_id = $2 OR d.id = ANY($1)) AND d.pass_ends_at IS NULL
       ORDER BY LOWER(d.name), d.id`,
     [own, userId, organizationId]
   );

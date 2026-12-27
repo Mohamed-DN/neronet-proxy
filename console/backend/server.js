@@ -267,6 +267,7 @@ const endAccess = () =>
   Promise.all([
     require('./services/Passes')
       .endExpired()
+      .catch((err) => logger.warn(`Ending passes failed: ${err.message}`))
       .then(() => require('./services/ServiceAccess').endExpired()),
     require('./services/ServiceAccess').keepHours(),
     require('./services/DeviceAdmission').sweepExpired({ upSince: Date.now() })

@@ -48,9 +48,8 @@ without the device its gateway has no peer. A gateway that says `pass-end-v1` al
 and holds to it by its own clock when this server does not answer. The devices with its services get the same end with their rules
 ([ADR 0091](0091-hours-of-an-access.md)).
 
-An older gateway would refuse a map with a field that it does not know, and without the field it would go on letting the pass in while the
-server is off. So a pass is refused there (`gateway_too_old`), and no such gateway finds a pass in its map. That covers a gateway that goes
-back to an older program, and one that becomes the default after another one was taken away. A pass stays with the gateway it was made for
+An older gateway passes over a field that it does not know, and would go on letting the pass in while the server is off. So a pass is refused there (`gateway_too_old`), and no such gateway finds a pass in its map. That covers a gateway that goes
+back to an older program, once the server answers it: until then it goes on with the map it has stored, for a day at most. And it covers one that becomes the default after another one was taken away. A pass stays with the gateway it was made for
 while that is one, also when another becomes the default. After that the profile of the visitor leads nowhere, and the pass waits for its end.
 
 The profile names only the addresses of the devices with the chosen services, and no name server. A visitor who sets the resolver of the

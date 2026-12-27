@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyGenerationUnavailable, generateDeviceKeys } from '../../../devices/keys';
 import { QrCode } from '../../../devices/QrCode';
 import { formatDateTime } from '../../../i18n/format';
-import { addressOf, pageOf } from '../../../portal/serviceAddress';
+import { SCREEN_PORT, addressOf, pageOf } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import {
@@ -44,7 +44,8 @@ const REFUSALS = [
   'service_closed',
   'too_many_passes',
   'signed_list',
-  'no_such_service'
+  'no_such_service',
+  'not_for_a_pass'
 ] as const;
 
 function Refusal({ error }: { error: unknown }) {
@@ -69,7 +70,7 @@ function EndFields({ value, onChange }: { value: EndChoice; onChange: (value: En
   const late = value.own !== '' && !minutesTo(value);
   return (
     <>
-      <FormField label={t('pass.until')} required>
+      <FormField label={t('pass.length')} required>
         <Select
           value={value.end}
           onValueChange={(end) => end && onChange({ ...value, end: end as PassEnd })}
@@ -155,8 +156,14 @@ export function NewPassDialog({ onClose }: { onClose: () => void }) {
   // The private key is in here and nowhere else: it goes with the dialog.
   const [result, setResult] = useState<{ made: NewPass; config: string } | null>(null);
 
-  // A whole network has no port, and a visitor never gets one.
-  const offered = services.data?.filter((service) => service.port !== null && service.kind !== 'network') ?? [];
+  // A whole network has no port, and a visitor never gets one. Nor the screen of a computer, whose owner is told who asks.
+  const offered =
+    services.data?.filter(
+      (service) =>
+        service.port !== null &&
+        service.kind !== 'network' &&
+        !(service.kind === 'desktop' && service.port === SCREEN_PORT && !service.lan_host)
+    ) ?? [];
   const failed = [passes, services].find((query) => query.isError);
   const ready = passes.data?.can_make && services.data;
   const minutes = minutesTo(until);
@@ -198,7 +205,7 @@ export function NewPassDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <>
             <Button variant="ghost" onClick={onClose} disabled={busy}>
-              {t('detail.close')}
+              {t(ready && offered.length > 0 ? 'pass.cancel' : 'detail.close')}
             </Button>
             {ready && offered.length > 0 && (
               <Button
@@ -277,6 +284,8 @@ export function PassCard({ device, mayChange, onGone }: { device: MeshNode; mayC
   const [open, setOpen] = useState<'end' | 'back' | null>(null);
   const [until, setUntil] = useState(FIRST);
   const pass = passes.data?.passes.find(({ id }) => id === device.id);
+  // Whoever came in is removed; a code that nobody used is taken back.
+  const end = pass?.last_seen_at ? 'remove' : 'takeBack';
   const minutes = minutesTo(until);
   const close = () => setOpen(null);
 
@@ -318,7 +327,7 @@ export function PassCard({ device, mayChange, onGone }: { device: MeshNode; mayC
               setOpen('back');
             }}
           >
-            {t('pass.takeBack')}
+            {t(`pass.${end}`)}
           </Button>
         </div>
       )}
@@ -330,7 +339,7 @@ export function PassCard({ device, mayChange, onGone }: { device: MeshNode; mayC
           footer={
             <>
               <Button variant="ghost" onClick={close} disabled={move.isPending}>
-                {t('detail.close')}
+                {t('pass.cancel')}
               </Button>
               <Button type="submit" form={formId} variant="primary" loading={move.isPending} disabled={!minutes}>
                 {t('name.save')}
@@ -354,9 +363,9 @@ export function PassCard({ device, mayChange, onGone }: { device: MeshNode; mayC
       <ConfirmDialog
         open={open === 'back'}
         onOpenChange={(next) => !next && close()}
-        title={t('pass.takeBackTitle', { name: device.name })}
-        description={t('pass.takeBackBody')}
-        confirmLabel={t('pass.takeBack')}
+        title={t(`pass.${end}Title`, { name: device.name })}
+        description={t(`pass.${end}Body`)}
+        confirmLabel={t(`pass.${end}`)}
         tone="danger"
         busy={takeBack.isPending}
         onConfirm={() => takeBack.mutate(device.id, { onSuccess: onGone })}

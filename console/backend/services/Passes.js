@@ -119,6 +119,15 @@ function requireForAPass(service) {
     throw refuse(400, 'not_for_a_pass', `${service.name} cannot be given to a pass`);
 }
 
+/** The same when a service changes that a running pass has already. */
+async function requireStillFit(client, service) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM service_grants g JOIN nodes n ON n.id = g.node_id WHERE g.service_id = $1 AND n.pass_ends_at IS NOT NULL LIMIT 1`,
+    [service.id]
+  );
+  if (rowCount > 0) requireForAPass(service);
+}
+
 /**
  * A pass opens what was chosen when it was made. One that a stored rule or another subnet keeps from a service would show the
  * visitor a page that does not open, so it is not made. Asked with the device and its grants there.
@@ -333,6 +342,7 @@ module.exports = {
   endExpired,
   isAPass,
   list,
+  requireStillFit,
   rulesOf,
   setEnd,
   takeBack

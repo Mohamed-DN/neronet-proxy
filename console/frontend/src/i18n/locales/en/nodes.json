@@ -328,7 +328,7 @@
     "move": "Change the end",
     "takeBack": "Take back",
     "takeBackTitle": "Take back the pass of {{name}}?",
-    "takeBackBody": "It stops working at once and for good. To let the visitor in again, make a new one.",
+    "takeBackBody": "The code stops working. To let the visitor in, make a new pass.",
     "noServices": "There are no services yet. Add one under Access, Services, then make the pass.",
     "error": {
       "invalid_name": "Choose a name with at least one letter or number.",
@@ -338,7 +338,13 @@
       "signed_list": "In this network each new device waits for the owner's signature, so a pass would not open anything.",
       "no_such_service": "One of these services is no longer there. Close and choose again.",
       "gateway_too_old": "The computer that phones go through has an old version of NeroNet, which could not end a pass. Update it first.",
-      "service_closed": "{{name}} would not open: a rule closes it, or it is in a separate subnet. Untick it or change the rule."
-    }
+      "service_closed": "{{name}} would not open: a rule closes it, or it is in a separate subnet. Untick it or change the rule.",
+      "not_for_a_pass": "The screen of a computer cannot be given with a pass. Untick it."
+    },
+    "length": "Duration",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeBody": "Their phone is out at once. To let it in again, make a new pass."
   }
 }

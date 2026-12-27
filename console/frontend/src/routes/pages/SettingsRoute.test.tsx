@@ -384,7 +384,7 @@ describe('SettingsRoute', () => {
     await waitFor(() => expect(calls).toContain('DELETE /api/devices/gateways/node-gw2'));
     expect(
       await screen.findByText(
-        'Branch still serves 2 devices. Move them to another gateway from Devices, then remove it.'
+        'Branch still serves 2 devices. Move them to another gateway from Devices, and remove passes. Then remove the gateway.'
       )
     ).toBeInTheDocument();
   });

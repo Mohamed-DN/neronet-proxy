@@ -48,7 +48,8 @@ const service = { protocol: 'TCP', description: '', access: [], requests: [], de
 const SERVICES = [
   { ...service, id: 's-1', name: 'Photos', kind: 'web', port: 2342 },
   { ...service, id: 's-2', name: 'Files', kind: 'files_smb', port: 445 },
-  { ...service, id: 's-3', name: 'Whole home', kind: 'network', port: null }
+  { ...service, id: 's-3', name: 'Whole home', kind: 'network', port: null },
+  { ...service, id: 's-4', name: 'Screen', kind: 'desktop', port: 7610 }
 ];
 const MADE = {
   pass: PASS,
@@ -64,11 +65,13 @@ const MADE = {
   ]
 };
 
+let seen: string | null;
 let can: { can_make: boolean; reason?: string };
 let refuse: { status: number; code: string } | null;
 let sent: Array<{ method: string; path: string; body?: Record<string, unknown> }>;
 
 beforeEach(() => {
+  seen = null;
   can = { can_make: true };
   refuse = null;
   sent = [];
@@ -82,7 +85,7 @@ beforeEach(() => {
         if (refuse) return json({ error: 'refused', code: refuse.code }, refuse.status);
         return method === 'POST' ? json(MADE, 201) : method === 'PUT' ? json({ pass: PASS }) : json(null, 204);
       }
-      if (path === '/passes') return json({ passes: [PASS], ...can });
+      if (path === '/passes') return json({ passes: [{ ...PASS, last_seen_at: seen }], ...can });
       if (path === '/services') return json({ services: SERVICES });
       if (path === '/nodes') return json({ nodes: [DEVICE] });
       if (path === '/nodes/n-pass') return json({ node: DEVICE });
@@ -126,6 +129,7 @@ describe('a pass for a visitor', () => {
     const make = await within(dialog).findByRole('button', { name: 'Create' });
     expect(make).toBeDisabled();
     expect(within(dialog).queryByRole('checkbox', { name: 'Whole home' })).toBeNull();
+    expect(within(dialog).queryByRole('checkbox', { name: 'Screen' })).toBeNull();
     await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), ' Plumber ');
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Photos' }));
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Files' }));
@@ -189,19 +193,28 @@ describe('a pass for a visitor', () => {
     expect(screen.queryByRole('button', { name: 'New pass' })).toBeNull();
   });
 
+  it('is removed, and not taken back, once the visitor came in', async () => {
+    seen = '2026-12-27T10:00:00Z';
+    renderPage('/nodes/n-pass');
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    expect(await screen.findByRole('dialog', { name: 'Remove Plumber?' })).toHaveTextContent(
+      'Their phone is out at once'
+    );
+  });
+
   it('can only get another end, or be taken back', async () => {
     renderPage('/nodes/n-pass');
     expect(await screen.findByText('Photos')).toBeInTheDocument();
     for (const name of [/^Block/, /^Remove/, /^Test/, /^Save/])
       expect(screen.queryByRole('button', { name })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Change the end' }));
-    await userEvent.click(screen.getByRole('combobox', { name: /^Until/ }));
+    await userEvent.click(screen.getByRole('combobox', { name: /^Duration/ }));
     await userEvent.click(await screen.findByRole('option', { name: 'Another date' }));
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByLabelText(/^Day and time/), { target: { value: '2020-01-01T10:00' } });
     expect(await screen.findByText(/between 15 minutes and 30 days/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('combobox', { name: /^Until/ }));
+    await userEvent.click(screen.getByRole('combobox', { name: /^Duration/ }));
     await userEvent.click(await screen.findByRole('option', { name: '1 week' }));
     await userEvent.click(save);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

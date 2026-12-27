@@ -328,7 +328,7 @@
     "move": "Cambia la scadenza",
     "takeBack": "Ritira",
     "takeBackTitle": "Ritirare il pass di {{name}}?",
-    "takeBackBody": "Smette di funzionare subito e per sempre. Per far rientrare l'ospite ne serve uno nuovo.",
+    "takeBackBody": "Il codice non funziona più. Per far entrare l'ospite serve un nuovo pass.",
     "noServices": "Non ci sono ancora servizi. Aggiungine uno in Accesso, Servizi, poi crea il pass.",
     "error": {
       "invalid_name": "Scegli un nome con almeno una lettera o un numero.",
@@ -338,7 +338,13 @@
       "signed_list": "In questa rete ogni nuovo dispositivo aspetta la firma del proprietario, quindi un pass non aprirebbe nulla.",
       "no_such_service": "Uno di questi servizi non c'è più. Chiudi e scegli di nuovo.",
       "gateway_too_old": "Il computer da cui passano i telefoni ha una versione vecchia di NeroNet, che non saprebbe far finire un pass. Prima aggiornalo.",
-      "service_closed": "{{name}} non si aprirebbe: lo chiude una regola, o sta in una sotto-rete separata. Togli la spunta o cambia la regola."
-    }
+      "service_closed": "{{name}} non si aprirebbe: lo chiude una regola, o sta in una sotto-rete separata. Togli la spunta o cambia la regola.",
+      "not_for_a_pass": "Lo schermo di un computer non si può dare con un pass. Togli la spunta."
+    },
+    "length": "Durata",
+    "cancel": "Annulla",
+    "remove": "Togli",
+    "removeTitle": "Togliere {{name}}?",
+    "removeBody": "Il suo telefono esce subito. Per farlo rientrare serve un nuovo pass."
   }
 }

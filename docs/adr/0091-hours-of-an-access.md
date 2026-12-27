@@ -44,7 +44,7 @@ so a clock that stood wrong, or new rules of a time zone, are put right too.
 
 An access ends at `expires_at` or `closes_at`, whichever comes first. The rule that lets a device in carries the last end of all the ways
 in that it has (`until`, whole seconds, rounded down), and none when one of them has none. The same stands with whoever may use a whole
-home network and whoever may ask for a screen. Only a node that says `rule-end-v1` gets the field, since an older one would refuse the map. For a phone
+home network and whoever may ask for a screen. Only a node that says `rule-end-v1` gets the field, since an older one passes over it and holds to the map without an end. For a phone
 with a profile that is its gateway. The compiled rules on the pages leave it out.
 
 The view `service_admissions` leaves out what is outside its hours. Whoever decides who gets in reads it already: the rules, the whole home

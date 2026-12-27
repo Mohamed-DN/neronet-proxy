@@ -1,6 +1,6 @@
 /** When an access ends, as the nodes are told. They hold to it when this server does not answer. */
 
-/** What a node says that leaves out an access from its end on. An older one refuses a map with a field it does not know. */
+/** What a node says that leaves out an access from its end on. An older one passes over the field and would go on letting in. */
 const CAPABILITY = 'rule-end-v1';
 
 /** RFC 3339 in whole seconds, rounded down: a node never lets in longer than this server does. */

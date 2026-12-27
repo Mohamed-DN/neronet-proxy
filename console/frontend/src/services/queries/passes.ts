@@ -9,6 +9,7 @@ export interface Pass {
   id: string;
   name: string;
   ends_at: string;
+  last_seen_at?: string | null;
   created_by: { id: string; name: string } | null;
   services: Array<{ id: string; name: string; kind: ServiceKind }>;
 }

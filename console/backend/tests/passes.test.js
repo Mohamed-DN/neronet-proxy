@@ -345,8 +345,22 @@ describe('a pass', () => {
     await refused(400, 'not_for_a_pass', [res.body.service.id]);
   });
 
+  it('is no rule of an administrator: an open network with a pass is still shown as open', async () => {
+    await made([await service('Photos', 'nas', 443)]);
+    await policy('open');
+    assert.strictEqual((await call('admin', 'get', '/acl/rules')).body.policy_is_open, true);
+  });
+
   it('is refused for a screen, for a service that is not there and for a hidden one', async () => {
     await refused(400, 'not_for_a_pass', [await service('Screen', 'laptop', 7610, { kind: 'desktop' })]);
+    // Nor does a service that a pass has already become one.
+    const remote = await service('Remote', 'nas', 3389, { kind: 'desktop' });
+    const move = () => call('admin', 'put', `/services/${remote}`, { port: 7610 });
+    const { pass } = await made([remote]);
+    const answer = await move();
+    assert.deepStrictEqual([answer.status, answer.body.code], [400, 'not_for_a_pass']);
+    assert.strictEqual((await call('admin', 'delete', `/passes/${pass.id}`)).status, 204);
+    assert.strictEqual((await move()).status, 200);
     await refused(404, 'no_such_service', ['svc-none']);
     const hidden = await service('Safe', 'secret', 443);
     await pool.query(

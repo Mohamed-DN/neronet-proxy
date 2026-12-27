@@ -429,6 +429,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
     if (fields.folder === undefined && next.kind !== 'files_smb') next.folder = null;
     requireFiles(next);
     await requireNoDecoy(client, next);
+    await require('./Passes').requireStillFit(client, next);
     // A new name in the console leaves the one people type alone, unless it is changed too.
     if (fields.dns_label !== undefined && fields.dns_label !== before.dns_label) {
       next.dns_label = await ServiceNames.choose(client, organizationId, {

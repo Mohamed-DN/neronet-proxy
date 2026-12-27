@@ -221,7 +221,7 @@ router.delete('/gateways/:id', requireAdministrator, async (req, res, next) => {
       return res.status(409).json({
         code: 'profile_gateway_serves_devices',
         devices,
-        error: `This gateway still serves ${devices} device(s). Move them to another gateway first.`
+        error: `This gateway still serves ${devices} device(s). Move them to another gateway first, and take back its passes.`
       });
     }
     if (all[0].id === gateway.id && all.length > 1) {
