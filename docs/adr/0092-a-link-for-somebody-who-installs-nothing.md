@@ -80,7 +80,7 @@ stops. An exit can: its other work goes on.
 
 ## Not done
 
-- A link that opens on a few browsers only is for the door to count, and the server does not.
+- The door lets a link into three browsers. It counts by itself, and the pages do not show how many there were.
 - A record that lets others order, made after the last link, is seen when the next certificate is ordered or the next link is made, not at once.
 - An entrance that moves to the machine of this server later is seen when somebody opens the page of the links or makes another one.
 

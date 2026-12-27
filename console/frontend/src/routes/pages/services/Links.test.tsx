@@ -274,8 +274,8 @@ describe('the links of a service', () => {
     expect(within(card).getByText(/A rule closes it/)).toBeInTheDocument();
     expect(within(screen.getByTestId('service-svc-2')).queryByText('Links')).toBeNull();
     await expectNoAxeViolations(container);
-    await userEvent.click(within(card).getAllByRole('button', { name: /^Take back the link to Photos/ })[1]!);
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Take back' }));
+    await userEvent.click(within(card).getByRole('button', { name: /^Remove the link to Photos/ }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(changes()).toEqual([{ method: 'DELETE', path: '/links/lnk-2', body: '' }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
@@ -287,7 +287,7 @@ describe('the entrance for links', () => {
   it('is off without a warning, and is chosen with the password', async () => {
     links = OFF;
     const { container } = renderPage();
-    expect(within(await card()).getByText(/see only pages with a link/)).toBeInTheDocument();
+    expect(within(await card()).getByText('Off')).toBeInTheDocument();
     expect((await card()).querySelector('.text-warning')).toBeNull();
     await userEvent.click(within(await card()).getByRole('button', { name: 'Choose the device' }));
     await choose(/^Device/, 'far-server');
@@ -305,7 +305,7 @@ describe('the entrance for links', () => {
     links = { ...ON, links: [LINK, { ...LINK, id: 'lnk-2' }] };
     renderPage();
     expect(within(await card()).getByText('far-server')).toBeInTheDocument();
-    expect(within(await card()).queryByText(/see only pages/)).toBeNull();
+    expect(within(await card()).queryByText('Off')).toBeNull();
     await userEvent.click(within(await card()).getByRole('button', { name: 'Change' }));
     await choose(/^Device/, 'None, no links');
     expect(screen.getByText('The 2 links that work now end.')).toBeInTheDocument();
@@ -333,7 +333,7 @@ describe('the entrance for links', () => {
   it('tells the next step where no device can be it, and stays away where there is no page to share', async () => {
     links = { ...OFF, can_be_entrance: [] };
     const { unmount } = renderPage();
-    expect(within(await card()).getByText(/Turn on “neronet-entrance”/)).toBeInTheDocument();
+    expect(within(await card()).getByText(/No suitable device/)).toBeInTheDocument();
     expect(within(await card()).queryByRole('button', { name: 'Choose the device' })).toBeNull();
     unmount();
     links = { ...OFF, reason: 'no_door' };

@@ -626,7 +626,7 @@ suo accesso, lo chiede anche a lui. Un link si apre al massimo su **3 browser**.
 **Che cosa vede l'ingresso, e che cosa no.** Vede quale nome viene chiesto, da quale indirizzo, quando e quanti dati passano.
 Non vede il contenuto né il link: la cifratura finisce a casa. Chi gestisce quel server vede le stesse cose.
 
-**Come finisce.** Alla sua ora. Con **Ritira** si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
+**Come finisce.** Alla sua ora. Con **Ritira**, o **Togli** se qualcuno l'ha già usato, si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
 la elimini o la porti a un altro programma, se chi l'ha creato non gestisce più la rete, se cambi ingresso o scegli «Nessuno,
 niente link», e con il ripristino di una copia.
 

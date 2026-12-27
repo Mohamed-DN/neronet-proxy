@@ -803,7 +803,7 @@ describe('ServicesRoute', () => {
         door = OPEN;
         certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true };
         renderPage();
-        expect(await within(await part()).findByText(/until .*\d{2}.*renewed by itself/)).toBeInTheDocument();
+        expect(await within(await part()).findByText(/^Until .*\d{2}/)).toBeInTheDocument();
         expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();

@@ -27,7 +27,7 @@ export function DoorCard() {
       {door.node_id && (
         <p className="flex items-center gap-2 text-body text-content">
           <LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0" />
-          {t(door.ready ? 'door.open' : 'door.away', { device: door.name })}
+          {door.ready ? door.name : t('door.away', { device: door.name })}
         </p>
       )}
       {door.hidden && <p className="mb-4 text-body text-content">{t('door.hidden')}</p>}

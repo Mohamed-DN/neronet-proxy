@@ -208,7 +208,8 @@ function State({ certificate, device }: { certificate: Running; device: string }
               ? t('certificate.ready', { device })
               : certificate.door_asked
                 ? t('certificate.other', { device, date: formatDateTime(i18n.language, certificate.next_try_at) })
-                : t('certificate.asking', { device })}
+                : t('certificate.asking', { device })}{' '}
+          {certificate.in_use && <Hint about={t('certificate.title')}>{t('certificate.goodHint')}</Hint>}
         </p>
       )}
       {certificate.late && <p className="text-body text-content">{t('certificate.late', { device })}</p>}

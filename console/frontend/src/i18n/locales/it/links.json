@@ -27,15 +27,15 @@
   "takeBack": "Ritira",
   "takeBackNamed": "Ritira il link per {{name}} che finisce il {{when}}",
   "takeBackTitle": "Ritirare il link per {{name}}?",
-  "takeBackBody": "Smette di aprirsi subito e per sempre, anche per chi sta guardando la pagina.",
+  "takeBackBody": "Il link non funziona più.",
   "failed": "Non è cambiato nulla.",
   "loadFailed": "Impossibile caricare i link",
   "goTo": "Vai a «{{title}}»",
   "entrance": {
     "title": "Ingresso per i link",
     "opens": "I visitatori da Internet entrano da questo dispositivo e vedono solo le pagine con un link.",
-    "none": "Nessun dispositivo può ancora farlo. Attiva «neronet-entrance» su un server in affitto: la guida è nel pacchetto neronet-gateway.",
-    "noneHint": "Serve un computer con un indirizzo su Internet, diverso da quello che apre le pagine e da questo server. Lascia passare i dati, ma non può leggerli.",
+    "none": "Nessun dispositivo adatto. Serve un server raggiungibile da Internet.",
+    "noneHint": "Deve essere un computer diverso da quello che apre le pagine e da questo server. Lascia passare i dati, ma non può leggerli. Lì attiva «neronet-entrance»: la guida è nel pacchetto neronet-gateway.",
     "choose": "Scegli il dispositivo",
     "change": "Cambia",
     "device": "Dispositivo",
@@ -47,7 +47,8 @@
     "loses": "Finché è l'ingresso, {{device}} non raggiunge gli altri dispositivi e nessuno raggiunge lui con NeroNet.",
     "ends_one": "Il link che ora funziona finisce.",
     "ends_other": "I {{count}} link che ora funzionano finiscono.",
-    "save": "Salva"
+    "save": "Salva",
+    "off": "Spento"
   },
   "reason": {
     "signed_list": "In questa rete ogni dispositivo aspetta la firma del proprietario. Un link non può averla, quindi qui non ce ne sono.",
@@ -76,5 +77,9 @@
     "no_such_service": "Quel servizio non c'è più.",
     "no_such_link": "Quel link era già finito.",
     "not_an_entrance": "Su quel dispositivo il programma d'ingresso non c'è più. Scegline un altro."
-  }
+  },
+  "remove": "Togli",
+  "removeNamed": "Togli il link per {{name}} che finisce il {{when}}",
+  "removeTitle": "Togliere il link per {{name}}?",
+  "removeBody": "Chi lo usa esce subito, anche mentre guarda la pagina."
 }

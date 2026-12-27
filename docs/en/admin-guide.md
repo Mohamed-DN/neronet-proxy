@@ -605,7 +605,7 @@ its own sign-in, it asks them too. A link opens on **3 browsers** at most.
 **What the entrance sees, and what not.** It sees which name is asked for, from which address, when, and how much passes. It sees
 neither the content nor the link: the encryption ends at home. Whoever runs that server sees the same.
 
-**How it ends.** At its time. **Take back** closes it at once, also for whoever is looking. It also ends when you switch the page
+**How it ends.** At its time. **Take back**, or **Remove** once somebody used it, closes it at once, also for whoever is looking. It also ends when you switch the page
 off, delete it or point it at another program, when whoever made it does not run the network any more, when you change the
 entrance or choose "None, no links", and when a backup is restored.
 

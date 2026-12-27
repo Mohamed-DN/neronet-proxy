@@ -27,15 +27,15 @@
   "takeBack": "Take back",
   "takeBackNamed": "Take back the link to {{name}} that ends on {{when}}",
   "takeBackTitle": "Take back the link to {{name}}?",
-  "takeBackBody": "It stops opening at once and for good, also for whoever is looking at the page.",
+  "takeBackBody": "The link stops working.",
   "failed": "Nothing was changed.",
   "loadFailed": "The links could not be loaded",
   "goTo": "Go to “{{title}}”",
   "entrance": {
     "title": "Entrance for links",
     "opens": "Visitors from the Internet come in at this device and see only pages with a link.",
-    "none": "No device can do it yet. Turn on “neronet-entrance” on a rented server: the guide is in the package neronet-gateway.",
-    "noneHint": "It takes a computer with an address on the Internet, other than the one that opens the pages and than this server. It passes the data on and cannot read it.",
+    "none": "No suitable device. It takes a server that can be reached from the Internet.",
+    "noneHint": "It has to be another computer than the one that opens the pages and than this server. It passes the data on and cannot read it. Switch “neronet-entrance” on there: the guide is in the neronet-gateway package.",
     "choose": "Choose the device",
     "change": "Change",
     "device": "Device",
@@ -47,7 +47,8 @@
     "loses": "While it is the entrance, {{device}} does not reach the other devices, and nobody reaches it with NeroNet.",
     "ends_one": "The link that works now ends.",
     "ends_other": "The {{count}} links that work now end.",
-    "save": "Save"
+    "save": "Save",
+    "off": "Off"
   },
   "reason": {
     "signed_list": "In this network each device waits for the owner's signature. A link cannot have one, so there are none here.",
@@ -76,5 +77,9 @@
     "no_such_service": "That service is no longer there.",
     "no_such_link": "That link was already over.",
     "not_an_entrance": "The program for the entrance is no longer on that device. Choose another."
-  }
+  },
+  "remove": "Remove",
+  "removeNamed": "Remove the link to {{name}} that ends on {{when}}",
+  "removeTitle": "Remove the link to {{name}}?",
+  "removeBody": "Whoever uses it is out at once, also while looking at the page."
 }

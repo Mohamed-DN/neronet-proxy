@@ -289,7 +289,6 @@
   "door": {
     "title": "Pagine in https",
     "body": "Le pagine web dei tuoi servizi si aprono con il loro nome e con il lucchetto, senza avvisi del browser.",
-    "open": "Le apre {{device}}.",
     "away": "Le apriva {{device}}, ma lì il programma non c'è più. Per ora restano chiuse.",
     "private": "{{ending}} esiste solo nella tua rete.",
     "settings": "Cambia il finale",
@@ -344,7 +343,7 @@
       "tag": "Tag"
     },
     "check": "Controlla adesso",
-    "good": "Le pagine hanno un certificato fino al {{date}}. Si rinnova da solo.",
+    "good": "Fino al {{date}}",
     "ready": "Il certificato è pronto. {{device}} lo prende entro qualche minuto.",
     "ordering": "Il certificato è stato chiesto. Ci vuole qualche minuto.",
     "asking": "{{device}} non ha ancora chiesto un certificato. Se il programma è acceso, lo fa entro qualche minuto.",
@@ -400,7 +399,8 @@
       "what": "Se lo hai preso tu con un altro programma, va bene. Altrimenti qualcuno può scrivere nel tuo dominio: cambia la password dove lo gestisci e chiedi all'autorità di annullare il certificato.",
       "more": "Possono essercene altri: li vedi dopo aver detto che conosci questi.",
       "failing": "L'ultimo controllo non è riuscito. NeroNet riprova da solo."
-    }
+    },
+    "goodHint": "Si rinnova da solo."
   },
   "check": {
     "ask": "Non si apre?",

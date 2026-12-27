@@ -289,7 +289,6 @@
   "door": {
     "title": "Pages over https",
     "body": "The web pages of your services open by their name and with the padlock, with no browser warning.",
-    "open": "{{device}} opens them.",
     "away": "{{device}} used to open them, but the program is no longer there. They stay closed for now.",
     "private": "{{ending}} exists only in your network.",
     "settings": "Change the ending",
@@ -344,7 +343,7 @@
       "tag": "Tag"
     },
     "check": "Check now",
-    "good": "The pages have a certificate until {{date}}. It is renewed by itself.",
+    "good": "Until {{date}}",
     "ready": "The certificate is ready. {{device}} takes it within a few minutes.",
     "ordering": "The certificate is being ordered. This takes a few minutes.",
     "asking": "{{device}} has not asked for a certificate yet. If the program is running, it does so within a few minutes.",
@@ -400,7 +399,8 @@
       "what": "If you got it with another program, all is well. If not, somebody can write in your domain: change the password where you manage it, and ask the authority to revoke the certificate.",
       "more": "There may be more: they show once you say that you know these.",
       "failing": "The last look did not work. NeroNet tries again by itself."
-    }
+    },
+    "goodHint": "It renews itself."
   },
   "check": {
     "ask": "Does not open?",

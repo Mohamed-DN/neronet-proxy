@@ -202,6 +202,9 @@ export function NewLinkDialog({ service, onClose }: { service: NetworkService; o
   );
 }
 
+/** Whoever is inside is removed; a link that nobody used is taken back. */
+const endOf = (link: PageLink | null) => (link?.last_used_at ? 'remove' : 'takeBack');
+
 /** The running links of one service, and the way to take one back. */
 export function ServiceLinks({ service, links }: { service: NetworkService; links: Links }) {
   const { t, i18n } = useTranslation(['links', 'portal']);
@@ -209,6 +212,7 @@ export function ServiceLinks({ service, links }: { service: NetworkService; link
   const [leaving, setLeaving] = useState<PageLink | null>(null);
   const own = links.links.filter((link) => link.service.id === service.id);
   if (own.length === 0) return null;
+  const leavingBy = endOf(leaving);
 
   return (
     <>
@@ -216,6 +220,7 @@ export function ServiceLinks({ service, links }: { service: NetworkService; link
       <ul className="divide-y divide-border-subtle">
         {own.map((link) => {
           const trouble = troubleOf(t, link, links);
+          const end = endOf(link);
           return (
             <li key={link.id} className="flex items-center justify-between gap-3 py-2">
               <div className="min-w-0">
@@ -243,7 +248,7 @@ export function ServiceLinks({ service, links }: { service: NetworkService; link
               <Button
                 size="sm"
                 className="shrink-0"
-                aria-label={t('takeBackNamed', {
+                aria-label={t(`${end}Named`, {
                   name: service.name,
                   when: formatDateTime(i18n.language, link.ends_at)
                 })}
@@ -252,7 +257,7 @@ export function ServiceLinks({ service, links }: { service: NetworkService; link
                   setLeaving(link);
                 }}
               >
-                {t('takeBack')}
+                {t(end)}
               </Button>
             </li>
           );
@@ -261,9 +266,9 @@ export function ServiceLinks({ service, links }: { service: NetworkService; link
       <ConfirmDialog
         open={leaving !== null}
         onOpenChange={(next) => !next && !takeBack.isPending && setLeaving(null)}
-        title={t('takeBackTitle', { name: service.name })}
-        description={t('takeBackBody')}
-        confirmLabel={t('takeBack')}
+        title={t(`${leavingBy}Title`, { name: service.name })}
+        description={t(`${leavingBy}Body`)}
+        confirmLabel={t(leavingBy)}
         tone="danger"
         busy={takeBack.isPending}
         onConfirm={() => leaving && takeBack.mutate(leaving.id, { onSuccess: () => setLeaving(null) })}
@@ -367,7 +372,7 @@ export function EntranceCard() {
 
   return (
     <Card id={ENTRANCE_CARD} tabIndex={-1} data-testid="entrance">
-      <CardHeader as="h2" title={t('entrance.title')} />
+      <CardHeader as="h2" title={t('entrance.title')} hint={t('entrance.opens')} />
       <div className="space-y-3 text-body text-content">
         {entrance ? (
           <p className="flex items-center gap-2">
@@ -375,7 +380,7 @@ export function EntranceCard() {
             {entrance.name ?? t('entrance.hidden')}
           </p>
         ) : (
-          <p>{t('entrance.opens')}</p>
+          <p>{t('entrance.off')}</p>
         )}
         {(trouble ?? unsure) && (
           <p className="flex items-start gap-2 text-warning">
