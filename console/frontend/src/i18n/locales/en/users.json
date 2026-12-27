@@ -102,7 +102,7 @@
   "accountStatus": {
     "active": "Active",
     "suspended": "Blocked",
-    "revoked": "Voided"
+    "revoked": "Removed"
   },
   "members": {
     "title": "In the network",
