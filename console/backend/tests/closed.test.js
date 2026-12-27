@@ -236,12 +236,20 @@ describe('a new version before its checks', () => {
       "INSERT INTO service_grants (id, service_id, subject, expires_at) VALUES ('sgr-trial', 'svc-trial', 'everyone', NOW())"
     );
     const was = await seen();
-    const { ask, child } = await start();
-    const gateway = { headers: { host: 'frontend' } };
+    // The names of the network of the containers: the gateway's service is known there.
+    const names = shim(
+      null,
+      `const dns = require('dns/promises'); const lookup = dns.lookup;
+       dns.lookup = (name, ...rest) => name === 'gateway' ? [{ address: '172.18.0.9', family: 4 }] : lookup(name, ...rest);`
+    );
+    const { ask, child } = await start({ NODE_OPTIONS: `-r ${names}` });
+    const gateway = { headers: { 'x-nero-peer': '172.18.0.9' } };
     for (const [target, more] of [
       ['/api/auth/login', {}],
       ['/api/auth/login', gateway],
       ['/v4/control/register', {}],
+      // A stranger, who asks for the name that the gateway asks for. The web server writes who it is.
+      ['/v4/control/register', { headers: { host: 'frontend', 'x-nero-peer': '172.18.0.1' } }],
       ['/api/connect/devices', gateway]
     ]) {
       const { status, text } = await ask('POST', target, more);

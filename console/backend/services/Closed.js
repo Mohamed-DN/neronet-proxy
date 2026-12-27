@@ -6,6 +6,7 @@
  * "trial" is for a takeover (ADR 0076), where the gateway has to be seen working first: only the gateway beside this server
  * gets answers, until the word is "checked". Nobody can change something here that would be lost on the way back.
  */
+const dns = require('node:dns/promises');
 const fs = require('node:fs');
 const path = require('node:path');
 const config = require('../config/env');
@@ -44,12 +45,25 @@ function trial() {
   return running;
 }
 
-/** Lets only the gateway beside this server through while it is on trial. The proxy in front passes on the name it asked. */
+/**
+ * Lets only the gateway beside this server through while it is on trial: the address that the web server in front saw, and
+ * writes itself, has to be the one its service has in the network of the containers. The name it asked for proves nothing.
+ */
 function onlyOurGateway(answer) {
-  return function trialGate(req, res, next) {
-    if (!running || (req.path.startsWith('/v4/control/') && req.headers.host === 'frontend')) return next();
+  return async function trialGate(req, res, next) {
+    if (!running || (req.path.startsWith('/v4/control/') && (await isGateway(req.headers['x-nero-peer']))))
+      return next();
     answer(req, res);
   };
+}
+
+async function isGateway(peer) {
+  if (!peer) return false;
+  try {
+    return (await dns.lookup('gateway', { all: true })).some(({ address }) => address === peer);
+  } catch {
+    return false; // it does not run yet
+  }
 }
 
 /** Takes the file away, for good, before this version does anything that somebody could notice. */
