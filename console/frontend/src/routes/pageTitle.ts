@@ -1,12 +1,13 @@
 import { useContext, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { matchRoutes, useLocation } from 'react-router';
+import { matchRoutes, useLocation, type Params } from 'react-router';
 
 import { RouteTableContext } from './routeTable';
 
 /** Set on a route to name the page in the document title. */
 export interface RouteHandle {
-  titleKey?: string;
+  /** From the address, for a page that holds several. */
+  titleKey?: string | ((params: Params) => string);
 }
 
 /**
@@ -14,10 +15,14 @@ export interface RouteHandle {
  * without it such a route is left to name itself.
  */
 export function usePageTitle(otherwise?: string): void {
-  const { t } = useTranslation('chrome');
+  // The other two name pages of their own, and nothing waits for them.
+  const { t } = useTranslation(['chrome', 'command', 'alerts'], { useSuspense: false });
   const matches = matchRoutes(useContext(RouteTableContext), useLocation()) ?? [];
   const titleKey = matches
-    .map((match) => (match.route.handle as RouteHandle | undefined)?.titleKey)
+    .map(({ route, params }) => {
+      const key = (route.handle as RouteHandle | undefined)?.titleKey;
+      return typeof key === 'function' ? key(params) : key;
+    })
     .filter(Boolean)
     .pop();
 

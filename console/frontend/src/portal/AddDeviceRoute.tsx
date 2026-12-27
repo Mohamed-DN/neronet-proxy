@@ -288,7 +288,7 @@ export default function AddDeviceRoute() {
         <PageHeader title={t('add.title')} className="mb-7" />
         <p className="text-body text-content">{t(chooses ? 'add.noGateway.admin' : 'add.noGateway.member')}</p>
         {chooses && (
-          <Link to={`${ROUTES.settings}#gateway`} className={cn(SECONDARY_LARGE, 'mt-4')}>
+          <Link to={`${ROUTES.settings}/gateway`} className={cn(SECONDARY_LARGE, 'mt-4')}>
             {t('add.openSettings')}
           </Link>
         )}

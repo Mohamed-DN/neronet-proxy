@@ -69,8 +69,8 @@ const ALERTS = {
       'NeroNet did not ask for it. Open NeroNet to see which one it is.'
     ],
     'key-ends': [
-      'A key of another program is about to end',
-      'Its program stops then. Make a new one in NeroNet in time.'
+      'The access of a program is about to end',
+      'The program stops then. Create a new one in NeroNet in time.'
     ],
     'link-used': [
       'A link to a page of yours was opened',
@@ -132,8 +132,8 @@ const ALERTS = {
       'Non lo ha chiesto NeroNet. Apri NeroNet per vedere quale.'
     ],
     'key-ends': [
-      'La chiave di un altro programma sta per scadere',
-      'Poi quel programma si ferma. Creane una nuova in NeroNet prima di allora.'
+      "L'accesso di un programma sta per scadere",
+      'Poi quel programma si ferma. Creane uno nuovo in NeroNet prima di allora.'
     ],
     'link-used': [
       'Qualcuno ha aperto un link a una tua pagina',
@@ -183,14 +183,14 @@ const PAGES = {
   certificate: '/services',
   page: '/services',
   'certificate-found': '/services',
-  'key-ends': '/settings',
+  'key-ends': '/settings/programs',
   'link-used': '/services',
   'lists-silent': '/services',
   administrator: '/users',
   password: '/',
   'own-device': '/me',
   connected: '/me',
-  'keys-silent': '/settings'
+  'keys-silent': '/settings/connection'
 };
 
 /** What one of these says is over when the next one comes, so they share a place. */

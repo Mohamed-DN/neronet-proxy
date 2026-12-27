@@ -21,9 +21,10 @@ super-admin and every organisation owner and admin sign in with a TOTP code. An 
 without an authenticator is taken through enrolment at its next sign-in, and shown its
 recovery codes once.
 
-**Settings** has two groups: *Everyday* (alerts, new devices, the gateway, the site filter, sign-in with NeroID) and
-*Advanced* (the rest). **Search** (Ctrl+K) finds every setting, also by another word for it, and each has an address of
-its own, such as `/settings#gateway`. A page with a change that is not saved says so and asks before you leave it.
+**Settings** has five folders: *Joining the network*, *Connection*, *Sites and names*, *People and programs*, *Server*.
+Beside each entry stands how it is set now, and each has a page of its own, such as `/settings/gateway`. **Search**
+(Ctrl+K) finds them all, also by another word. What happens to traffic with no rule is decided in **Access rules**, and
+where alerts arrive in **Alerts**. A page with a change that is not saved says so and asks before you leave it.
 
 ## A server without a terminal
 
@@ -200,7 +201,7 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
 1. On your own computer open `neronet-sign`. A page opens in the browser and makes your key
    ([where to get the program](releasing.md)). Save a second copy on a USB stick. The key and its passphrase never go to the
    server.
-2. In the console open **Settings > Signed list** and press **Sign on this computer**. The program shows every
+2. In the console open **Settings > Device signature** and press **Sign on this computer**. The program shows every
    change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
    do not know, and sign. The signed list goes back to the console by itself.
 3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
@@ -434,9 +435,9 @@ with your password here for this, not with NeroID.
 - Nobody can be put in or taken out by hand, it gives nobody a role, and it cannot be in a rule that blocks.
 - Turning the sign-in with NeroID off, or disconnecting a person, takes them out. They come back with their next sign-in.
 
-### Keys for other programs
+### Access for programs
 
-**Settings > Keys for other programs** lets another program, such as one for home automation, read a little of the network
+**Settings > Access for programs** lets another program, such as one for home automation, read a little of the network
 ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Tick what it may do, choose for how long, and copy the key into the
 program: it is shown once.
 
@@ -803,7 +804,7 @@ somebody chose by hand, or iCloud Private Relay. If a device goes out through an
 
 ### Alerts on your phone or computer
 
-**Settings > Alerts in this browser** tells you, also while the console is closed,
+**Alerts > Where alerts arrive** tells you, also while the console is closed,
 that somebody used a decoy, that a device or a request for access waits for you, or that a
 gateway, an exit, a device that opens another network or the computer with NeroFS has not answered
 for 10 minutes. Problems of NeroFS ring too: a disk that is full or gives errors, a backup that is late. Whoever runs
@@ -834,7 +835,7 @@ first browser that turns them on, and an alert that reached nobody is tried agai
   **Privacy**, to turn them off.
 
 The same alerts can come to **Telegram**, with a bot that belongs to you alone ([ADR 0086](../adr/0086-alerts-on-telegram.md)). It is off until
-whoever runs the platform makes a bot with @BotFather and pastes its token under **Settings > Alerts on Telegram**. Then every
+whoever runs the platform makes a bot with @BotFather and pastes its token under **Alerts > Where alerts arrive**. Then every
 administrator links their own chat there: open the bot with the code, tap Start, and confirm in NeroNet that the account is
 yours.
 
@@ -844,7 +845,7 @@ yours.
 - The bot takes no orders, and it never asks for a password.
 - Another program may use the same bot to send. It must not read what is written to it at the moment you link a chat.
 
-A server without power cannot tell you. **Settings > Server down alert** lets one of your devices do it that
+A server without power cannot tell you. **Alerts > Where alerts arrive** lets one of your devices do it that
 is on in another place, for example a gateway on a small rented server ([ADR 0085](../adr/0085-told-from-outside.md)). It is off
 until whoever runs the platform chooses the device, with their password. After 5 minutes without an answer the alert comes, and
 when the server is back it says from when to when it was away. Send a trial after you chose it. A device in the same house is of no use:

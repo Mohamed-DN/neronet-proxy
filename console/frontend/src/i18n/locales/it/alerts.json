@@ -37,7 +37,7 @@
     "certificate": "Certificato non rinnovato",
     "page": "Pagina web chiusa",
     "certificate-found": "Certificato chiesto da altri",
-    "key-ends": "Chiave di un programma in scadenza",
+    "key-ends": "Accesso di un programma in scadenza",
     "link-used": "Link aperto per la prima volta",
     "lists-silent": "Elenchi dei certificati non letti",
     "administrator": "Nuovo amministratore o nuova password",
@@ -46,5 +46,6 @@
     "connected": "Account collegato a NeroID",
     "keys-silent": "NeroID senza risposta sulle chiavi",
     "other": "Altro avviso"
-  }
+  },
+  "whereTitle": "Dove arrivano gli avvisi"
 }

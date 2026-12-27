@@ -29,20 +29,12 @@
   },
   "cards": {
     "alerts": {
-      "title": "Avvisi in questo browser",
-      "words": "notifiche notifica push avviso telefono"
-    },
-    "telegram": {
-      "title": "Avvisi su Telegram",
-      "words": "bot notifiche chat"
-    },
-    "watch": {
-      "title": "Avviso di server spento",
-      "words": "blackout corrente controllo da fuori"
+      "title": "Dove arrivano gli avvisi",
+      "words": "bot telegram notifiche notifica push browser chat telefono server spento blackout corrente controllo da fuori"
     },
     "admission": {
       "title": "Nuovi dispositivi",
-      "words": "approvazione approvare scadenza chiave durata"
+      "words": "approvazione approvare scadenza chiave durata ingresso"
     },
     "gateway": {
       "title": "Gateway",
@@ -58,7 +50,7 @@
     },
     "policy": {
       "title": "Traffico senza regola",
-      "words": "predefinita aperto chiuso blocca tutto durata lista"
+      "words": "predefinita aperto chiuso blocca tutto"
     },
     "own": {
       "title": "Dispositivi della stessa persona",
@@ -69,20 +61,20 @@
       "words": "dominio dns suffisso indirizzi"
     },
     "methods": {
-      "title": "Modi di collegarsi",
-      "words": "wireguard bloccata vpn censura amnezia"
+      "title": "Reti che bloccano le VPN",
+      "words": "modi di collegarsi wireguard bloccata censura amnezia vless hotel albergo 443"
     },
     "programs": {
-      "title": "Chiavi per altri programmi",
-      "words": "api token home assistant"
+      "title": "Accessi per programmi",
+      "words": "api token chiave chiavi key altri programmi home assistant domotica"
     },
     "order": {
-      "title": "Ordine di connessione",
+      "title": "Ordine dei collegamenti",
       "words": "connessione percorso diretto relay"
     },
     "signed": {
-      "title": "Elenco firmato",
-      "words": "firma proprietario"
+      "title": "Firma dei dispositivi",
+      "words": "elenco firmato firma proprietario lista"
     },
     "quantum": {
       "title": "Protezione quantistica",
@@ -90,11 +82,11 @@
     },
     "level": {
       "title": "Livello di sicurezza",
-      "words": "profilo regolato"
+      "words": "profilo regolato standard rigoroso funzioni moduli attivi"
     },
-    "modules": {
-      "title": "Funzioni",
-      "words": "moduli attivi"
+    "alone": {
+      "title": "Quando il server è spento",
+      "words": "durata lista scollegamento offline spento secondi"
     }
   }
 }

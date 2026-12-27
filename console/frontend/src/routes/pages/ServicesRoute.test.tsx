@@ -657,7 +657,7 @@ describe('ServicesRoute', () => {
       expect(within(await card()).getByText(/exists only in your network/)).toBeInTheDocument();
       expect(within(await card()).getByRole('link', { name: /Change the ending/ })).toHaveAttribute(
         'href',
-        '/settings#ending'
+        '/settings/ending'
       );
       expect(actionButtons(await card())).toEqual([]);
       unmount();

@@ -84,7 +84,7 @@ arriva, togli `NERONET_ACME_DIRECTORY` e riavvia per quello vero. Dettagli e rin
 
 ## Scegliere il gateway per telefoni e computer
 
-Nella console, come amministratore: **Impostazioni → Gateway per telefoni e computer**, scegli
+Nella console, come amministratore: **Impostazioni > Gateway**, scegli
 il nodo e scrivi l'indirizzo pubblico, per esempio `gw.vpn.esempio.it:51820`. Da quel momento il
 portale `/me` genera profili con quell'indirizzo, da aprire con l'app WireGuard (su iPhone l'app
 ufficiale dall'App Store).

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { settingsPath } from '../settings/cards';
+import { ALERTS_WHERE_PATH } from '../../paths';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -64,7 +64,7 @@ export function PlatformSwitch() {
             {data.reminder_heard === false && (
               <p className="border-l-2 border-warning pl-3">
                 {t('switch.unheard')}{' '}
-                <Link to={settingsPath('alerts')} className="underline underline-offset-4 focus-visible:outline-focus">
+                <Link to={ALERTS_WHERE_PATH} className="underline underline-offset-4 focus-visible:outline-focus">
                   {t('switch.unheardAction')}
                 </Link>
               </p>

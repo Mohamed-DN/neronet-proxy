@@ -41,6 +41,9 @@ export const ROUTES = {
 
 export type RouteId = keyof typeof ROUTES;
 
+/** Where alerts arrive: browsers, Telegram, and the device that watches the server from outside. */
+export const ALERTS_WHERE_PATH = '/alerts/where';
+
 /** The privacy page in the portal, for people who have no console: to read, not to change. */
 export const PORTAL_PRIVACY_PATH = '/me/privacy';
 /** The sheet for the family, to print (portal). */

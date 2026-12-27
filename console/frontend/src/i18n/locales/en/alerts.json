@@ -37,7 +37,7 @@
     "certificate": "Certificate not renewed",
     "page": "Web page closed",
     "certificate-found": "Certificate requested by others",
-    "key-ends": "Program key about to end",
+    "key-ends": "Access of a program about to end",
     "link-used": "Link opened for the first time",
     "lists-silent": "Certificate lists not read",
     "administrator": "New administrator or password",
@@ -46,5 +46,6 @@
     "connected": "Account connected to NeroID",
     "keys-silent": "NeroID not answering about keys",
     "other": "Other alert"
-  }
+  },
+  "whereTitle": "Where alerts arrive"
 }

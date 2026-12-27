@@ -1,12 +1,7 @@
 {
-  "description": "Le regole valide per tutti i dispositivi della tua organizzazione; i dispositivi ricevono una modifica al prossimo controllo.",
+  "description": "Le regole valide per tutti i dispositivi della tua organizzazione, in cartelle.",
   "title": "Impostazioni",
-  "sectionPolicy": "Traffico senza regola",
-  "sectionPolicyDesc": "Che cosa succede a un collegamento di cui nessuna regola parla. Se una regola permette già qualcosa, tutto il resto è bloccato comunque.",
-  "policyOpen": "Consentito",
-  "policyDeny": "Bloccato",
-  "fieldStaleness": "Durata della lista (secondi)",
-  "fieldStalenessHint": "Se un dispositivo non riesce a contattare la rete, usa per questo tempo l'ultima lista. Poi si scollega da tutti gli altri dispositivi.",
+  "fieldStaleness": "Restano collegati per (secondi)",
   "stalenessInvalid": "Inserisci un numero di secondi, almeno 60.",
   "btnSave": "Salva",
   "saving": "Salvataggio",
@@ -51,7 +46,7 @@
     "removeFor": "Togli {{name}}",
     "addTitle": "Aggiungi un gateway",
     "node": "Dispositivo",
-    "noCandidate": "Tutti i dispositivi registrati sono già gateway. Registra un altro dispositivo per aggiungerne uno.",
+    "noCandidate": "Manca un dispositivo libero: tutti quelli registrati sono già gateway.",
     "endpoint": "Indirizzo pubblico e porta",
     "endpointHint": "Per esempio gw.example.org:51820",
     "endpointInvalid": "Scrivi un indirizzo e una porta, come gw.example.org:51820.",
@@ -68,12 +63,13 @@
     "isDefault": "I nuovi dispositivi si collegano attraverso {{name}}. Prima rendi predefinito un altro gateway, poi toglilo.",
     "failed": "La modifica non è stata salvata.",
     "loadFailed": "Non è stato possibile caricare i gateway",
-    "onlyAdmin": "Solo un amministratore della piattaforma o un amministratore può gestire i gateway."
+    "onlyAdmin": "Solo un amministratore della piattaforma o un amministratore può gestire i gateway.",
+    "addDevice": "Aggiungi un dispositivo"
   },
   "accessMethods": {
-    "title": "Modi di collegarsi",
-    "body": "Come telefoni e computer si collegano alla rete. Il collegamento normale è sempre attivo.",
-    "wss": "Reti che bloccano le VPN (porta 443)",
+    "title": "Reti che bloccano le VPN",
+    "body": "Altri modi di collegarsi, per dove quello normale non passa. Quello normale è sempre acceso.",
+    "wss": "Reti che lasciano passare solo il web (porta 443)",
     "wssHint": "Per computer su Wi-Fi di alberghi e uffici che lasciano passare solo il web. WireGuard dentro una connessione web.",
     "awg": "Reti che riconoscono le VPN (AmneziaWG)",
     "awgHint": "Per le reti che riconoscono e fermano le VPN. Serve un gateway con AmneziaWG attivo e l'app AmneziaWG sul dispositivo.",
@@ -92,7 +88,7 @@
     "loadError": "Impossibile caricare i metodi di accesso",
     "blockedTitle_one": "1 dispositivo non avrebbe alcun modo per connettersi",
     "blockedTitle_other": "{{count}} dispositivi non avrebbero alcun modo per connettersi",
-    "blockedBody": "Sono impostati per usare solo il modo che stai spegnendo. Cambia prima il loro ordine di connessione, poi spegnilo.",
+    "blockedBody": "Sono impostati per usare solo il modo che stai spegnendo. Cambia prima il loro ordine dei collegamenti, poi spegnilo.",
     "reimportTitle_one": "1 dispositivo va collegato di nuovo",
     "reimportTitle_other": "{{count}} dispositivi vanno collegati di nuovo",
     "reimportBody": "Usano il modo che stai spegnendo: {{devices}}. Restano scollegati finché la persona non scarica un file per un altro modo e lo importa nell’app.",
@@ -223,7 +219,7 @@
     "rotation": "Chiave nuova ogni",
     "rotationHint": "I dispositivi lo fanno da soli, ciascuno a un'ora sua. I telefoni con un'app dello store e i gateway che li servono tengono la loro chiave."
   },
-  "sections": "Sezioni delle impostazioni",
+  "sections": "Impostazioni per cartella",
   "ending": {
     "title": "Nomi nella rete",
     "body": "Ogni dispositivo e ogni servizio ha un nome da aprire al posto di un indirizzo. Tu scegli come finiscono questi nomi.",
@@ -238,7 +234,7 @@
   "filter": {
     "title": "Filtro dei siti",
     "body": "Un gateway non apre gli indirizzi di pubblicità, tracciatori e siti pericolosi. NeroNet non scrive mai che cosa viene chiesto.",
-    "noDevice": "Prima serve un gateway, oppure un dispositivo da cui gli altri escono su Internet.",
+    "noDevice": "Manca un gateway, o un dispositivo da cui gli altri escono su Internet.",
     "loadFailed": "Non è stato possibile leggere il filtro",
     "modes": {
       "none": "Non bloccare niente",
@@ -278,7 +274,7 @@
     "limits": "Un browser con un suo DNS sicuro e il Relay privato di iCloud chiedono altrove: lì il filtro non arriva."
   },
   "signed": {
-    "title": "Elenco firmato",
+    "title": "Firma dei dispositivi",
     "body": "Firmi sul tuo computer quali dispositivi fanno parte della rete. Chi controlla l'elenco rifiuta un dispositivo aggiunto da chi è entrato di nascosto nel server.",
     "loadError": "Non riesco a leggere l'elenco",
     "none": "Nessun elenco",
@@ -324,11 +320,11 @@
     "out_other": "{{count}} dispositivi non raggiungono gli altri finché non li aggiorni"
   },
   "programs": {
-    "title": "Chiavi per altri programmi",
-    "hint": "Con una chiave un altro programma, per esempio quello della domotica, legge quello che gli permetti. Non entra nei dispositivi e non cambia le impostazioni. Quello che sta in un gruppo nascosto non si dice a nessuna chiave.",
-    "make": "Crea una chiave",
-    "none": "Nessuna chiave",
-    "loadError": "Non riesco a caricare le chiavi",
+    "title": "Accessi per programmi",
+    "hint": "Un programma, per esempio quello della domotica, legge con una chiave quello che gli permetti. Non entra nei dispositivi e non cambia le impostazioni. I gruppi nascosti restano nascosti.",
+    "make": "Nuovo accesso",
+    "none": "Nessun accesso",
+    "loadError": "Accessi non caricati",
     "short": {
       "devices": "dispositivi",
       "services": "servizi",
@@ -337,19 +333,19 @@
     },
     "wakes": "accende {{name}}",
     "until": "fino al {{when}}",
-    "used": "usata l'ultima volta il {{when}}",
-    "unused": "mai usata",
+    "used": "usato l'ultima volta il {{when}}",
+    "unused": "mai usato",
     "ended": {
-      "person": "Chiusa il {{when}}",
-      "time": "Scaduta il {{when}}",
-      "maker": "Chiusa il {{when}}: chi l'ha creata non gestisce più la rete",
-      "restore": "Chiusa il {{when}}, al ripristino di una copia"
+      "person": "Chiuso il {{when}}",
+      "time": "Scaduto il {{when}}",
+      "maker": "Chiuso il {{when}}: chi l'ha creato non gestisce più la rete",
+      "restore": "Chiuso il {{when}}, al ripristino di una copia"
     },
     "end": "Chiudi",
-    "endLabel": "Chiudi la chiave {{name}}",
-    "endTitle": "Chiudere la chiave {{name}}?",
-    "endBody": "Il programma che la usa si ferma subito. Non si può annullare: gli servirà una chiave nuova.",
-    "makeTitle": "Una chiave per un altro programma",
+    "endLabel": "Chiudi l'accesso di {{name}}",
+    "endTitle": "Chiudere l'accesso di {{name}}?",
+    "endBody": "Il programma non entra più. Non si può annullare: gli servirà un accesso nuovo.",
+    "makeTitle": "Accesso per un programma",
     "name": "Nome del programma",
     "may": "Che cosa può fare",
     "can": {
@@ -374,11 +370,12 @@
     "copied": "L'ho copiata",
     "errors": {
       "invalid_name": "Nel nome serve una lettera o una cifra.",
-      "name_in_use": "Un'altra chiave ha già questo nome.",
-      "too_many_keys": "Ci sono già 20 chiavi. Chiudine una che non ti serve più.",
+      "name_in_use": "Un altro accesso ha già questo nome.",
+      "too_many_keys": "Ci sono già 20 accessi. Chiudine uno che non ti serve più.",
       "cannot_be_woken": "Questo computer non si può più accendere. Scegline un altro.",
-      "second_factor_setup": "Prima collega un'app dei codici al tuo account, più su in questa pagina."
-    }
+      "second_factor_setup": "Prima collega un'app dei codici al tuo account."
+    },
+    "toAccount": "Il mio accesso"
   },
   "own": {
     "title": "Dispositivi della stessa persona",
@@ -396,9 +393,55 @@
     "open": "Ora si raggiungono già tutti, anche quelli di persone diverse, perché passa anche ciò che non ha una regola.",
     "close": "Blocca ciò che non ha una regola"
   },
-  "groups": {
-    "label": "Gruppi di impostazioni",
-    "everyday": "Di ogni giorno",
-    "advanced": "Avanzate"
+  "folders": {
+    "joining": {
+      "title": "Ingresso nella rete",
+      "hint": "Chi può entrare con un dispositivo nuovo."
+    },
+    "ways": {
+      "title": "Collegamento",
+      "hint": "Da dove passa un dispositivo per raggiungere gli altri."
+    },
+    "sites": {
+      "title": "Siti e nomi",
+      "hint": "Quali siti si aprono e come si chiama quello che sta nella rete."
+    },
+    "people": {
+      "title": "Persone e programmi",
+      "hint": "Come entrano le persone, che cosa raggiungono fra loro i loro dispositivi, e quali programmi leggono la rete."
+    },
+    "server": {
+      "title": "Server",
+      "hint": "Che cosa succede quando è spento, e quali funzioni offre."
+    }
+  },
+  "state": {
+    "on": "Acceso",
+    "off": "Spento",
+    "approval": "Con approvazione",
+    "noApproval": "Senza approvazione",
+    "none": "Nessuno",
+    "signAgain": "Da firmare di nuovo",
+    "silent": "{{name}} non risponde",
+    "required": "Obbligatoria",
+    "needsGateway": "Serve un gateway",
+    "unlinked": "Non collegato",
+    "live_one": "{{count}} attivo",
+    "live_other": "{{count}} attivi",
+    "unsigned": "Nessuna",
+    "filter": {
+      "failed": "Liste non arrivate",
+      "silent": "Il filtro non risponde",
+      "refused": "Indirizzo rifiutato"
+    },
+    "neroid": {
+      "new_key": "Chiavi cambiate",
+      "client_refused": "Segreto rifiutato"
+    }
+  },
+  "all": "Tutte le impostazioni",
+  "alone": {
+    "title": "Quando il server è spento",
+    "hint": "Un dispositivo che non raggiunge il server usa ancora per questo tempo l'ultima lista ricevuta. Poi si scollega da tutti gli altri."
   }
 }

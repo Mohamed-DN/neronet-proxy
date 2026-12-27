@@ -27,7 +27,7 @@ one person who runs a network, not to a department.
    - a rule is a line between two devices that arrives, or stops at a barrier (`acl/RuleLine.tsx`);
    - a device's sign is a line that goes on, breaks up or ends at the station (`nodes/DeviceSign.tsx`);
    - steps to do are a line laid as far as the work has come (`overview/FirstSteps.tsx`);
-   - the sections of a long page are stops on a vertical line (`settings/SectionLine.tsx`);
+   - the entries of a folder of settings are stops on a vertical line (`settings/SettingsTree.tsx`);
    - an empty list is a line with one open stop (`ui/States.tsx`).
 
 Everything else is quiet. If a line would be decoration, leave it out.

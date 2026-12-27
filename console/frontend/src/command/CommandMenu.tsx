@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useFeatures, useNodes } from '../services/queries';
 import { canSee, effectiveRole, roleTier } from '../services/roles';
 import { nodePath, ROUTES, type RouteId } from '../routes/paths';
-import { mayHaveCard, SETTINGS_CARDS, settingsPath } from '../routes/pages/settings/cards';
+import { FINDABLE, mayHaveCard } from '../routes/pages/settings/cards';
 import { Dialog } from '../ui';
 
 /** The pages in navigation order. The menu lists only the ones this role may see. */
@@ -142,13 +142,13 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
     const settings: Item[] =
       needle === '' || !canSee('settings', role)
         ? []
-        : SETTINGS_CARDS.filter(
-            (card) => mayHaveCard(card, role) && matches(`${t(`cards.${card}.title`)} ${t(`cards.${card}.words`)}`)
-          ).map((card) => ({
+        : FINDABLE.filter(
+            ([card]) => mayHaveCard(card, role) && matches(`${t(`cards.${card}.title`)} ${t(`cards.${card}.words`)}`)
+          ).map(([card, path]) => ({
             key: `setting-${card}`,
             group: 'settings' as const,
             label: t(`cards.${card}.title`),
-            run: () => navigate(settingsPath(card))
+            run: () => navigate(path)
           }));
 
     // Devices appear only once the person has typed something; the list is long.

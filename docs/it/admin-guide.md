@@ -21,9 +21,10 @@ piattaforma e ogni owner e admin di organizzazione accedono con un codice TOTP. 
 account senza app di autenticazione viene guidato all'attivazione al primo accesso, e
 vede i codici di recupero una volta sola.
 
-**Impostazioni** ha due gruppi: *Di ogni giorno* (avvisi, nuovi dispositivi, gateway, filtro dei siti, accesso con NeroID) e
-*Avanzate* (il resto). **Cerca** (Ctrl+K) trova ogni impostazione, anche con un'altra parola, e ognuna ha un indirizzo
-suo, per esempio `/settings#gateway`. Una pagina con una modifica non salvata lo dice e chiede prima di lasciarla.
+**Impostazioni** ha cinque cartelle: *Ingresso nella rete*, *Collegamento*, *Siti e nomi*, *Persone e programmi*, *Server*.
+Accanto a ogni voce c'è com'è impostata adesso, e ognuna ha una pagina sua, per esempio `/settings/gateway`. **Cerca**
+(Ctrl+K) le trova tutte, anche con un'altra parola. Che cosa succede al traffico senza regola si decide in **Regole di
+accesso**, e dove arrivano gli avvisi in **Avvisi**. Una pagina con una modifica non salvata lo dice e chiede prima di lasciarla.
 
 ## Un server senza terminale
 
@@ -206,7 +207,7 @@ ora vale solo per `sovereign-node`.
 1. Sul tuo computer apri `neronet-sign`. Nel browser si apre una pagina che crea la chiave
    ([dove trovare il programma](rilasci.md)). Salva una seconda copia su una chiavetta. La chiave e la sua frase segreta
    non vanno mai sul server.
-2. Nella console apri **Impostazioni > Elenco firmato** e premi **Firma su questo computer**. Il programma
+2. Nella console apri **Impostazioni > Firma dei dispositivi** e premi **Firma su questo computer**. Il programma
    mostra ogni cambiamento dall'ultimo elenco che hai firmato. Confronta il codice di un dispositivo nuovo con quello che
    mostra lui, lascia fuori quello che non conosci, e firma. L'elenco firmato torna da solo nella console.
 3. Fallo rispettare al gateway. Su un server gestito da `neronet-server` apri la sua guida e dai `owner-public.json` a «Solo
@@ -448,9 +449,9 @@ chiave: `photos` per il gruppo `nero_neronet_open_photos`. Per questo si accede 
 - Nessuno si aggiunge o si toglie a mano, il gruppo non dà ruoli e non può stare in una regola che blocca.
 - Se spegni l'accesso con NeroID, o scolleghi una persona, chi c'era esce. Rientra al suo prossimo accesso.
 
-### Chiavi per altri programmi
+### Accessi per programmi
 
-**Impostazioni > Chiavi per altri programmi** permette a un altro programma, per esempio quello della domotica, di leggere un
+**Impostazioni > Accessi per programmi** permette a un altro programma, per esempio quello della domotica, di leggere un
 poco della rete ([ADR 0084](../adr/0084-keys-for-other-programs.md)). Spunta che cosa può fare, scegli per quanto tempo e
 copia la chiave nel programma: si vede una volta sola.
 
@@ -832,7 +833,7 @@ scelto per quell'uscita.
 
 ### Avvisi sul telefono o sul computer
 
-**Impostazioni > Avvisi in questo browser** ti avvisa, anche con la console
+**Avvisi > Dove arrivano gli avvisi** ti avvisa, anche con la console
 chiusa, quando qualcuno usa una trappola, quando un dispositivo o una richiesta di accesso ti
 aspetta, o quando un gateway, un'uscita, un dispositivo che apre un'altra rete o il computer con NeroFS non risponde
 da 10 minuti. Suonano anche i problemi di NeroFS: un disco pieno o che dà errori, una copia di sicurezza in ritardo.
@@ -863,7 +864,7 @@ detto al primo browser che li attiva, e un avviso che non è arrivato a nessuno 
   disattivarli.
 
 Gli stessi avvisi possono arrivare su **Telegram**, con un bot che è solo tuo ([ADR 0086](../adr/0086-alerts-on-telegram.md)). È spento finché
-chi gestisce la piattaforma non crea un bot con @BotFather e ne incolla il token in **Impostazioni > Avvisi su Telegram**. Poi ogni
+chi gestisce la piattaforma non crea un bot con @BotFather e ne incolla il token in **Avvisi > Dove arrivano gli avvisi**. Poi ogni
 amministratore collega lì la sua chat: apre il bot con il codice, tocca Avvia, e conferma in NeroNet che l'account è il suo.
 
 - Telegram può leggere questi avvisi e vede quando arrivano; quelli del browser per strada non li legge nessuno. Non contengono nomi né indirizzi.
@@ -872,7 +873,7 @@ amministratore collega lì la sua chat: apre il bot con il codice, tocca Avvia, 
 - Il bot non prende ordini e non chiede mai una password.
 - Un altro programma può usare lo stesso bot per scrivere. Non deve leggere quello che gli arriva nel momento in cui colleghi una chat.
 
-Un server senza corrente non può avvisarti. In **Impostazioni > Avviso di server spento** lo può fare un tuo
+Un server senza corrente non può avvisarti. In **Avvisi > Dove arrivano gli avvisi** lo può fare un tuo
 dispositivo acceso in un altro posto, per esempio un gateway su un piccolo server in affitto
 ([ADR 0085](../adr/0085-told-from-outside.md)). È spento finché chi gestisce la piattaforma non sceglie il dispositivo, con la
 sua password. Dopo 5 minuti senza risposta arriva l'avviso, e quando il server torna dice da quando a quando è mancato. Dopo averlo
@@ -886,8 +887,8 @@ o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio t
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.
-Owner e amministratori possono cambiare la propria quando vogliono in **Impostazioni > La tua
-password**. Le altre sessioni dell'account finiscono.
+Owner e amministratori possono cambiare la propria quando vogliono in **Il mio
+accesso**, sotto il loro nome. Le altre sessioni dell'account finiscono.
 
 ### Come sta l'archivio NeroFS
 

@@ -6,6 +6,7 @@ import PortalLayout from '../portal/PortalLayout';
 import { useFeatures } from '../services/queries/features';
 import { effectiveRole, roleTier, type PageId } from '../services/roles';
 import { Skeleton } from '../ui/States';
+import type { RouteHandle } from './pageTitle';
 import { RequireAuth } from './RequireAuth';
 import { RequireRole, RoleLanding } from './RequireRole';
 import { RootLayout } from './RootLayout';
@@ -17,7 +18,8 @@ import {
   PORTAL_SHEET_PATH,
   INVITE_PATH,
   LOGIN_PATH,
-  ROUTES
+  ROUTES,
+  ALERTS_WHERE_PATH
 } from './paths';
 import { SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { ShellProvider } from './shell';
@@ -56,6 +58,7 @@ const AuditRoute = lazy(() => import('./pages/AuditRoute'));
 const UsersRoute = lazy(() => import('./pages/UsersRoute'));
 const SettingsRoute = lazy(() => import('./pages/SettingsRoute'));
 const AlertsRoute = lazy(() => import('./pages/AlertsRoute'));
+const AlertsWhereRoute = lazy(() => import('./pages/AlertsWhereRoute'));
 const AccountRoute = lazy(() => import('./pages/AccountRoute'));
 const NukeRoute = lazy(() => import('./pages/NukeRoute'));
 
@@ -86,7 +89,7 @@ function portalPage(path: string, element: React.ReactNode, titleKey?: string): 
   };
 }
 
-function page(path: string, id: PageId, element: React.ReactNode, titleKey: string): RouteObject {
+function page(path: string, id: PageId, element: React.ReactNode, titleKey: RouteHandle['titleKey']): RouteObject {
   return {
     path,
     element: <Guarded page={id}>{element}</Guarded>,
@@ -173,6 +176,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <RoleLanding /> },
           page(ROUTES.overview, 'overview', <OverviewRoute />, 'nav.items.overview'),
           page(ROUTES.alerts, 'alerts', <AlertsRoute />, 'nav.items.alerts'),
+          page(ALERTS_WHERE_PATH, 'alerts', <AlertsWhereRoute />, 'alerts:whereTitle'),
           page(ROUTES.topology, 'topology', <TopologyRoute />, 'nav.items.topology'),
           page(ROUTES.subnets, 'subnets', <SubnetsRoute />, 'nav.items.subnets'),
           page(ROUTES.nodes, 'nodes', <NodesRoute />, 'nav.items.nodes'),
@@ -189,6 +193,7 @@ export const routes: RouteObject[] = [
           page(ROUTES.privacy, 'privacy', <PrivacyRoute />, 'nav.items.privacy'),
           page(ROUTES.users, 'users', <UsersRoute />, 'nav.items.users'),
           page(ROUTES.settings, 'settings', <SettingsRoute />, 'nav.items.settings'),
+          page(`${ROUTES.settings}/:card`, 'settings', <SettingsRoute />, ({ card }) => `command:cards.${card}.title`),
           page(ROUTES.account, 'account', <AccountRoute />, 'nav.items.account'),
           page(ROUTES.nuke, 'nuke', <NukeRoute />, 'nav.items.nuke'),
           page(ROUTES.glossary, 'glossary', <GlossaryRoute />, 'nav.items.glossary'),

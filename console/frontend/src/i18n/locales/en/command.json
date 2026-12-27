@@ -29,20 +29,12 @@
   },
   "cards": {
     "alerts": {
-      "title": "Alerts in this browser",
-      "words": "notifications push alert phone"
-    },
-    "telegram": {
-      "title": "Alerts on Telegram",
-      "words": "bot notifications chat"
-    },
-    "watch": {
-      "title": "Server down alert",
-      "words": "blackout power watch from outside"
+      "title": "Where alerts arrive",
+      "words": "bot telegram notifications push browser chat phone server down blackout power watch from outside"
     },
     "admission": {
       "title": "New devices",
-      "words": "approval approve expiry key lifetime"
+      "words": "approval approve expiry key lifetime join"
     },
     "gateway": {
       "title": "Gateways",
@@ -58,7 +50,7 @@
     },
     "policy": {
       "title": "Traffic with no rule",
-      "words": "default open closed deny lifetime list"
+      "words": "default open closed deny"
     },
     "own": {
       "title": "Devices of the same person",
@@ -69,20 +61,20 @@
       "words": "domain dns suffix addresses"
     },
     "methods": {
-      "title": "Ways to connect",
-      "words": "wireguard blocked vpn censorship amnezia"
+      "title": "Networks that block VPNs",
+      "words": "ways to connect wireguard blocked censorship amnezia vless hotel 443"
     },
     "programs": {
-      "title": "Keys for other programs",
-      "words": "api token home assistant"
+      "title": "Access for programs",
+      "words": "api token key keys other programs home assistant automation"
     },
     "order": {
       "title": "Connection order",
       "words": "connection path direct relay"
     },
     "signed": {
-      "title": "Signed list",
-      "words": "signature owner"
+      "title": "Device signature",
+      "words": "signed list signature owner"
     },
     "quantum": {
       "title": "Quantum protection",
@@ -90,11 +82,11 @@
     },
     "level": {
       "title": "Security level",
-      "words": "profile regulated"
+      "words": "profile regulated standard strict features modules active"
     },
-    "modules": {
-      "title": "Features",
-      "words": "modules active"
+    "alone": {
+      "title": "When the server is off",
+      "words": "lifetime list disconnect offline down seconds"
     }
   }
 }

@@ -6,7 +6,7 @@ import { formatDateTime } from '../../i18n/format';
 import { useAlertsLog, type LoggedAlert } from '../../services/queries/alertsLog';
 import { usePrivacy } from '../../services/queries/privacy';
 import { EmptyState, ErrorState, Hint, PageHeader, Row, RowList, Skeleton } from '../../ui';
-import { nodePath, ROUTES } from '../paths';
+import { ALERTS_WHERE_PATH, nodePath, ROUTES } from '../paths';
 import { settingsPath } from './settings/cards';
 
 type Help = 'look' | 'answer' | 'decide';
@@ -109,7 +109,7 @@ export default function AlertsRoute() {
       <PageHeader
         title={t('title')}
         actions={
-          <Link to={settingsPath('alerts')} className="text-body text-ink underline focus-visible:outline-focus">
+          <Link to={ALERTS_WHERE_PATH} className="text-body text-ink underline focus-visible:outline-focus">
             {t('where')}
           </Link>
         }

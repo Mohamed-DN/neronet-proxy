@@ -1,12 +1,7 @@
 {
-  "description": "Rules that apply to every device in your organization; devices pick up a change at their next check-in.",
+  "description": "The rules for all devices of your organization, in folders.",
   "title": "Settings",
-  "sectionPolicy": "Traffic with no rule",
-  "sectionPolicyDesc": "What happens to a connection no rule mentions. Once any rule allows something, everything else is blocked anyway.",
-  "policyOpen": "Allowed",
-  "policyDeny": "Blocked",
-  "fieldStaleness": "Life of the list (seconds)",
-  "fieldStalenessHint": "If a device cannot reach the network, it keeps using the last list for this long. After that it disconnects from all other devices.",
+  "fieldStaleness": "Stay connected for (seconds)",
   "stalenessInvalid": "Enter a number of seconds, at least 60.",
   "btnSave": "Save",
   "saving": "Saving",
@@ -51,7 +46,7 @@
     "removeFor": "Remove {{name}}",
     "addTitle": "Add a gateway",
     "node": "Device",
-    "noCandidate": "Every enrolled device is already a gateway. Enroll another device to add one.",
+    "noCandidate": "No device is free: all registered ones are gateways already.",
     "endpoint": "Public address and port",
     "endpointHint": "For example gw.example.org:51820",
     "endpointInvalid": "Write an address and a port, like gw.example.org:51820.",
@@ -68,12 +63,13 @@
     "isDefault": "New devices join through {{name}}. Make another gateway the default first, then remove it.",
     "failed": "The change was not saved.",
     "loadFailed": "The gateways could not be loaded",
-    "onlyAdmin": "Only a platform administrator or an administrator can manage gateways."
+    "onlyAdmin": "Only a platform administrator or an administrator can manage gateways.",
+    "addDevice": "Add a device"
   },
   "accessMethods": {
-    "title": "Ways to connect",
-    "body": "How phones and computers reach the network. The normal connection is always on.",
-    "wss": "Networks that block VPNs (port 443)",
+    "title": "Networks that block VPNs",
+    "body": "Other ways to connect, where the normal one does not get through. The normal one is always on.",
+    "wss": "Networks that only let the web through (port 443)",
     "wssHint": "For computers on hotel and office Wi-Fi that only let the web through. WireGuard inside a web connection.",
     "awg": "Networks that recognize VPNs (AmneziaWG)",
     "awgHint": "For networks that spot and stop VPNs. Needs a gateway with AmneziaWG running and the AmneziaWG app on the device.",
@@ -223,7 +219,7 @@
     "rotation": "New key every",
     "rotationHint": "Devices do it by themselves, each at its own time of day. Phones with a store app and gateways that serve them keep their key."
   },
-  "sections": "Settings sections",
+  "sections": "Settings by folder",
   "ending": {
     "title": "Names in the network",
     "body": "Every device and service has a name to open in place of an address. You choose how these names end.",
@@ -238,7 +234,7 @@
   "filter": {
     "title": "Site filter",
     "body": "A gateway does not open the addresses of ads, trackers and dangerous sites. NeroNet never writes down what is asked for.",
-    "noDevice": "This needs a gateway first, or a device that others reach the internet through.",
+    "noDevice": "A gateway is missing, or a device that others reach the internet through.",
     "loadFailed": "Could not read the filter",
     "modes": {
       "none": "Block nothing",
@@ -278,7 +274,7 @@
     "limits": "A browser with its own secure DNS and iCloud Private Relay ask elsewhere: the filter does not reach them."
   },
   "signed": {
-    "title": "Signed list",
+    "title": "Device signature",
     "body": "You sign on your own computer which devices belong to the network. Devices that check the list then refuse one that somebody who broke into the server adds.",
     "loadError": "The list cannot be read",
     "none": "No list",
@@ -324,11 +320,11 @@
     "out_other": "{{count}} devices cannot reach the others until you update them"
   },
   "programs": {
-    "title": "Keys for other programs",
-    "hint": "With a key another program, such as one for home automation, reads what you allow it. It enters no device and changes no setting. What is in a hidden group is told to no key.",
-    "make": "Make a key",
-    "none": "No keys",
-    "loadError": "The keys could not be loaded",
+    "title": "Access for programs",
+    "hint": "A program, such as one for home automation, reads with a key what you allow it. It enters no device and changes no setting. Hidden groups stay hidden.",
+    "make": "New access",
+    "none": "No access",
+    "loadError": "Access not loaded",
     "short": {
       "devices": "devices",
       "services": "services",
@@ -346,10 +342,10 @@
       "restore": "Ended on {{when}}, when a backup was restored"
     },
     "end": "End",
-    "endLabel": "End the key {{name}}",
-    "endTitle": "End the key {{name}}?",
-    "endBody": "The program that uses it stops at once. This cannot be undone: it will need a new key.",
-    "makeTitle": "A key for another program",
+    "endLabel": "End the access of {{name}}",
+    "endTitle": "End the access of {{name}}?",
+    "endBody": "The program no longer gets in. This cannot be undone: it will need a new access.",
+    "makeTitle": "Access for a program",
     "name": "Name of the program",
     "may": "What it may do",
     "can": {
@@ -374,11 +370,12 @@
     "copied": "I have copied it",
     "errors": {
       "invalid_name": "The name needs a letter or a digit.",
-      "name_in_use": "Another key has this name.",
-      "too_many_keys": "There are 20 keys already. End one you no longer need.",
+      "name_in_use": "Another access has this name.",
+      "too_many_keys": "There are 20 already. End one you no longer need.",
       "cannot_be_woken": "This computer can no longer be woken. Choose another.",
-      "second_factor_setup": "Set up an authenticator app for your account first, further up on this page."
-    }
+      "second_factor_setup": "Connect an authenticator app to your account first."
+    },
+    "toAccount": "My access"
   },
   "own": {
     "title": "Devices of the same person",
@@ -396,9 +393,55 @@
     "open": "All devices reach each other now, also those of different people, because what no rule names passes too.",
     "close": "Block what no rule names"
   },
-  "groups": {
-    "label": "Groups of settings",
-    "everyday": "Everyday",
-    "advanced": "Advanced"
+  "folders": {
+    "joining": {
+      "title": "Joining the network",
+      "hint": "Who may come in with a new device."
+    },
+    "ways": {
+      "title": "Connection",
+      "hint": "Which way a device takes to reach the others."
+    },
+    "sites": {
+      "title": "Sites and names",
+      "hint": "Which sites open, and what things on the network are called."
+    },
+    "people": {
+      "title": "People and programs",
+      "hint": "How people sign in, what their devices reach among themselves, and which programs read the network."
+    },
+    "server": {
+      "title": "Server",
+      "hint": "What happens when it is off, and which features it offers."
+    }
+  },
+  "state": {
+    "on": "On",
+    "off": "Off",
+    "approval": "With approval",
+    "noApproval": "Without approval",
+    "none": "None",
+    "signAgain": "To sign again",
+    "silent": "{{name}} does not answer",
+    "required": "Required",
+    "needsGateway": "Needs a gateway",
+    "unlinked": "Not connected",
+    "live_one": "{{count}} active",
+    "live_other": "{{count}} active",
+    "unsigned": "None",
+    "filter": {
+      "failed": "Lists did not arrive",
+      "silent": "Filter does not answer",
+      "refused": "Address refused"
+    },
+    "neroid": {
+      "new_key": "Keys changed",
+      "client_refused": "Secret refused"
+    }
+  },
+  "all": "All settings",
+  "alone": {
+    "title": "When the server is off",
+    "hint": "A device that cannot reach the server keeps using the last list for this long. After that it disconnects from all the others."
   }
 }

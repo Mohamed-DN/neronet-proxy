@@ -64,7 +64,7 @@ describe('what somebody has to see to, on the overview', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Alerts on the phone' });
     expect(dialog).toHaveTextContent(/Add to Home Screen/);
     expect(
-      await screen.findByRole('img', { name: `Code that opens ${window.location.origin}/settings#alerts` })
+      await screen.findByRole('img', { name: `Code that opens ${window.location.origin}/alerts/where` })
     ).toBeVisible();
     await expectNoAxeViolations(dialog);
   });
@@ -74,7 +74,7 @@ describe('what somebody has to see to, on the overview', () => {
     const { unmount } = show({ anybody_hears: true }, { server_stop: stop, server_watch: null });
     expect(await screen.findByRole('link', { name: 'Be told while it is off, too' })).toHaveAttribute(
       'href',
-      '/settings#watch'
+      '/alerts/where'
     );
     unmount();
     const { unmount: next } = show(
@@ -86,7 +86,7 @@ describe('what somebody has to see to, on the overview', () => {
     next();
     show({ anybody_hears: true }, { server_watch: { ended: true } });
     expect(await screen.findByText('No device watches the server from outside any more')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Choose a device again' })).toHaveAttribute('href', '/settings#watch');
+    expect(screen.getByRole('link', { name: 'Choose a device again' })).toHaveAttribute('href', '/alerts/where');
   });
 
   it('says from when to when the server was off, without alarm', async () => {

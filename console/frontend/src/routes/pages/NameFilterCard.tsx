@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import { formatNumber } from '../../i18n/format';
 import { ApiError } from '../../services/apiClient';
@@ -30,6 +31,7 @@ import {
   type Status
 } from '../../ui';
 import { Hint } from '../../ui/Hint';
+import { settingsPath } from './settings/cards';
 
 const MODES: FilterMode[] = ['none', 'lists', 'own'];
 const LOOKS: Record<string, Status> = { on: 'ok', loading: 'unknown', refused: 'critical' };
@@ -234,6 +236,7 @@ function Lists({ data, mayChange }: { data: NameFilterData; mayChange: boolean }
 /** Names of trackers and dangerous sites that the gateways and the exits do not answer, or the filter the home has already. */
 export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGateway>[0] }) {
   const { t } = useTranslation('settings');
+  const navigate = useNavigate();
   const filter = useNameFilter();
   const mayChange = canChooseGateway(user);
 
@@ -254,7 +257,12 @@ export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGate
       ) : !filter.data ? (
         <ErrorState title={t('filter.loadFailed')} error={filter.error} onRetry={() => void filter.refetch()} />
       ) : filter.data.devices.length === 0 ? (
-        <p className="text-caption text-subtle">{t('filter.noDevice')}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="mr-auto text-body text-content">{t('filter.noDevice')}</p>
+          <Button variant="primary" onClick={() => void navigate(settingsPath('gateway'))}>
+            {t('gateway.addTitle')}
+          </Button>
+        </div>
       ) : (
         <div className="space-y-4">
           <ul className="divide-y divide-border">

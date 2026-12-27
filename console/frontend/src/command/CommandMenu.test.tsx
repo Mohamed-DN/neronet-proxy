@@ -10,7 +10,7 @@ import type { MeshNode } from '../services/types';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import type { ThemeName } from '../ui/tokens';
 import en from '../i18n/locales/en/command.json';
-import { SETTINGS_CARDS } from '../routes/pages/settings/cards';
+import { FINDABLE } from '../routes/pages/settings/cards';
 import CommandMenu from './CommandMenu';
 
 const auth = vi.hoisted(() => ({ user: null as unknown }));
@@ -186,15 +186,15 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
     await user.keyboard(CTRL_K);
     await user.type(await screen.findByRole('combobox'), 'adblock');
     await user.click(await screen.findByRole('option', { name: en.cards.filter.title }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/settings#filter');
+    expect(screen.getByTestId('where')).toHaveTextContent('/settings/filter');
   });
 
   it('knows every card, and offers none to a role without the page or the card', async () => {
     const user = userEvent.setup();
-    expect(Object.keys(en.cards).sort()).toEqual([...SETTINGS_CARDS].sort());
+    expect(Object.keys(en.cards).sort()).toEqual(FINDABLE.map(([id]) => id).sort());
     const { unmount } = renderMenu();
     await user.keyboard(CTRL_K);
-    await user.type(await screen.findByRole('combobox'), 'blackout');
+    await user.type(await screen.findByRole('combobox'), 'oidc');
     expect(await screen.findByRole('status')).toHaveTextContent('Nothing found');
     unmount();
     renderMenu({ role: AUDITOR });

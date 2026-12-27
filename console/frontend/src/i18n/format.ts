@@ -165,7 +165,11 @@ export function formatBitsPerSecond(locale: string, value: number | null | undef
 }
 
 /** Seconds as a duration an operator can read at a glance. */
-export function formatDuration(locale: string, seconds: number | null | undefined): string | null {
+export function formatDuration(
+  locale: string,
+  seconds: number | null | undefined,
+  unitDisplay: 'narrow' | 'long' = 'narrow'
+): string | null {
   if (missing(seconds)) return null;
   const total = Math.floor(Math.abs(seconds));
   const days = Math.floor(total / 86400);
@@ -173,7 +177,7 @@ export function formatDuration(locale: string, seconds: number | null | undefine
   const minutes = Math.floor((total % 3600) / 60);
   const parts: string[] = [];
   const unit = (value: number, name: Intl.NumberFormatOptions['unit']) =>
-    numberFormat(locale, { style: 'unit', unit: name, unitDisplay: 'narrow' }).format(value);
+    numberFormat(locale, { style: 'unit', unit: name, unitDisplay }).format(value);
   if (days) parts.push(unit(days, 'day'));
   if (hours) parts.push(unit(hours, 'hour'));
   if (minutes || parts.length === 0) parts.push(unit(minutes, 'minute'));

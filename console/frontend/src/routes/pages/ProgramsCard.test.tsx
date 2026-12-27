@@ -63,14 +63,14 @@ describe('ProgramsCard', () => {
     expect(await screen.findByText(/devices, wakes NAS · until .*\d{1,2}.* · last used on/)).toBeInTheDocument();
     expect(screen.getByText(/who made it no longer runs the network/)).toBeInTheDocument();
     expect(screen.getByText(/when a backup was restored/)).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /^End the key/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^End the access of/ })).toHaveLength(1);
     await expectNoAxeViolations(container);
   });
 
   it('is only for who runs the network', () => {
     const fetch = answer();
     show({ role: 'user', org_role: 'member' } as Partial<ConsoleUser>);
-    expect(screen.queryByText('Keys for other programs')).toBeNull();
+    expect(screen.queryByText('Access for programs')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -78,9 +78,9 @@ describe('ProgramsCard', () => {
     const user = userEvent.setup();
     const fetch = answer({ keys: [], services: [{ id: 's1', name: 'NAS', wake: 'off' }] });
     show();
-    await user.click(await screen.findByRole('button', { name: 'Make a key' }));
+    await user.click(await screen.findByRole('button', { name: 'New access' }));
     const dialog = await screen.findByRole('dialog');
-    const make = within(dialog).getByRole('button', { name: 'Make a key' });
+    const make = within(dialog).getByRole('button', { name: 'New access' });
     for (const box of within(dialog).getAllByRole('checkbox')) expect(box).not.toBeChecked();
     expect(within(dialog).queryByRole('checkbox', { name: 'Wake a computer' })).toBeNull();
     await user.type(within(dialog).getByLabelText(/Name of the program/), 'Dashboard');
@@ -110,9 +110,9 @@ describe('ProgramsCard', () => {
       post: { status: 400, body: { error: 'no', code: 'second_factor_invalid' } }
     });
     show({ totp_enabled: true });
-    await user.click(await screen.findByRole('button', { name: 'Make a key' }));
+    await user.click(await screen.findByRole('button', { name: 'New access' }));
     const dialog = await screen.findByRole('dialog');
-    const make = within(dialog).getByRole('button', { name: 'Make a key' });
+    const make = within(dialog).getByRole('button', { name: 'New access' });
     await user.type(within(dialog).getByLabelText(/Name of the program/), 'Panel');
     await user.click(await within(dialog).findByRole('checkbox', { name: 'Wake a computer' }));
     expect(make).toBeDisabled();
@@ -132,8 +132,8 @@ describe('ProgramsCard', () => {
     const user = userEvent.setup();
     const fetch = answer();
     show();
-    await user.click(await screen.findByRole('button', { name: 'End the key Home automation' }));
-    expect(await screen.findByText(/stops at once/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'End the access of Home automation' }));
+    expect(await screen.findByText(/no longer gets in/)).toBeInTheDocument();
     expect(sent(fetch, 'DELETE')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'End' }));
     await waitFor(() => expect(sent(fetch, 'DELETE')[0]?.[0]).toMatch(/\/connect-keys\/cnk-1$/));

@@ -1,11 +1,13 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import { useMakeConnectKey, type Ability } from '../../../services/queries/connectKeys';
 import { useServices } from '../../../services/queries/services';
 import { Button, Checkbox, CodeText, Dialog, FormField, Input, OwnPasswordField, Select } from '../../../ui';
+import { ROUTES } from '../../paths';
 
 const DAYS = [30, 90, 180, 365];
 const REFUSALS = ['invalid_name', 'name_in_use', 'too_many_keys', 'cannot_be_woken', 'second_factor_setup'] as const;
@@ -133,7 +135,12 @@ export function ProgramKeyDialog({ codes, onClose }: { codes: boolean; onClose: 
         )}
         {make.isError && !aboutPassword && !aboutCode && (
           <p role="alert" className="text-body text-danger">
-            {refusal ? t(`programs.errors.${refusal}`) : because(t('failed'), make.error)}
+            {refusal ? t(`programs.errors.${refusal}`) : because(t('failed'), make.error)}{' '}
+            {refusal === 'second_factor_setup' && (
+              <Link to={ROUTES.account} className="underline underline-offset-4 focus-visible:outline-focus">
+                {t('programs.toAccount')}
+              </Link>
+            )}
           </p>
         )}
       </form>

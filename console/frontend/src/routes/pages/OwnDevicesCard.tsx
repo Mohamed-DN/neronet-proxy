@@ -38,6 +38,12 @@ interface View {
 
 const KEY = [...queryKeys.acl, 'own-devices'] as const;
 
+export const useOwnDevices = () =>
+  useQuery({
+    queryKey: KEY,
+    queryFn: ({ signal }): Promise<View> => apiGet('/acl/own-devices', { signal })
+  });
+
 function Choices({ view, open }: { view: View; open: boolean }) {
   const { t } = useTranslation('settings');
   const client = useQueryClient();
@@ -130,10 +136,7 @@ function Choices({ view, open }: { view: View; open: boolean }) {
 /** Whether the devices of one person reach each other without a rule for each (ADR 0088). */
 export function OwnDevicesCard({ organization }: { organization: Organization }) {
   const { t } = useTranslation('settings');
-  const view = useQuery({
-    queryKey: KEY,
-    queryFn: ({ signal }): Promise<View> => apiGet('/acl/own-devices', { signal })
-  });
+  const view = useOwnDevices();
   return (
     <Card>
       <CardHeader as="h2" title={t('own.title')} hint={t('own.hint')} />

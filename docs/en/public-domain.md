@@ -83,7 +83,7 @@ Use Let's Encrypt's **staging** directory first; once the test certificate arriv
 
 ## Choosing the gateway for phones and computers
 
-In the console, as an administrator: **Settings → Gateway for phones and computers**, pick the node
+In the console, as an administrator: **Settings > Gateways**, pick the node
 and enter the public address, for example `gw.vpn.example.org:51820`. From then on the `/me`
 portal makes profiles with that address, to open in the WireGuard app (on iPhone, the official app
 from the App Store).
