@@ -315,7 +315,8 @@
       "done": "Vecchio collegamento di {{name}} tolto.",
       "left": "Il vecchio collegamento di {{name}} non è stato tolto.",
       "retry": "Riprova a toglierlo"
-    }
+    },
+    "openSettings": "Apri Impostazioni"
   },
   "homeScreen": {
     "title": "Schermata Home",

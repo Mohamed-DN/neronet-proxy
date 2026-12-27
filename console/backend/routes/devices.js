@@ -450,6 +450,8 @@ router.get('/profile/methods', async (req, res, next) => {
     return res.json({
       default: order[0] || 'wireguard',
       order_origin: origin,
+      // Without one no phone can be added: the page says so before the form, not after it.
+      gateway: Boolean(gateway),
       methods: order.map((id) => ({ id, label: AccessMethodService.LABELS[id] }))
     });
   } catch (err) {

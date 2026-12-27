@@ -70,12 +70,14 @@ interface Api {
   exits: unknown;
   nodes: unknown[];
   manifest: unknown;
+  gateway: boolean;
   methods: unknown[] | null;
 }
 
 const api: Api = {
   registerStatus: 201,
   registerBody: DEVICE,
+  gateway: true,
   exits: NO_EXITS,
   nodes: [],
   manifest: null,
@@ -86,14 +88,22 @@ const api: Api = {
 function stubApi(overrides: Partial<Api> = {}) {
   Object.assign(
     api,
-    { registerStatus: 201, registerBody: DEVICE, exits: NO_EXITS, nodes: [], manifest: null, methods: null },
+    {
+      registerStatus: 201,
+      registerBody: DEVICE,
+      exits: NO_EXITS,
+      nodes: [],
+      manifest: null,
+      methods: null,
+      gateway: true
+    },
     overrides
   );
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (/\/devices\/exits$/.test(url)) return json(200, api.exits);
     if (/\/devices\/profile\/methods$/.test(url) && api.methods)
-      return json(200, { default: 'wireguard', methods: api.methods });
+      return json(200, { default: 'wireguard', methods: api.methods, gateway: api.gateway });
     if (/\/devices\/profile$/.test(url) && init?.method === 'POST') return json(api.registerStatus, api.registerBody);
     if (/\/nodes$/.test(url)) return json(200, { nodes: api.nodes });
     if (url.endsWith('/downloads/manifest.json') && api.manifest) return json(200, api.manifest);
@@ -301,6 +311,15 @@ describe('AddDeviceRoute, the access', () => {
     expect(screen.getByText('Scan with the WireGuard app on your phone.')).toBeInTheDocument();
     expect(screen.getByText(/choose "Create from QR code"/)).toBeInTheDocument();
     expect(screen.getByText(/confirm when iPhone asks/)).toBeInTheDocument();
+  });
+
+  it('says before the form that no gateway serves phones yet, instead of after it', async () => {
+    stubApi({ methods: [{ id: 'wireguard' }], gateway: false });
+    renderAdd();
+    expect(await screen.findByText(/Phones and computers cannot be added yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
+    // A member cannot choose one, so there is no button to where it is chosen.
+    expect(screen.queryByRole('link', { name: 'Open Settings' })).toBeNull();
   });
 
   it('adding a computer from a phone gives a file to carry over, since a computer app cannot scan a screen', async () => {

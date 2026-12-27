@@ -16,8 +16,16 @@ import {
 } from '../devices/wgConfig';
 import { ApiError } from '../services/apiClient';
 import { because } from '../services/because';
-import { takeNames, useProfileExits, useProfileMethods, useRegisterProfileDevice } from '../services/queries/devices';
+import {
+  takeNames,
+  useNoGateway,
+  useProfileExits,
+  useProfileMethods,
+  useRegisterProfileDevice
+} from '../services/queries/devices';
 import { useDeleteOwnDevice } from '../services/queries/nodes';
+import { canChooseGateway } from '../services/roles';
+import { ROUTES } from '../routes/paths';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { FormField } from '../ui/FormField';
@@ -106,6 +114,7 @@ export default function AddDeviceRoute() {
   // ADR 0036: the choice is shown only when the server offers more than one way. A server
   // that does not know the question (an older one) or fails to answer it means plain WireGuard.
   const methodsQuery = useProfileMethods();
+  const noGateway = useNoGateway();
 
   const detected = useMemo(() => detectPlatform(), []);
   const [platform, setPlatform] = useState<Platform | null>(detected);
@@ -267,6 +276,21 @@ export default function AddDeviceRoute() {
           </div>
         )}
         <AddResult result={result} />
+      </>
+    );
+  }
+
+  // Said before the form is filled, and not after.
+  if (noGateway) {
+    return (
+      <>
+        <PageHeader title={t('add.title')} className="mb-7" />
+        <p className="text-body text-content">{t('add.error.noGateway')}</p>
+        {canChooseGateway(user) && (
+          <Link to={`${ROUTES.settings}#gateway`} className={cn(SECONDARY_LARGE, 'mt-4')}>
+            {t('add.openSettings')}
+          </Link>
+        )}
       </>
     );
   }

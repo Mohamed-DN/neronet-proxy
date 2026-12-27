@@ -315,7 +315,8 @@
       "done": "Old connection of {{name}} removed.",
       "left": "The old connection of {{name}} was not removed.",
       "retry": "Try removing it again"
-    }
+    },
+    "openSettings": "Open Settings"
   },
   "homeScreen": {
     "title": "Home Screen",
