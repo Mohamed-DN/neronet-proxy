@@ -601,6 +601,25 @@ const connectWakeLimiter = rateLimit({
   keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
 });
 
+// What a program tells goes to people's phones (ADR 0102): so much for a key, and for all keys of one bot.
+const connectTellLimiter = rateLimit({
+  name: 'connect-tell',
+  limit: 30,
+  windowMs: 60 * 60_000,
+  failClosed: true,
+  message: 'too many messages with this key',
+  keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
+});
+
+const connectBotLimiter = rateLimit({
+  name: 'connect-tell-bot',
+  limit: 120,
+  windowMs: 60 * 60_000,
+  failClosed: true,
+  message: 'too many messages for this bot',
+  keyFn: (req) => (req.connectKey?.tell_bot_id ? `bot:${req.connectKey.tell_bot_id}` : null)
+});
+
 /**
  * Mounts the limiters for the node control API on an Express app.
  *
@@ -648,6 +667,8 @@ module.exports = {
   connectAddressLimiter,
   connectKeyLimiter,
   connectWakeLimiter,
+  connectTellLimiter,
+  connectBotLimiter,
   dmsUnlockLimiter,
   ownPasswordLimiter,
   ownerCheckInLimiter,

@@ -10,20 +10,54 @@ const EnrollmentService = require('./EnrollmentService');
 const MfaSessionService = require('./MfaSessionService');
 const Telegram = require('./Telegram');
 const logger = require('../utils/logger');
-const { logAuditEvent, recordAuditEvent } = require('../utils/audit');
+const { forwardAuditEvent, logAuditEvent, recordAuditEvent } = require('../utils/audit');
 const { shown } = require('../utils/products');
 
 /**
- * The two bots: of the server, and the one that is for the watch alone (ADR 0087). Two, because the watch has to hold the token of
- * its own. The tokens are sealed for ids that no organisation has.
+ * The places of a bot: of the server, and the one that is for the watch alone (ADR 0087), because the watch has to hold the token of
+ * its own. A place is one row, found by `row` in `table`, and its links by `links` and `link`. The tokens are sealed for ids that no
+ * organisation has. A bot that is made in Telegram is asked for in `making`, and counts while `stands` holds.
  */
-const SERVER = { table: 'telegram_bot', sealedFor: 'server:telegram', forWatch: false };
-const WATCH = { table: 'watch_bot', sealedFor: 'server:telegram-watch', forWatch: true };
+const SERVER = {
+  table: 'telegram_bot',
+  row: ['only_row', true],
+  links: 'telegram_links',
+  link: ['for_watch', false],
+  sealedFor: 'server:telegram',
+  forWatch: false
+};
+const WATCH = {
+  table: 'watch_bot',
+  row: ['only_row', true],
+  links: 'telegram_links',
+  link: ['for_watch', true],
+  sealedFor: 'server:telegram-watch',
+  forWatch: true,
+  making: 'telegram_making',
+  stands: 'watch_chosen_at = (SELECT chosen_at FROM server_watch)'
+};
+/** One of the bots of an organisation for other programs (ADR 0102): any number of places more. */
+const programs = (id, organizationId) => ({
+  id,
+  organizationId,
+  table: 'bots',
+  row: ['id', id],
+  links: 'bot_links',
+  link: ['bot', id],
+  sealedFor: `server:telegram-bot:${id}`,
+  forWatch: false,
+  making: 'bot_making',
+  stands: 'organization_id = $3'
+});
+/** The next one. It is nowhere until it is put there with a name. */
+const oneMore = (organizationId) => programs(`bot-${crypto.randomUUID()}`, organizationId);
+const MOST_BOTS = 20;
+const MAKINGS = ['telegram_making', 'bot_making'];
 const LINK_MINUTES = 10;
 /** How many times in a row it reads on, when more was written than it takes at once. */
 const MOST_READS = 3;
 /** What Telegram is asked for. Only the bot of the server can make another one (ADR 0100). */
-const HEARS = { false: ['message', 'managed_bot'], true: ['message'] };
+const hears = (of) => (of === SERVER ? ['message', 'managed_bot'] : ['message']);
 const USERNAME = /^\w{5,64}$/;
 const START = /^\/start ([A-Za-z0-9_-]{22})$/;
 const COME_BACK = {
@@ -46,7 +80,7 @@ const hashOf = (code) => crypto.createHash('sha256').update(code).digest('hex');
 
 async function row(of = SERVER) {
   if (!isPostgres()) return null;
-  return (await getPgPool().query(`SELECT * FROM ${of.table}`)).rows[0] ?? null;
+  return (await getPgPool().query(`SELECT * FROM ${of.table} WHERE ${of.row[0]} = $1`, [of.row[1]])).rows[0] ?? null;
 }
 
 /** The token, open. Sealed with a retiring key of the server, it is sealed again with the new. */
@@ -87,7 +121,16 @@ async function whose(token) {
   return { id: String(id), username, token };
 }
 
-const sameBot = () => refuse(409, 'telegram_same_bot', 'the server and the watch need a bot each');
+/** One bot is in one place: whoever steals the watch would have the bot that everything is told with. */
+async function mustBeNowhereElse(db, botId, of) {
+  const { rowCount } = await db.query(
+    `SELECT 1 FROM telegram_bot WHERE bot_id = $1 AND $2 <> 'telegram_bot'
+      UNION ALL SELECT 1 FROM watch_bot WHERE bot_id = $1 AND $2 <> 'watch_bot'
+      UNION ALL SELECT 1 FROM bots WHERE bot_id = $1 AND id IS DISTINCT FROM $3`,
+    [botId, of.table, of.id ?? null]
+  );
+  if (rowCount > 0) throw refuse(409, 'telegram_same_bot', 'this bot is in use here already');
+}
 
 async function mustRunIt(client, actor) {
   const { rows } = await client.query('SELECT role, status FROM users WHERE id = $1 FOR UPDATE', [actor.id]);
@@ -115,13 +158,33 @@ async function writingWatch(db) {
 /** Puts a bot in its place. */
 async function place(client, { id, username, token, name = null }, organizationId, actor, ipAddress, of) {
   // In the order in which choosing a watch takes them.
-  await client.query('LOCK TABLE server_watch, telegram_bot, watch_bot IN SHARE ROW EXCLUSIVE MODE');
-  // Whoever steals the watch would have the bot that everything is told with.
-  const { rowCount: same } = await client.query(
-    `SELECT 1 FROM ${(of.forWatch ? SERVER : WATCH).table} WHERE bot_id = $1`,
-    [id]
-  );
-  if (same > 0) throw sameBot();
+  await client.query('LOCK TABLE server_watch, telegram_bot, watch_bot, bots IN SHARE ROW EXCLUSIVE MODE');
+  await mustBeNowhereElse(client, id, of);
+  const sealed = CryptoShreddingService.wrapDEK(Buffer.from(token), of.sealedFor);
+  if (of.id) {
+    await placeForPrograms(client, { id, username, sealed, name }, of);
+  } else {
+    await placeAlone(client, { id, username, sealed, name }, of);
+  }
+  await recordAuditEvent(client, {
+    eventType: 'TELEGRAM_BOT_SET',
+    organizationId,
+    severity: 'warning',
+    actorUserId: actor.id,
+    actorUsername: actor.username,
+    targetId: username,
+    targetType: 'bot',
+    message: of.id
+      ? `Other programs can write to Telegram with the bot @${username}`
+      : of.forWatch
+        ? `The device that watches the server can write to Telegram with the bot @${username}`
+        : `Alerts can go to Telegram with the bot @${username}`,
+    ipAddress
+  });
+}
+
+/** The bot of the server or of the watch, in the place of the one that was there. */
+async function placeAlone(client, { id, username, sealed, name }, of) {
   const chosen = of.forWatch ? await writingWatch(client) : null;
   const { rows: before } = await client.query(`DELETE FROM ${of.table} RETURNING bot_id, name`);
   const again = before[0]?.bot_id === id;
@@ -132,7 +195,6 @@ async function place(client, { id, username, token, name = null }, organizationI
   } else if (before[0] && !again) {
     await client.query("DELETE FROM alert_browsers WHERE way = 'telegram'");
   }
-  const sealed = CryptoShreddingService.wrapDEK(Buffer.from(token), of.sealedFor);
   await client.query(`INSERT INTO ${of.table} (bot_id, username, token, name) VALUES ($1, $2, $3, $4)`, [
     id,
     username,
@@ -140,19 +202,6 @@ async function place(client, { id, username, token, name = null }, organizationI
     name ?? (again ? before[0].name : null)
   ]);
   if (of.forWatch) await client.query('UPDATE watch_bot SET watch_chosen_at = $1', [chosen]);
-  await recordAuditEvent(client, {
-    eventType: 'TELEGRAM_BOT_SET',
-    organizationId,
-    severity: 'warning',
-    actorUserId: actor.id,
-    actorUsername: actor.username,
-    targetId: username,
-    targetType: 'bot',
-    message: of.forWatch
-      ? `The device that watches the server can write to Telegram with the bot @${username}`
-      : `Alerts can go to Telegram with the bot @${username}`,
-    ipAddress
-  });
 }
 
 /** Another bot stands in the place: it goes, with every chat linked to it, only after a yes. */
@@ -165,36 +214,74 @@ async function askBeforeOther(bot, of) {
   }
 }
 
-/** Gives a bot to the server or the watch, or the same one its new token. The caller's own password was checked before. */
-async function set(token, organizationId, actor, { proof, replace = false, ipAddress }, of = SERVER) {
+const tooMany = () => refuse(409, 'too_many_bots', `at most ${MOST_BOTS} bots in an organisation`);
+
+/** With a name it is one more bot, without one another token for a bot that is there: its keys stay. */
+async function placeForPrograms(client, { id, username, sealed, name }, of) {
+  if (name) {
+    if ((await countFor(client, of.organizationId)) >= MOST_BOTS) throw tooMany();
+    await client.query(
+      `INSERT INTO bots (id, organization_id, kind, bot_id, username, token, name) VALUES ($1, $2, 'programs', $3, $4, $5, $6)`,
+      [of.id, of.organizationId, id, username, sealed, name]
+    );
+    return;
+  }
+  const { rows } = await client.query(
+    `UPDATE bots b SET bot_id = $3, username = $4, token = $5, refused_at = NULL, reading_until = NULL, next_update = 0
+       FROM (SELECT id, bot_id FROM bots WHERE id = $1 AND organization_id = $2 FOR UPDATE) old
+      WHERE b.id = old.id RETURNING old.bot_id`,
+    [of.id, of.organizationId, id, username, sealed]
+  );
+  if (!rows[0]) throw refuse(404, 'no_telegram_bot', 'there is no bot');
+  await client.query('DELETE FROM bot_links WHERE bot = $1', [of.id]);
+  // Another bot cannot write into the chats of the first. For the same one, what waited for a token that works goes out now.
+  if (rows[0].bot_id !== id) await client.query('DELETE FROM bot_chats WHERE bot = $1', [of.id]);
+  else await client.query('UPDATE bot_queue SET next_at = NOW(), tries = 0 WHERE bot = $1', [of.id]);
+}
+
+const countFor = async (db, organizationId) =>
+  (await db.query('SELECT COUNT(*)::int AS n FROM bots WHERE organization_id = $1', [organizationId])).rows[0].n;
+
+/** Puts a bot in a place, or gives the same one its new token. The caller's own password was checked before. `name` with one more. */
+async function set(token, organizationId, actor, { proof, replace = false, name, ipAddress }, of = SERVER) {
   const bot = await whose(token);
   // Before the question: no yes makes this right.
-  if ((await row(of.forWatch ? SERVER : WATCH))?.bot_id === bot.id) throw sameBot();
+  await mustBeNowhereElse(getPgPool(), bot.id, of);
   if (!replace) await askBeforeOther(bot, of);
   const prepared = await MfaSessionService.prepareFreshProof(actor.id);
   await EnrollmentService.transaction(async (client) => {
     await mustRunIt(client, actor);
     await spendProof(client, actor, prepared, proof);
-    await place(client, bot, organizationId, actor, ipAddress, of);
+    await place(client, { ...bot, name }, organizationId, actor, ipAddress, of);
   });
 }
 
 /** Another name for it, here and above its chats. Answers whether Telegram took the name too. */
 async function rename(name, organizationId, actor, ipAddress, of = SERVER) {
-  const { rows } = await getPgPool().query(`UPDATE ${of.table} SET name = $1 RETURNING username, token`, [name]);
-  if (!rows[0]) throw refuse(404, 'no_telegram_bot', 'there is no bot');
-  await logAuditEvent({
-    eventType: 'TELEGRAM_BOT_NAMED',
-    organizationId,
-    severity: 'info',
-    actorUserId: actor.id,
-    actorUsername: actor.username,
-    targetId: rows[0].username,
-    targetType: 'bot',
-    message: `The bot @${rows[0].username} is called ${name}`,
-    ipAddress
+  const { bot, audit } = await EnrollmentService.transaction(async (client) => {
+    await mustRunIt(client, actor);
+    const { rows } = await client.query(
+      `UPDATE ${of.table} SET name = $1 WHERE ${of.row[0]} = $2 RETURNING username, token`,
+      [name, of.row[1]]
+    );
+    if (!rows[0]) throw refuse(404, 'no_telegram_bot', 'there is no bot');
+    return {
+      bot: rows[0],
+      audit: await recordAuditEvent(client, {
+        eventType: 'TELEGRAM_BOT_NAMED',
+        organizationId,
+        severity: 'info',
+        actorUserId: actor.id,
+        actorUsername: actor.username,
+        targetId: rows[0].username,
+        targetType: 'bot',
+        message: `The bot @${rows[0].username} is called ${name}`,
+        ipAddress
+      })
+    };
   });
-  return Boolean((await Telegram.call(await openToken(rows[0].token, of), 'setMyName', { name }, fetch)).result);
+  forwardAuditEvent(audit);
+  return Boolean((await Telegram.call(await openToken(bot.token, of), 'setMyName', { name }, fetch)).result);
 }
 
 /** The number of somebody at Telegram, known from the chat that they linked with the server: a private chat has the number of the person. */
@@ -219,14 +306,15 @@ function usernameFor(name) {
 }
 
 /**
- * Begins to make the bot of the watch from the bot of the server: the address that opens the form in Telegram. Counts only
- * for the Telegram account that the caller linked with the server, for ten minutes, and for the device that watches now.
+ * Begins to make a bot from the bot of the server: the address that opens the form in Telegram. Counts only for the Telegram
+ * account that the caller linked with the server, for ten minutes, and for the device that watches now or the organisation.
  */
-async function startMaking(name, actor, { proof }) {
+async function startMaking(name, actor, { proof }, of = WATCH) {
   const bot = await row();
   if (!bot) throw refuse(404, 'no_telegram_bot', 'there is no bot');
   if (!(await numberOf(actor.id))) throw refuse(409, 'telegram_link_first', 'your own Telegram is not linked yet');
-  const chosen = await writingWatch(getPgPool());
+  if (of.id && (await countFor(getPgPool(), of.organizationId)) >= MOST_BOTS) throw tooMany();
+  const bound = of.id ? ['organization_id', of.organizationId] : ['watch_chosen_at', await writingWatch(getPgPool())];
   const { result, refused } = await Telegram.call(await openToken(bot.token), 'getMe', {}, fetch);
   if (refused === 401) throw refuse(400, 'telegram_token_refused', 'Telegram does not know the token of the bot');
   if (!result) throw refuse(502, 'telegram_no_answer', 'Telegram does not answer this server');
@@ -239,11 +327,14 @@ async function startMaking(name, actor, { proof }) {
   await EnrollmentService.transaction(async (client) => {
     await mustRunIt(client, actor);
     await spendProof(client, actor, prepared, proof);
-    await client.query('DELETE FROM telegram_making WHERE user_id = $1 OR expires_at < NOW()', [actor.id]);
+    // One at a time for a person, or nobody could say which of the two a new bot is for.
+    for (const table of MAKINGS) {
+      await client.query(`DELETE FROM ${table} WHERE user_id = $1 OR expires_at < NOW()`, [actor.id]);
+    }
     await client.query(
-      `INSERT INTO telegram_making (user_id, name, maker_id, watch_chosen_at, expires_at)
+      `INSERT INTO ${of.making} (user_id, name, maker_id, ${bound[0]}, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + INTERVAL '${LINK_MINUTES} minutes')`,
-      [actor.id, name, bot.bot_id, chosen]
+      [actor.id, name, bot.bot_id, bound[1]]
     );
   });
   return { url: `https://t.me/newbot/${bot.username}/${usernameFor(name)}?name=${encodeURIComponent(name)}` };
@@ -256,29 +347,33 @@ async function startMaking(name, actor, { proof }) {
 async function wasMade(maker, { user, bot } = {}) {
   if (!Number.isSafeInteger(user?.id) || !Number.isSafeInteger(bot?.id) || !USERNAME.test(bot.username)) return;
   const { rows } = await getPgPool().query(
-    'SELECT user_id FROM telegram_making WHERE maker_id = $1 AND bot_id IS NULL AND expires_at > NOW()',
+    MAKINGS.map(
+      (table) =>
+        `SELECT user_id, '${table}' AS making FROM ${table} WHERE maker_id = $1 AND bot_id IS NULL AND expires_at > NOW()`
+    ).join(' UNION ALL '),
     [maker.bot_id]
   );
-  for (const { user_id: userId } of rows) {
+  for (const { user_id: userId, making: table } of rows) {
     if ((await numberOf(userId)) !== user.id) continue;
-    await getPgPool().query(
-      'UPDATE telegram_making SET bot_id = $1, username = $2 WHERE user_id = $3 AND bot_id IS NULL',
-      [bot.id, bot.username, userId]
-    );
+    await getPgPool().query(`UPDATE ${table} SET bot_id = $1, username = $2 WHERE user_id = $3 AND bot_id IS NULL`, [
+      bot.id,
+      bot.username,
+      userId
+    ]);
     return;
   }
 }
 
-async function openMaking(userId) {
-  const { rows } = await getPgPool().query('SELECT * FROM telegram_making WHERE user_id = $1 AND expires_at > NOW()', [
+async function openMaking(userId, of) {
+  const { rows } = await getPgPool().query(`SELECT * FROM ${of.making} WHERE user_id = $1 AND expires_at > NOW()`, [
     userId
   ]);
   return rows[0];
 }
 
 /** How far the new bot is: { state: 'none' | 'waiting' | 'came', username, trouble }. Asking is what makes the bot of the server listen. */
-async function making(userId) {
-  let mine = await openMaking(userId);
+async function making(userId, of = WATCH) {
+  let mine = await openMaking(userId, of);
   let trouble = null;
   if (mine && !mine.bot_id) {
     try {
@@ -287,7 +382,7 @@ async function making(userId) {
       logger.warn(`[TELEGRAM] what was written to the bot cannot be read: ${err.message}`);
       trouble = 'telegram_no_answer';
     }
-    mine = await openMaking(userId);
+    mine = await openMaking(userId, of);
   }
   if (!mine) return { state: 'none' };
   if (!mine.bot_id) return { state: 'waiting', ...(trouble && { trouble }) };
@@ -295,8 +390,8 @@ async function making(userId) {
 }
 
 /** The caller says that it is the one: fetches its token from Telegram and puts the bot in its place. No page ever sees the token. */
-async function takeMade(organizationId, actor, ipAddress, replace = false) {
-  const mine = await openMaking(actor.id);
+async function takeMade(organizationId, actor, ipAddress, replace = false, of = WATCH) {
+  const mine = await openMaking(actor.id, of);
   const maker = await row();
   if (!mine?.bot_id || maker?.bot_id !== mine.maker_id) {
     throw refuse(409, 'telegram_making_over', 'no bot was made, or it is too late');
@@ -310,25 +405,24 @@ async function takeMade(organizationId, actor, ipAddress, replace = false) {
   if (typeof result !== 'string') throw refuse(502, 'telegram_no_answer', 'Telegram does not give the token');
   const bot = await whose(result);
   if (bot.id !== mine.bot_id) throw refuse(502, 'telegram_no_answer', 'Telegram gave the token of another bot');
-  if (!replace) await askBeforeOther(bot, WATCH);
+  if (!replace) await askBeforeOther(bot, of);
   await EnrollmentService.transaction(async (client) => {
     await mustRunIt(client, actor);
     const { rowCount } = await client.query(
-      `DELETE FROM telegram_making WHERE user_id = $1 AND bot_id = $2 AND expires_at > NOW()
-          AND watch_chosen_at = (SELECT chosen_at FROM server_watch)`,
-      [actor.id, mine.bot_id]
+      `DELETE FROM ${of.making} WHERE user_id = $1 AND bot_id = $2 AND expires_at > NOW() AND ${of.stands}`,
+      [actor.id, mine.bot_id, ...(of.id ? [organizationId] : [])]
     );
-    if (rowCount === 0) throw refuse(409, 'telegram_making_over', 'another device watches now, or it is too late');
-    await place(client, { ...bot, name: mine.name }, organizationId, actor, ipAddress, WATCH);
+    if (rowCount === 0) throw refuse(409, 'telegram_making_over', 'it was asked for something else, or it is too late');
+    await place(client, { ...bot, name: mine.name }, organizationId, actor, ipAddress, of);
   });
 }
 
-const dropMaking = (userId) => getPgPool().query('DELETE FROM telegram_making WHERE user_id = $1', [userId]);
+const dropMaking = (userId, of = WATCH) => getPgPool().query(`DELETE FROM ${of.making} WHERE user_id = $1`, [userId]);
 
-/** Forgets the bot and every chat linked with it. */
+/** Forgets the bot of the server or the watch and every chat linked with it. */
 async function remove(organizationId, actor, ipAddress, of = SERVER) {
   const username = await EnrollmentService.transaction(async (client) => {
-    await client.query('DELETE FROM telegram_making');
+    for (const table of MAKINGS) await client.query(`DELETE FROM ${table}`);
     const { rows } = await client.query(`DELETE FROM ${of.table} RETURNING username`);
     await client.query('DELETE FROM telegram_links WHERE for_watch = $1', [of.forWatch]);
     await client.query(of.forWatch ? 'DELETE FROM watch_chats' : "DELETE FROM alert_browsers WHERE way = 'telegram'");
@@ -355,13 +449,13 @@ async function startLink(userId, organizationId, { language, timeZone }, of = SE
   const bot = await row(of);
   if (!bot) throw refuse(404, 'no_telegram_bot', 'there is no bot');
   const code = crypto.randomBytes(16).toString('base64url');
-  await getPgPool().query('DELETE FROM telegram_links WHERE expires_at < NOW()');
+  await getPgPool().query(`DELETE FROM ${of.links} WHERE expires_at < NOW()`);
   await getPgPool().query(
-    `INSERT INTO telegram_links (user_id, organization_id, code_hash, language, time_zone, for_watch, expires_at)
+    `INSERT INTO ${of.links} (user_id, organization_id, code_hash, language, time_zone, ${of.link[0]}, expires_at)
      VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '${LINK_MINUTES} minutes')
-     ON CONFLICT (user_id) DO UPDATE SET organization_id = $2, code_hash = $3, language = $4, time_zone = $5, for_watch = $6,
+     ON CONFLICT (user_id) DO UPDATE SET organization_id = $2, code_hash = $3, language = $4, time_zone = $5, ${of.link[0]} = $6,
        came = NULL, expires_at = EXCLUDED.expires_at`,
-    [userId, organizationId, hashOf(code), language, timeZone, of.forWatch]
+    [userId, organizationId, hashOf(code), language, timeZone, of.link[1]]
   );
   return { url: `https://t.me/${bot.username}?start=${code}` };
 }
@@ -383,13 +477,13 @@ const nameOf = ({ first_name: first, last_name: last, username } = {}) => {
 async function came(token, code, chat, from, of) {
   const pool = getPgPool();
   const { rows } = await pool.query(
-    `SELECT organization_id, language FROM telegram_links
-      WHERE code_hash = $1 AND for_watch = $2 AND came IS NULL AND expires_at > NOW()`,
-    [hashOf(code), of.forWatch]
+    `SELECT organization_id, language FROM ${of.links}
+      WHERE code_hash = $1 AND ${of.link[0]} = $2 AND came IS NULL AND expires_at > NOW()`,
+    [hashOf(code), of.link[1]]
   );
   if (!rows[0]) return;
   const who = JSON.stringify({ chat, ...nameOf(from) });
-  const { rowCount } = await pool.query('UPDATE telegram_links SET came = $1 WHERE code_hash = $2 AND came IS NULL', [
+  const { rowCount } = await pool.query(`UPDATE ${of.links} SET came = $1 WHERE code_hash = $2 AND came IS NULL`, [
     await CryptoShreddingService.sealForOrg(rows[0].organization_id, who),
     hashOf(code)
   ]);
@@ -404,7 +498,8 @@ async function listen(of) {
     // itself knows what was taken before, and keeps the rest no longer than that.
     `UPDATE ${of.table} SET reading_until = NOW() + INTERVAL '40 seconds',
             next_update = CASE WHEN reading_until > NOW() - INTERVAL '1 day' THEN next_update ELSE 0 END
-      WHERE reading_until IS NULL OR reading_until < NOW() RETURNING *`
+      WHERE ${of.row[0]} = $1 AND (reading_until IS NULL OR reading_until < NOW()) RETURNING *`,
+    [of.row[1]]
   );
   const bot = rows[0];
   // Another page is at it: this one finds in the table what that one hears.
@@ -416,7 +511,7 @@ async function listen(of) {
       const { result, refused } = await Telegram.call(
         token,
         'getUpdates',
-        { offset: Number(next), limit: Telegram.AT_ONCE, timeout: 0, allowed_updates: HEARS[of.forWatch] },
+        { offset: Number(next), limit: Telegram.AT_ONCE, timeout: 0, allowed_updates: hears(of) },
         fetch
       );
       if (!Array.isArray(result)) {
@@ -430,7 +525,7 @@ async function listen(of) {
         if (code && message.chat?.type === 'private' && message.chat.id === message.from?.id) {
           await came(token, code, message.chat.id, message.from, of);
         }
-        if (made && !of.forWatch) await wasMade(bot, made);
+        if (made && of === SERVER) await wasMade(bot, made);
       }
       if (result.length < Telegram.AT_ONCE) break;
     }
@@ -446,8 +541,8 @@ async function listen(of) {
 
 async function openLink(userId, of) {
   const { rows } = await getPgPool().query(
-    'SELECT * FROM telegram_links WHERE user_id = $1 AND for_watch = $2 AND expires_at > NOW()',
-    [userId, of.forWatch]
+    `SELECT * FROM ${of.links} WHERE user_id = $1 AND ${of.link[0]} = $2 AND expires_at > NOW()`,
+    [userId, of.link[1]]
   );
   return rows[0];
 }
@@ -475,9 +570,10 @@ async function link(userId, of = SERVER) {
 /** The caller says that it is them: the chat, for AlertService to keep. */
 async function takeLink(userId, of = SERVER) {
   const { rows } = await getPgPool().query(
-    `DELETE FROM telegram_links l USING ${of.table} t
-      WHERE l.user_id = $1 AND l.for_watch = $2 AND l.expires_at > NOW() AND l.came IS NOT NULL RETURNING l.*, t.bot_id`,
-    [userId, of.forWatch]
+    `DELETE FROM ${of.links} l USING ${of.table} t
+      WHERE l.user_id = $1 AND l.${of.link[0]} = $2 AND t.${of.row[0]} = $3 AND l.expires_at > NOW() AND l.came IS NOT NULL
+      RETURNING l.*, t.bot_id`,
+    [userId, of.link[1], of.row[1]]
   );
   if (!rows[0]) throw refuse(409, 'no_telegram_link', 'nobody came with the code, or it is too late');
   const { chat } = await whoCame(rows[0]);
@@ -491,7 +587,7 @@ async function takeLink(userId, of = SERVER) {
 }
 
 const dropLink = (userId, of = SERVER) =>
-  getPgPool().query('DELETE FROM telegram_links WHERE user_id = $1 AND for_watch = $2', [userId, of.forWatch]);
+  getPgPool().query(`DELETE FROM ${of.links} WHERE user_id = $1 AND ${of.link[0]} = $2`, [userId, of.link[1]]);
 
 /** Whether Telegram takes the token of the watch, asked from here: the watch says only how many messages were taken. */
 async function checkWatchBot() {
@@ -509,6 +605,27 @@ async function tell(subscription, alert, language) {
   if (outcome === 'sent') await takes(bot, true);
   if (outcome === 'refused') await takes(bot, false);
   return outcome === 'refused' ? 'failed' : outcome;
+}
+
+/** One text through a bot for programs to one of its chats, and what became of it. */
+async function say(of, chat, text, language, more) {
+  const bot = await row(of);
+  if (!bot) return 'gone';
+  const outcome = await Telegram.deliver(await openToken(bot.token, of), chat, text, language, fetch, more);
+  if (outcome === 'sent') await takes(bot, true, of);
+  if (outcome === 'refused') await takes(bot, false, of);
+  return outcome === 'refused' ? 'failed' : outcome;
+}
+
+/** Seals the tokens of the bots for programs with the new key of the server: some are not used for months. */
+async function sealAgain() {
+  for (const bot of (await getPgPool().query('SELECT id, organization_id, token FROM bots')).rows) {
+    try {
+      await openToken(bot.token, programs(bot.id, bot.organization_id));
+    } catch (err) {
+      logger.warn(`[TELEGRAM] the token of ${bot.id} cannot be opened: ${err.message}`);
+    }
+  }
 }
 
 /**
@@ -540,6 +657,10 @@ async function hint(userId) {
 module.exports = {
   WATCH,
   WATCH_CAPABILITY,
+  programs,
+  oneMore,
+  mustRunIt,
+  spendProof,
   openToken,
   checkWatchBot,
   view,
@@ -555,6 +676,8 @@ module.exports = {
   takeLink,
   dropLink,
   tell,
+  say,
+  sealAgain,
   hint,
   /** For tests: what takes the place of Telegram. */
   setFetch: (instead) => {

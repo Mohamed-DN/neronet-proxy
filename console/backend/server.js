@@ -56,6 +56,7 @@ const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
 const nameFilterRoutes = require('./routes/nameFilter');
 const alertRoutes = require('./routes/alerts');
+const botRoutes = require('./routes/bots');
 const serverWatchRoutes = require('./routes/serverWatch');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
 const storageRoutes = require('./routes/storage');
@@ -92,7 +93,7 @@ function createApp() {
   // Core Middleware
   app.use(securityHeaders);
   // Other programs, with a key of their own (ADR 0084). Before everything that belongs to a browser or to a person: no page
-  // of another site may read it, no cookie counts, and no body is read.
+  // of another site may read it, no cookie counts, and a body is read only where a program tells something.
   app.use('/api/connect', connectRoutes);
   app.use(corsMiddleware);
   app.use('/api', corsMiddleware.refuseForeignChanges);
@@ -163,6 +164,7 @@ function createApp() {
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/name-filter', nameFilterRoutes);
   app.use('/api/alerts', alertRoutes);
+  app.use('/api/bots', botRoutes);
   app.use('/api/server-watch', serverWatchRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
@@ -203,6 +205,7 @@ async function prepareData() {
     await CryptoShreddingService.rewrapAllDataKeys();
     // Seals this server's name towards the push services with the new one too.
     await require('./services/AlertService').openIdentity();
+    await require('./services/TelegramBot').sealAgain();
   }
   await CryptoShreddingService.sealLegacySecrets();
 
@@ -237,6 +240,7 @@ const loadWorkers = () => [
     { startSweeper: require('./services/ServerDisk').start },
     require('./services/ServerWatch'),
     require('./services/AlertService'),
+    require('./services/BotMessages'),
     require('./services/DoorCertificates'),
     require('./services/NameFilter'),
     require('./services/ProviderGroups'),

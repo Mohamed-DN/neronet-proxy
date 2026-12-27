@@ -305,6 +305,8 @@
     "AUTH_PASSKEY_ADDED": "Passkey aggiunta",
     "AUTH_PASSKEY_REMOVED": "Passkey rimossa",
     "AUTH_PASSKEY_ADD_REJECTED": "Aggiunta di una passkey rifiutata",
-    "AUTH_PASSKEY_COPIED": "Accesso rifiutato: la passkey potrebbe essere stata copiata"
+    "AUTH_PASSKEY_COPIED": "Accesso rifiutato: la passkey potrebbe essere stata copiata",
+    "TELEGRAM_CHAT_LINKED": "Chat di Telegram connessa",
+    "TELEGRAM_CHAT_UNLINKED": "Chat di Telegram disconnessa"
   }
 }

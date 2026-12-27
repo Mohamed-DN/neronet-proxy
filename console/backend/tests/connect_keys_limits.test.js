@@ -59,6 +59,36 @@ describe('limits of keys for other programs', () => {
     assert.ok(seen.filter((s) => s === 200).length <= 60);
   });
 
+  it('tells thirty times in an hour with a key, and a hundred and twenty through a bot', async () => {
+    await db.pool.query(
+      `INSERT INTO bots (id, organization_id, kind, bot_id, username, token, name)
+       SELECT 'bot-lim-' || n, 'org-lim', 'programs', n, 'lim_bot', 'x', 'Lim' FROM generate_series(1, 2) n`
+    );
+    const keyOf = async (name, bot) => {
+      const made = `nnk_${crypto.randomBytes(32).toString('base64url')}`;
+      await db.pool.query(
+        `INSERT INTO connect_keys (id, organization_id, name, key_hash, can, created_by, expires_at, tell_bot_id)
+         VALUES ('cnk-${crypto.randomUUID()}', 'org-lim', $1, $2, '{tell}', 'usr-lim', NOW() + INTERVAL '1 day', $3)`,
+        [name, crypto.createHash('sha256').update(made).digest('hex'), bot]
+      );
+      return made;
+    };
+    const tell = (with_, body = { text: 'x' }) =>
+      ask('203.0.113.60', 'tell', { method: 'post', with: with_ }).send(body);
+    const first = await keyOf('one', 'bot-lim-1');
+    assert.strictEqual((await tell(first, {})).status, 400, 'what is refused is not counted');
+    const seen = await statuses(31, () => tell(first));
+    assert.deepStrictEqual([seen.filter((s) => s === 202).length, seen.at(-1)], [30, 429]);
+    const refused = await tell(first);
+    assert.ok(Number(refused.headers['retry-after']) > 60 && Number(refused.headers['retry-after']) <= 3600);
+    for (const name of ['two', 'three', 'four']) {
+      const next = await keyOf(name, 'bot-lim-1');
+      assert.deepStrictEqual([...new Set(await statuses(30, () => tell(next)))], [202], name);
+    }
+    assert.strictEqual((await tell(await keyOf('five', 'bot-lim-1'))).status, 429, 'the bot has said enough');
+    assert.strictEqual((await tell(await keyOf('six', 'bot-lim-2'))).status, 202, 'another bot goes on');
+  });
+
   it('counts wrong keys by address before it looks for them', async (t) => {
     const find = t.mock.method(ConnectKeys, 'find');
     const wrong = () => ask('203.0.113.50', 'devices', { with: `nnk_${crypto.randomBytes(32).toString('base64url')}` });

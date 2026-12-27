@@ -9,7 +9,7 @@ const MfaSessionService = require('./MfaSessionService');
 const { nodeVisibility } = require('./FleetVisibility');
 const { recordAuditEvent, forwardAuditEvent, logAuditEvent } = require('../utils/audit');
 
-const CAN = ['devices', 'services', 'alerts', 'wake'];
+const CAN = ['devices', 'services', 'alerts', 'wake', 'tell'];
 const DEFAULT_DAYS = 90;
 const MAX_DAYS = 365;
 const MAX_KEYS = 20;
@@ -30,7 +30,7 @@ const WORKS = 'k.ended_at IS NULL AND k.expires_at > NOW()';
 async function find(key) {
   if (typeof key !== 'string' || !FORM.test(key)) return null;
   const { rows } = await getPgPool().query(
-    `SELECT k.id, k.name, k.organization_id, k.can, k.wake_service_id,
+    `SELECT k.id, k.name, k.organization_id, k.can, k.wake_service_id, k.tell_bot_id,
             k.last_used_on IS DISTINCT FROM CURRENT_DATE AS first_today
        FROM connect_keys k WHERE k.key_hash = $1 AND ${WORKS} AND runs_organisation(k.created_by, k.organization_id)`,
     [hashOf(key)]
@@ -50,9 +50,10 @@ async function list(organizationId, { sight }) {
     `SELECT k.id, k.name, k.can, k.created_at, k.expires_at, k.last_used_on::text, u.username AS made_by,
             COALESCE(k.ended_at, CASE WHEN k.expires_at <= NOW() THEN k.expires_at END) AS ended_at,
             COALESCE(k.ended_why, CASE WHEN k.expires_at <= NOW() THEN 'time' END) AS ended_why,
-            CASE WHEN n.id IS NOT NULL AND ${seen.where} THEN s.name END AS wakes
+            CASE WHEN n.id IS NOT NULL AND ${seen.where} THEN s.name END AS wakes, b.name AS bot
        FROM connect_keys k LEFT JOIN users u ON u.id = k.created_by
             LEFT JOIN services s ON s.id = k.wake_service_id LEFT JOIN nodes n ON n.id = s.node_id ${seen.join}
+            LEFT JOIN bots b ON b.id = k.tell_bot_id
       WHERE k.organization_id = $1
         AND LEAST(k.ended_at, k.expires_at) > NOW() - INTERVAL '${SHOWN_DAYS} days'
       ORDER BY LEAST(k.ended_at, k.expires_at) <= NOW(), LOWER(k.name), k.id`,
@@ -73,7 +74,7 @@ const record = (client, actor, organizationId, key, event) =>
   });
 
 /** Makes a key. The caller's own password was checked before; the second factor is spent here. */
-async function create(organizationId, { name, can, days, wakeServiceId }, actor, { proof, sight, ipAddress }) {
+async function create(organizationId, { name, can, days, wakeServiceId, botId }, actor, { proof, sight, ipAddress }) {
   const prepared = await MfaSessionService.prepareFreshProof(actor.id);
   const key = `nnk_${crypto.randomBytes(32).toString('base64url')}`;
   const { made, audit } = await EnrollmentService.transaction(async (client) => {
@@ -98,6 +99,14 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
       );
       if (rowCount === 0) throw refuse(400, 'cannot_be_woken', 'this is nothing that can be woken');
     }
+    if (botId) {
+      // Held until the end: who removes the bot meanwhile ends this key too.
+      const { rowCount } = await client.query(
+        "SELECT 1 FROM bots WHERE id = $1 AND organization_id = $2 AND kind = 'programs' FOR SHARE",
+        [botId, organizationId]
+      );
+      if (rowCount === 0) throw refuse(400, 'no_such_bot', 'there is no such bot');
+    }
     const inUse = await client.query(
       `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE LOWER(k.name) = LOWER($2))::int AS named
          FROM connect_keys k WHERE k.organization_id = $1 AND ${WORKS}`,
@@ -112,8 +121,8 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
       [organizationId]
     );
     const inserted = await client.query(
-      `INSERT INTO connect_keys (id, organization_id, name, key_hash, can, wake_service_id, created_by, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + make_interval(days => $8)) RETURNING id, name, can, expires_at`,
+      `INSERT INTO connect_keys (id, organization_id, name, key_hash, can, wake_service_id, created_by, expires_at, tell_bot_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + make_interval(days => $8), $9) RETURNING id, name, can, expires_at`,
       [
         `cnk-${crypto.randomUUID()}`,
         organizationId,
@@ -122,7 +131,8 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
         CAN.filter((c) => can.includes(c)),
         wakeServiceId ?? null,
         actor.id,
-        days
+        days,
+        botId ?? null
       ]
     );
     const row = inserted.rows[0];
@@ -188,4 +198,4 @@ async function endedNow(client, organizationId, userId) {
   return rows.map((r) => r.name);
 }
 
-module.exports = { CAN, DEFAULT_DAYS, MAX_DAYS, MAX_KEYS, find, list, create, end, endedNow };
+module.exports = { WORKS, CAN, DEFAULT_DAYS, MAX_DAYS, MAX_KEYS, find, list, create, end, endedNow };

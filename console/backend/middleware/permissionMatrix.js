@@ -55,6 +55,25 @@ const PERMISSION_MATRIX = [
   { method: 'GET', path: '/api/connect/v1/services', roles: [], rule: 'connect-key' },
   { method: 'GET', path: '/api/connect/v1/alerts', roles: [], rule: 'connect-key' },
   { method: 'POST', path: '/api/connect/v1/wake', roles: [], rule: 'connect-key' },
+  { method: 'POST', path: '/api/connect/v1/tell', roles: [], rule: 'connect-key' },
+
+  // Bots for other programs (ADR 0102): the bot is the platform's, a chat is somebody's own
+  { method: 'GET', path: '/api/bots', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/bots', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/bots/make', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/bots/make/confirm', roles: ['super-admin'], rule: 'platform' },
+  { method: 'PUT', path: '/api/bots/:id/telegram', roles: ['super-admin'], rule: 'platform' },
+  { method: 'DELETE', path: '/api/bots/:id/telegram', roles: ['super-admin'], rule: 'platform' },
+  { method: 'PUT', path: '/api/bots/:id/telegram/name', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/bots/:id/telegram/link', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  {
+    method: 'POST',
+    path: '/api/bots/:id/telegram/link/confirm',
+    roles: ['super-admin', 'owner', 'admin'],
+    rule: 'org'
+  },
+  { method: 'DELETE', path: '/api/bots/:id/telegram/chat', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/bots/:id/telegram/try', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
 
   // Users
   { method: 'GET', path: '/api/users', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },

@@ -7,6 +7,7 @@ const { requireOwnPassword } = require('../middleware/ownPassword');
 const { resolveUserOrg, requireAdministrator } = require('../middleware/rbac');
 const { parseDeviceName } = require('../utils/deviceName');
 const { sightOf } = require('../services/HiddenGroups');
+const { looksLikeOurs } = require('../utils/productNames');
 
 router.use(authenticateToken, resolveUserOrg, requireAdministrator);
 
@@ -25,7 +26,7 @@ const route = (handler) => async (req, res, next) => {
 };
 
 function wantedOf(body) {
-  const { can, days = ConnectKeys.DEFAULT_DAYS, wake_service_id: wakeServiceId = null } = body;
+  const { can, days = ConnectKeys.DEFAULT_DAYS, wake_service_id: wakeServiceId = null, bot_id: botId = null } = body;
   const name = parseDeviceName(body.name);
   if (!name) throw bad('name must be 1 to 64 visible characters, with a letter or a digit', 'invalid_name');
   if (!Array.isArray(can) || can.length === 0 || can.some((c) => !ConnectKeys.CAN.includes(c))) {
@@ -34,11 +35,18 @@ function wantedOf(body) {
   if (!Number.isInteger(days) || days < 1 || days > ConnectKeys.MAX_DAYS) {
     throw bad(`days must be between 1 and ${ConnectKeys.MAX_DAYS}`);
   }
-  const id = typeof wakeServiceId === 'string' && wakeServiceId.length <= 64 && !wakeServiceId.includes('\0');
-  if (can.includes('wake') ? !wakeServiceId || !id : wakeServiceId !== null) {
+  const isId = (id) => typeof id === 'string' && id !== '' && id.length <= 64 && !id.includes('\0');
+  if (can.includes('wake') ? !isId(wakeServiceId) : wakeServiceId !== null) {
     throw bad('wake_service_id goes with wake, and names what may be woken');
   }
-  return { name, can, days, wakeServiceId };
+  // A key that tells does nothing else, and its name stands above what it tells.
+  if (can.includes('tell') ? can.some((c) => c !== 'tell') || !isId(botId) : botId !== null) {
+    throw bad('tell goes alone, and with bot_id, which names the bot');
+  }
+  if (can.includes('tell') && looksLikeOurs(name)) {
+    throw bad('name must not be the name of one of our products', 'invalid_name');
+  }
+  return { name, can, days, wakeServiceId, botId };
 }
 
 router.get(

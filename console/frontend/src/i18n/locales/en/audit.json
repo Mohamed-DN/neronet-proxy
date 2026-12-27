@@ -305,6 +305,8 @@
     "AUTH_PASSKEY_ADDED": "Passkey added",
     "AUTH_PASSKEY_REMOVED": "Passkey removed",
     "AUTH_PASSKEY_ADD_REJECTED": "Passkey addition rejected",
-    "AUTH_PASSKEY_COPIED": "Sign-in rejected: the passkey may have been copied"
+    "AUTH_PASSKEY_COPIED": "Sign-in rejected: the passkey may have been copied",
+    "TELEGRAM_CHAT_LINKED": "Telegram chat connected",
+    "TELEGRAM_CHAT_UNLINKED": "Telegram chat disconnected"
   }
 }

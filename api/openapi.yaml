@@ -1032,7 +1032,7 @@ paths:
       summary: The keys for other programs and those that ended lately, never the keys themselves (ADR 0084)
       responses:
         "200":
-          description: id, name, can, expires_at, last_used_on, made_by, wakes, ended_at, ended_why
+          description: id, name, can, expires_at, last_used_on, made_by, wakes, bot (the name of the one it tells through), ended_at, ended_why
     post:
       summary: Make a key for another program
       requestBody:
@@ -1047,9 +1047,11 @@ paths:
                 can:
                   type: array
                   minItems: 1
-                  items: { type: string, enum: [devices, services, alerts, wake] }
+                  items: { type: string, enum: [devices, services, alerts, wake, tell] }
+                  description: tell goes alone
                 days: { type: integer, minimum: 1, maximum: 365, default: 90 }
                 wake_service_id: { type: string, description: With "wake" only - the thing of a home network it may wake }
+                bot_id: { type: string, description: With "tell" only - the bot of this organisation that it tells through }
                 current_password: { type: string, description: The password of who asks }
                 totp_code: { type: string, description: For an account with an authenticator }
                 recovery_code: { type: string }
@@ -1105,6 +1107,36 @@ paths:
           description: There is no such computer for this key
         "409":
           description: The device beside it is away or cannot wake it now
+
+  /connect/v1/tell:
+    post:
+      summary: For another program - tell something on Telegram through the bot of the key (ADR 0102)
+      security: [{ connectKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of text, message and msg is needed. Other fields are passed over
+              properties:
+                title: { type: [string, "null"], maxLength: 150 }
+                text: { type: string, maxLength: 1000, description: Plain text. Its line breaks stay }
+                message: { type: string, maxLength: 1000, description: The same as text }
+                msg: { type: string, maxLength: 1000, description: The same as text }
+      responses:
+        "202":
+          description: "`taken`. It is sent as soon as Telegram takes it, within a day. Nothing is said about who reads it"
+        "400":
+          description: "`invalid_request`: no JSON, or no text"
+        "401":
+          description: The key does not work, for whatever reason
+        "403":
+          description: "`not_for_this_key`"
+        "413":
+          description: "`too_long`"
+        "429":
+          description: More than 30 in an hour with this key or 120 through this bot, or `too_many_waiting`. Retry-After says when to come again
 
   /alerts:
     get:
@@ -1480,6 +1512,208 @@ paths:
           description: "`no_telegram_chat`"
 
   # ----------------------------------------------------------------------------
+  # Bots for other programs, each of one organisation (ADR 0102)
+  # ----------------------------------------------------------------------------
+  /bots:
+    get:
+      summary: The bots of the organisation. For whoever runs it
+      responses:
+        "200":
+          description: "`bots`, `may_manage` (who runs the platform) and `may_link` (who runs the organisation)"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bots: { type: array, items: { $ref: "#/components/schemas/ProgramBot" } }
+                  may_manage: { type: boolean }
+                  may_link: { type: boolean }
+    post:
+      summary: Add a bot by its token. Only whoever runs the platform, as all that changes a bot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, token]
+              properties:
+                name: { type: string, maxLength: 64, description: Not the name of one of our products }
+                token: { type: string, description: What BotFather gave. It is sealed and never shown again }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "201":
+          description: The bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "400":
+          description: "`invalid_name`, `telegram_token_refused`, or a wrong password or code"
+        "409":
+          description: "`telegram_bot_in_use`, `telegram_same_bot` when it is in use here already, `too_many_bots` after 20"
+        "502":
+          description: "`telegram_no_answer`"
+
+  /bots/make:
+    post:
+      summary: Begin to make one more bot in Telegram, from the server's own bot, as /server-watch/telegram/make does
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`url` opens the form in Telegram, good for ten minutes and for the caller's linked account"
+        "409":
+          description: "`telegram_link_first`, `telegram_may_not_make`, `too_many_bots`"
+    get:
+      summary: How far it is. The server listens for its bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /bots/make/confirm:
+    post:
+      summary: The bot that came is the one the caller made. The server fetches its token from Telegram and shows it to nobody
+      responses:
+        "200":
+          description: The bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "409":
+          description: "`telegram_making_over`: no bot came, it is too late, or it was asked for another organisation"
+
+  /bots/{id}/telegram:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: Give a bot a new token, or put another bot in its place. The keys stay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                replace: { type: boolean, description: Also in the place of another bot. Its linked chats end }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: The bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "404":
+          description: "`no_telegram_bot`, also for one of another organisation. So for every path below /bots/{id}"
+        "409":
+          description: "As POST /bots, and `telegram_other_bot` with `bots` (now, next) without `replace`"
+    delete:
+      summary: Remove the bot, its chats and what waits for them, and end its keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`removed`, and `ended_keys` with the names of the keys that ended"
+
+  /bots/{id}/telegram/name:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: Another name for the bot, here and in Telegram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64, description: Not the name of one of our products }
+      responses:
+        "200":
+          description: "The bot, with `renamed_there`: whether Telegram took the name too"
+
+  /bots/{id}/telegram/link:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Begin to link the caller's own chat with the bot, as /alerts/telegram/link does. For whoever runs the organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, time_zone]
+              properties:
+                language: { type: string, enum: [en, it] }
+                time_zone: { type: string }
+      responses:
+        "200":
+          description: url, good once and for ten minutes
+        "403":
+          description: "`not_a_member`: only who runs the organisation is told"
+    get:
+      summary: How far it is. The server listens for the bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), name, username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /bots/{id}/telegram/link/confirm:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: The one who came is the caller. The chat gets a trial at once
+      responses:
+        "200":
+          description: "`outcome` of the trial: `sent`, `failed`, or `gone` when the chat no longer wants any"
+        "409":
+          description: "`no_telegram_link`"
+
+  /bots/{id}/telegram/chat:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    delete:
+      summary: Unlink the caller's own chat from the bot
+      responses:
+        "200":
+          description: The bot
+        "404":
+          description: "`no_telegram_chat`"
+
+  /bots/{id}/telegram/try:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Send a trial through the bot to the caller's own chat
+      responses:
+        "200":
+          description: "`outcome`, as above"
+        "404":
+          description: "`no_telegram_chat`"
+
+  # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
   # ----------------------------------------------------------------------------
   /privacy:
@@ -1768,6 +2002,17 @@ components:
       description: A key for another program (ADR 0084). It opens /connect/v1 and nothing else.
 
   schemas:
+    ProgramBot:
+      type: object
+      required: [id, name, username, refused, linked, failed, keys]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        username: { type: string }
+        refused: { type: boolean, description: Telegram no longer takes its token }
+        linked: { type: boolean, description: Whether the chat of who asks is linked }
+        failed: { type: boolean, description: Whether the last message to that chat did not arrive }
+        keys: { type: integer, description: How many keys tell through it. They end with it }
     LoggedAlert:
       type: object
       required: [kind]

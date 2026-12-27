@@ -681,6 +681,8 @@ class CryptoShreddingService {
     await client.query('DELETE FROM acl_rules WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM access_groups WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM connect_keys WHERE organization_id = $1', [orgId]);
+    // With the chats and what waits for them (ADR 0102).
+    await client.query('DELETE FROM bots WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM app_sessions WHERE organization_id = $1', [orgId]);
     await client.query('DELETE FROM app_device_codes WHERE approved_organization_id = $1', [orgId]);
     // The organisation is gone, so no key can rejoin it: its bans end with it.
@@ -760,6 +762,7 @@ class CryptoShreddingService {
     await client.query('DELETE FROM nodes');
     await client.query('DELETE FROM access_groups');
     await client.query('DELETE FROM connect_keys');
+    await client.query('DELETE FROM bots');
     await client.query('DELETE FROM app_sessions');
     await client.query('DELETE FROM door_certificates');
     await client.query('DELETE FROM space_providers');
