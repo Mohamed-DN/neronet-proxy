@@ -144,6 +144,8 @@ type filteredTUN struct {
 	services atomic.Pointer[ServiceTable]
 	// pages is where connections to web pages end on a node with a door (page.go).
 	pages atomic.Pointer[egressStack]
+	// entrances are the devices that pass on visitors from the internet (page.go). Nil on a node that has none.
+	entrances atomic.Pointer[map[netip.Addr]bool]
 
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
@@ -665,6 +667,10 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 			continue
 		}
 		f.clampSegments(raw)
+		if f.entranceWrite(raw) {
+			startFiltering(i)
+			continue
+		}
 		if f.meshDNS.Load() != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.meshDNSWrite(raw, pkt) {
 				startFiltering(i)

@@ -36,15 +36,16 @@ func TestAPageIsOpenedByTheDoorForWhoMay(t *testing.T) {
 	var mu sync.Mutex
 	doors := 0
 	if err := tr.n.dev.SetDoorway(&Doorway{
-		May: func(from netip.Addr, s ServiceAddress) bool {
+		May: func(from netip.Addr, s ServiceAddress, _ bool) bool {
 			return may.Load() && from == netip.MustParseAddr(deviceAddr) && s.Node.Port() == 2342
 		},
-		Bring: func(_ context.Context, from netip.Addr, page string, plain bool) (net.Conn, error) {
+		Bring: func(_ context.Context, v PageVisit) (net.Conn, error) {
+			from, page := v.From, v.Page
 			ours, theirs := net.Pipe()
 			mu.Lock()
 			doors++
 			mu.Unlock()
-			if plain {
+			if v.Plain {
 				page += " without https"
 			}
 			go func() {
@@ -145,5 +146,122 @@ func TestAPageIsOpenedByTheDoorForWhoMay(t *testing.T) {
 	defer mu.Unlock()
 	if doors != before {
 		t.Error("the door was asked for somebody who may not come in")
+	}
+}
+
+// Visitors from the internet come through a device that is an entrance. For them there are the pages with https, whatever
+// else the policy would let that device open, and places of their own.
+func TestAnEntranceReachesPagesAndNothingElse(t *testing.T) {
+	policy := devicePolicy(deviceAddr, []acl.CompiledFilterRule{rule(meshAddr, acl.ProtocolTCP, 2342, acl.ActionAccept),
+		rule(meshAddr, acl.ProtocolTCP, 9000, acl.ActionAccept)}, nil)
+	tr := newTriangle(t, policy, true)
+	at := netip.MustParseAddrPort(serviceAt + ":443")
+	table := services(t, ServiceAddress{Proto: ProtoTCP, At: at, Node: netip.MustParseAddrPort(meshAddr + ":2342"), Page: "photos"})
+	there := tr.n.peerEntry()
+	there.AllowedIPs = append(there.AllowedIPs, prefix32(serviceAt))
+	phone := tr.d.peerEntry()
+	phone.PresharedKey, phone.Endpoint = testPSK, ""
+	if err := tr.g.dev.SetPeers([]Peer{there, phone}); err != nil {
+		t.Fatal(err)
+	}
+	tr.g.dev.SetServices(table(gwAddr))
+	if err := tr.n.dev.SetDoorway(&Doorway{
+		May: func(netip.Addr, ServiceAddress, bool) bool { return true },
+		Bring: func(_ context.Context, v PageVisit) (net.Conn, error) {
+			ours, theirs := net.Pipe()
+			go func() {
+				_, _ = fmt.Fprintf(theirs, "entrance %v\n", v.Entrance)
+				_, _ = theirs.Read(make([]byte, 1))
+				_ = theirs.Close()
+			}()
+			return ours, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tr.n.dev.SetServices(table(meshAddr))
+	callers(t, tr.n.dev, meshAddr+":2342") // the program of the page, which asks no door
+	callers(t, tr.n.dev, meshAddr+":9000")
+
+	open := func() (net.Conn, string) {
+		t.Helper()
+		var err error
+		for end := time.Now().Add(12 * time.Second); time.Now().Before(end); {
+			ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			var c net.Conn
+			c, err = tr.d.dev.DialContext(ctx, "tcp", at.String())
+			stop()
+			if err == nil {
+				t.Cleanup(func() { _ = c.Close() })
+				_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+				line := make([]byte, 32)
+				n, _ := c.Read(line)
+				return c, string(line[:n])
+			}
+		}
+		t.Fatal(err)
+		return nil, ""
+	}
+	ended := func(c net.Conn) bool {
+		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+		_, err := c.Read(make([]byte, 1))
+		var late net.Error
+		return err != nil && !(errors.As(err, &late) && late.Timeout())
+	}
+	as, said1 := open()
+	if said1 != "entrance false\n" {
+		t.Fatalf("a device: %q", said1)
+	}
+	for _, port := range []string{"2342", "9000"} {
+		if got, err := said(tr.d.dev, meshAddr+":"+port, 3*time.Second); err != nil {
+			t.Fatalf("control: the program at %s does not answer a device: %q %v", port, got, err)
+		}
+	}
+
+	tr.n.dev.SetEntrances([]netip.Addr{netip.MustParseAddr(deviceAddr)})
+	if !ended(as) {
+		t.Error("what it opened as a device went on when it became an entrance")
+	}
+	as, said1 = open()
+	if said1 != "entrance true\n" {
+		t.Errorf("an entrance: %q", said1)
+	}
+	for _, to := range []string{meshAddr + ":2342", meshAddr + ":9000", serviceAt + ":80", serviceAt + ":2342"} {
+		if got, err := said(tr.d.dev, to, time.Second); err == nil {
+			t.Errorf("an entrance reaches %s: %q", to, got)
+		}
+	}
+
+	tr.n.dev.SetEntrances(nil)
+	if !ended(as) {
+		t.Error("what it opened as an entrance went on when it was none any more")
+	}
+}
+
+func TestVisitorsOfAnEntranceHavePlacesOfTheirOwn(t *testing.T) {
+	outside, phone := netip.MustParseAddr("100.64.0.9"), netip.MustParseAddr("100.64.0.3")
+	at := netip.MustParseAddrPort(serviceAt + ":443")
+	l := &pageFlows{way: &Doorway{May: func(netip.Addr, ServiceAddress, bool) bool { return true }}, open: map[*pageFlow]struct{}{},
+		entrance: func(a netip.Addr) bool { return a == outside },
+		table:    services(t, ServiceAddress{Proto: ProtoTCP, At: at, Node: netip.MustParseAddrPort(meshAddr + ":2342"), Page: "photos"})(meshAddr)}
+	n := 0
+	for ; n <= maxEntranceFlows; n++ {
+		if c, _ := l.take(outside, at); c == nil {
+			break
+		}
+	}
+	if n != maxEntranceFlows {
+		t.Errorf("%d from the entrance", n)
+	}
+	for n = 0; n <= maxPageFlowsFrom; n++ {
+		if c, _ := l.take(phone, at); c == nil {
+			break
+		}
+	}
+	if n != maxPageFlowsFrom {
+		t.Errorf("%d from a device while the entrance is full", n)
+	}
+	if c, _ := l.take(outside, netip.AddrPortFrom(at.Addr(), 80)); c != nil {
+		t.Error("an entrance without https")
 	}
 }
