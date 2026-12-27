@@ -220,6 +220,9 @@ type HeartbeatRequest struct {
 	// DoorRequest is what the door on this computer asks its certificate with (ADR 0066). Absent when it asks for none.
 	DoorRequest *DoorRequest `json:"door_request,omitempty"`
 
+	// LinkUses says when each link of the door on this computer was last used (ADR 0092). Absent when none was.
+	LinkUses []LinkUse `json:"link_uses,omitempty" jsonschema:"maxItems=256"`
+
 	// NameFilter says how the filter for names is doing (ADR 0072), and nothing of what was asked. Absent without one.
 	NameFilter *NameFilterState `json:"name_filter,omitempty"`
 
@@ -784,6 +787,30 @@ type DoorCertificate struct {
 	Chain string `json:"chain,omitempty" jsonschema:"maxLength=65536"`
 }
 
+// EntrancePage is a page that visitors from the internet may ask for at an entrance (ADR 0092), and the address of the
+// service it has in the mesh.
+type EntrancePage struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Port    uint16 `json:"port"`
+}
+
+// DoorLink lets whoever has its secret open one page through an entrance until EndsAt (RFC 3339). ServiceID and Name are
+// those of the DoorPage. The control plane has the SHA-256 of the secret, never the secret.
+type DoorLink struct {
+	ID           string `json:"id"`
+	ServiceID    string `json:"service_id"`
+	Name         string `json:"name"`
+	SecretSHA256 string `json:"secret_sha256"`
+	EndsAt       string `json:"ends_at"`
+}
+
+// LinkUse is when a link was last used, in RFC 3339 and UTC and rounded down to the minute.
+type LinkUse struct {
+	ID string `json:"id" jsonschema:"minLength=1,maxLength=64"`
+	At string `json:"at" jsonschema:"maxLength=20,pattern=^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$"`
+}
+
 // NetmapSelf is how this node is addressed inside the overlay.
 type NetmapSelf struct {
 	OverlayIPv4 string `json:"overlay_ipv4"`
@@ -835,6 +862,14 @@ type NetmapSelf struct {
 	DoorPages []DoorPage `json:"door_pages,omitempty"`
 	// DoorCertificate is set while the control plane gets the certificate of the door (ADR 0066).
 	DoorCertificate *DoorCertificate `json:"door_certificate,omitempty"`
+
+	// EntrancePages are the pages this node passes visitors from the internet on to (ADR 0092). Sent only to the node
+	// chosen as the entrance, which reported web-entrance-v1.
+	EntrancePages []EntrancePage `json:"entrance_pages,omitempty" jsonschema:"maxItems=256"`
+	// DoorEntrances are the addresses in the mesh from which nobody opens a page here without a link, and DoorLinks the
+	// links there are. Sent only to a node that reported door-links-v1.
+	DoorEntrances []string   `json:"door_entrances,omitempty"`
+	DoorLinks     []DoorLink `json:"door_links,omitempty" jsonschema:"maxItems=256"`
 
 	// NameFilter is what this node filters the names outside the mesh with, for those who resolve here (ADR 0072). Sent
 	// only to a node that reported name-filter-v1; absent, it filters nothing.

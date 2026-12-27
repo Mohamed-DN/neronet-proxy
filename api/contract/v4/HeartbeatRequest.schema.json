@@ -133,6 +133,26 @@
         "state"
       ]
     },
+    "LinkUse": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1
+        },
+        "at": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "at"
+      ]
+    },
     "NameFilterState": {
       "properties": {
         "state": {
@@ -569,6 +589,13 @@
     },
     "door_request": {
       "$ref": "#/$defs/DoorRequest"
+    },
+    "link_uses": {
+      "items": {
+        "$ref": "#/$defs/LinkUse"
+      },
+      "type": "array",
+      "maxItems": 256
     },
     "name_filter": {
       "$ref": "#/$defs/NameFilterState"

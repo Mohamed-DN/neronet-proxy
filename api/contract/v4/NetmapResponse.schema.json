@@ -210,6 +210,34 @@
         "name"
       ]
     },
+    "DoorLink": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "secret_sha256": {
+          "type": "string"
+        },
+        "ends_at": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "service_id",
+        "name",
+        "secret_sha256",
+        "ends_at"
+      ]
+    },
     "DoorPage": {
       "properties": {
         "id": {
@@ -242,6 +270,26 @@
         "name",
         "scheme",
         "address"
+      ]
+    },
+    "EntrancePage": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address",
+        "port"
       ]
     },
     "ExitClient": {
@@ -720,6 +768,26 @@
         },
         "door_certificate": {
           "$ref": "#/$defs/DoorCertificate"
+        },
+        "entrance_pages": {
+          "items": {
+            "$ref": "#/$defs/EntrancePage"
+          },
+          "type": "array",
+          "maxItems": 256
+        },
+        "door_entrances": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "door_links": {
+          "items": {
+            "$ref": "#/$defs/DoorLink"
+          },
+          "type": "array",
+          "maxItems": 256
         },
         "name_filter": {
           "$ref": "#/$defs/NameFilter"
