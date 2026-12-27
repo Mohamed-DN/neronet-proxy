@@ -112,3 +112,35 @@ profile has one `[Peer]` and one `Endpoint`. Choosing a gateway other than the d
 through one hook (`ProfileGatewayService.mayUseGateway`, administrators only) that ADR
 0030's `gateway.use` replaces. No failover: a gateway that is down cuts the devices it
 serves until they are moved.
+
+## Amendment, 2026-12-27: a phone that changes network keeps its session
+
+Decision 1 says that the gateway takes a device's address from authenticated packets. As built, it took it from
+handshakes alone, and dropped data from an address it did not know. A phone does not make a handshake when it goes
+from Wi-Fi to 5G: the WireGuard app opens a new socket, sends one keepalive with the session it has, and starts a new
+handshake only after 15 seconds without an answer. So every change of network cost 15 seconds.
+
+The gateway now follows data as well (`pkg/transport/roam.go`):
+
+- A data packet from an unknown address goes on to WireGuard only when its receiver index is one that this gateway
+  chose for one of the last three sessions of a profile device. Everything else from unknown addresses is dropped unread,
+  as before. The index is no proof, for it can be seen on the wire; it only decides what is worth decrypting.
+- The proof is WireGuard's own. It sends to an address only after it decrypted a packet from there that was no replay.
+  With that first answer the address becomes the device's, and the one before stops being it: still one address for
+  a device, and one device for an address.
+- This is the roaming of every WireGuard server, with its known limit: somebody on the path who gets a device's
+  packet to the gateway first, from an address of their own, gets the encrypted answers until the device's next packet.
+- Nodes of the mesh are not concerned. Their addresses are declared, or learned as in ADR 0044.
+
+Measured with `scripts/dev/net-bench.py phone`, which is a simulation: an unmodified wireguard-go as the phone, which does
+what the app does, a home router and a carrier network as its two ways out, the real console, and a call every 50 ms.
+
+| Seconds without an answer | before | after |
+|---|---|---|
+| from Wi-Fi to the mobile network | 15.2 | none lost |
+| from the mobile network to Wi-Fi | 15.1 | none lost |
+| the console comes back after the gateway, as after a power cut (ADR 0020, 4) | 15.2 | none lost |
+| the gateway itself starts again, quickly | 15.3 | 15.3 |
+
+The last row is open: the gateway has no session then, and a phone that hears nothing waits those 15 seconds. Not covered
+either: AmneziaWG devices, whose packets do not pass here, and a real phone.

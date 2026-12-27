@@ -81,11 +81,12 @@ type peerState struct {
 
 	// profile marks a profile device on a gateway (ADR 0029): it has no declared path,
 	// and roamAddr is the one UDP address the Mux has bound to it, from a handshake
-	// answer whose MAC1 named it. Nothing else may reach or be reached from an address
-	// on its behalf.
+	// answer whose MAC1 named it or from data WireGuard authenticated (roam.go). Nothing
+	// else may be sent to an address on its behalf.
 	profile  bool
 	roamAddr string
 	roamEP   conn.Endpoint
+	gave     []uint32 // the indexes of the device's latest sessions, as this gateway chose them
 
 	// A mesh peer that declares no UDP path that works may be given one learned address (learned.go, ADR 0044).
 	// It is never part of paths.
@@ -166,6 +167,7 @@ func (m *Mux) SetPeerPaths(key string, specs []PathSpec) error {
 	ps.profile = false
 	ps.roamAddr = ""
 	ps.roamEP = nil
+	ps.gave = nil
 	unchanged := len(paths) == len(ps.paths)
 	if unchanged {
 		for i, p := range paths {
@@ -653,10 +655,10 @@ func (m *Mux) hasProfilePeer() bool {
 
 // bindProfile binds addr to the profile device every packet in bufs is a handshake
 // message for, and returns it; nil when any packet is not a handshake message whose
-// MAC1 names one and the same profile device. Data never establishes a binding: only a
-// handshake answer wireguard-go produced after authenticating the device's initiation.
+// MAC1 names one and the same profile device: a handshake answer wireguard-go produced
+// after authenticating the device's initiation. Data establishes a binding only through
+// follow (roam.go).
 func (m *Mux) bindProfile(bufs [][]byte, inner conn.Endpoint) *peerState {
-	addr := inner.DstToString()
 	m.peers.mu.RLock()
 	defer m.peers.mu.RUnlock()
 	var target *peerState
@@ -676,25 +678,9 @@ func (m *Mux) bindProfile(bufs [][]byte, inner conn.Endpoint) *peerState {
 		}
 		target = found
 	}
-	if target == nil {
+	if target == nil || !m.giveAddressLocked(target, inner) {
 		return nil
 	}
-	// One address, one device: a NAT that hands the address to another device moves it.
-	for _, ps := range m.peers.byKey {
-		if ps == target {
-			continue
-		}
-		ps.mu.Lock()
-		if ps.profile && ps.roamAddr == addr {
-			ps.roamAddr = ""
-			ps.roamEP = nil
-		}
-		ps.mu.Unlock()
-	}
-	target.mu.Lock()
-	target.roamAddr = addr
-	target.roamEP = inner
-	target.mu.Unlock()
 	return target
 }
 

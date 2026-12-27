@@ -31,6 +31,10 @@ type endpoint struct {
 	// the Mux works out whose it is. Read from wireguard-go's sender goroutines and
 	// written from the Mux, hence atomic.
 	peer atomic.Pointer[peerState]
+
+	// moved is the profile device whose session the packet named that this endpoint was made for, when it came from an
+	// address that is not the device's (roam.go). It is a claim until WireGuard sends to the endpoint.
+	moved atomic.Pointer[peerState]
 }
 
 const trNone = "none"
