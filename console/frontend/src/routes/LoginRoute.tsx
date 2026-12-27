@@ -4,6 +4,7 @@ import { Navigate, useLocation, useSearchParams } from 'react-router';
 
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../services/apiClient';
+import { causeOf, tooMany } from '../services/because';
 import { MfaChallenge, startMfaEnrolment, type MfaEnrolment } from '../services/session';
 import { readArrival, setArrival } from '../services/sharedSignIn';
 import { AuthenticatorSetup } from '../components/AuthenticatorSetup';
@@ -32,6 +33,8 @@ interface PlainError {
  */
 function plainError(err: unknown, fallback: string, t: (key: string) => string): PlainError {
   if (err instanceof ApiError && err.isUnreachable) return { message: t('login.unreachable'), detail: null };
+  // Not a wrong password: the server did not look at it.
+  if (causeOf(err) === 'many') return { message: tooMany(err), detail: null };
   if (err instanceof ApiError && err.status >= 500) return { message: fallback, detail: err.message };
   return { message: fallback, detail: null };
 }

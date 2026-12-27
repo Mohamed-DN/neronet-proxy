@@ -48,6 +48,15 @@ describe('Browser-v2 console session', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(['context', 'intent'])('keeps the wait the server names when %s is refused as too many', async (step) => {
+    const { session } = await loadV2();
+    routes[`/api/auth/browser/${step}`] = () => json(429, { error: 'too many requests', retry_after_seconds: 120 });
+    await expect(session.signIn('u1', 'pw')).rejects.toMatchObject({
+      status: 429,
+      details: { retry_after_seconds: 120 }
+    });
+  });
+
   it('selects the candidate of the latest intent and never sends Authorization', async () => {
     const { session, token } = await loadV2();
     routes['/api/auth/login'] = (body) =>

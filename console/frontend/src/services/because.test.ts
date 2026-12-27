@@ -39,6 +39,12 @@ describe('why something was not done', () => {
     expect(because('', status(500))).not.toContain('Compartment');
   });
 
+  it('says how long to wait after too many tries, where the server says', () => {
+    const limited = (details?: unknown) => new ApiError('too many requests', 429, null, details);
+    expect(because('', limited({ retry_after_seconds: 61 }))).toBe('Too many tries. Try again in 2 minutes.');
+    expect(because('Not saved.', limited())).toBe('Not saved. Too many tries. Try again in a few minutes.');
+  });
+
   it('asks to try again only where that can help', () => {
     for (const cause of ['session', 'forbidden', 'gone', 'changed', 'refused'] as const) {
       expect(en.why[cause]).not.toMatch(/try again/i);

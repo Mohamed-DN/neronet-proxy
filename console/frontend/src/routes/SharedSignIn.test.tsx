@@ -265,6 +265,13 @@ describe('coming back from NeroID', () => {
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));
   });
 
+  it('says how long to wait after too many tries on the way back', async () => {
+    answers['/auth/oidc/callback'] = { status: 429, body: { error: 'x', retry_after_seconds: 300 } };
+    left('sign_in', '/nodes');
+    back('five');
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many tries. Try again in 5 minutes.');
+  });
+
   it('shows its own words for an error in the address', async () => {
     left('sign_in', '/nodes');
     open(`${SHARED_RETURN_PATH}?error=access_denied&error_description=Call+this+number`);

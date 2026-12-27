@@ -141,7 +141,9 @@
     "gone": "It is not there any more, or your role does not show it to you. Reload the page.",
     "changed": "Something has changed in the meantime. Reload the page and check before you do it again.",
     "refused": "The server did not accept this request. Check what you entered.",
-    "many": "There were too many attempts. Wait a few minutes, then try again.",
+    "many": "Too many tries. Try again in a few minutes.",
+    "manyFor_one": "Too many tries. Try again in {{count}} minute.",
+    "manyFor_other": "Too many tries. Try again in {{count}} minutes.",
     "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
     "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
   },

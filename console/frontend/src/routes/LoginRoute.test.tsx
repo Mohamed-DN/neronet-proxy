@@ -203,6 +203,55 @@ describe('sign-in errors in plain words', () => {
     expect(user).toBeDefined();
   });
 
+  it.each([
+    ['en', 900, 'Too many tries. Try again in 15 minutes.'],
+    ['it', 900, 'Troppi tentativi. Riprova tra 15 minuti.'],
+    ['it', 45, 'Troppi tentativi. Riprova tra 1 minuto.']
+  ])(
+    'says in %s how long to wait after too many tries (%s s), not that the password is wrong',
+    async (lng, seconds, words) => {
+      await i18n.changeLanguage(lng);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          if (url === '/api/auth/login') {
+            return json(
+              { error: 'too many sign-in attempts; wait before trying again', retry_after_seconds: seconds },
+              429
+            );
+          }
+          return json({ error: 'Missing token for refresh' }, 401);
+        }) as unknown as typeof fetch
+      );
+      renderLogin();
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText(L('login.username')), 'admin');
+      await user.type(screen.getByLabelText(L('login.password')), 'pw');
+      await user.click(screen.getByRole('button', { name: L('login.submit') }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(screen.getByRole('alert').textContent).toBe(words);
+      await i18n.changeLanguage('en');
+    }
+  );
+
+  it('says it for the codes of the second step too', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/auth/login') return json({ mfa_required: true, mfa_token: 'pending-8' });
+        if (url === '/api/auth/mfa/verify') {
+          return json({ error: 'too many second-factor attempts; sign in again', retry_after_seconds: 600 }, 429);
+        }
+        return json({ error: 'Missing token for refresh' }, 401);
+      }) as unknown as typeof fetch
+    );
+    renderLogin();
+    const user = await submitPassword();
+    await user.type(await screen.findByLabelText(L('login.mfa.codeLabel')), '000000');
+    await user.click(screen.getByRole('button', { name: L('login.mfa.submit') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Try again in 10 minutes.');
+  });
+
   it('says sign-in failed, not the raw server text, for a wrong password', async () => {
     vi.stubGlobal(
       'fetch',

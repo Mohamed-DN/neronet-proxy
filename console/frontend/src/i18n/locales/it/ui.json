@@ -141,7 +141,9 @@
     "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
     "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",
     "refused": "Il server non ha accettato la richiesta. Controlla quello che hai inserito.",
-    "many": "Ci sono stati troppi tentativi. Aspetta qualche minuto, poi riprova.",
+    "many": "Troppi tentativi. Riprova tra qualche minuto.",
+    "manyFor_one": "Troppi tentativi. Riprova tra {{count}} minuto.",
+    "manyFor_other": "Troppi tentativi. Riprova tra {{count}} minuti.",
     "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
     "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
   },

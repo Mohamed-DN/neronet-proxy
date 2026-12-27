@@ -175,6 +175,12 @@ async function postContext(contextId: string): Promise<Response> {
   });
 }
 
+/** With the status and the body, so that a page can say "too many tries, again in N minutes". */
+async function failure(response: Response, message: string): Promise<Error> {
+  const details = (await response.json().catch(() => null)) as { error?: string } | null;
+  return Object.assign(new Error(details?.error || message), { status: response.status, details });
+}
+
 function reconcile(stored: ContextRecord | null, contextId: string, snapshot: ContextSnapshot): ContextRecord {
   const tombstone = stored?.tombstone ?? null;
   const hidden = snapshot.selected && snapshot.selected.issuance_id === tombstone ? snapshot.selected : null;
@@ -204,11 +210,11 @@ function establish(): Promise<ContextRecord> {
         return record;
       }
       if (response.status >= 500 || response.status === 429)
-        throw new Error(`Browser context unavailable (HTTP ${response.status})`);
+        throw await failure(response, `Browser context unavailable (HTTP ${response.status})`);
     }
     const contextId = crypto.randomUUID();
     const response = await postContext(contextId);
-    if (!response.ok) throw new Error(`Browser context could not be created (HTTP ${response.status})`);
+    if (!response.ok) throw await failure(response, `Browser context could not be created (HTTP ${response.status})`);
     const record = reconcile(null, contextId, (await response.json()) as ContextSnapshot);
     await writeRecord(record);
     return record;
@@ -279,10 +285,7 @@ export async function beginBrowserOperation(
   });
   if (!response.ok) {
     if (response.status === 409) await resyncBrowserContext();
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw Object.assign(new Error(body?.error || `Browser intent refused (HTTP ${response.status})`), {
-      status: response.status
-    });
+    throw await failure(response, `Browser intent refused (HTTP ${response.status})`);
   }
   return operation;
 }
@@ -309,7 +312,8 @@ export async function selectCandidate(operation: BrowserOperation): Promise<Sele
   if (!response.ok || !body?.selected) {
     await resyncBrowserContext();
     throw Object.assign(new Error(body?.error || `Browser selection refused (HTTP ${response.status})`), {
-      status: response.status
+      status: response.status,
+      details: body
     });
   }
   await rememberSelection(body.selected);
