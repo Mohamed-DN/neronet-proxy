@@ -266,6 +266,9 @@ const OPEN = `
     FROM users u
    WHERE u.status = 'active' AND u.oidc_sub IS NOT NULL AND u.oidc_linked_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
+/** What waits for $1 in OPEN: after a start it takes a while to be known, and is not over because of that. */
+const LATE = "'(silent|keys-silent|server-off|server-away)%'";
+
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
  * as in DevicePersonService: users.organization_id stays when a member is removed.
@@ -476,11 +479,11 @@ async function sweep({ settled: known = true } = {}) {
           ended AS (UPDATE alerts_told a SET ended_at = NOW()
                      WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
                        -- What takes a while to be known after a start is not over because of that.
-                       AND ($1 OR a.subject NOT SIMILAR TO '(silent|server-off|server-away)%')),
+                       AND ($1 OR a.subject NOT SIMILAR TO ${LATE})),
           forgotten AS (DELETE FROM alerts_told a
                          WHERE a.ended_at IS NOT NULL AND a.told_at < NOW() - INTERVAL '${QUIET_MINUTES} minutes'
                            AND NOT EXISTS (SELECT 1 FROM open WHERE open.subject = a.subject)
-                           AND ($1 OR a.subject NOT SIMILAR TO '(silent|server-off|server-away)%')),
+                           AND ($1 OR a.subject NOT SIMILAR TO ${LATE})),
           -- New, back after an end and not told within the hour, or not finished: cut off once, or refused.
           told AS (INSERT INTO alerts_told AS a (subject, organization_id, device)
                    SELECT subject, organization_id, device FROM open
@@ -627,6 +630,7 @@ function startSweeper(intervalMs = 10_000) {
 }
 
 module.exports = {
+  LATE,
   MAY_HEAR,
   RUNS_IT,
   concerns,

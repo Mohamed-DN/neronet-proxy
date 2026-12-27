@@ -147,6 +147,13 @@ describe('the page of the alerts', () => {
     await AlertLog.keep({ settled: false });
     const { rows } = await pool.query('SELECT kind FROM alert_log WHERE ended_at IS NULL');
     assert.deepStrictEqual(rows, [{ kind: 'silent' }]);
+    // No kind that waits for it was forgotten.
+    const waits = AlertService.OPEN.split('UNION ALL').filter((one) => /\$1/.test(one.replace(/--.*/g, '')));
+    const { rows: late } = await pool.query(
+      `SELECT one FROM unnest($1::text[]) one WHERE one NOT SIMILAR TO ${AlertService.LATE}`,
+      [waits.map((one) => one.match(/'([a-z-]+):?'/)[1])]
+    );
+    assert.deepStrictEqual([waits.length > 5, late], [true, []]);
   });
 
   it('two instances at once write each alert once', async () => {
@@ -168,6 +175,12 @@ describe('the page of the alerts', () => {
     assert.deepStrictEqual((await seen('admin')).past, []);
     await AlertLog.keep();
     assert.strictEqual((await pool.query('SELECT 1 FROM alert_log')).rowCount, 0);
+    // Also where the line does not know on which device it stands.
+    await pool.query(
+      `INSERT INTO alert_log (subject, kind, organization_id, platform, target, ended_at)
+       VALUES ('x', 'device', '${ORG}', FALSE, 'device:log-nas', NOW()), ('y', 'request', '${ORG}', FALSE, 'service:svc-log', NOW())`
+    );
+    assert.deepStrictEqual((await seen('admin')).past, ['request -', 'device -']);
   });
 
   it('leaves out when a device was silent while the past of the devices is off, and what was before', async (t) => {

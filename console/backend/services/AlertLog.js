@@ -14,8 +14,6 @@ const KEEP_AT_MOST = 500;
 const SHOWN = 200;
 /** One that comes back within this time never went: a device that comes and goes is one line. */
 const SAME_MINUTES = 60;
-/** After a start it takes a while to know these, and until then they are not over. */
-const LATE = "'(silent|server-off|server-away)%'";
 
 /** The device of a row is in a hidden group. */
 const HIDDEN = `EXISTS (SELECT 1 FROM nodes n WHERE n.id = l.node_id AND NOT (${AlertService.visible}))`;
@@ -32,7 +30,7 @@ async function keep({ settled = true } = {}) {
   const subjects = open.map((o) => o.subject);
   await pool.query(
     `UPDATE alert_log l SET ended_at = NOW()
-      WHERE l.ended_at IS NULL AND l.subject <> ALL($1) AND ($2 OR l.subject NOT SIMILAR TO ${LATE})`,
+      WHERE l.ended_at IS NULL AND l.subject <> ALL($1) AND ($2 OR l.subject NOT SIMILAR TO ${AlertService.LATE})`,
     [subjects, settled]
   );
   const { rowCount: known } = await pool.query('SELECT 1 FROM alert_log WHERE ended_at IS NULL AND subject = ANY($1)', [
