@@ -341,6 +341,58 @@ func (h *netmapHolder) onHeartbeat(ctx context.Context, nodeID string, resp *con
 	}
 }
 
+// takeOver puts a data plane that started on the stored document on the control plane's current one, after a registration
+// that came late. An error means that the node must start over: something it was built with is another now, or not known.
+// Nothing has been changed then, except where the document itself could not be applied.
+func (h *netmapHolder) takeOver(ctx context.Context, nodeID string, reg *control.RegisterResponse) error {
+	m := h.get()
+	// Without a document in force there is no session to keep.
+	if m == nil || m.Version() == 0 || m.FailedClosed() {
+		return errors.New("the node runs on no stored netmap")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	netmap, err := m.client.Netmap(ctx, nodeID, 0)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	built := m.transportDocument.Self
+	m.mu.Unlock()
+	if err := sameDevice(built, netmap.Self, reg); err != nil {
+		return err
+	}
+	if err := m.Apply(netmap, time.Now()); err != nil {
+		return err
+	}
+	m.whois.confirm()
+	return nil
+}
+
+// sameDevice compares what startDataplane builds the device from and Apply cannot change: the overlay addresses, the MTU
+// and the WireGuard port. The registration must name the same addresses.
+func sameDevice(built, now control.NetmapSelf, reg *control.RegisterResponse) error {
+	same := func(a, b string) bool {
+		if a == b {
+			return true
+		}
+		x, errX := netip.ParseAddr(a)
+		y, errY := netip.ParseAddr(b)
+		return errX == nil && errY == nil && x == y
+	}
+	switch {
+	case now.OverlayIPv4 == "":
+		return errors.New("the control plane names no overlay address")
+	case !same(built.OverlayIPv4, now.OverlayIPv4), !same(built.OverlayIPv6, now.OverlayIPv6):
+		return fmt.Errorf("the overlay address is %s %s now, and was %s %s", now.OverlayIPv4, now.OverlayIPv6, built.OverlayIPv4, built.OverlayIPv6)
+	case !same(reg.OverlayIPv4, now.OverlayIPv4), !same(reg.OverlayIPv6, now.OverlayIPv6):
+		return fmt.Errorf("the registration and the netmap name different overlay addresses")
+	case built.MTU != now.MTU, built.ListenPort != now.ListenPort:
+		return fmt.Errorf("MTU %d and port %d now, and %d and %d before", now.MTU, now.ListenPort, built.MTU, built.ListenPort)
+	}
+	return nil
+}
+
 // netmapPathFor puts the stored document next to the identity key, which is the one
 // directory a node is guaranteed to be able to write.
 func netmapPathFor(identityPath string) string {
