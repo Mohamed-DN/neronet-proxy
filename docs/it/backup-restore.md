@@ -51,12 +51,15 @@ poteva confermare la presenza, e uno già scaduto cancellerebbe il server ripris
 anche gli account con una data di eliminazione. Questi restano come sono, e quello con la data già passata viene
 eliminato all'avvio.
 
-Chiude inoltre tutte le [chiavi per altri programmi](admin-guide.md#chiavi-per-altri-programmi): una chiave chiusa dopo la
-copia funzionerebbe di nuovo. Creane di nuove nella console. Un'istantanea di tutta la macchina, rimessa al suo posto, non fa
-niente di tutto questo: guarda tu l'elenco delle chiavi, e chiudi quelle che non ci devono essere.
+Chiude inoltre tutte le [chiavi per altri programmi](admin-guide.md#chiavi-per-altri-programmi), tutti gli inviti aperti e
+tutte le [pre-auth key](admin-guide.md#iscrivere-un-nodo) ancora valide: ciò che è stato usato o chiuso dopo la copia
+funzionerebbe di nuovo. Creane di nuovi nella console. Ognuno accede di nuovo alla console. La chiave scritta nella
+configurazione del server (`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), i dispositivi e le app vanno avanti. Lo stesso succede quando si
+sposta un server su un'altra macchina, perché nessuno può sapere quanto è vecchia la copia. Un'istantanea di tutta la
+macchina, rimessa al suo posto, non fa niente di tutto questo: guarda tu le chiavi e gli inviti, e chiudi quelli che non ci devono essere.
 
 > **Ciò che era stato chiuso dopo il backup torna aperto.** Le persone bloccate o tolte da allora rientrano, e così i
-> dispositivi rimossi, le chiavi revocate e i vecchi token dei server di file. Il ripristino scrive l'ora dell'ultima cosa
+> dispositivi rimossi e i vecchi token dei server di file. Il ripristino scrive l'ora dell'ultima cosa
 > che il backup conosce, e i server di file con l'età dei loro token. Prima di far rientrare qualcuno, ripeti i blocchi, le rimozioni e
 > le sostituzioni fatti dopo quell'ora. Un server di file con un token sostituito da allora va collegato di nuovo.
 > Sul server di file ci sono anche gli spazi creati dopo il backup: in pochi minuti la pagina Servizi elenca quelli aperti lì e sconosciuti

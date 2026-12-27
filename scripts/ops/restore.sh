@@ -53,11 +53,11 @@ stopped() {
     [ -z "$($COMPOSE --profile backup ps --status running -q "$service")" ] || die "stop $service before this"
   done
 }
-# An image from before settle-db would fail only after the database was replaced, and one from before ADR 0084 would leave
-# ended keys alive.
+# An image from before settle-db would fail only after the database was replaced, and an older one than this script would
+# leave invitations and keys that were ended alive.
 need_settle() {
   # shellcheck disable=SC2086
-  tool --entrypoint grep backup-restore -q 'UPDATE connect_keys' /usr/local/bin/neronet-backup ||
+  tool --entrypoint grep backup-restore -q 'UPDATE invitations' /usr/local/share/neronet-backup/closed-since.sql ||
     $COMPOSE --profile restore build backup-restore || die "cannot build $NERONET_BACKUP_IMAGE; nothing was changed"
 }
 if [ "$settle" = true ]; then
@@ -102,7 +102,8 @@ else
   red='' plain=''
   [ ! -t 2 ] || { red=$(printf '\033[31m') plain=$(printf '\033[0m'); }
   cat >&2 <<EOF
-${red}WARNING: people blocked or removed, devices removed, keys revoked and tokens replaced after the time printed above
-are as they were before. Go through them and do it again before you let anybody back in: docs/en/backup-restore.md${plain}
+${red}WARNING: people blocked or removed, devices removed and tokens replaced after the time printed above are as they were
+before. Go through them and do it again before you let anybody back in: docs/en/backup-restore.md${plain}
+Open invitations, enrolment keys, keys for other programs and sign-ins in the console were ended: make new ones.
 EOF
 fi
