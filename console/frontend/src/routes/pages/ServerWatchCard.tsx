@@ -26,6 +26,7 @@ function ChooseDialog({
   const rename = useRenameNode();
   const device = devices.find((d) => d.id === id);
   const beside = device?.beside ?? [];
+  const near = device?.beside_server === true;
   const pending = choose.isPending || rename.isPending;
   const failed = choose.error instanceof ApiError ? choose.error : null;
   const proof = useProof(choose.error, codes);
@@ -37,13 +38,13 @@ function ChooseDialog({
       const renamed = await rename.mutateAsync({ id, name: name.trim() }).catch(() => null);
       if (!renamed) return;
     }
-    choose.mutate({ node_id: id, ...proof.sent }, { onSuccess: onClose });
+    choose.mutate({ node_id: id, ...proof.sent, ...(near && { anyway: true }) }, { onSuccess: onClose });
   };
 
   return (
     <FormDialog
       title={t('watch.title')}
-      action={t('watch.turnOn')}
+      action={t(near ? 'watch.turnOnAnyway' : 'watch.turnOn')}
       busy={pending}
       ready={Boolean(id && name.trim())}
       onSubmit={submit}
@@ -70,9 +71,9 @@ function ChooseDialog({
           <Input value={name} maxLength={64} autoComplete="off" onChange={(e) => setName(e.target.value)} />
         </FormField>
       )}
-      {beside.length > 0 && (
+      {(near || beside.length > 0) && (
         <p role="status" className="border-l-2 border-warning pl-3 text-body text-content">
-          {t('watch.beside', { names: beside.join(', ') })}
+          {near ? t('watch.sameHouse') : t('watch.beside', { names: beside.join(', ') })}
         </p>
       )}
       {proof.fields}

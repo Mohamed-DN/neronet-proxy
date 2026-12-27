@@ -203,9 +203,10 @@
     "addDevice": "Add device",
     "name": "Name of the device",
     "nameHint": "The name changes throughout NeroNet.",
-    "sameHouse": "This device is on the server's network: it goes off with the server and can't alert you.",
+    "sameHouse": "This device seems to be on the server's network: if it is, it goes off with the server and can't alert you.",
     "end": "Remove {{name}}",
-    "endYes": "Remove"
+    "endYes": "Remove",
+    "turnOnAnyway": "Turn on anyway"
   },
   "admission": {
     "title": "Device approval",

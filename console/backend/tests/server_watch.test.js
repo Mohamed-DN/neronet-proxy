@@ -176,8 +176,12 @@ describe('the watch', () => {
         .send({ node_id: node.id, endpoints: [{ ip_address: own, port: 51830 }] });
     const listed = async () => (await call('boss', 'get')).body.devices.map((d) => d.name);
     assert.strictEqual((await from(other, '10.89.0.7', '10.89.0.7')).status, 200);
-    assert.deepStrictEqual(await listed(), ['Oracle']);
-    assert.strictEqual((await choose('boss', other)).body.code, 'cannot_watch');
+    assert.deepStrictEqual(await listed(), ['Oracle', 'NAS'], 'last, with a warning');
+    assert.strictEqual((await choose('boss', other)).body.code, 'watch_beside_server');
+    // Or it is far away and only has a container bridge with the address that this server sees of everybody.
+    const told = (await choose('boss', other, { current_password: OWN_PASSWORD, anyway: true })).body.watch;
+    assert.deepStrictEqual([told.name, told.beside_server], ['NAS', false], 'the person has answered that');
+    assert.strictEqual((await call('boss', 'delete', '', { current_password: OWN_PASSWORD })).status, 200);
     // The same address in somebody else's network, seen through a proxy, says nothing.
     await from(other, '203.0.113.9', '10.89.0.7');
     assert.deepStrictEqual(await listed(), ['NAS', 'Oracle']);
@@ -208,7 +212,7 @@ describe('the watch', () => {
     );
     assert.deepStrictEqual(
       rows.map((r) => r.event_type),
-      ['SERVER_WATCH_REJECTED', 'SERVER_WATCH_CHOSEN', 'SERVER_WATCH_OFF']
+      ['REJECTED', 'CHOSEN', 'OFF', 'CHOSEN', 'OFF'].map((what) => `SERVER_WATCH_${what}`)
     );
   });
 
@@ -737,6 +741,19 @@ describe('the watch', () => {
         await pool.query('UPDATE telegram_bot SET bot_id = bot_id + 1');
         assert.strictEqual((await confirm()).body.code, 'telegram_making_over');
         assert.strictEqual((await call('boss', 'get')).body.telegram, null);
+      });
+
+      it('asks before the new bot takes the place of another', async () => {
+        await make();
+        tellsOf(BOSS);
+        await poll();
+        await setBot();
+        const asks = await confirm();
+        assert.deepStrictEqual([asks.status, asks.body.code], [409, 'telegram_other_bot']);
+        assert.deepStrictEqual(asks.body.bots, { now: 'far_bot', next: 'oracle_bot' });
+        assert.strictEqual((await call('boss', 'get')).body.telegram.username, 'far_bot');
+        assert.strictEqual((await call('boss', 'post', '/telegram/make/confirm', { replace: true })).status, 200);
+        assert.strictEqual((await call('boss', 'get')).body.telegram.username, 'oracle_bot');
       });
 
       it('goes on when Telegram gave no answer in between', async () => {

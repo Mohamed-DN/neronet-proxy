@@ -58,7 +58,7 @@ describe("the device that tells when the server isn't responding", () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }));
     expect(within(dialog).queryByRole('status')).toBeNull();
     await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), '123 456');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /code/i }), '123 456');
     await expectNoAxeViolations(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     expect(await within(dialog).findByText(/^That code isn't right/)).toBeVisible();
@@ -83,7 +83,7 @@ describe("the device that tells when the server isn't responding", () => {
     expect(name).toHaveValue('Go-Node-67be043e');
     await userEvent.clear(name);
     await userEvent.type(name, 'Oracle');
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /^Code/ }), '123456');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /code/i }), '123456');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(name).toBeInvalid());
     expect(sent).toHaveLength(1);
@@ -91,6 +91,20 @@ describe("the device that tells when the server isn't responding", () => {
     await waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[1]).toMatch(/^PUT .*\/nodes\/n1 \{"name":"Oracle"\}$/);
     expect(sent[2]).toMatch(/^PUT .*\/server-watch .*"node_id":"n1"/);
+  });
+
+  it('asks before a device that seems to be beside the server is chosen', async () => {
+    const { sent } = show(
+      { watch: null, devices: [{ ...oracle, beside_server: true }], anybody_hears: true },
+      { watch: watching(), devices: [oracle], anybody_hears: true }
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/seems to be on the server's network/);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /code/i }), '123456');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on anyway' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatch(/"node_id":"n1".*"anyway":true/);
   });
 
   it('says that a device beside the server cannot tell', async () => {

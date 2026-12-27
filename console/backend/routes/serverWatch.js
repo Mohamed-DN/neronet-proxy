@@ -53,6 +53,7 @@ router.put(
   route(async (req, res) => {
     await ServerWatch.choose(orgOf(req), req.body.node_id, req.user, {
       proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
+      anyway: req.body.anyway === true,
       ipAddress: req.ip
     });
     await show(req, res);
@@ -140,7 +141,7 @@ router.delete(
 router.post(
   '/telegram/make/confirm',
   route(async (req, res) => {
-    await TelegramBot.takeMade(orgOf(req), req.user, req.ip);
+    await TelegramBot.takeMade(orgOf(req), req.user, req.ip, req.body?.replace === true);
     await show(req, res);
   })
 );

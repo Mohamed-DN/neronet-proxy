@@ -243,7 +243,8 @@ for (const [range, bits, family] of [
 
 /**
  * Writes down whether a device is in the server's own network, as the gateway on the same machine is: its heartbeat then comes
- * from a private address that the device itself has. Through the Internet or a proxy it never does.
+ * from a private address that the device itself has. Not a proof: where a container engine hides who calls, everybody seems to come
+ * from its bridge, and a device far away can have a bridge with the same address. So the page warns and asks, and refuses nobody.
  */
 async function whereIs(node, ip, endpoints) {
   if (!node.node_capabilities?.includes(CAPABILITY)) return;
@@ -257,18 +258,18 @@ async function whereIs(node, ip, endpoints) {
   await getPgPool().query('UPDATE nodes SET beside_server = $1 WHERE id = $2', [beside, node.id]);
 }
 
-/** Which devices can be it, for the page: on, not hidden, and not in the server's own network. With whom each shares its way out to the Internet. */
+/** Which devices can be it, for the page: on and not hidden, those that seem to be in the server's own network last. With whom each shares its way out to the Internet. */
 async function candidates(organizationId) {
   const { rows } = await getPgPool().query(
-    `SELECT n.id, n.name,
+    `SELECT n.id, n.name, n.beside_server,
             ARRAY(SELECT m.name FROM nodes m
                    WHERE m.id <> n.id AND m.organization_id IS NOT DISTINCT FROM n.organization_id
                      AND same_home(m.endpoints, n.endpoints) AND ${AlertService.visible.replaceAll('n.', 'm.')}
                    ORDER BY m.name LIMIT 2) AS beside
        FROM nodes n
       WHERE COALESCE(n.organization_id, 'org-default') = $1 AND $2 = ANY(n.node_capabilities) AND n.admission_hold IS NULL
-        AND NOT n.is_quarantined AND NOT n.beside_server AND n.last_heartbeat > NOW() - INTERVAL '5 minutes' AND ${AlertService.visible}
-      ORDER BY n.name, n.id`,
+        AND NOT n.is_quarantined AND n.last_heartbeat > NOW() - INTERVAL '5 minutes' AND ${AlertService.visible}
+      ORDER BY n.beside_server, n.name, n.id`,
     [organizationId, CAPABILITY]
   );
   return rows;
@@ -291,7 +292,7 @@ async function view(organizationId, userId) {
   const { rows } = await getPgPool().query(
     `SELECT CASE WHEN ${AlertService.visible} THEN COALESCE(n.name, w.node_name) END AS name, w.node_id, w.chosen_at,
             w.ended_at IS NULL AND COALESCE('${TelegramBot.WATCH_CAPABILITY}' = ANY(n.node_capabilities), FALSE) AS can_write,
-            w.ended_at IS NULL AND COALESCE(n.beside_server, FALSE) AS beside_server,
+            w.ended_at IS NULL AND NOT w.beside_accepted AND COALESCE(n.beside_server, FALSE) AS beside_server,
             CASE WHEN w.node_id IS NULL OR w.ended_at IS NOT NULL OR NOT ${AlertService.visible} THEN 'ended'
                  WHEN COALESCE(w.heard_at, w.chosen_at) < NOW() - INTERVAL '2 minutes' THEN 'silent'
                  WHEN w.ready THEN 'ready' WHEN w.chosen_at < NOW() - INTERVAL '5 minutes' THEN 'stuck' ELSE 'preparing' END AS state,
@@ -316,7 +317,7 @@ async function brief() {
 }
 
 /** Makes a device the watch. The caller's own password was checked before; the second factor is spent here. */
-async function choose(organizationId, nodeId, actor, { proof, ipAddress }) {
+async function choose(organizationId, nodeId, actor, { proof, anyway = false, ipAddress }) {
   const prepared = await MfaSessionService.prepareFreshProof(actor.id);
   await EnrollmentService.transaction(async (client) => {
     const { rows: people } = await client.query('SELECT role, status FROM users WHERE id = $1 FOR UPDATE', [actor.id]);
@@ -326,20 +327,24 @@ async function choose(organizationId, nodeId, actor, { proof, ipAddress }) {
     const shown = await MfaSessionService.applyFreshProof(client, actor.id, prepared, proof);
     if (shown !== 'ok') throw refuse(400, `second_factor_${shown}`, 'A code of your own authenticator is needed');
     const { rows } = await client.query(
-      `SELECT n.id, n.name FROM nodes n
+      `SELECT n.id, n.name, n.beside_server FROM nodes n
         WHERE n.id = $1 AND COALESCE(n.organization_id, 'org-default') = $2 AND $3 = ANY(n.node_capabilities)
-          AND n.admission_hold IS NULL AND NOT n.is_quarantined AND NOT n.beside_server AND ${AlertService.visible} FOR UPDATE OF n`,
+          AND n.admission_hold IS NULL AND NOT n.is_quarantined AND ${AlertService.visible} FOR UPDATE OF n`,
       [nodeId, organizationId, CAPABILITY]
     );
     if (rows.length === 0) throw refuse(409, 'cannot_watch', 'this device cannot watch the server');
+    if (rows[0].beside_server && !anyway) {
+      throw refuse(409, 'watch_beside_server', 'this device seems to be in the network of the server');
+    }
     // Two administrators at once: the later choice stands.
     await client.query('LOCK TABLE server_watch IN SHARE ROW EXCLUSIVE MODE');
     await client.query('DELETE FROM server_watch');
     // The device before had the token, and nobody said that this one may have it. The chats wait for a new token of the same bot.
     await client.query('DELETE FROM watch_bot');
-    await client.query('INSERT INTO server_watch (node_id, node_name) VALUES ($1, $2)', [
+    await client.query('INSERT INTO server_watch (node_id, node_name, beside_accepted) VALUES ($1, $2, $3)', [
       rows[0].id,
-      rows[0].name || rows[0].id
+      rows[0].name || rows[0].id,
+      rows[0].beside_server
     ]);
     await recordAuditEvent(client, {
       eventType: 'SERVER_WATCH_CHOSEN',

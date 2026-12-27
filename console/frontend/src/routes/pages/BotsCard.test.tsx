@@ -95,11 +95,11 @@ describe('the bots of Telegram', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/^Couldn't reach Telegram/);
     expect(within(dialog).getByText('Telegram can read the alerts.')).toBeVisible();
     answers['GET /alerts/telegram/link'] = { state: 'came', name: 'Anna', username: 'anna_b' };
-    expect(await within(dialog).findByText('User name: @anna_b', {}, { timeout: 4000 })).toBeVisible();
-    expect(within(dialog).getByText('Name shown: Anna')).toBeVisible();
+    expect(await within(dialog).findByText('Username: @anna_b', {}, { timeout: 4000 })).toBeVisible();
+    expect(within(dialog).getByText('Display name: Anna')).toBeVisible();
     await expectNoAxeViolations(dialog);
     answers['GET /alerts'] = alerts(bot, [chat]);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, it is mine' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: "Yes, it's mine" }));
     expect(await screen.findByText('Connected')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/^Notification sent/);
     expect(sent[0]).toMatch(/link \{"language":"en","time_zone":"[^"]+"\}$/);
@@ -114,14 +114,14 @@ describe('the bots of Telegram', () => {
     };
     const { sent } = show(answers);
     await userEvent.click(await screen.findByRole('button', { name: 'Connect chat: Casa bot' }));
-    expect(await screen.findByText('User name: none')).toBeVisible();
+    expect(await screen.findByText('Username: none')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'No' }));
     await waitFor(() => expect(sent.at(-1)).toBe('DELETE /alerts/telegram/link'));
     expect(screen.queryByRole('dialog')).toBeNull();
     answers['GET /alerts/telegram/link'] = { state: 'none' };
     answers['POST /alerts/telegram/link'] = { url: `${URL}2` };
     await userEvent.click(screen.getByRole('button', { name: 'Connect chat: Casa bot' }));
-    expect(await screen.findByRole('button', { name: 'New code' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Generate new code' })).toBeInTheDocument();
   });
 
   const more = async (what: string, name = 'Casa bot') => {
@@ -249,7 +249,17 @@ describe('the bots of Telegram', () => {
       answers['GET /server-watch'] = outside({ ...far, linked: false });
       answers['POST /server-watch/telegram/link'] = { url: 'https://t.me/far_bot?start=abc' };
       answers['GET /server-watch/telegram/link'] = { state: 'waiting' };
+      const confirm = 'POST /server-watch/telegram/make/confirm';
+      answers[confirm] = {
+        status: 409,
+        error: 'x',
+        code: 'telegram_other_bot',
+        bots: { now: 'old_bot', next: 'far_bot' }
+      };
       await userEvent.click(within(dialog).getByRole('button', { name: 'Yes, connect' }));
+      expect(await within(dialog).findByText(/^@old_bot is already set up/)).toBeVisible();
+      delete answers[confirm];
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Replace' }));
       dialog = await screen.findByRole('dialog', { name: 'Connect your chat' });
       expect(await within(dialog).findByRole('link', { name: 'Open Telegram' })).toHaveAttribute(
         'href',

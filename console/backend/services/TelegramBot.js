@@ -155,17 +155,22 @@ async function place(client, { id, username, token, name = null }, organizationI
   });
 }
 
+/** Another bot stands in the place: it goes, with every chat linked to it, only after a yes. */
+async function askBeforeOther(bot, of) {
+  const now = await row(of);
+  if (now && now.bot_id !== bot.id) {
+    throw Object.assign(refuse(409, 'telegram_other_bot', 'another bot is in this place'), {
+      bots: { now: now.username, next: bot.username }
+    });
+  }
+}
+
 /** Gives a bot to the server or the watch, or the same one its new token. The caller's own password was checked before. */
 async function set(token, organizationId, actor, { proof, replace = false, ipAddress }, of = SERVER) {
   const bot = await whose(token);
   // Before the question: no yes makes this right.
   if ((await row(of.forWatch ? SERVER : WATCH))?.bot_id === bot.id) throw sameBot();
-  const now = await row(of);
-  if (now && now.bot_id !== bot.id && !replace) {
-    throw Object.assign(refuse(409, 'telegram_other_bot', 'another bot is in this place'), {
-      bots: { now: now.username, next: bot.username }
-    });
-  }
+  if (!replace) await askBeforeOther(bot, of);
   const prepared = await MfaSessionService.prepareFreshProof(actor.id);
   await EnrollmentService.transaction(async (client) => {
     await mustRunIt(client, actor);
@@ -290,7 +295,7 @@ async function making(userId) {
 }
 
 /** The caller says that it is the one: fetches its token from Telegram and puts the bot in its place. No page ever sees the token. */
-async function takeMade(organizationId, actor, ipAddress) {
+async function takeMade(organizationId, actor, ipAddress, replace = false) {
   const mine = await openMaking(actor.id);
   const maker = await row();
   if (!mine?.bot_id || maker?.bot_id !== mine.maker_id) {
@@ -305,6 +310,7 @@ async function takeMade(organizationId, actor, ipAddress) {
   if (typeof result !== 'string') throw refuse(502, 'telegram_no_answer', 'Telegram does not give the token');
   const bot = await whose(result);
   if (bot.id !== mine.bot_id) throw refuse(502, 'telegram_no_answer', 'Telegram gave the token of another bot');
+  if (!replace) await askBeforeOther(bot, WATCH);
   await EnrollmentService.transaction(async (client) => {
     await mustRunIt(client, actor);
     const { rowCount } = await client.query(

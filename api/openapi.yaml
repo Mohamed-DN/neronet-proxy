@@ -1167,6 +1167,7 @@ paths:
               required: [node_id]
               properties:
                 node_id: { type: string }
+                anyway: { type: boolean, description: Also when it seems to be in the network of the server }
                 current_password: { type: string, description: The password of who asks }
                 totp_code: { type: string, description: For an account with an authenticator }
                 recovery_code: { type: string }
@@ -1174,7 +1175,7 @@ paths:
         "200":
           description: As GET
         "409":
-          description: "`cannot_watch`: blocked, or its NeroNet is too old"
+          description: "`cannot_watch`: blocked, or its NeroNet is too old. `watch_beside_server` without `anyway`"
     delete:
       summary: Turn it off
       requestBody:
@@ -1293,11 +1294,18 @@ paths:
   /server-watch/telegram/make/confirm:
     post:
       summary: The bot that came is the one the caller made. The server fetches its token from Telegram and shows it to nobody
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                replace: { type: boolean, description: Also in the place of another bot, whose linked chats end }
       responses:
         "200":
           description: As GET /server-watch
         "409":
-          description: "`telegram_making_over`: no bot came, it is too late, or another device watches now"
+          description: "`telegram_making_over`: no bot came, it is too late, or another device watches now. `telegram_other_bot` with `bots` (now, next) without `replace`"
 
   /server-watch/telegram/double:
     put:

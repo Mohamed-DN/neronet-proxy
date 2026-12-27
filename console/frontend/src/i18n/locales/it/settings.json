@@ -203,9 +203,10 @@
     "addDevice": "Aggiungi dispositivo",
     "name": "Nome del dispositivo",
     "nameHint": "Il nome cambia in tutto NeroNet.",
-    "sameHouse": "Questo dispositivo è nella rete del server: si spegne insieme e non può avvisarti.",
+    "sameHouse": "Questo dispositivo sembra nella rete del server: se è così, si spegne insieme e non può avvisarti.",
     "end": "Rimuovi {{name}}",
-    "endYes": "Rimuovi"
+    "endYes": "Rimuovi",
+    "turnOnAnyway": "Attiva comunque"
   },
   "admission": {
     "title": "Approvazione dispositivi",

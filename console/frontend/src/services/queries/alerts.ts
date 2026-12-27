@@ -176,7 +176,9 @@ export const useMaking = (url: string | undefined) =>
 
 /** The new bot is the one that the person made. */
 export const useTakeMade = () =>
-  useAlertMutation(() => apiRequest('/server-watch/telegram/make/confirm', { method: 'POST' }));
+  useAlertMutation((replace: boolean) =>
+    apiRequest('/server-watch/telegram/make/confirm', { method: 'POST', body: { replace } })
+  );
 
 export interface TelegramLink {
   state: 'none' | 'waiting' | 'came';

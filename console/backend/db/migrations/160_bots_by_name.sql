@@ -22,3 +22,5 @@ CREATE TABLE IF NOT EXISTS telegram_making (
 
 -- Whether a device that can watch the server reaches it without leaving the server's own network: it goes dark together with it.
 ALTER TABLE nodes ADD COLUMN IF NOT EXISTS beside_server BOOLEAN NOT NULL DEFAULT FALSE;
+-- Somebody chose such a device all the same: they know better where it stands, and the page asks no more.
+ALTER TABLE server_watch ADD COLUMN IF NOT EXISTS beside_accepted BOOLEAN NOT NULL DEFAULT FALSE;

@@ -90,7 +90,7 @@ describe('alerts on this browser', () => {
   it('says why an account that is no member of the organization cannot turn them on', async () => {
     const { isSubscribed } = setUp({ notMember: true });
     await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
-    expect(await screen.findByText(/not part of this organization/)).toBeInTheDocument();
+    expect(await screen.findByText(/isn't part of the organization/)).toBeInTheDocument();
     expect(isSubscribed()).toBe(false);
   });
 

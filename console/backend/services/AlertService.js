@@ -506,15 +506,16 @@ async function sweep({ settled: known = true } = {}) {
     [known, EXIT_ROLES]
   );
   if (fresh.length === 0) return 0;
-  const { told, reached, unheard } = server
+  const { told, reached, unheard, hinted } = server
     ? await tellAll(fresh, server, { known })
-    : { told: 0, reached: [], unheard: [] };
+    : { told: 0, reached: [], unheard: [], hinted: null };
   await pool.query(
     `UPDATE alerts_told SET refused = refused + (subject = ANY($2))::int, reached = reached OR subject = ANY($3),
             finished_at = CASE WHEN subject = ANY($2) AND refused + 1 < ${MOST_REFUSED} THEN NULL ELSE NOW() END
       WHERE subject = ANY($1)`,
     [fresh.map((f) => f.subject), unheard, reached]
   );
+  await hinted;
   return told;
 }
 
@@ -530,8 +531,9 @@ async function catchUp(id, since) {
     [settled(), EXIT_ROLES, since]
   );
   if (open.length === 0) return;
-  const { reached } = await tellAll(open, await openIdentity(), { only: id, known: settled() });
+  const { reached, hinted } = await tellAll(open, await openIdentity(), { only: id, known: settled() });
   await pool.query('UPDATE alerts_told SET reached = TRUE WHERE subject = ANY($1)', [reached]);
+  await hinted;
 }
 
 /**
@@ -583,11 +585,16 @@ async function tellAll(fresh, server, { only = null, known }) {
       });
     })
   );
-  await Promise.all(hints);
   const ended = (outcome) => outcomes.filter((o) => o.outcome === outcome);
   const about = (list) => [...new Set(list.flatMap((o) => o.subjects))];
   const reached = about(ended('sent'));
-  return { told: ended('sent').length, reached, unheard: about(ended('failed')).filter((s) => !reached.includes(s)) };
+  return {
+    told: ended('sent').length,
+    reached,
+    unheard: about(ended('failed')).filter((s) => !reached.includes(s)),
+    // For after the caller has written down who was reached: a slow second bot must not have it told again after a stop.
+    hinted: Promise.all(hints)
+  };
 }
 
 let timer = null;

@@ -10,12 +10,12 @@ export interface ServerWatch {
     state: 'ready' | 'preparing' | 'stuck' | 'silent' | 'ended';
     /** Whether it could write to Telegram. */
     can_write?: boolean;
-    /** In the server's own network: it goes dark together with it. */
+    /** Perhaps in the server's own network, and nobody has said that this is fine. */
     beside_server?: boolean;
     trial: { sent: number | null; of: number | null; waiting: boolean } | null;
   } | null;
   /** Those that can be it now, and with which others each shares its way out to the Internet. */
-  devices: Array<{ id: string; name: string; beside: string[] }>;
+  devices: Array<{ id: string; name: string; beside: string[]; beside_server?: boolean }>;
   /** Its own bot (ADR 0087). `in_use` ends with the watch it was given to, which still knows the token. */
   telegram?: {
     username: string;

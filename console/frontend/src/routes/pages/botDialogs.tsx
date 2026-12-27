@@ -33,6 +33,21 @@ function ToTelegram({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
+/** The two bots, when another one stands in the place already. */
+const otherBot = (error: unknown) =>
+  codeOf(error) === 'telegram_other_bot'
+    ? (error as ApiError & { details?: { bots?: { now: string; next: string } } }).details?.bots
+    : undefined;
+
+function OtherBot({ now, next }: { now: string; next: string }) {
+  const { t } = useTranslation('alerts');
+  return (
+    <p role="alert" className="border-l-2 border-warning pl-3">
+      {t('bots.other', { now: `@${now}`, next: `@${next}` })}
+    </p>
+  );
+}
+
 /** `device` is the name of the one outside, for the bot that it gets for itself. */
 export function BotDialog({
   codes,
@@ -54,10 +69,7 @@ export function BotDialog({
   const reason = codeOf(save.error);
   const trouble = TROUBLES.find((known) => known === reason);
   // Another bot stands here: it goes, with every chat linked to it, only after a yes.
-  const other =
-    reason === 'telegram_other_bot'
-      ? (save.error as ApiError & { details?: { bots?: { now: string; next: string } } }).details?.bots
-      : undefined;
+  const other = otherBot(save.error);
   const proof = useProof(save.error, codes);
 
   return (
@@ -112,11 +124,7 @@ export function BotDialog({
         />
       </FormField>
       {proof.fields}
-      {other && (
-        <p role="alert" className="border-l-2 border-warning pl-3">
-          {t('alerts:bots.other', { now: `@${other.now}`, next: `@${other.next}` })}
-        </p>
-      )}
+      {other && <OtherBot {...other} />}
       {save.isError && !other && !proof.told && trouble !== 'telegram_token_refused' && (
         <Refusal>{trouble ? t(`telegram.error.${trouble}`) : because(t('failed'), save.error)}</Refusal>
       )}
@@ -230,6 +238,7 @@ export function MakeDialog({
   const { data } = useMaking(url);
   const [name, setName] = useState(called);
   const take = useTakeMade();
+  const other = otherBot(take.error);
 
   const reason = codeOf(start.error);
   const trouble = MAKING_TROUBLES.find(
@@ -287,17 +296,21 @@ export function MakeDialog({
             <p className="break-words font-medium text-ink">{`@${data.username}`}</p>
             <div className="flex flex-wrap gap-3">
               <Button
-                variant="primary"
+                variant={other ? 'danger' : 'primary'}
                 loading={take.isPending}
-                onClick={() => take.mutate(undefined, { onSuccess: onMade })}
+                onClick={() => take.mutate(Boolean(other), { onSuccess: onMade })}
               >
-                {t('bots.yes')}
+                {t(other ? 'bots.replace' : 'bots.yes')}
               </Button>
               <Button variant="secondary" disabled={take.isPending} onClick={close}>
                 {t('settings:telegram.notMine')}
               </Button>
             </div>
-            {take.isError && (told || <Refusal>{because(t('bots.failed'), take.error)}</Refusal>)}
+            {other ? (
+              <OtherBot {...other} />
+            ) : (
+              take.isError && (told || <Refusal>{because(t('bots.failed'), take.error)}</Refusal>)
+            )}
           </>
         ) : data?.state === 'none' || take.isError ? (
           <>
