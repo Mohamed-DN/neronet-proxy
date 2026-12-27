@@ -80,6 +80,12 @@ function createApp() {
 
   app.disable('x-powered-by');
 
+  // By this the door knows our own console behind a page, and opens it to nobody with a link (pkg/door, ownConsole).
+  app.use(function consoleMark(_req, res, next) {
+    res.set('X-Nero-Console', '1');
+    next();
+  });
+
   app.use(Closed.onlyOurGateway(require('./closed').answer));
 
   // Core Middleware

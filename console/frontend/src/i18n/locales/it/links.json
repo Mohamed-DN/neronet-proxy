@@ -45,6 +45,7 @@
     "away": "Il dispositivo d'ingresso è spento o senza rete, quindi nessun link si apre. Riaccendilo.",
     "unsure": "NeroNet non riesce a capire se è un computer diverso da quello che apre le pagine e da questo server. Deve esserlo: controlla.",
     "loses": "Finché è l'ingresso, {{device}} non raggiunge gli altri dispositivi e nessuno raggiunge lui con NeroNet.",
+    "blocks": "{{device}} resta bloccato finché non lo sblocchi in Dispositivi.",
     "ends_one": "Il link che ora funziona finisce.",
     "ends_other": "I {{count}} link che ora funzionano finiscono.",
     "save": "Salva",

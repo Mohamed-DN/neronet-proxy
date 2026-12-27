@@ -308,7 +308,9 @@ describe('the entrance for links', () => {
     expect(within(await card()).queryByText('Off')).toBeNull();
     await userEvent.click(within(await card()).getByRole('button', { name: 'Change' }));
     await choose(/^Device/, 'None, no links');
-    expect(screen.getByText('The 2 links that work now end.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/far-server stays blocked until you unblock it.*The 2 links that work now end\./)
+    ).toBeInTheDocument();
     refuse = { status: 409, body: { error: 'no', code: 'same_machine' } };
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/has to be another computer/)).toBeInTheDocument();

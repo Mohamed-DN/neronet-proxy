@@ -45,6 +45,7 @@
     "away": "The entrance is switched off or without network, so no link opens. Switch it on again.",
     "unsure": "NeroNet cannot tell whether this is another computer than the one that opens the pages and than this server. It has to be: please check.",
     "loses": "While it is the entrance, {{device}} does not reach the other devices, and nobody reaches it with NeroNet.",
+    "blocks": "{{device}} stays blocked until you unblock it under Devices.",
     "ends_one": "The link that works now ends.",
     "ends_other": "The {{count}} links that work now end.",
     "save": "Save",

@@ -608,6 +608,7 @@ neither the content nor the link: the encryption ends at home. Whoever runs that
 **How it ends.** At its time. **Take back**, or **Remove** once somebody used it, closes it at once, also for whoever is looking. It also ends when you switch the page
 off, delete it or point it at another program, when whoever made it does not run the network any more, when you change the
 entrance or choose "None, no links", and when a backup is restored.
+The device that was the entrance is blocked then, until you unblock it under **Devices**.
 
 **While the server is off**, links hold until their end, which the device with the pages knows, but you cannot take them back.
 To close at once, stop `neronet-gateway-entrance` on the rented server.

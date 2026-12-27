@@ -628,7 +628,8 @@ Non vede il contenuto né il link: la cifratura finisce a casa. Chi gestisce que
 
 **Come finisce.** Alla sua ora. Con **Ritira**, o **Togli** se qualcuno l'ha già usato, si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
 la elimini o la porti a un altro programma, se chi l'ha creato non gestisce più la rete, se cambi ingresso o scegli «Nessuno,
-niente link», e con il ripristino di una copia.
+niente link», e con il ripristino di una copia. Il dispositivo che era l'ingresso resta allora bloccato, finché non lo
+sblocchi in **Dispositivi**.
 
 **Se il server è spento**, i link valgono fino alla loro ora, che il dispositivo delle pagine conosce, ma non puoi ritirarli. Per
 chiudere subito, ferma `neronet-gateway-entrance` sul server in affitto.

@@ -29,7 +29,8 @@ passes. Until now NeroNet published nothing at all.
    who else can get one.
 9. **None where the devices are on a signed list** ([ADR 0047](0047-signed-device-list.md)): the server could add a link that the owner never signed.
 10. **Not every page.** Refused are file spaces, the console, the shared sign-in, and what is known by its name or its port to manage machines, containers
-    or accounts. That catches a mistake and nobody who hides one. What a page manages is not known here, and every answer says so
+    or accounts. That catches a mistake and nobody who hides one. The console is also known by a header on its answers
+    (`X-Nero-Console`), so the door closes it to visitors at whatever address the page leads. What a page manages is not known here, and every answer says so
     (`managing: "unknown"`): whoever shares it has to look.
 11. **A link ends with what it was made for**: with its time, with its maker's right to run the organization, when the page is switched off, leads to
     another program or is deleted, and when another entrance is chosen or none.
@@ -37,7 +38,7 @@ passes. Until now NeroNet published nothing at all.
 
 ## How
 
-`organizations.entrance_node_id` and the table `service_links` (migration 151). `Links.given` says which links count now, by stored values alone.
+`organizations.entrance_node_id` and the table `service_links` (migration 152). `Links.given` says which links count now, by stored values alone.
 The access rules and the network map both read it, so a link and the way for it come and go in one document. For its page the entrance
 stands in the rules as a device on the list would, and two rules drop everything else from it and to it, as for a pass. The nodes, the
 simulator, the preview and the policy tests read the same list, and a test compares the four for every pair of devices. The policy tests judge a
@@ -76,18 +77,26 @@ stops. An exit can: its other work goes on.
   breaks the rules, not against whoever controls the domain, and not against this server, whose account it names. The public lists
   ([ADR 0070](0070-look-in-the-certificate-lists.md)) show a certificate afterwards.
 - As long as it is chosen, a device that is the entrance cannot be managed over the mesh. Somebody who opens a shell on it that way needs another one.
-- Taken away again, the device is an ordinary one, and reaches what the rules let it.
+- **Taken away again, the device is blocked** until an administrator unblocks it. It stood open to the Internet, and as an ordinary device it
+  would reach whatever the rules let every device reach. Whatever else it did stops too: a device that is also an exit, or tells when the server is
+  off, has to be unblocked or replaced.
 
 ## Not done
 
+- One entrance can hold 1,024 connections at the door, and 512 of them before they show a link. More strangers than that push out those who came
+  first, and never a device of the network or somebody whose link is open. Whoever sends hundreds of connections in a second can still keep new visitors
+  out while it lasts.
+- A page cannot leave a service worker with a visitor: the script would read the secret of the next link. A program that needs one works without
+  what it does offline.
+- An entrance that is moved to another organization is an ordinary device there.
 - The door lets a link into three browsers. It counts by itself, and the pages do not show how many there were.
 - A record that lets others order, made after the last link, is seen when the next certificate is ordered or the next link is made, not at once.
 - An entrance that moves to the machine of this server later is seen when somebody opens the page of the links or makes another one.
 
 ## Going back
 
-An older server does not know the entrance: it sends no links, so none opens, and the device it was is an ordinary one again. Before a longer
-stay on an older version, choose no entrance.
+An older server does not know the entrance: it sends no links, so none opens, and the entrance is an ordinary device for it. So choose no entrance before going
+back: it is blocked then, for the older server too.
 
 ## More than one server
 

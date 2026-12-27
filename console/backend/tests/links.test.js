@@ -394,6 +394,16 @@ describe('a link', () => {
       assert.deepStrictEqual(about(await reaches(), 'entrance'), []);
       await pool.query('DELETE FROM acl_rules WHERE organization_id = $1', [ORG]);
       assert.strictEqual((await choose(null)).status, 200);
+      // Shut until somebody opens it again, and then a device like the others.
+      const { rows: was } = await pool.query(
+        'SELECT is_quarantined AS shut, quarantine_reason AS why FROM nodes WHERE id = $1',
+        [idOf('entrance')]
+      );
+      assert.ok(was[0].shut && /entrance for links/.test(was[0].why), JSON.stringify(was));
+      assert.deepStrictEqual((await mapOf('entrance')).peers, []);
+      assert.ok(!(await mapOf('door')).peers.some((p) => p.node_id === idOf('entrance')));
+      assert.ok((await audited('NODE_QUARANTINE')).some((e) => e.target_id === idOf('entrance')));
+      assert.strictEqual((await call('admin', 'post', `/nodes/${idOf('entrance')}/unquarantine`, {})).status, 200);
       assert.deepStrictEqual(about(await reaches(), 'entrance'), rest);
     });
   }
@@ -684,6 +694,9 @@ describe('a link', () => {
     await refused('manages', 'Machines', 3004, { lan_host: '192.168.7.50', lan_port: 8006, port: undefined });
     config.CONTROL_PLANE_URL = `https://rete.${ENDING}/v4/control`;
     await refused('console', 'Rete', 3005);
+    config.CONTROL_PLANE_URL = 'https://192.168.7.60/v4/control';
+    await refused('console', 'House', 3105, { lan_host: '192.168.7.60', lan_port: 3105, port: undefined });
+    assert.strictEqual((await call('admin', 'get', '/links')).headers['x-nero-console'], '1');
     await pool.query(
       `INSERT INTO organization_oidc_configs (id, organization_id, issuer_url, client_id, client_secret, enabled)
        VALUES ('oidc-link', $1, $2, 'x', 'x', FALSE)`,
@@ -734,7 +747,11 @@ describe('a link', () => {
     const photos = await service('Photos', 2342);
     const ends = async (work) => {
       const { rows } = await pool.query('SELECT entrance_node_id FROM organizations WHERE id = $1', [ORG]);
-      if (!rows[0].entrance_node_id) await choose('entrance');
+      if (!rows[0].entrance_node_id) {
+        // The one that was the entrance before is blocked.
+        await call('admin', 'post', `/nodes/${idOf('entrance')}/unquarantine`, {});
+        assert.strictEqual((await choose('entrance')).status, 200);
+      }
       const res = await ask(photos);
       assert.strictEqual(res.status, 201, JSON.stringify(res.body));
       const before = await version();
@@ -753,7 +770,8 @@ describe('a link', () => {
     await ends(() => choose(null));
     await ends(() => pool.query('DELETE FROM nodes WHERE id = $1', [idOf('entrance')]));
     assert.strictEqual((await list()).reason, 'no_entrance');
-    await choose('rented');
+    await call('admin', 'post', `/nodes/${idOf('rented')}/unquarantine`, {});
+    assert.strictEqual((await choose('rented')).status, 200);
     await ends(() => pool.query("UPDATE memberships SET role = 'member' WHERE user_id = 'usr-link-admin'"));
     await pool.query("UPDATE memberships SET role = 'admin' WHERE user_id = 'usr-link-admin'");
     await ends(() => pool.query("UPDATE users SET status = 'suspended' WHERE id = 'usr-link-admin'"));

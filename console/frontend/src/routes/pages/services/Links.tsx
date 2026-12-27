@@ -172,7 +172,7 @@ export function NewLinkDialog({ service, onClose }: { service: NetworkService; o
                 }}
               >
                 {t('goTo', {
-                  title: place === ENTRANCE_CARD ? t('entrance.title') : t('door.title', { ns: 'services' })
+                  title: place === ENTRANCE_CARD ? t('entrance.title') : t('services:door.title')
                 })}
               </Button>
             )}
@@ -328,9 +328,10 @@ function EntranceDialog({ links, onClose }: { links: Links; onClose: () => void 
             ]}
           />
         </FormField>
-        {chosen && (device || running > 0) && (
+        {chosen && (
           <p className={WARNING}>
             {device && t('entrance.loses', { device: device.name })}{' '}
+            {entrance && t('entrance.blocks', { device: entrance.name ?? t('entrance.hidden') })}{' '}
             {running > 0 && t('entrance.ends', { count: running })}
           </p>
         )}

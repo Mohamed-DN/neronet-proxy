@@ -12,6 +12,7 @@ const { getPgPool, isPostgres } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { administers } = require('../middleware/rbac');
 const { endOf } = require('../utils/ends');
+const { manualReason } = require('../utils/quarantine');
 const { effectiveSearchDomain, isPublicEnding } = require('../utils/meshNames');
 const DoorPages = require('./DoorPages');
 
@@ -231,16 +232,23 @@ async function neverShared(organizationId, client) {
             ARRAY(SELECT service_id FROM space_providers WHERE service_id IS NOT NULL)::text[] AS files`,
     [organizationId]
   );
-  return { issuers: rows[0].issuers.map(hostOf), files: rows[0].files };
+  return {
+    issuers: rows[0].issuers.map(hostOf),
+    files: rows[0].files,
+    own: [...ownHosts(), ...(await Promise.all(ownHosts().map(addressesOf))).flat()]
+  };
 }
 
-/** Why this page never has a link, or null. `state` has the ending of the names. */
-function whyNot(service, state, { issuers, files }) {
+/**
+ * Why this page never has a link, or null. `state` has the ending of the names. Our own console at another address of its
+ * machine is not seen here: the door sees it by its answers (pkg/door, ownConsole).
+ */
+function whyNot(service, state, { issuers, files, own }) {
   const name = require('./ServiceNames').fullName(service.dns_label, state);
   const at = [name, service.lan_host].filter(Boolean);
   if (files.includes(service.id) || /^files_/.test(service.kind)) return 'files';
   if (!['web', 'web_secure'].includes(service.kind)) return 'kind';
-  if (at.some((one) => ownHosts().includes(one))) return 'console';
+  if (at.some((one) => own.includes(one))) return 'console';
   if (at.some((one) => issuers.includes(one))) return 'sign_in';
   const port = service.lan_port ?? service.port;
   const said = `${service.name}\n${service.description || ''}\n${service.dns_label.replaceAll('-', ' ')}`;
@@ -366,7 +374,11 @@ async function list(organizationId, actor) {
   };
 }
 
-/** Another device takes the visitors, or none. The links that ran end with it (migration 152). */
+/**
+ * Another device takes the visitors, or none. The links that ran end with it (migration 152). The one before is blocked in the
+ * same step, until an administrator unblocks it: it stood open to the Internet, and as an ordinary device it would reach what
+ * the rules let every device reach.
+ */
 async function chooseEntrance(organizationId, nodeId, actor) {
   if (nodeId !== null) {
     const state = await stateOf(organizationId);
@@ -392,8 +404,30 @@ async function chooseEntrance(organizationId, nodeId, actor) {
       [organizationId, nodeId]
     );
     if (rows.length === 0) throw refuse(409, 'same_machine', 'the entrance has to be another machine than the door');
-    return rows[0].before;
+    const { before } = rows[0];
+    if (before && before !== nodeId) {
+      const reason = manualReason('it was the entrance for links');
+      await client.query(
+        `UPDATE nodes SET is_quarantined = TRUE, is_healthy = FALSE, quarantine_reason = $2, updated_at = NOW() WHERE id = $1`,
+        [before, reason]
+      );
+      await require('./RevocationEngine').revokeNodeKeys([before], {
+        reason: `quarantine: ${reason}`,
+        actorId: actor.user.id,
+        client
+      });
+      await require('./AclEngine').bumpEpoch('netmap', client);
+    }
+    return before;
   });
+  if (before && before !== nodeId) {
+    await tell('NODE_QUARANTINE', organizationId, actor, {
+      severity: 'warn',
+      targetId: before,
+      targetType: 'node',
+      message: `Node ${before} quarantined: it was the entrance for links`
+    });
+  }
   if (before !== nodeId) {
     await tell('LINK_ENTRANCE_CHOSEN', organizationId, actor, {
       severity: 'warn',
