@@ -7,13 +7,13 @@ import { ApiError } from './apiClient';
 import { because } from './because';
 import type { MySpace, SpaceOffer } from './queries/spaces';
 
-const GIB = 1024 ** 3;
+const GB = 1000 ** 3;
 
 /** What people type to open a space, in the form their computer takes. */
 export const spaceAddress = ({ host, name }: Pick<MySpace, 'host' | 'name'>, platform: Platform | null): string =>
   shareAddress(host ?? '', name, platform);
 
-export const spaceSize = (language: string, gib: number): string => formatBytes(language, gib * GIB, 0) ?? '';
+export const spaceSize = (language: string, gib: number): string => formatBytes(language, gib * GB, 0) ?? '';
 
 export const usedOf = (
   t: TFunction<'spaces'>,

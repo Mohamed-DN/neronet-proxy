@@ -310,8 +310,9 @@ describe('Overview page: the network as a map', () => {
     await waitFor(() => expect(container.querySelector('table.sr-only')).not.toBeNull());
     const table = container.querySelector('table.sr-only') as HTMLElement;
     expect(within(table).getByText('Traffic')).toBeInTheDocument();
-    expect(within(table).getByText('40.1')).toBeInTheDocument();
-    expect(within(table).getByText('28.3')).toBeInTheDocument();
+    // 40.1 and 28.3 MiB a second from the server, shown in MB.
+    expect(within(table).getByText('42.0')).toBeInTheDocument();
+    expect(within(table).getByText('29.7')).toBeInTheDocument();
   });
 
   it('shows a plain empty state, not a lone spike, when only one sample carried traffic', async () => {

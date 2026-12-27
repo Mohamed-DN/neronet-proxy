@@ -8,8 +8,6 @@ import { createQueryClient } from '../../../services/queries';
 import { expectNoAxeViolations, renderUI } from '../../../test/harness';
 import { TakeCare } from './TakeCare';
 
-const GIB = 2 ** 30;
-
 function show(alerts: unknown, storage: unknown) {
   const fetchMock = vi.fn(
     async (url: string) => new Response(JSON.stringify(url.includes('/alerts') ? alerts : storage), { status: 200 })
@@ -109,10 +107,10 @@ describe('what somebody has to see to, on the overview', () => {
   it('says what stops when the disk of the server is full, and what to do', async () => {
     const { container } = show(
       { anybody_hears: true },
-      { servers: [], server_disk: { level: 'low', free_bytes: 2.9 * GIB, total_bytes: 50 * GIB } }
+      { servers: [], server_disk: { level: 'low', free_bytes: 2.9e9, total_bytes: 2e12 } }
     );
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Little room is left on the disk of this server 2.9 GB of 50 GB are free.');
+    expect(alert).toHaveTextContent('Little room is left on the disk of this server 2.9 GB of 2.0 TB are free.');
     expect(alert).toHaveTextContent(/nobody can sign in.*Free space/);
     await expectNoAxeViolations(container);
   });

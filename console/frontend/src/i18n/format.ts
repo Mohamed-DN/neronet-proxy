@@ -54,16 +54,16 @@ export function formatPercent(locale: string, value: number | null | undefined, 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const;
 
 /**
- * Binary multiples, which is what an operator reading a disk or a transfer
- * figure expects, with the unit named by Intl so it is translated.
+ * Powers of ten, as on the box of a disk and as in NeroFS and NeroID, with the unit
+ * named by Intl so it is translated.
  */
 export function formatBytes(locale: string, value: number | null | undefined, fractionDigits = 1): string | null {
   if (missing(value)) return null;
   const sign = value < 0 ? -1 : 1;
   let amount = Math.abs(value);
   let unit = 0;
-  while (amount >= 1024 && unit < BYTE_UNITS.length - 1) {
-    amount /= 1024;
+  while (amount >= 1000 && unit < BYTE_UNITS.length - 1) {
+    amount /= 1000;
     unit += 1;
   }
   const digits = unit === 0 ? 0 : fractionDigits;
@@ -122,6 +122,9 @@ export function formatRelativeTime(
   }
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.round(delta), unit);
 }
+
+/** The server measures traffic in MiB a second (`*_mb_s`, and `rx`/`tx` of the series): shown in MB, as every size is. */
+export const mibToMb = (mib: number): number => Math.round(mib * 1.048576 * 1000) / 1000;
 
 /** Throughput in bits per second, the unit a network operator reads. */
 export function formatBitsPerSecond(locale: string, value: number | null | undefined): string | null {

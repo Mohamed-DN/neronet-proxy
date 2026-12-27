@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
+import { formatNumber, mibToMb } from '../i18n/format';
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
 import { useDecoys } from '../services/queries/decoys';
@@ -29,7 +30,7 @@ export interface StatusLineProps {
 }
 
 function Throughput() {
-  const { t } = useTranslation('chrome');
+  const { t, i18n } = useTranslation('chrome');
   // The rate is null until the collector has two samples to derive it from. The line then leaves the
   // readings out: the overview says what is not measured, and a warning on every page would be noise.
   const overview = useStatsOverview();
@@ -37,18 +38,19 @@ function Throughput() {
   const rx = stats?.total_bandwidth_rx_mb_s;
   const tx = stats?.total_bandwidth_tx_mb_s;
   if (typeof rx !== 'number' || typeof tx !== 'number') return null;
+  const rate = (mib: number) => `${formatNumber(i18n.language, mibToMb(mib), { maximumFractionDigits: 2 })} MB/s`;
 
   return (
     <span aria-label={t('header.throughput')} role="group" className="hidden items-center gap-3 tabular-nums xl:flex">
       <span className="flex items-center gap-1">
         <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
         <span className="sr-only">{t('header.rx')}: </span>
-        {rx} MiB/s
+        {rate(rx)}
       </span>
       <span className="flex items-center gap-1">
         <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
         <span className="sr-only">{t('header.tx')}: </span>
-        {tx} MiB/s
+        {rate(tx)}
       </span>
     </span>
   );

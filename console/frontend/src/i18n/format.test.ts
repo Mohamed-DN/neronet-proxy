@@ -32,9 +32,12 @@ describe('formatters', () => {
 
   it('formats bytes in binary multiples with a translated unit', () => {
     expect(formatBytes('en', 512)).toBe('512 byte');
-    expect(formatBytes('en', 1536)).toBe('1.5 kB');
-    expect(formatBytes('it', 1536)).toBe('1,5 kB');
-    expect(formatBytes('en', 1024 ** 3)).toBe('1.0 GB');
+    expect(formatBytes('en', 1500)).toBe('1.5 kB');
+    expect(formatBytes('it', 1500)).toBe('1,5 kB');
+    // Powers of ten, as on the box of a disk: a space of 20 is 20 GB and not 21.5.
+    expect(formatBytes('en', 20 * 1000 ** 3)).toBe('20.0 GB');
+    expect(formatBytes('it', 2 * 1000 ** 4)).toBe('2,0 TB');
+    expect(formatBytes('en', 1024 ** 3)).toBe('1.1 GB');
   });
 
   it('formats relative times against a fixed clock', () => {

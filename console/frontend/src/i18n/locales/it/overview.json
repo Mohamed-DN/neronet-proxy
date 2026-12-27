@@ -55,7 +55,7 @@
   "noSamplesDesc": "Il traffico viene misurato ogni minuto. Servono due misure per calcolare la velocità.",
   "inbound": "Ricevuto",
   "outbound": "Inviato",
-  "trafficUnit": "MiB/s",
+  "trafficUnit": "MB/s",
   "lifetimeTransfer": "Totale trasferito",
   "firstSteps": {
     "title": "Primi passi",

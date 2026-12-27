@@ -55,7 +55,7 @@
   "noSamplesDesc": "Traffic is measured every minute. Two readings are needed to calculate speed.",
   "inbound": "Received",
   "outbound": "Sent",
-  "trafficUnit": "MiB/s",
+  "trafficUnit": "MB/s",
   "lifetimeTransfer": "Total transferred",
   "firstSteps": {
     "title": "First steps",
