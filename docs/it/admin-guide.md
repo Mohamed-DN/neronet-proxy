@@ -865,7 +865,8 @@ sicurezza, i registri scaricati e le copie inviate a un SIEM non vengono toccati
 
 **Passato**, sulla mappa, mostra a proprietari, amministratori, amministratori di rete e revisori quando ogni dispositivo era
 collegato, minuto per minuto, negli ultimi 7 giorni. In una famiglia dice quando qualcuno era sveglio o a casa. Ognuno lo legge
-nella propria pagina Privacy.
+nella propria pagina Privacy. Se non deve vederlo nessuno, spegni **Passato** in quella pagina, alla voce **Mappa**: sparisce per
+tutti, anche per te. Riacceso, mostra solo quello che viene dopo. Le misure dietro ai grafici restano 7 giorni in ogni caso.
 
 Il registro del server web non contiene gli indirizzi dei visitatori, e ogni servizio conserva
 circa 30 MB di registri. nginx scrive ancora l'indirizzo di un client che provoca un errore.

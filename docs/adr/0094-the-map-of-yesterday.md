@@ -35,6 +35,19 @@ each person, when it was on, minute by minute for 7 days, to owners, administrat
 family that shows when somebody was awake or at home. So the Privacy page of every person says it, and so do the guides. New in the
 database is one yes or no for the devices with a store app.
 
+## The switch
+
+Whoever runs the server can turn it off on the Privacy page, for everybody and at once: `privacy_settings.show_past`, in migration 151.
+An update leaves it on.
+
+- Off, `GET /api/stats/past` answers 403 `past_off` to every role, and the map has no "Past". The person who turned it off cannot
+  look either without turning it on, and the log says so. Everybody reads on the Privacy page whether it is on.
+- On again, it begins at that moment (`past_since`): what happened while people read that nobody sees it stays hidden, and so
+  does what was before. That time is hatched like one that was not measured.
+- Off, `handshake_live` is not written, because nothing else reads it. The other samples go on for 7 days, as before this decision:
+  the charts of traffic and devices are made of them. Whoever can read the database can still read them there.
+- A backup brings back the setting it was made with.
+
 ## What it does not know
 
 - Which devices were connected to each other. That was never kept, so it is not drawn.

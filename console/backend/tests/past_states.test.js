@@ -188,6 +188,43 @@ describe('GET /api/stats/past', () => {
     }
   });
 
+  describe('turned off on the Privacy page', () => {
+    const show = (on) =>
+      request(app)
+        .put('/api/privacy')
+        .set('Authorization', `Bearer ${auth.superAdmin}`)
+        .send({ history_days: null, record_addresses: true, show_past: on });
+    const reset = () => db.pool.query('UPDATE privacy_settings SET show_past = TRUE, past_since = NULL');
+    after(reset);
+
+    it('is refused to everybody, whoever turned it off included', async () => {
+      await sample(NODES.v1, '++++');
+      assert.equal((await show(false)).status, 200);
+      for (const actor of ['owner', 'member', 'superAdmin']) {
+        const response = await get({ from: at(0), to: at(4) }, actor);
+        assert.deepEqual([response.status, response.body.code, response.body.devices], [403, 'past_off', undefined]);
+      }
+    });
+
+    it('shows, once turned on again, nothing of the time before', async () => {
+      await reset();
+      await sample(NODES.v1, '++--++');
+      await show(false);
+      await show(true);
+      const none = await past('owner', 0, 6);
+      assert.deepEqual([none.devices, none.gaps], [{}, [[0, 6]]]);
+      // As if that had been at the third minute: the change just before it stays unknown.
+      await db.pool.query('UPDATE privacy_settings SET past_since = $1', [
+        new Date((start + 150) * 1000).toISOString()
+      ]);
+      assert.deepEqual((await past('owner', 0, 6)).gaps, [[0, 3]]);
+      assert.deepEqual((await past('owner', 3, 6)).devices, { [NODES.v1.id]: ['3 off', '4 on'] });
+      // Saving something else, or the same again, does not hide more.
+      await show(true);
+      assert.deepEqual((await past('owner', 3, 6)).devices, { [NODES.v1.id]: ['3 off', '4 on'] });
+    });
+  });
+
   describe('a device with a store WireGuard app', () => {
     const phone = NODES.v2;
     before(() => db.pool.query("UPDATE nodes SET device_kind='profile' WHERE id=$1", [phone.id]));
@@ -216,6 +253,9 @@ describe('GET /api/stats/past', () => {
       assert.equal(await collected('20 seconds'), true);
       assert.equal(await collected('4 minutes'), false);
       assert.equal(await collected(null), null);
+      await db.pool.query('UPDATE privacy_settings SET show_past = FALSE');
+      assert.equal(await collected('20 seconds'), null);
+      await db.pool.query('UPDATE privacy_settings SET show_past = TRUE');
     });
   });
 });

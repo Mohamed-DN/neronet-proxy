@@ -1128,7 +1128,7 @@ paths:
         "200":
           description: The terms; how much history there is only for the person who runs the server
     put:
-      summary: Set how long the history is kept and whether it holds addresses (super-admin)
+      summary: Set how long the history is kept, whether it holds addresses and whether the map shows the past (super-admin)
       requestBody:
         required: true
         content:
@@ -1143,6 +1143,11 @@ paths:
                   enum: [30, 90, 365, null]
                   description: Null keeps it for good. What is older is removed at once
                 record_addresses: { type: boolean }
+                show_past:
+                  type: boolean
+                  description: >-
+                    False refuses GET /stats/past with `past_off`. True again shows only what comes after.
+                    Left out, it stays as it is
       responses:
         "200":
           description: >-

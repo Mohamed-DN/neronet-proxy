@@ -1,8 +1,9 @@
 /**
  * What the server remembers about people and devices, and for how long (ADR 0052).
  *
- * The history is one signed chain for the whole server, so its two settings belong to whoever runs the server. The
- * rest has fixed terms, below, and everybody who can sign in may read them.
+ * The history is one signed chain for the whole server, so its two settings belong to whoever runs the server, and so
+ * does the one that hides the past of the devices on the map (ADR 0094). The rest has fixed terms, below, and everybody
+ * who can sign in may read them.
  */
 const { getPgPool, isPostgres } = require('../db/index');
 const { AuditChainService } = require('./AuditChainService');
@@ -31,8 +32,11 @@ const EXPIRED = [
 ];
 
 async function settings(client = getPgPool()) {
-  const { rows } = await client.query('SELECT history_days, record_addresses FROM privacy_settings');
-  return rows[0] || { history_days: null, record_addresses: true };
+  const { rows } = await client.query(
+    `SELECT history_days, record_addresses, show_past, EXTRACT(EPOCH FROM past_since)::float8 AS past_since
+       FROM privacy_settings`
+  );
+  return rows[0] || { history_days: null, record_addresses: true, show_past: true, past_since: null };
 }
 
 const onHold = async () =>
@@ -41,10 +45,11 @@ const onHold = async () =>
 /** What the page shows. `serverWide` adds what only the person who runs the server may know. */
 async function overview({ serverWide }) {
   const pool = getPgPool();
-  const { history_days: historyDays, record_addresses: recordAddresses } = await settings();
+  const { history_days: historyDays, record_addresses: recordAddresses, show_past: showPast } = await settings();
   const answer = {
     history_days: historyDays,
     record_addresses: recordAddresses,
+    show_past: showPast,
     may_change: serverWide,
     keeps: {
       sessions_days: SESSION_DAYS,
@@ -61,16 +66,26 @@ async function overview({ serverWide }) {
   return { ...answer, history: { ...rows[0], on_hold: await onHold() } };
 }
 
-async function change({ history_days: historyDays, record_addresses: recordAddresses }, { actorId, username, ip }) {
+/** Without `show_past`, as a page from before it sends, that one stays as it is. */
+async function change(
+  { history_days: historyDays, record_addresses: recordAddresses, show_past: asked },
+  { actorId, username, ip }
+) {
   const client = await getPgPool().connect();
   let before;
+  let showPast;
   try {
     await client.query('BEGIN');
-    before = (await client.query('SELECT history_days, record_addresses FROM privacy_settings FOR UPDATE')).rows[0];
+    before = (await client.query('SELECT history_days, record_addresses, show_past FROM privacy_settings FOR UPDATE'))
+      .rows[0];
+    showPast = asked ?? before?.show_past ?? true;
     await client.query(
-      `INSERT INTO privacy_settings (history_days, record_addresses, updated_by) VALUES ($1, $2, $3)
-       ON CONFLICT (only_row) DO UPDATE SET history_days = $1, record_addresses = $2, updated_by = $3, updated_at = NOW()`,
-      [historyDays, recordAddresses, actorId]
+      `INSERT INTO privacy_settings (history_days, record_addresses, updated_by, show_past) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (only_row) DO UPDATE SET history_days = $1, record_addresses = $2, updated_by = $3, updated_at = NOW(),
+         -- Turned on again it shows nothing of the time when everybody read that it was off.
+         past_since = CASE WHEN $4 AND NOT privacy_settings.show_past THEN NOW() ELSE privacy_settings.past_since END,
+         show_past = $4`,
+      [historyDays, recordAddresses, actorId, showPast]
     );
     if (!recordAddresses) {
       await client.query('UPDATE refresh_tokens SET ip_address = NULL WHERE ip_address IS NOT NULL');
@@ -84,6 +99,7 @@ async function change({ history_days: historyDays, record_addresses: recordAddre
     client.release();
   }
   const term = (days) => (days ? `${days} days` : 'no end');
+  const pastChanged = showPast !== (before?.show_past ?? true);
   await logAuditEvent({
     eventType: 'PRIVACY_CHANGED',
     organizationId: null,
@@ -91,9 +107,11 @@ async function change({ history_days: historyDays, record_addresses: recordAddre
     actorUserId: actorId,
     actorUsername: username,
     targetType: 'server',
-    message: `History kept for ${term(historyDays)}, ${recordAddresses ? 'with' : 'without'} network addresses`,
+    message:
+      `History kept for ${term(historyDays)}, ${recordAddresses ? 'with' : 'without'} network addresses` +
+      (pastChanged ? `; past of the devices ${showPast ? 'shown' : 'hidden'} on the map` : ''),
     ipAddress: ip,
-    metadata: { before, after: { history_days: historyDays, record_addresses: recordAddresses } }
+    metadata: { before, after: { history_days: historyDays, record_addresses: recordAddresses, show_past: showPast } }
   });
 }
 
@@ -128,4 +146,4 @@ function startSweeper(intervalMs = 3_600_000) {
   timer.unref();
 }
 
-module.exports = { HISTORY_DAYS, EXPIRED, overview, change, shortenHistory, sweep, startSweeper };
+module.exports = { HISTORY_DAYS, EXPIRED, settings, overview, change, shortenHistory, sweep, startSweeper };

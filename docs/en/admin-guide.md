@@ -837,6 +837,8 @@ are not touched.
 
 **Past**, on the map, shows owners, administrators, network administrators and auditors when each device was connected, minute by
 minute, for the last 7 days. In a family that tells when somebody was awake or at home. Everybody reads this on their Privacy page.
+If nobody should see it, turn **Past** off there, under **Map**: it goes away for everybody, you included. Turned on again, it shows only
+what comes after. The samples behind the charts are kept for 7 days either way.
 
 The web server's own log has no visitor addresses, and every service keeps about 30 MB of
 logs. nginx still writes the address of a client that causes an error.

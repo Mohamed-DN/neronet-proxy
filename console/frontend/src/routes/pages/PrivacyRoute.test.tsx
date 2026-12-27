@@ -17,6 +17,7 @@ beforeEach(() => {
   data = {
     history_days: 365,
     record_addresses: true,
+    show_past: true,
     may_change: true,
     keeps: { sessions_days: 1, requests_days: 90, decoys_days: 90, traffic_days: 7 },
     history: { events: 12, oldest: '2026-03-01T10:00:00Z', copies: 0, on_hold: false }
@@ -81,14 +82,14 @@ describe('privacy page', () => {
     await user.click(term('30 days'));
     await user.click(await screen.findByRole('button', { name: 'Delete and keep 30 days' }));
     await waitFor(() => expect(term('30 days')).toBeChecked());
-    expect(sent).toEqual([{ history_days: 30, record_addresses: true }]);
+    expect(sent).toEqual([{ history_days: 30, record_addresses: true, show_past: true }]);
   });
 
   it('keeps the log longer without asking', async () => {
     const user = userEvent.setup();
     await open();
     await user.click(term('No end'));
-    await waitFor(() => expect(sent).toEqual([{ history_days: null, record_addresses: true }]));
+    await waitFor(() => expect(sent).toEqual([{ history_days: null, record_addresses: true, show_past: true }]));
   });
 
   it('stops writing addresses, and says when that was not saved', async () => {
@@ -97,11 +98,33 @@ describe('privacy page', () => {
     answer.status = 500;
     await user.click(screen.getByRole('switch', { name: 'Network addresses' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
-    expect(screen.getByRole('switch')).toBeChecked();
+    const addresses = () => screen.getByRole('switch', { name: 'Network addresses' });
+    expect(addresses()).toBeChecked();
     answer.status = 200;
-    await user.click(screen.getByRole('switch'));
-    await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked());
-    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: false });
+    await user.click(addresses());
+    await waitFor(() => expect(addresses()).not.toBeChecked());
+    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: false, show_past: true });
+  });
+
+  it('turns the past on the map off, and tells it to who only reads', async () => {
+    const user = userEvent.setup();
+    const view = await open();
+    const past = () => screen.getByRole('switch', { name: 'Past' });
+    answer.status = 500;
+    await user.click(past());
+    expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
+    expect(past()).toBeChecked();
+    answer.status = 200;
+    await user.click(past());
+    await waitFor(() => expect(past()).not.toBeChecked());
+    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: true, show_past: false });
+    view.unmount();
+
+    data = { ...data, may_change: false };
+    await open();
+    expect(screen.queryByRole('switch')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Traffic and times connected/ }));
+    expect(await screen.findAllByText(/“Past” is off: nobody sees/)).not.toHaveLength(0);
   });
 
   it('says why nothing was deleted', async () => {

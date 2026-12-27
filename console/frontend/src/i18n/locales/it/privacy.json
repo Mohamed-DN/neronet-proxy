@@ -25,6 +25,11 @@
     "body": "Le voci del registro più vecchie di {{term}} vengono cancellate ora, e in seguito man mano che invecchiano. Non si possono recuperare.",
     "button": "Cancella e conserva {{term}}"
   },
+  "map": {
+    "title": "Mappa",
+    "past": "Passato",
+    "pastBody": "Chi gestisce la rete vede quando ogni dispositivo era collegato, minuto per minuto, negli ultimi 7 giorni. Spento, non lo vede nessuno. Riacceso, si vede solo da quel momento in poi."
+  },
   "keeps": {
     "title": "Conservato",
     "person": "Nome, e-mail e password",
@@ -32,7 +37,9 @@
     "device": "Dispositivi",
     "deviceBody": "Nome, chiave, ultimo contatto e indirizzo, finché il dispositivo è nella rete.",
     "traffic": "Traffico e ore di collegamento",
-    "trafficBody": "Del traffico solo la quantità, non con chi né che cosa. Chi gestisce la rete vede sulla mappa quando ogni dispositivo era collegato, minuto per minuto.",
+    "trafficBody": "Del traffico solo la quantità, non con chi né che cosa.",
+    "pastShown": "Chi gestisce la rete vede sulla mappa quando ogni dispositivo era collegato, minuto per minuto.",
+    "pastHidden": "“Passato” è spento: sulla mappa nessuno vede quando un dispositivo era collegato.",
     "session": "Accessi",
     "apps": "App collegate",
     "appsBody": "Nome del dispositivo e sistema. Contati da quando le scolleghi; 1 anno se non lo fai.",

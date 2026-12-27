@@ -63,6 +63,7 @@ import {
 } from './mesh/MeshInspector';
 import { RouteSample } from './mesh/RouteMap';
 import { usePast } from './mesh/usePast';
+import { usePrivacy } from '../../services/queries/privacy';
 import { isStopped, routesFrom, wayId, waysToDraw } from './mesh/routes';
 import { EditorPanel, MapEditorBar } from './mapEditor/MapEditorBar';
 import { toEditorLines } from './mapEditor/editorModel';
@@ -201,7 +202,9 @@ export function TopologyRoute() {
   // A moment of the past: the devices and lines of today with the states of then. Which devices were connected to each
   // other is not known for it, so no connection is drawn, and nothing can be changed.
   const past = usePast();
-  const pastAt = editor.active ? null : past.at;
+  // Turned off on the Privacy page for everybody, an address with a moment in it shows the present.
+  const pastOff = usePrivacy().data?.show_past === false;
+  const pastAt = editor.active || pastOff ? null : past.at;
   const isPast = pastAt !== null;
   const viewMode = isPast ? 'CANVAS' : chosenView;
   const nodes = useMemo<TopologyNode[]>(
@@ -776,7 +779,7 @@ export function TopologyRoute() {
                       >
                         {t('view.listMode')}
                       </Button>
-                      {!editor.active && (
+                      {!editor.active && !pastOff && (
                         <Button
                           ref={pastButton}
                           variant={isPast ? 'primary' : 'ghost'}
@@ -794,7 +797,7 @@ export function TopologyRoute() {
                         </Button>
                       )}
                     </span>
-                    {!editor.active && <Hint about={t('past.button')}>{t('past.hint')}</Hint>}
+                    {!editor.active && !pastOff && <Hint about={t('past.button')}>{t('past.hint')}</Hint>}
                   </span>
                   {!editor.active && !isPast && <MapEditorBar api={editor} short />}
                   {mayReach && (

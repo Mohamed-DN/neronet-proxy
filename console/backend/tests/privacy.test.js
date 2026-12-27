@@ -68,7 +68,9 @@ describe('privacy', () => {
     await settleAuditWrites();
     await pool.query('TRUNCATE audit_events, audit_checkpoints, audit_chain_starts');
     await pool.query('DELETE FROM organization_legal_holds');
-    await pool.query('UPDATE privacy_settings SET history_days = NULL, record_addresses = TRUE');
+    await pool.query(
+      'UPDATE privacy_settings SET history_days = NULL, record_addresses = TRUE, show_past = TRUE, past_since = NULL'
+    );
   });
 
   after(async () => {
@@ -97,6 +99,7 @@ describe('privacy', () => {
     assert.strictEqual(member.keeps.decoys_days, 90);
     assert.strictEqual(member.keeps.traffic_days, 7);
     assert.strictEqual(member.may_change, false);
+    assert.strictEqual(member.show_past, true);
     assert.strictEqual(member.history, undefined);
     const root = (await get('root')).body;
     assert.strictEqual(root.history.events, 1);
@@ -108,9 +111,34 @@ describe('privacy', () => {
     const body = { history_days: 30, record_addresses: false };
     assert.strictEqual((await put('anna', body)).status, 403);
     assert.strictEqual((await put('admin', body)).status, 403);
-    for (const wrong of [{ ...body, history_days: 7 }, { history_days: 30 }, { record_addresses: true }]) {
+    for (const wrong of [
+      { ...body, history_days: 7 },
+      { history_days: 30 },
+      { record_addresses: true },
+      { ...body, show_past: 'no' }
+    ]) {
       assert.strictEqual((await put('root', wrong)).status, 400, JSON.stringify(wrong));
     }
+  });
+
+  it('hides the past of the devices, says so to everybody and in the log, and leaves it to an older page', async () => {
+    const body = { history_days: null, record_addresses: true };
+    const last = async () => {
+      await settleAuditWrites();
+      return (await pool.query('SELECT message FROM audit_events ORDER BY sequence_num DESC LIMIT 1')).rows[0].message;
+    };
+    assert.strictEqual((await put('admin', { ...body, show_past: false })).status, 403);
+    assert.strictEqual((await put('root', { ...body, show_past: false })).body.show_past, false);
+    assert.strictEqual(
+      await last(),
+      'History kept for no end, with network addresses; past of the devices hidden on the map'
+    );
+    assert.strictEqual((await get('anna')).body.show_past, false);
+    // A page from before the setting does not send it, and must not turn it on again.
+    assert.strictEqual((await put('root', body)).body.show_past, false);
+    assert.strictEqual(await last(), 'History kept for no end, with network addresses');
+    assert.strictEqual((await put('root', { ...body, show_past: true })).body.show_past, true);
+    assert.match(await last(), /shown on the map$/);
   });
 
   it('removes what is past the term at once, and the rest still verifies and goes on', async () => {

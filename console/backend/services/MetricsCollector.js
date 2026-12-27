@@ -230,7 +230,9 @@ async function collectOnce() {
                  ELSE 'stale' END,
             t.traffic_available,t.rx_bytes,t.tx_bytes,t.memory_runtime_sys_bytes,
             -- A store app sends no heartbeat, so is_live is false for it always. Without a handshake: not measured.
-            CASE WHEN n.device_kind = 'profile' THEN n.last_handshake_at >= NOW() - make_interval(secs => $2) END
+            -- Only the map of the past reads it, so with that turned off it is not written.
+            CASE WHEN n.device_kind = 'profile' AND COALESCE((SELECT show_past FROM privacy_settings), TRUE)
+                 THEN n.last_handshake_at >= NOW() - make_interval(secs => $2) END
        FROM nodes n LEFT JOIN compartments c
          ON c.id=COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
        LEFT JOIN node_native_telemetry t ON t.node_id=n.id

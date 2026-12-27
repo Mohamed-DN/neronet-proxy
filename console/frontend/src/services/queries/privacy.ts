@@ -9,6 +9,8 @@ export type HistoryDays = 30 | 90 | 365 | null;
 export interface PrivacySettings {
   history_days: HistoryDays;
   record_addresses: boolean;
+  /** Whether the map shows when each device was connected (ADR 0094). */
+  show_past: boolean;
 }
 
 export interface PrivacyData extends PrivacySettings {
@@ -41,6 +43,7 @@ export function useChangePrivacy() {
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.privacy, data);
       void queryClient.invalidateQueries({ queryKey: ['audit'] });
+      queryClient.removeQueries({ queryKey: queryKeys.statsPast });
     }
   });
 }

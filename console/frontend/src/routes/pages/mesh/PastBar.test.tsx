@@ -40,6 +40,7 @@ let nodes: TopologyNode[];
 let states: Record<string, Array<[number, PastState]>>;
 let gaps: Array<[number, number]>;
 let refuse: boolean;
+let shown: boolean;
 let asked: string[];
 
 const json = (data: unknown, status = 200) =>
@@ -81,6 +82,7 @@ describe('the map of yesterday', () => {
     nodes = [NAS, PC, PHONE];
     gaps = [];
     refuse = false;
+    shown = true;
     asked = [];
     states = {
       nas: [
@@ -103,6 +105,7 @@ describe('the map of yesterday', () => {
             links: [{ source: 'nas', target: 'pcs', is_visible: true, transport: 'direct' }],
             policy_is_open: true
           });
+        if (url.includes('/api/privacy')) return json({ show_past: shown });
         if (!url.includes('/api/stats/past')) return json({});
         asked.push(url);
         if (refuse) return json({ error: 'no' }, 500);
@@ -131,6 +134,16 @@ describe('the map of yesterday', () => {
     vi.unstubAllGlobals();
     cleanup();
     await i18n.changeLanguage('en');
+  });
+
+  it('is not there when it was turned off, and an address with a moment shows the present', async () => {
+    shown = false;
+    open(yesterday(22));
+    expect(await screen.findByRole('button', { name: 'Map' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Past' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Map' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('slider', { name: 'Time' })).toBeNull();
+    expect(document.querySelector('.mesh-map-panel')).not.toHaveAttribute('data-past');
   });
 
   it('asks for nothing until somebody looks back, then opens at this minute and moves the focus to the time', async () => {

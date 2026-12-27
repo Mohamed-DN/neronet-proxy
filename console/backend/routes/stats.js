@@ -13,6 +13,7 @@ const NetmapService = require('../services/NetmapService');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readMetricHistory, counterRates, sameSources, trafficCoverage } = require('../services/ScopedMetricsHistory');
 const PastStates = require('../services/PastStates');
+const PrivacyService = require('../services/PrivacyService');
 const NativeMetrics = require('../services/NativeMetrics');
 const ProfileHandshake = require('../services/ProfileHandshake');
 const PeerPaths = require('../services/PeerPaths');
@@ -207,15 +208,18 @@ router.get('/bandwidth', timeseriesHandler);
 router.get('/timeseries', timeseriesHandler);
 
 // The map of yesterday (ADR 0094): the changes of state of each visible device between ?from and ?to.
+// Whoever runs the server can turn it off for everybody.
 router.get('/past', async (req, res, next) => {
   try {
+    const { show_past: shown, past_since: since } = await PrivacyService.settings();
+    if (!shown) return res.status(403).json({ error: 'The past is turned off on this server', code: 'past_off' });
     const window = PastStates.readWindow(req.query);
     if (!window) {
       return res.status(400).json({ error: `from and to must be times, at most ${PastStates.MAX_HOURS} hours apart` });
     }
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
     const tier = req.user?.compartment_access || req.user?.access_tier || 'standard';
-    return res.set('Cache-Control', 'no-store').json(await PastStates.read(tier, scope, window));
+    return res.set('Cache-Control', 'no-store').json(await PastStates.read(tier, scope, window, since));
   } catch (err) {
     next(err);
   }

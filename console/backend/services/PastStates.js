@@ -29,14 +29,15 @@ function readWindow(query) {
   return from < to && to - from <= MAX_HOURS * 3600 ? { from, to } : null;
 }
 
-async function read(accessTier, scope, { from, to }) {
+/** `begin`: nothing sampled before it is read, because the past was turned off then. Like a time without samples. */
+async function read(accessTier, scope, { from, to }, begin) {
   // Asked first: with their number at hand PostgreSQL reads a few devices by their own index and a fleet by the time.
   const visible = nodeVisibility(accessTier, scope);
   const ids = await getPgPool().query(
     `SELECT n.id FROM nodes n ${visible.join} WHERE ${visible.where} ORDER BY n.id`,
     visible.params
   );
-  const since = 'to_timestamp($1::float8 - $3::float8)';
+  const since = 'to_timestamp($1::float8)';
   const until = 'LEAST(to_timestamp($2::float8), NOW())';
   const { rows } = await getPgPool().query(
     // One sample observes the whole fleet at one time, so the ticks are few: each is found with one step in the primary
@@ -53,7 +54,7 @@ async function read(accessTier, scope, { from, to }) {
        SELECT at, (ROW_NUMBER() OVER (ORDER BY at))::int AS tick FROM steps WHERE at IS NOT NULL
      ), devices AS MATERIALIZED (
        SELECT n.id, n.organization_id, n.user_id, n.device_kind, u.device::int
-         FROM UNNEST($4::text[]) WITH ORDINALITY AS u(id, device) JOIN nodes n ON n.id = u.id
+         FROM UNNEST($3::text[]) WITH ORDINALITY AS u(id, device) JOIN nodes n ON n.id = u.id
      ), seen AS (
        SELECT n.device, k.tick,
               CASE WHEN s.is_quarantined THEN 'x' WHEN n.device_kind = 'profile' AND s.handshake_live IS NULL THEN '?'
@@ -75,7 +76,7 @@ async function read(accessTier, scope, { from, to }) {
             (SELECT JSON_AGG(FLOOR(EXTRACT(EPOCH FROM at))::bigint ORDER BY at) FROM ticks) AS ticks,
             (SELECT JSON_AGG(JSON_BUILD_ARRAY(n.id, FLOOR(EXTRACT(EPOCH FROM k.at))::bigint, c.sign) ORDER BY c.device, c.tick)
                FROM changes c JOIN devices n ON n.device = c.device JOIN ticks k ON k.tick = c.tick) AS changes`,
-    [from, to, GAP_SECONDS, ids.rows.map(({ id }) => id)]
+    [Math.max(from - GAP_SECONDS, begin ?? 0), to, ids.rows.map(({ id }) => id)]
   );
   const [{ now, ticks, changes }] = rows;
   return {

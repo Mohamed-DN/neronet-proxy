@@ -25,6 +25,11 @@
     "body": "Log entries older than {{term}} are deleted now, and from then on as they get old. They cannot be brought back.",
     "button": "Delete and keep {{term}}"
   },
+  "map": {
+    "title": "Map",
+    "past": "Past",
+    "pastBody": "Whoever runs the network sees when each device was connected, minute by minute, for the last 7 days. Turned off, nobody sees it. Turned on again, it shows only what comes after."
+  },
   "keeps": {
     "title": "Kept",
     "person": "Name, e-mail and password",
@@ -32,7 +37,9 @@
     "device": "Devices",
     "deviceBody": "Name, key, last contact and address, as long as the device is in the network.",
     "traffic": "Traffic and times connected",
-    "trafficBody": "Of the traffic only the amount, not with whom or what. Whoever runs the network sees on the map when each device was connected, minute by minute.",
+    "trafficBody": "Of the traffic only the amount, not with whom or what.",
+    "pastShown": "Whoever runs the network sees on the map when each device was connected, minute by minute.",
+    "pastHidden": "“Past” is off: nobody sees on the map when a device was connected.",
     "session": "Sign-ins",
     "apps": "Connected apps",
     "appsBody": "Device name and system. Counted from when you disconnect them; 1 year if you never do.",
