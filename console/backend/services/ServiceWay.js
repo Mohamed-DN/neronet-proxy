@@ -1,0 +1,148 @@
+/**
+ * The way of one person to one service (ADR 0090), for an administrator who wonders where it ends: their devices, the
+ * access they have and what closes it all the same, and the computer the service is on.
+ *
+ * Everything here is what the administrator who asks may know of. A device in a hidden sub-network is left out before
+ * anything is worked out, so that no name, no count and no reason comes from it, as in ServiceAccess.list.
+ */
+const { getPgPool } = require('../db/index');
+const ProfileHandshake = require('./ProfileHandshake');
+const WholeNetwork = require('./WholeNetwork');
+
+const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
+
+/** When each device was last heard of, and whether it is connected: by its word, or by the handshake its gateway saw. */
+async function heardOf(rows) {
+  const beats = await WholeNetwork.lastHeard(rows);
+  return new Map(
+    rows.map((n) => {
+      const profile = n.device_kind === 'profile';
+      const at = profile ? new Date(n.last_handshake_at || 0).getTime() : beats.get(n.id);
+      const connected = profile
+        ? ProfileHandshake.status(n.last_handshake_at) === 'connected'
+        : Date.now() - at < WholeNetwork.GONE_AFTER_MS;
+      return [n.id, { connected, ...(at > 0 && { heard: new Date(at).toISOString() }) }];
+    })
+  );
+}
+
+const heldBy = (n) => (n.admission_hold ? 'waiting' : n.is_quarantined ? 'isolated' : null);
+
+/** The devices known to be the person's that are in the network. */
+async function devicesOf(organizationId, personId, seesHidden) {
+  const { hiddenNode } = require('./ServiceAccess');
+  const people = await require('./DevicePersonService').peopleOf(organizationId);
+  const own = [...people].filter(([, p]) => p.person_id === personId).map(([id]) => id);
+  const { rows } = await getPgPool().query(
+    `SELECT n.id, COALESCE(n.name, n.id) AS name, n.device_kind, n.last_handshake_at, n.last_heartbeat, n.is_quarantined,
+            n.admission_hold
+       FROM nodes n WHERE n.id = ANY($1) AND n.overlay_ipv4 IS NOT NULL AND ($2 OR NOT ${hiddenNode('n')})
+      ORDER BY LOWER(n.name), n.id`,
+    [own, seesHidden]
+  );
+  const heard = await heardOf(rows);
+  return rows.map((n) => ({ id: n.id, name: n.name, ...heard.get(n.id), ...(heldBy(n) && { held: heldBy(n) }) }));
+}
+
+/** What lets the person in, each once: their name, a group, everybody, or a device of theirs. Also what is outside its hours. */
+async function accessOf(serviceId, personId, devices) {
+  const { withHours } = require('./ServiceAccess');
+  const { rows } = await getPgPool().query(
+    `SELECT a.subject, a.node_id, g.id AS group_id, g.name AS group_name,
+            a.hours_days, a.hours_from, a.hours_to, a.time_zone, a.outside_hours
+       FROM service_admissions_all a LEFT JOIN access_groups g ON g.id = a.group_id
+      WHERE a.service_id = $1 AND (a.subject = 'everyone' OR a.user_id = $2 OR a.node_id = ANY($3))
+      ORDER BY a.subject DESC, g.name, a.node_id, a.id`,
+    [serviceId, personId, devices.map((d) => d.id)]
+  );
+  const from = new Map();
+  for (const a of rows) {
+    if (a.group_id) from.set(a.group_id, { subject: 'group', id: a.group_id, name: a.group_name });
+    else if (a.node_id) {
+      from.set(a.node_id, { subject: 'device', id: a.node_id, name: devices.find((d) => d.id === a.node_id).name });
+    } else from.set(a.subject, { subject: a.subject });
+  }
+  return {
+    access: [...from.values()],
+    covers: (id) => rows.some((a) => !a.node_id || a.node_id === id),
+    /** The hours to tell of a device that every access of its closes at this hour, or null. */
+    waits: (id) => {
+      const own = rows.filter((a) => !a.node_id || a.node_id === id);
+      return own.length > 0 && own.every((a) => a.outside_hours) ? withHours(own[0]).hours : null;
+    }
+  };
+}
+
+/** Whether rules close part of a whole home network to a device that is let in. */
+async function partlyClosed(organizationId, service, id) {
+  if (!service.lan_network || !id) return false;
+  const home = (await WholeNetwork.planOf(organizationId)).find((n) => n.id === service.id);
+  return home?.clients.get(id)?.rules?.length > 0;
+}
+
+/** What keeps a device out although it has an access, or null. That it or the computer is held is said where they are. */
+async function closerOf(organizationId, service, waits, seesHidden) {
+  const ServiceAccess = require('./ServiceAccess');
+  const reach = await ServiceAccess.reachOf(organizationId, [service], { seesHidden });
+  return (id) => {
+    if (id === service.node_id) return null; // The program is on that very device.
+    const through = reach(service, { subject: 'device', node_id: id });
+    if (through.kept_out_by_rule) return { reason: 'rule', rule: through.kept_out_by_rule };
+    if (through.other_subnet) return { reason: 'subnet' };
+    if (through.outdated?.length > 0) return { reason: 'outdated', outdated: through.outdated };
+    if (waits(id)) return { reason: 'hours', hours: waits(id) };
+    return null;
+  };
+}
+
+async function find(organizationId, serviceId, personId, { seesHidden }) {
+  const pool = getPgPool();
+  const { hiddenNode, wakeState } = require('./ServiceAccess');
+  const { rows } = await pool.query(
+    `SELECT s.id, s.node_id, s.protocol, s.port, s.lan_host, s.lan_network, s.mapped_network, s.wake, s.lan_wakes,
+            n.overlay_ipv4 AS address, n.node_capabilities AS device_capabilities
+       FROM services s JOIN nodes n ON n.id = s.node_id
+      WHERE s.id = $1 AND s.organization_id = $2 AND ($3 OR NOT ${hiddenNode('n')})`,
+    [serviceId, organizationId, seesHidden]
+  );
+  const service = rows[0];
+  if (!service) throw refuse(404, 'no_such_service', 'no such service');
+  if (!(await require('./DevicePersonService').isMember(organizationId, personId))) {
+    throw refuse(404, 'no_such_person', 'no such person in the organisation');
+  }
+  const person = await pool.query('SELECT id, username AS name FROM users WHERE id = $1', [personId]);
+
+  const devices = await devicesOf(organizationId, personId, seesHidden);
+  const { access, covers, waits } = await accessOf(serviceId, personId, devices);
+  const closer = access.length > 0 ? await closerOf(organizationId, service, waits, seesHidden) : () => null;
+  // The way is that of the device that gets furthest: one with an access, not held, connected, that nothing closes.
+  const ways = devices
+    .map((d) => ({ device: d, closed: covers(d.id) ? closer(d.id) : null }))
+    .map((w) => ({ ...w, far: [covers(w.device.id), !w.device.held, w.device.connected, !w.closed] }))
+    .sort((a, b) => {
+      const at = a.far.findIndex((yes, i) => yes !== b.far[i]);
+      return at < 0 ? 0 : a.far[at] ? -1 : 1;
+    });
+  const way = ways[0];
+  const allowed = access.length > 0 && !way?.closed;
+  return {
+    device: !way ? 'unknown' : way.device.connected ? 'connected' : 'away',
+    allowed,
+    person: person.rows[0],
+    devices,
+    via: way?.device.id ?? null,
+    access,
+    ...way?.closed,
+    ...(allowed && (await partlyClosed(organizationId, service, way?.device.id)) && { partly: true }),
+    computer: {
+      id: service.node_id,
+      // What is asked is a thing beside the computer, and whether the computer can wake it (ADR 0073).
+      ...(service.lan_host && { beside: true }),
+      ...(service.lan_host &&
+        wakeState(service) === 'ready' &&
+        service.device_capabilities.includes(require('./HomeNetwork').WAKE_NOW_CAPABILITY) && { wakes: true })
+    }
+  };
+}
+
+module.exports = { find, heardOf };

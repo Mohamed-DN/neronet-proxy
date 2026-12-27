@@ -1170,6 +1170,11 @@ module.exports = {
   withdraw,
   list,
   listFor,
+  // For the way of one person (ServiceWay).
+  reachOf,
+  wakeState,
+  hiddenNode,
+  withHours,
   ask,
   takeBack,
   decide,

@@ -188,6 +188,7 @@
     "SERVICE_ACCESS_DENIED": "Accesso a un servizio rifiutato",
     "SERVICE_ACCESS_WITHDRAWN": "Accesso a un servizio tolto",
     "SERVICE_ACCESS_ENDED": "Accesso a un servizio scaduto",
+    "SERVICE_WOKEN": "Computer di un servizio svegliato",
     "ACCESS_GROUP_CREATED": "Gruppo creato",
     "ACCESS_GROUP_UPDATED": "Gruppo cambiato",
     "ACCESS_GROUP_DELETED": "Gruppo eliminato",

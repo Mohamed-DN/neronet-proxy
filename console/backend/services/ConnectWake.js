@@ -49,7 +49,7 @@ async function ask(key, { ipAddress } = {}) {
   });
 }
 
-/** The ports whose things this device is to wake, for the answer to its heartbeat. Told once. */
+/** The ports whose things this device is to wake, for the answer to its heartbeat. Told once. By a key, or by an administrator (ADR 0090). */
 async function askedOf({ id, node_capabilities: capabilities }) {
   if (!isPostgres() || !(capabilities || []).includes(HomeNetwork.WAKE_NOW_CAPABILITY)) return [];
   const { rows } = await getPgPool().query(
@@ -61,7 +61,17 @@ async function askedOf({ id, node_capabilities: capabilities }) {
      UPDATE connect_keys k SET wake_asked_at = NULL FROM asked WHERE k.id = asked.id RETURNING asked.port, asked.fresh`,
     [id, WAIT_SECONDS]
   );
-  return [...new Set(rows.filter((r) => r.fresh).map((r) => r.port))];
+  const { rows: looked } = await getPgPool().query(
+    `WITH asked AS (
+       SELECT c.id, (c.found->>'wake_asked_at')::timestamptz > NOW() - make_interval(secs => $2) AS fresh, s.port
+         FROM service_checks c JOIN services s ON s.id = c.service_id
+        WHERE c.found->>'wake_asked_at' <> 'told' AND c.node_id = $1 AND s.node_id = $1 AND s.lan_host IS NOT NULL AND s.wake
+        LIMIT $3 FOR UPDATE OF c)
+     UPDATE service_checks c SET found = c.found || '{"wake_asked_at": "told"}' FROM asked WHERE c.id = asked.id
+     RETURNING asked.port, asked.fresh`,
+    [id, WAIT_SECONDS, AT_ONCE - rows.length]
+  );
+  return [...new Set([...rows, ...looked].filter((r) => r.fresh).map((r) => r.port))];
 }
 
 module.exports = { WAIT_SECONDS, ask, askedOf };

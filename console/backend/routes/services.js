@@ -269,11 +269,21 @@ router.delete(
   })
 );
 
-// Why a service of theirs does not open (ADR 0079), and to tell an administrator.
+// Why a service of theirs does not open (ADR 0079), and to tell an administrator. With a person, an administrator asks
+// where the way of that person ends (ADR 0090).
 router.post(
   '/:id/checks',
+  (req, res, next) => (bodyOf(req).person === undefined ? next() : requireAdministrator(req, res, next)),
   route(async (req, res) => {
-    res.status(201).json(await ServiceCheck.start(orgOf(req), req.params.id, req.user.id));
+    const { person } = bodyOf(req);
+    if (person === undefined) {
+      return res.status(201).json(await ServiceCheck.start(orgOf(req), req.params.id, req.user.id));
+    }
+    if (typeof person !== 'string' || !person || person.length > 64 || /\p{Cc}/u.test(person)) {
+      throw bad('person must be the id of a person');
+    }
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json(await ServiceCheck.startFor(orgOf(req), req.params.id, person, actorOf(req)));
   })
 );
 
@@ -281,7 +291,18 @@ router.get(
   '/:id/checks/:check',
   route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id));
+    const eyes = { administers: administers(req.user), seesHidden: actorOf(req).seesHidden };
+    res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id, eyes));
+  })
+);
+
+router.post(
+  '/:id/checks/:check/wake',
+  requireAdministrator,
+  route(async (req, res) => {
+    const service = await ServiceCheck.wake(orgOf(req), req.params.id, req.params.check, actorOf(req));
+    await audit(req, 'SERVICE_WOKEN', service, `The computer of the service ${service.name} woken`);
+    res.json({ ok: true });
   })
 );
 
