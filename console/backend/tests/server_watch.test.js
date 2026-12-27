@@ -517,7 +517,7 @@ describe('the watch', () => {
       assert.deepStrictEqual(order.telegram.chats.map((c) => c.chat).sort(), [41, 42]);
       assert.match(
         order.telegram.chats[0].text,
-        /^Il tuo server non risponde\n.*\n\nNeroNet non chiede mai una password qui\.$/s
+        /^Server non raggiungibile\n.*\n\nNeroNet non chiede mai password in questa chat\.$/s
       );
       assert.strictEqual((await beat(outside, { version: order.version })).telegram, undefined);
       assert.strictEqual(await beat(other), undefined);
@@ -564,7 +564,7 @@ describe('the watch', () => {
       assert.strictEqual((await call('boss', 'post', '/trial')).status, 200);
       const { trial } = await beat(outside);
       assert.deepStrictEqual([trial.messages, trial.telegram.chats.map((c) => c.chat)], [[], [41]]);
-      assert.match(trial.telegram.chats[0].text, /^La prova da fuori è arrivata/);
+      assert.match(trial.telegram.chats[0].text, /^Prova del bot esterno riuscita/);
       // Its token was renewed at Telegram: nobody would be told, and that is said.
       delete bots[TOKEN];
       await pool.query('UPDATE server_watch SET trial_asked_at = NULL');
@@ -719,6 +719,26 @@ describe('the watch', () => {
         assert.strictEqual((await call('boss', 'get')).body.telegram, null);
       });
 
+      it('takes none for who no longer runs the platform, nor from another bot of the server', async () => {
+        await make();
+        tellsOf(BOSS);
+        assert.strictEqual((await poll()).state, 'came');
+        await pool.query("UPDATE users SET role = 'user' WHERE id = 'usr-wtc-boss'");
+        try {
+          const actor = { id: 'usr-wtc-boss' };
+          // Asked of the service: at the route the session would say no first.
+          await assert.rejects(TelegramBot.takeMade('org-default', actor, '127.0.0.1'), {
+            code: 'administrators_only'
+          });
+        } finally {
+          await pool.query("UPDATE users SET role = 'super-admin' WHERE id = 'usr-wtc-boss'");
+          await makeAccountsLongStanding(pool);
+        }
+        await pool.query('UPDATE telegram_bot SET bot_id = bot_id + 1');
+        assert.strictEqual((await confirm()).body.code, 'telegram_making_over');
+        assert.strictEqual((await call('boss', 'get')).body.telegram, null);
+      });
+
       it('goes on when Telegram gave no answer in between', async () => {
         await make();
         tellsOf(BOSS);
@@ -765,11 +785,8 @@ describe('the watch', () => {
           await over();
           await full();
           assert.deepStrictEqual(await swept(), ['far_bot', 'home_bot']);
-          assert.match(chats.find(([bot]) => bot === 'home_bot')[2], /^Il disco del tuo server/);
-          assert.match(
-            chats.find(([bot]) => bot === 'far_bot')[2],
-            /^NeroNet ha un nuovo avviso\. Apri NeroNet per vederlo\.\n/
-          );
+          assert.match(chats.find(([bot]) => bot === 'home_bot')[2], /^Disco del server NeroNet quasi pieno/);
+          assert.match(chats.find(([bot]) => bot === 'far_bot')[2], /^Nuovo avviso\. Apri NeroNet per i dettagli\.\n/);
           assert.deepStrictEqual(await swept(), []);
 
           // The first does not get through: it is tried again, the second has said it.

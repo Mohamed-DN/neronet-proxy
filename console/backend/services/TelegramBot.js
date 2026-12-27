@@ -27,14 +27,14 @@ const HEARS = { false: ['message', 'managed_bot'], true: ['message'] };
 const USERNAME = /^\w{5,64}$/;
 const START = /^\/start ([A-Za-z0-9_-]{22})$/;
 const COME_BACK = {
-  en: shown('One more step: confirm in NeroNet that this is you.'),
-  it: shown('Manca un passo: conferma in NeroNet che sei tu.')
+  en: shown('To finish connecting, confirm in NeroNet.'),
+  it: shown('Per completare la connessione, conferma in NeroNet.')
 };
 
 /** What the bot of the watch says of an alert of the server. */
 const THERE_IS_ONE = {
-  en: shown('NeroNet has a new alert. Open NeroNet to see it.'),
-  it: shown('NeroNet ha un nuovo avviso. Apri NeroNet per vederlo.')
+  en: shown('New alert. Open NeroNet for details.'),
+  it: shown('Nuovo avviso. Apri NeroNet per i dettagli.')
 };
 
 /** What a node announces that can write to Telegram as the watch. */

@@ -13,8 +13,8 @@ const AT_ONCE = 20;
 const MOST_BYTES = 2 * 1024 * 1024;
 /** Below every message, because one that asks for a password there would not be from this server. */
 const FOOT = {
-  en: shown('NeroNet never asks for a password here.'),
-  it: shown('NeroNet non chiede mai una password qui.')
+  en: shown('NeroNet never asks for passwords in this chat.'),
+  it: shown('NeroNet non chiede mai password in questa chat.')
 };
 
 /** Telegram asked for a pause: until when, for each chat of a bot. One chat with too many texts holds up nobody else. */

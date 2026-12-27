@@ -74,7 +74,7 @@ describe('the Bot API', () => {
     assert.strictEqual(asked.url, `https://api.telegram.org/bot${TOKEN}/sendMessage`);
     assert.strictEqual(asked.options.redirect, 'error');
     assert.deepStrictEqual([asked.body.chat_id, asked.body.protect_content], [5, true]);
-    assert.match(asked.body.text, /never asks for a password here\.$/);
+    assert.match(asked.body.text, /never asks for passwords in this chat\.$/);
     asked = null;
     assert.strictEqual(await write('7000000001:../../x', fetch), 'refused');
     assert.strictEqual(asked, null, 'what is no token goes nowhere');
@@ -266,7 +266,7 @@ describe('alerts on Telegram', () => {
 
     const { id, outcome } = (await call('admin', 'post', '/telegram/link/confirm')).body;
     assert.strictEqual(outcome, 'sent');
-    assert.match(written.at(-1)[1], /^Gli avvisi funzionano\n/);
+    assert.match(written.at(-1)[1], /^Notifica di prova\n/);
     assert.strictEqual((await call('admin', 'post', '/telegram/link/confirm')).status, 409, 'once');
     const mine = (await call('admin', 'get', '')).body;
     assert.deepStrictEqual(
@@ -385,10 +385,7 @@ describe('alerts on Telegram', () => {
     await AlertService.sweep();
     assert.strictEqual(written.length, 1);
     assert.strictEqual(written[0][0], 6, 'the disk of the server is for whoever runs it');
-    assert.match(
-      written[0][1],
-      /^Il disco del tuo server NeroNet si sta riempiendo\nApri NeroNet .*\n\nNeroNet non chiede/s
-    );
+    assert.match(written[0][1], /^Disco del server NeroNet quasi pieno\nApri NeroNet .*\n\nNeroNet non chiede/s);
 
     instead = { sendMessage: 403 };
     const { browsers } = (await call('owner', 'get', '')).body;
