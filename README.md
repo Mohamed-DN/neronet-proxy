@@ -65,6 +65,9 @@ Implemented behavior:
 - **Organisation secrets.** Identity-provider secrets, TOTP seeds and provider refresh
   tokens are sealed with a per-organisation data key, which an organisation shred
   destroys.
+- **Links to one page.** Off until an administrator chooses an entrance: a rented server then passes a browser on to one
+  page at home, which it cannot read, and whoever has the link is in
+  ([ADR 0092](docs/adr/0092-a-link-for-somebody-who-installs-nothing.md)). Not yet tried on a real iPhone or Android phone.
 - **Several control plane instances.** A PostgreSQL advisory lock elects one leader,
   and scheduled jobs run on it only. This is not a complete HA deployment or proof
   that an old worker is fenced during a database failover.

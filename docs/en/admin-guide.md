@@ -570,6 +570,59 @@ A program that asks nobody for a password on its own computer may let in everybo
 from there. Pages cannot change each other, but a script in one can still set a cookie for the whole domain: keep a page
 you do not trust under another domain.
 
+#### A link for somebody who installs nothing
+
+An aunt wants to see the photos of the party and installs nothing. A **link** opens one [page with https](#web-pages-over-https)
+in any browser, until the time you choose ([ADR 0092](../adr/0092-a-link-for-somebody-who-installs-nothing.md)). **It is off
+until you choose the entrance.** No port is opened at home: visitors come in at a rented server, which passes the data on and
+cannot read it.
+
+**What it takes.**
+
+- A device with pages with https and the certificate that NeroNet gets by itself, with **Get it by itself**. With a
+  certificate of your own there are no links.
+- In your domain, no CAA record that lets others get a certificate: they could read what passes.
+- A rented server with an address on the Internet, with TCP port 443 free and open. It is a node of the network. It cannot be the
+  computer with the pages, the one with the console or the one that phones go through.
+- On that server, `neronet-entrance`: it comes with the package `neronet-gateway`, installed and off. The package's guide, at the
+  part [about links](../../packaging/gateway/README.md#links-for-somebody-who-installs-nothing-optional-off-by-default), says
+  how to turn it on.
+- The device with the pages and the entrance updated to this version.
+
+**How.** An owner or an administrator does it.
+
+1. Under **Access > Services**, in the card **Entrance for links**, press **Choose the device** and confirm with your password.
+   While it is the entrance, that server does not reach the other devices and nobody reaches it with NeroNet: manage it another
+   way.
+2. In the service of the page press **Make a link**, choose until when (15 minutes to 30 days) and confirm with your password.
+   **The link is shown only once.** Send it, or let them scan the code.
+3. The first time for that page, add the record shown to your domain. Until it is there, the link does not open. The name becomes
+   visible to everybody on the Internet, and the record stays afterwards, until you remove it.
+
+**Whoever gets it** opens it in the browser and sees that page. No app and no NeroNet account are needed; if the program asks for
+its own sign-in, it asks them too. A link opens on **3 browsers** at most.
+
+**What the entrance sees, and what not.** It sees which name is asked for, from which address, when, and how much passes. It sees
+neither the content nor the link: the encryption ends at home. Whoever runs that server sees the same.
+
+**How it ends.** At its time. **Take back** closes it at once, also for whoever is looking. It also ends when you switch the page
+off, delete it or point it at another program, when whoever made it does not run the network any more, when you change the
+entrance or choose "None, no links", and when a backup is restored.
+
+**While the server is off**, links hold until their end, which the device with the pages knows, but you cannot take them back.
+To close at once, stop `neronet-gateway-entrance` on the rented server.
+
+**The risks, in plain words.**
+
+- **Whoever has the link is in.** They can pass it on, and it opens everything that the page shows without a sign-in. Do not give a
+  link to a page that takes whoever arrives for somebody of the home.
+- Files, the console, the shared sign-in and pages that manage computers or accounts have no links. NeroNet knows them by kind,
+  name and port: that stops a mistake, but it does not know what each page does. Open it and look first.
+- The hours of an access do not hold for links: a link has only its end.
+- At most 20 links at a time, 5 for one page.
+- With the [signed device list](#a-device-list-the-server-cannot-change) there are no links.
+- It has not been tried with a real iPhone or Android phone yet.
+
 #### Printers and cameras at home
 
 They cannot run NeroNet, but a device beside them can open them, one at a time.

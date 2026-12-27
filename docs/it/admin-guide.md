@@ -591,6 +591,59 @@ Un programma che sul suo computer non chiede la password a nessuno può lasciar 
 perché le visite arrivano da lì. Le pagine non possono cambiarsi a vicenda, ma uno script in una può comunque mettere un
 cookie per tutto il dominio: tieni sotto un altro dominio una pagina di cui non ti fidi.
 
+#### Un link per chi non installa niente
+
+La zia vuole vedere le foto della festa e non installa niente. Un **link** apre una sola [pagina con https](#pagine-web-con-https)
+in un browser qualsiasi, fino all'ora che scegli ([ADR 0092](../adr/0092-a-link-for-somebody-who-installs-nothing.md), in
+inglese). **È spento finché non scegli l'ingresso.** Da casa non si apre nessuna porta: i visitatori entrano da un server in
+affitto, che passa i dati senza poterli leggere.
+
+**Che cosa serve.**
+
+- Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Prendilo da solo**. Con un
+  certificato tuo non ci sono link.
+- Nel tuo dominio, nessun record CAA che lasci prendere un certificato ad altri: potrebbero leggere quello che passa.
+- Un server in affitto con un indirizzo su Internet, con la porta TCP 443 libera e aperta. È un nodo della rete. Non può essere il
+  computer delle pagine, quello della console o quello da cui passano i telefoni.
+- Su quel server, `neronet-entrance`: sta nel pacchetto `neronet-gateway`, installato e spento. La guida del pacchetto, alla parte
+  [sui link](../../packaging/gateway/README.md#links-for-somebody-who-installs-nothing-optional-off-by-default), dice come
+  accenderlo.
+- Il dispositivo delle pagine e l'ingresso aggiornati a questa versione.
+
+**Come si fa.** Lo fa un proprietario o un amministratore.
+
+1. In **Accesso > Servizi**, nella scheda **Ingresso per i link**, premi **Scegli il dispositivo** e conferma con la tua
+   password. Finché è l'ingresso, quel server non raggiunge gli altri dispositivi e nessuno raggiunge lui con NeroNet: per
+   amministrarlo usa un'altra strada.
+2. Nel servizio della pagina premi **Crea un link**, scegli fino a quando (da 15 minuti a 30 giorni) e conferma con la
+   password. **Il link si vede una volta sola.** Mandalo o fai inquadrare il codice.
+3. La prima volta per quella pagina, aggiungi nel tuo dominio il record che ti viene mostrato. Finché manca, il link non si apre.
+   Il nome diventa visibile a tutti su Internet, e il record resta anche dopo, finché non lo togli tu.
+
+**Chi lo riceve** lo apre nel browser e vede quella pagina. Non servono app né account di NeroNet; se il programma chiede un
+suo accesso, lo chiede anche a lui. Un link si apre al massimo su **3 browser**.
+
+**Che cosa vede l'ingresso, e che cosa no.** Vede quale nome viene chiesto, da quale indirizzo, quando e quanti dati passano.
+Non vede il contenuto né il link: la cifratura finisce a casa. Chi gestisce quel server vede le stesse cose.
+
+**Come finisce.** Alla sua ora. Con **Ritira** si chiude subito, anche per chi sta guardando. Finisce anche se spegni la pagina,
+la elimini o la porti a un altro programma, se chi l'ha creato non gestisce più la rete, se cambi ingresso o scegli «Nessuno,
+niente link», e con il ripristino di una copia.
+
+**Se il server è spento**, i link valgono fino alla loro ora, che il dispositivo delle pagine conosce, ma non puoi ritirarli. Per
+chiudere subito, ferma `neronet-gateway-entrance` sul server in affitto.
+
+**I rischi, in chiaro.**
+
+- **Chi ha il link entra.** Lo può passare ad altri, e apre tutto quello che la pagina mostra senza chiedere un accesso. Non dare
+  un link a una pagina che tratta chi arriva come uno di casa.
+- File, console, accesso unico e pagine che comandano computer o account non hanno link. NeroNet li riconosce dal tipo, dal nome
+  e dalla porta: un errore lo ferma, ma non sa che cosa fa ogni pagina. Aprila e guarda prima.
+- Gli orari di un accesso non valgono per i link: un link ha solo la sua scadenza.
+- Al massimo 20 link alla volta, 5 per pagina.
+- Con la [lista firmata dei dispositivi](#un-elenco-dei-dispositivi-che-il-server-non-può-cambiare) non ci sono link.
+- Non è ancora stato provato con un iPhone o un Android veri.
+
 #### Stampanti e telecamere di casa
 
 Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volta.
