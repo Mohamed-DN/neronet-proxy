@@ -10,7 +10,7 @@ process.env.SOVEREIGN_VALIDATE_RESPONSES = 'true';
 
 const { setupTestDatabase } = require('./helpers/db');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
-const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { issueConsoleTestToken, openHidden } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
@@ -63,7 +63,7 @@ describe('where the way of a person ends', () => {
       [id, ORG, node, port, host, host && 445, wakes]
     );
   const letIn = (subject, id, to = 'svc-way') =>
-    ServiceAccess.grant(ORG, to, { subject, id, minutes: null }, { actorId: 'usr-way-owner', seesHidden: true });
+    ServiceAccess.grant(ORG, to, { subject, id, minutes: null }, { actorId: 'usr-way-owner', sight: 'root' });
   const group = async (id, member) => {
     await pool.query('INSERT INTO access_groups (id, organization_id, name) VALUES ($1, $2, $1)', [id, ORG]);
     await pool.query('INSERT INTO access_group_members (id, group_id, user_id, node_id) VALUES ($1, $1, $2, $3)', [
@@ -110,6 +110,7 @@ describe('where the way of a person ends', () => {
       `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ($1, $2, 'Vault', 'vault', TRUE)`,
       [SECRET, ORG]
     );
+    await openHidden('usr-way-admin');
     const enrolled = await register(
       app,
       {
@@ -296,7 +297,7 @@ describe('where the way of a person ends', () => {
   it('names the hours of an access that is closed now, and only as long as no other one lets in', async () => {
     await device('phone', 1);
     const hours = { days: [((new Date().getUTCDay() + 3) % 7) + 1], from: '08:00', to: '18:00', time_zone: 'UTC' };
-    const actor = { actorId: 'usr-way-owner', seesHidden: true };
+    const actor = { actorId: 'usr-way-owner', sight: 'root' };
     await ServiceAccess.grant(ORG, 'svc-way', { subject: 'user', id: 'usr-way-anna', minutes: null, hours }, actor);
     const closed = await way();
     assert.deepStrictEqual([closed.allowed, closed.reason, closed.hours], [false, 'hours', hours]);

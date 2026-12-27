@@ -2,10 +2,12 @@
 const express = require('express');
 const router = express.Router();
 const Passes = require('../services/Passes');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
 const { isKey, clashOf } = require('../services/ProfileDevices');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireAdministrator } = require('../middleware/rbac');
 const { parseDeviceName } = require('../utils/deviceName');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -15,7 +17,7 @@ const orgOf = (req) => req.user.organization_id || 'org-default';
 const actorOf = (req) => ({
   user: req.user,
   organizationIdAtIssue: req.sessionAuthority.organizationIdAtIssue,
-  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root',
+  sight: sightOf(req.user),
   ipAddress: req.ip
 });
 
@@ -26,7 +28,11 @@ const route = (handler) => async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     await handler(req, res);
   } catch (err) {
-    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.failures) {
+      // Every assertion is judged; one about something hidden from the caller is not named (ADR 0098).
+      const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
+      return res.status(409).json({ error: 'policy_tests_failed', failures });
+    }
     if (err.status && err.code) {
       const { message: error, code, service } = err;
       return res.status(err.status).json({ error, code, ...(service && { service }) });

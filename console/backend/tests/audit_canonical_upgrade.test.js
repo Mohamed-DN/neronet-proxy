@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { verifyLedger } = require('./helpers/auditVerify');
 const { createApp } = require('../server');
 const config = require('../config/env');
 const { AuditChainService } = require('../services/AuditChainService');
@@ -115,11 +115,7 @@ describe('Audit canonical format upgrade with historical PostgreSQL rows and HTT
     if (db) await db.cleanup();
   });
 
-  async function verify(query = {}) {
-    const response = await request(app).get('/api/audit/verify').query(query).auth(token, { type: 'bearer' });
-    assert.equal(response.status, 200);
-    return response.body.verification;
-  }
+  const verify = (query = {}) => verifyLedger(app, token, query);
 
   async function append(overrides = {}) {
     return appendHistoricalV2(db.pool, {

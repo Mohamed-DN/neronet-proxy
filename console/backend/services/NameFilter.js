@@ -12,6 +12,7 @@ const { effectiveSearchDomain } = require('../utils/meshNames');
 const { getDistributedLeaderService } = require('./DistributedLeaderService');
 const { EXIT_ROLES } = require('./ExitService');
 const NameLists = require('./NameLists');
+const { hiddenNode } = require('./HiddenGroups');
 const { shown } = require('../utils/products');
 
 /** What a device that can do it reports at registration. */
@@ -93,17 +94,16 @@ const record = (nodeId, said) =>
   );
 
 /** The page of an administrator. A device answers names for others when it is a gateway or an exit. */
-async function overview(organizationId, { seesHidden }) {
+async function overview(organizationId, { sight }) {
   const pool = getPgPool();
   const { rows } = await pool.query(
     `SELECT n.id, n.name, n.is_healthy, $2 = ANY(n.node_capabilities) AS ready, f.mode, f.resolver, f.state, f.entries
        FROM nodes n LEFT JOIN name_filters f ON f.node_id = n.id
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND n.device_kind = 'mesh' AND NOT n.is_quarantined
         AND (n.profile_gateway_endpoint IS NOT NULL OR n.role = ANY($3))
-        AND ($4 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
-              AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))
+        AND NOT ${hiddenNode('n', '$4')}
       ORDER BY (n.profile_gateway_endpoint IS NULL), LOWER(n.name), n.id`,
-    [organizationId, CAPABILITY, EXIT_ROLES, seesHidden]
+    [organizationId, CAPABILITY, EXIT_ROLES, sight]
   );
   const org = await pool.query('SELECT name_lists, name_exceptions FROM organizations WHERE id = $1', [organizationId]);
   return {

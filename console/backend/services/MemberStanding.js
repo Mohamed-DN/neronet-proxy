@@ -12,12 +12,11 @@ const ConnectKeys = require('./ConnectKeys');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { nodeVisibility } = require('./FleetVisibility');
+const { sightOf } = require('./HiddenGroups');
 const MfaSessionService = require('./MfaSessionService');
 const { RemovalError, takeEverythingInUse } = require('./MemberRemoval');
 const { recordAuditEvent, forwardAuditEvent, logAuditEvent } = require('../utils/audit');
 const { retryDeadlock } = require('../utils/retryDeadlock');
-
-const seesHidden = (actor) => (actor.compartment_access || actor.access_tier) === 'root';
 
 const refuse = (code, message, status = 409) => {
   throw new RemovalError(code, message, status);
@@ -75,7 +74,7 @@ async function decide(work) {
   return result;
 }
 
-/** What one organisation may read of it: nothing hidden, and nothing about the others the person belongs to. */
+/** What may be told of it: nothing of the devices in `hidden`, and nothing about the other organisations of the person. */
 const openPart = ({ held, kept, hidden, spaces } = { held: [], kept: [], hidden: [], spaces: [] }) => ({
   held: held.filter((id) => !hidden.includes(id)),
   kept: kept.filter((id) => !hidden.includes(id)),
@@ -114,9 +113,10 @@ function block(orgId, userId, actor, { ipAddress } = {}) {
     ]);
     const ended = await ConnectKeys.endedNow(client, orgId, userId);
     const audit = await recordBlock(client, actor, orgId, person, taken, ipAddress, ended);
-    // Devices of another organisation are nobody's business here, but for the platform.
+    // Devices of another organisation are nobody's business here, but for the platform. Of the hidden ones, the answer
+    // names those that are open to whoever blocks.
     const here = platform ? taken : taken.places.get(orgId);
-    const { held, kept } = here && seesHidden(actor) ? here : openPart(here);
+    const { held, kept } = openPart(here && { ...here, hidden: here.unseen });
     return { audit, held, kept, ended_keys: ended };
   });
 }
@@ -134,7 +134,7 @@ async function suspendWithClient(client, afterCommit, userId, actor, status = 's
       ORDER BY 1`,
     [userId]
   );
-  const taken = { held: [], kept: [], hidden: [], spaces: [], places: new Map() };
+  const taken = { held: [], kept: [], hidden: [], unseen: [], spaces: [], places: new Map() };
   for (const { organization_id: place } of places) {
     const { rows: owners } = await client.query(
       "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id",
@@ -147,7 +147,7 @@ async function suspendWithClient(client, afterCommit, userId, actor, status = 's
       heirs: owners.map((r) => r.user_id).filter((id) => id !== userId)
     });
     taken.places.set(place, part);
-    for (const list of ['held', 'kept', 'hidden', 'spaces']) taken[list].push(...part[list]);
+    for (const list of ['held', 'kept', 'hidden', 'unseen', 'spaces']) taken[list].push(...part[list]);
   }
   await client.query('UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1', [userId, status]);
   await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
@@ -180,12 +180,12 @@ function unblock(orgId, userId, actor, { ipAddress } = {}) {
         WHERE s.user_id = $1 AND p.organization_id = $2 AND s.status IN ('closing', 'closed') ORDER BY s.name`,
       [userId, orgId]
     );
-    const seen = nodeVisibility(seesHidden(actor) ? 'root' : 'standard', {}, 3);
+    const seen = nodeVisibility(sightOf(actor), {}, 2);
     const { rows: waiting } = await client.query(
       `SELECT n.id FROM nodes n ${seen.join} WHERE $1 IN (n.user_id, n.person_user_id)
           AND COALESCE(n.organization_id, 'org-default') = $2 AND n.admission_hold = 'pending_approval'
           AND ${seen.where}`,
-      [userId, orgId, ...(seen.params ?? [])]
+      [userId, orgId, ...seen.params]
     );
     const audit = await recordUnblock(client, actor, orgId, person, ipAddress);
     return { audit, waiting: waiting.length, spaces: spaces.map((s) => s.name) };

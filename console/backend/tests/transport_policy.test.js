@@ -15,7 +15,7 @@ const NetmapService = require('../services/NetmapService');
 const RevocationEngine = require('../services/RevocationEngine');
 const TransportPolicyService = require('../services/TransportPolicyService');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
-const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { issueConsoleTestToken, openHidden } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 
 /**
@@ -229,6 +229,7 @@ describe('Transport policy authority', () => {
           FROM generate_series(1, 130) i`);
       await pool.query(`INSERT INTO compartments (id, organization_id, name, slug, is_hidden)
         VALUES ('cmp-hyb', 'org-default', 'hyb', 'hyb', TRUE)`);
+      await openHidden('usr-hyb');
       await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, compartment_id)
         VALUES ('hyb-secret', 'usr-hyb', 'hyb-secret', '100.99.1.1', 'fd99::1:1', 'hyb-secret', 'org-default', 'mesh', 'cmp-hyb')`);
       try {
@@ -240,7 +241,8 @@ describe('Transport policy authority', () => {
         assert.ok(!names(below.without).includes('hyb-secret'));
         assert.strictEqual(below.devices, body.devices - 1);
 
-        assert.deepStrictEqual([below.others, body.others], [true, false]);
+        // No session sees every hidden group, so none is told that there is nothing more.
+        assert.deepStrictEqual([below.others, body.others], [true, true]);
 
         const refused = await ask('put', '').send({ require_hybrid: true });
         assert.deepStrictEqual([refused.status, refused.body.code], [409, 'devices_left_out']);

@@ -9,6 +9,7 @@ const ServiceAccess = require('../services/ServiceAccess');
 const ServiceCheck = require('../services/ServiceCheck');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
 const Telegram = require('../services/Telegram');
 const DoorCertificates = require('../services/DoorCertificates');
 const CertificateLists = require('../services/CertificateLists');
@@ -17,6 +18,7 @@ const { resolveUserOrg, requireOrgRole, requireAdministrator, administers } = re
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -26,7 +28,7 @@ const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const actorOf = (req) => ({
   actorId: req.user.id,
-  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+  sight: sightOf(req.user)
 });
 
 const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
@@ -36,7 +38,11 @@ const route = (handler) => async (req, res, next) => {
   try {
     await handler(req, res);
   } catch (err) {
-    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.failures) {
+      // Every assertion is judged; one about something hidden from the caller is not named (ADR 0098).
+      const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
+      return res.status(409).json({ error: 'policy_tests_failed', failures });
+    }
     if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }
@@ -291,7 +297,7 @@ router.get(
   '/:id/checks/:check',
   route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const eyes = { administers: administers(req.user), seesHidden: actorOf(req).seesHidden };
+    const eyes = { administers: administers(req.user), sight: actorOf(req).sight };
     res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id, eyes));
   })
 );
@@ -378,7 +384,7 @@ router.delete(
   '/:id/troubles/:check',
   requireAdministrator,
   route(async (req, res) => {
-    const seen = await ServiceAccess.visibleOf(orgOf(req), actorOf(req).seesHidden);
+    const seen = await ServiceAccess.visibleOf(orgOf(req), actorOf(req).sight);
     if (!seen.has(req.params.id)) throw Object.assign(bad('no such service', 'no_such_service'), { status: 404 });
     await ServiceCheck.settle(req.params.id, req.params.check);
     res.json({ ok: true });
@@ -642,8 +648,8 @@ for (const add of [true, false]) {
     route(async (req, res) => {
       const nodeId = add ? bodyOf(req).node_id : req.params.nodeId;
       if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64) throw bad('node_id is required');
-      const { seesHidden } = actorOf(req);
-      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, seesHidden });
+      const { sight } = actorOf(req);
+      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, sight });
       await audit(
         req,
         'SERVICE_UPDATED',

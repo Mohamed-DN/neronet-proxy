@@ -1,8 +1,8 @@
 const { describe, it, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
-const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { verifyLedger } = require('./helpers/auditVerify');
 const { appendHistoricalV2 } = require('./helpers/auditCanonicalV2');
 const { AuditChainService } = require('../services/AuditChainService');
 const { createApp } = require('../server');
@@ -42,11 +42,7 @@ describe('Signed organization attribution preserves audit content integrity', ()
       metadata: { n: 0.1 }
     });
   }
-  async function verify(range = {}) {
-    const response = await request(app).get('/api/audit/verify').query(range).auth(token, { type: 'bearer' });
-    assert.equal(response.status, 200);
-    return response.body.verification;
-  }
+  const verify = (range = {}) => verifyLedger(app, token, range);
   async function rejected(reason, sequence, range) {
     const report = await verify(range);
     assert.equal(report.valid, false);

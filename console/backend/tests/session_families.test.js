@@ -11,6 +11,7 @@ const request = require('supertest');
 const { createApp } = require('../server');
 const config = require('../config/env');
 const { signToken } = require('../middleware/auth');
+const { openHidden } = require('./helpers/consoleSession');
 const { setupTestDatabase } = require('./helpers/db');
 const { refreshCookie } = require('./helpers/refreshCookie');
 
@@ -187,6 +188,7 @@ describe('Durable console session families', () => {
        VALUES($1,'org-default',$1,$1,$2,TRUE)`,
       [compartment, `10.211.${sequence}.0/24`]
     );
+    await openHidden(id);
     return { id, token: response.body.token, refreshToken: refreshCookie(response), compartment };
   }
   async function seesHidden(session) {
@@ -554,7 +556,10 @@ describe('Durable console session families', () => {
       .auth(root.token, { type: 'bearer' })
       .send({ password: 'ConcurrentRoot123!' });
     assert.equal(valid.status, 200);
-    assert.equal(await seesHidden({ ...root, token: valid.body.token }), true);
+    const opened = { ...root, token: valid.body.token };
+    assert.equal(await seesHidden(opened), false, 'another opening password has another place');
+    await openHidden(root.id);
+    assert.equal(await seesHidden(opened), true);
   });
 
   it('rejects a stored legacy refresh credential without a registered family', async () => {

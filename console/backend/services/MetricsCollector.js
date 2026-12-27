@@ -1,6 +1,7 @@
 const { isPostgres, getPgPool, getDatabase } = require('../db/index');
 const { derivePostureStatus, emptyPostureCounts } = require('../utils/posture');
 const { nodeVisibility } = require('./FleetVisibility');
+const { NONE } = require('./HiddenGroups');
 const { MAX_COUNTER } = require('./HeartbeatBuffer');
 const ProfileHandshake = require('./ProfileHandshake');
 
@@ -28,14 +29,14 @@ let timer = null;
  * are cumulative, so the value is a total transferred, not a rate; deriving a rate
  * is the caller's job and needs two samples.
  */
-async function readFleetState(accessTier = 'standard', scope = {}) {
+async function readFleetState(sight = NONE, scope = {}) {
   // cpu_usage_pct = 0 is the node saying "not measured": nothing on a node samples
   // CPU yet, and the wire field has no null. Averaging those zeros in reported a
   // fleet-wide 0% load as if it were a measurement, so they are excluded and the
   // average is null when no node measured anything. Memory retains the legacy
   // stored value: native heartbeats send MB into a column named memory_usage_pct.
   // Its unit contract needs a separate correction before interpreting it as %.
-  const visible = nodeVisibility(accessTier, scope, 1);
+  const visible = nodeVisibility(sight, scope, 1);
 
   const sql = `
     SELECT
@@ -103,13 +104,13 @@ async function readFleetState(accessTier = 'standard', scope = {}) {
  * the fleet sizes this console handles and is the first thing to turn into a stored
  * column if that stops being true.
  */
-async function readPostureCounts(accessTier = 'standard', organizationId = undefined, userId = undefined) {
+async function readPostureCounts(sight = NONE, organizationId = undefined, userId = undefined) {
   let rows;
 
   if (isPostgres()) {
     // organizationId limits the count to one organisation's nodes; without it the
     // count covers the platform.
-    const visible = nodeVisibility(accessTier, { organizationId, userId });
+    const visible = nodeVisibility(sight, { organizationId, userId });
     const result = await getPgPool().query(
       `SELECT n.posture_checks FROM nodes n ${visible.join} WHERE ${visible.where}`,
       visible.params

@@ -348,10 +348,10 @@ async function ingestTelemetry(nodeId, telemetry) {
 }
 
 /**
- * Risk scores of the nodes a caller may see: `accessTier` and `scope` are those of FleetVisibility.
+ * Risk scores of the nodes a caller may see: `sight` and `scope` are those of FleetVisibility.
  */
-async function getAllRiskScores(accessTier, scope) {
-  const visible = nodeVisibility(accessTier, scope);
+async function getAllRiskScores(sight, scope) {
+  const visible = nodeVisibility(sight, scope);
   const { rows } = await getPgPool().query(
     `SELECT n.id, n.name, n.user_id, n.risk_score, n.is_quarantined, n.is_healthy, n.latency_ms
        FROM nodes n ${visible.join} WHERE ${visible.where} ORDER BY n.risk_score DESC`,
@@ -379,8 +379,8 @@ async function getAllRiskScores(accessTier, scope) {
 /**
  * Gets aggregated behavioral risk dashboard data.
  */
-async function getRiskDashboard(accessTier, scope) {
-  const scores = await getAllRiskScores(accessTier, scope);
+async function getRiskDashboard(sight, scope) {
+  const scores = await getAllRiskScores(sight, scope);
   const total = scores.length;
   const lowRisk = scores.filter((s) => s.risk_score < 40).length;
   const mediumRisk = scores.filter((s) => s.risk_score >= 40 && s.risk_score <= 75).length;

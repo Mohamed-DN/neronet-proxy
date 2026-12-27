@@ -650,7 +650,7 @@ describe('file spaces', () => {
 
     it('does not touch an access that was given at the same moment', async () => {
       const wanted = { subject: 'user', id: id('anna'), minutes: 60 };
-      const actor = { actorId: null, seesHidden: true };
+      const actor = { actorId: null, sight: 'root' };
       await ServiceAccess.grant(ORG, service, wanted, actor);
       await ServiceAccess.grant(ORG, service, { ...wanted, minutes: null, forSpace: true }, actor);
       const { rows } = await pool.query('SELECT expires_at FROM service_grants');

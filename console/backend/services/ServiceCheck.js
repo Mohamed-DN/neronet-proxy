@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const ServiceWay = require('./ServiceWay');
 const WholeNetwork = require('./WholeNetwork');
+const { NONE, EVERYTHING, hiddenNode } = require('./HiddenGroups');
 
 const CAPABILITY = 'service-check-v1';
 /** A computer beats every 15 seconds. */
@@ -37,8 +38,8 @@ async function theirDevices(organizationId, userId) {
   return [...heard.values()].some((n) => n.connected) ? 'connected' : 'away';
 }
 
-/** What is kept for the server alone: whether the answer was for eyes that see hidden sub-networks, and the wish to wake. */
-const shown = ({ found: { as_root, wake_asked_at, ...found }, ...row }) => ({
+/** What is kept for the server alone: what the answer was worked out for (`as_root`, `sight`), and the wish to wake. */
+const shown = ({ found: { as_root, sight, wake_asked_at, ...found }, ...row }) => ({
   id: row.id,
   ...found,
   program:
@@ -83,10 +84,12 @@ async function start(organizationId, serviceId, userId) {
 }
 
 /** The same for another person, asked by an administrator: `actor` says who that is and what they may know of. */
-async function startFor(organizationId, serviceId, personId, { actorId, seesHidden }) {
+async function startFor(organizationId, serviceId, personId, { actorId, sight }) {
   await requireRoom(getPgPool(), actorId);
-  const way = await ServiceWay.find(organizationId, serviceId, personId, { seesHidden });
-  return look(serviceId, actorId, () => ({ ...way, ...(seesHidden && { as_root: true }) }));
+  const way = await ServiceWay.find(organizationId, serviceId, personId, { sight });
+  // Kept with the answer of an opened session: it may show more than another session is to read.
+  const opened = sight !== NONE && { as_root: true, ...(sight !== EVERYTHING && { sight }) };
+  return look(serviceId, actorId, () => ({ ...way, ...opened }));
 }
 
 /** The half that is the same for both: the computer, and the question for it. `about` is what is known of the person. */
@@ -141,17 +144,27 @@ const own = async (organizationId, serviceId, checkId, userId) => {
   return rows[0];
 };
 
+/** Whether this sight may still know of every device that the answer names. */
+async function namesOnlyKnown({ devices = [] }, sight) {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM nodes n WHERE n.id = ANY($1) AND ${hiddenNode('n', '$2')}`,
+    [devices.map((d) => d.id), sight]
+  );
+  return rowCount === 0;
+}
+
 /**
  * What is known by now. An answer about somebody else is read only by who could still ask for it: an administrator, who
- * still sees the service and as much as they saw then.
+ * still sees the service and as much as they saw then. One of an opened session is for the same sight only.
  */
-async function read(organizationId, serviceId, checkId, userId, { administers = false, seesHidden = false } = {}) {
+async function read(organizationId, serviceId, checkId, userId, { administers = false, sight = NONE } = {}) {
   const row = await own(organizationId, serviceId, checkId, userId);
   if (row.found.person) {
     const may =
       administers &&
-      (seesHidden || !row.found.as_root) &&
-      (await require('./ServiceAccess').visibleOf(organizationId, seesHidden)).has(serviceId);
+      (!row.found.as_root || sight === EVERYTHING || row.found.sight === sight) &&
+      (await namesOnlyKnown(row.found, sight)) &&
+      (await require('./ServiceAccess').visibleOf(organizationId, sight)).has(serviceId);
     if (!may) throw refuse(404, 'no_such_check', 'no such check');
   }
   return shown(row);
@@ -161,8 +174,8 @@ async function read(organizationId, serviceId, checkId, userId, { administers = 
  * The computer beside the one that was asked did not answer: it is woken, as a program with a key would do it (ADR 0084).
  * Once for each look. Returns the service, for the audit trail.
  */
-async function wake(organizationId, serviceId, checkId, { actorId, seesHidden }) {
-  const found = await read(organizationId, serviceId, checkId, actorId, { administers: true, seesHidden });
+async function wake(organizationId, serviceId, checkId, { actorId, sight }) {
+  const found = await read(organizationId, serviceId, checkId, actorId, { administers: true, sight });
   if (!found.person) throw refuse(404, 'no_such_check', 'no such check');
   const { rows } = await getPgPool().query(
     `UPDATE service_checks c SET found = c.found || jsonb_build_object('wake_asked_at', NOW()) FROM services s

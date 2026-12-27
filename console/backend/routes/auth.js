@@ -20,6 +20,7 @@ const router = express.Router();
 const { getPgPool } = require('../db/index');
 const { authenticateToken, verifyRefreshToken } = require('../middleware/auth');
 const { blacklistToken, isTokenBlacklisted } = require('../db/valkey');
+const { matches } = require('../utils/passwordMatch');
 const { logAuditEvent } = require('../utils/audit');
 const { setAuthCookies, clearAuthCookies, setOidcCookie, takeOidcCookie } = require('../utils/cookies');
 const AlertService = require('../services/AlertService');
@@ -40,9 +41,6 @@ const jwt = require('jsonwebtoken');
 const AccountEmail = require('../services/AccountEmail');
 const AccountName = require('../services/AccountName');
 const EnrollmentService = require('../services/EnrollmentService');
-
-// Pre-computed constant-time dummy bcrypt hash to prevent timing side-channel attacks on non-existent usernames
-const DUMMY_BCRYPT_HASH = '$2a$10$wN3t8gX1ZkGkR0e2M8t0y.9gZ0n4p7s2e6u1v8w5x9y2z3a4b5c6d';
 
 const SIGN_IN_TIERS = [
   ['password_hash', 'standard'],
@@ -170,7 +168,7 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
 
     // Timing side-channel mitigation: If user doesn't exist, perform dummy bcrypt comparison
     if (!user) {
-      for (let i = 0; i < SIGN_IN_TIERS.length; i += 1) await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+      for (let i = 0; i < SIGN_IN_TIERS.length; i += 1) await matches(password, null);
       return res.status(401).json({ error: 'Invalid username or password' });
     }
 
@@ -181,8 +179,7 @@ router.post('/login', loginAddressLimiter, loginLimiter, async (req, res, next) 
     // All of them, whatever the first ones say: the time of the answer would otherwise tell whether an account has
     // hidden passwords, and which kind was typed. The first match wins.
     for (const [column, tier] of SIGN_IN_TIERS) {
-      const same = await bcrypt.compare(password, user[column] || DUMMY_BCRYPT_HASH).catch(() => false);
-      if (same && user[column] && !isMatch) {
+      if ((await matches(password, user[column])) && !isMatch) {
         isMatch = true;
         passwordColumn = column;
         accessTier = tier;

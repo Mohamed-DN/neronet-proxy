@@ -6,6 +6,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { getPgPool } = require('../db/index');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readPostureCounts } = require('../services/MetricsCollector');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 
@@ -13,7 +14,7 @@ router.use(authenticateToken);
 // every count. The organisation and the role come from the account's record, not from the token.
 async function viewOf(req) {
   return {
-    tier: req.user.compartment_access || req.user.access_tier || 'standard',
+    tier: sightOf(req.user),
     scope: await resolveMetricsScope(req.user, req.query.org_id)
   };
 }

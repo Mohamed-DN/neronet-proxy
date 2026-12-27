@@ -6,7 +6,8 @@ const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
 const MetricsCollector = require('../services/MetricsCollector');
-const { seedHiddenTier, tokens, NODES, ORG_B, HIDDEN_COMPARTMENT } = require('./helpers/hiddenTier');
+const { seedHiddenTier, tokens, NODES, USERS, ORG_B, HIDDEN_COMPARTMENT } = require('./helpers/hiddenTier');
+const { openHidden } = require('./helpers/consoleSession');
 
 describe('GET /api/stats/past', () => {
   let db;
@@ -116,11 +117,15 @@ describe('GET /api/stats/past', () => {
     try {
       // The same answer as for a device that was added at that minute.
       assert.deepEqual((await past('owner', 0, 4)).devices[NODES.h1.id], ['0 absent', '2 on', '3 off']);
-      assert.deepEqual((await past('rootOwner', 0, 4)).devices[NODES.h1.id], ['0 on', '1 off', '2 on', '3 off']);
+      // A shown group is open to no password: the minutes it was hidden are absent for every session.
+      assert.deepEqual((await past('rootOwner', 0, 4)).devices[NODES.h1.id], ['0 absent', '2 on', '3 off']);
     } finally {
       await db.pool.query('UPDATE compartments SET is_hidden=TRUE WHERE id=$1', [HIDDEN_COMPARTMENT]);
     }
     assert.equal((await past('owner', 0, 4)).devices[NODES.h1.id], undefined);
+    // Hidden again, it is opened for whoever should read it, and they have all of it.
+    await openHidden(USERS.rootOwner.id);
+    assert.deepEqual((await past('rootOwner', 0, 4)).devices[NODES.h1.id], ['0 on', '1 off', '2 on', '3 off']);
   });
 
   it('leaves the time of a device with another organization or person where it was', async () => {

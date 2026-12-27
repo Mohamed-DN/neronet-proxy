@@ -349,7 +349,9 @@ paths:
   /compartments:
     get:
       summary: List L2 network compartments
-      description: Returns visible compartments; hidden Ghost Vaults are omitted unless root access tier is active.
+      description: >-
+        Returns visible compartments. A hidden one (Ghost Vault) comes only to an opened session whose opening password it is
+        open to (ADR 0098).
       responses:
         "200":
           content:
@@ -379,6 +381,51 @@ paths:
       responses:
         "201":
           description: Compartment created
+
+  /compartments/{id}/openers:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Open a hidden group for the opening password of another person
+      description: >-
+        Owners and administrators who have the group open. The person has to be a member of the organisation. The answer is the
+        same whether it took effect or not: it does not tell who has an opening password (ADR 0098).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        "400":
+          description: No user_id
+        "404":
+          description: There is no hidden group with this id that is open to this session
+    delete:
+      summary: Close a hidden group for every opening password but the caller's
+      description: Owners and administrators who have the group open (ADR 0098).
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        "404":
+          description: There is no hidden group with this id that is open to this session
 
   /compartments/peerings:
     get:
@@ -1267,13 +1314,17 @@ paths:
           schema: { type: string, enum: ["0"] }
       responses:
         "200":
-          description: Newest first. `target_name` is the name of what an entry is about, or null. Entries that concern hidden groups come only to a session that has opened them, and so do the numbers of the chain
+          description: >-
+            Newest first. `target_name` is the name of what an entry is about, or null. Entries that concern a hidden group come
+            only to a session that has it open, those about hidden passwords only to their own person (ADR 0098). No session is
+            given the numbers of the chain, the fingerprints or a count of all entries; `total` counts those in the answer
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  events:
+                  total: { type: integer }
+                  audit_logs:
                     type: array
                     items:
                       $ref: "#/components/schemas/AuditEvent"
@@ -1281,6 +1332,9 @@ paths:
   /audit/verify:
     get:
       summary: Verify HMAC-SHA256 audit ledger hash chain
+      description: >-
+        Platform administrators. Always the whole chain, and only whether it holds: no numbers and no counts (ADR 0098). The
+        complete log is a command on the server, `scripts/export-log.js`.
       responses:
         "200":
           content:
@@ -1288,8 +1342,12 @@ paths:
               schema:
                 type: object
                 properties:
-                  verified: { type: boolean }
-                  eventsChecked: { type: integer }
+                  verification:
+                    type: object
+                    properties:
+                      valid: { type: boolean }
+                      reason: { type: string }
+                      integrity_profile: { type: string, enum: [empty, legacy-partial, canonical-v2, canonical-v3] }
 
   /audit/recovery-proof/latest:
     get:
@@ -1668,7 +1726,7 @@ components:
     AuditEvent:
       type: object
       properties:
-        sequence_num: { type: integer }
+        id: { type: string, description: Tells the rows of an answer apart; it is not a number of the log }
         event_type: { type: string }
         actor_username: { type: string }
         target_type: { type: string, nullable: true }
@@ -1676,7 +1734,6 @@ components:
         target_name: { type: string, nullable: true }
         message: { type: string }
         created_at: { type: string }
-        chain_hash: { type: string }
 
     RecoveryProof:
       type: object

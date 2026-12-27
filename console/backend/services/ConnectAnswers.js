@@ -79,7 +79,7 @@ async function alerts(organizationId) {
         WHERE s.organization_id = $1 AND ${AlertService.CLOSED_PAGE}`,
       [organizationId]
     ),
-    StorageAlerts.list(organizationId, { seesHidden: false, forProgram: true })
+    StorageAlerts.list(organizationId, { sight: 'standard', forProgram: true })
   ]);
   const found = [
     ...silent.rows.map((n) => ({

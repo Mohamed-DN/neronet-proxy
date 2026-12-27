@@ -21,6 +21,8 @@ const PeerPaths = require('../services/PeerPaths');
 const ClientTransport = require('../services/ClientTransport');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { PROTOCOLS, FORMATS, canReach } = require('../services/SiemExporter');
+const { NONE, sightOf, hiddenNode } = require('../services/HiddenGroups');
+const { logAuditEvent } = require('../utils/audit');
 
 // The compartment a node counts as being in, the same expression AclEngine compiles
 // with: a node enrolled without one is in its organisation's default compartment.
@@ -34,7 +36,7 @@ router.use(resolveUserOrg);
 router.get('/native-telemetry', async (req, res, next) => {
   try {
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const tier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    const tier = sightOf(req.user);
     return res.json(await require('../services/NativeTelemetry').read(tier, scope));
   } catch (err) {
     next(err);
@@ -58,20 +60,20 @@ const TOPOLOGY_ROLES = new Set(['owner', 'admin', 'network_admin']);
 // console reported a healthy loaded network against an empty database.
 async function overviewHandler(req, res, next) {
   try {
-    const accessTier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    const sight = sightOf(req.user);
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const state = await readFleetState(accessTier, scope);
-    const native = await NativeMetrics.read(accessTier, scope);
+    const state = await readFleetState(sight, scope);
+    const native = await NativeMetrics.read(sight, scope);
 
     // Two consecutive samples give a rate. With fewer than two the rate is unknown,
     // and unknown is reported as null rather than as a plausible-looking number:
     // the console renders null as a dash, which is the honest thing to show.
-    const rates = await deriveThroughput(accessTier, scope, native);
+    const rates = await deriveThroughput(sight, scope, native);
 
     // The Overview used to derive a "compliant" count as active minus quarantined,
     // which is a liveness figure wearing a compliance label. These three are counted
     // from what each node actually attested.
-    const posture = await readPostureCounts(accessTier, scope.organizationId, scope.userId);
+    const posture = await readPostureCounts(sight, scope.organizationId, scope.userId);
 
     return res.status(200).json({
       active_nodes: state.liveNodes,
@@ -89,7 +91,7 @@ async function overviewHandler(req, res, next) {
       total_tx_bytes: native.txBytes,
       memory_runtime_sys_bytes: native.memoryBytes,
       traffic: native.traffic,
-      country_distribution: await countryDistribution(accessTier, scope),
+      country_distribution: await countryDistribution(sight, scope),
       posture_verified_compliant_nodes: posture.verified_compliant,
       posture_unverified_nodes: posture.unverified,
       posture_non_compliant_nodes: posture.non_compliant,
@@ -114,9 +116,9 @@ async function overviewHandler(req, res, next) {
  * counter reset invalidates that direction; a change of visible counter sources
  * requires a new baseline rather than counting a joining node's lifetime traffic.
  */
-async function deriveThroughput(accessTier, scope, native) {
+async function deriveThroughput(sight, scope, native) {
   const unknown = { rx: null, tx: null, rxMbPerSec: null, txMbPerSec: null };
-  const rows = (await readMetricHistory(accessTier, scope, 1)).slice(-2).reverse();
+  const rows = (await readMetricHistory(sight, scope, 1)).slice(-2).reverse();
 
   if (rows.length < 2) {
     return unknown;
@@ -132,10 +134,10 @@ async function deriveThroughput(accessTier, scope, native) {
   return { ...rates, rxMbPerSec: toMbPerSec(rates.rx), txMbPerSec: toMbPerSec(rates.tx) };
 }
 
-async function countryDistribution(accessTier = 'standard', scope = {}) {
+async function countryDistribution(sight = NONE, scope = {}) {
   const dist = {};
   const pool = getPgPool();
-  const visible = nodeVisibility(accessTier, scope);
+  const visible = nodeVisibility(sight, scope);
   const q = await pool.query(
     `SELECT country_code, count(*) AS count FROM nodes n ${visible.join} WHERE ${visible.where} GROUP BY country_code`,
     visible.params
@@ -160,9 +162,9 @@ const RANGE_HOURS = { '1h': 1, '6h': 6, '24h': 24, '7d': 168 };
 async function timeseriesHandler(req, res, next) {
   try {
     const hours = RANGE_HOURS[req.query.range] || 24;
-    const accessTier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    const sight = sightOf(req.user);
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const metrics = await readMetricHistory(accessTier, scope, hours);
+    const metrics = await readMetricHistory(sight, scope, hours);
 
     // The stored counters are cumulative. The chart wants a rate, so each point is
     // the difference from the point before it; the first sample has no predecessor
@@ -219,7 +221,7 @@ router.get('/past', async (req, res, next) => {
       return res.status(400).json({ error: `from and to must be times, at most ${PastStates.MAX_HOURS} hours apart` });
     }
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const tier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    const tier = sightOf(req.user);
     return res.set('Cache-Control', 'no-store').json(await PastStates.read(tier, scope, window, since));
   } catch (err) {
     next(err);
@@ -234,9 +236,9 @@ router.get('/past', async (req, res, next) => {
 async function geoMatrixHandler(req, res, next) {
   try {
     const pool = getPgPool();
-    const accessTier = req.user?.compartment_access || req.user?.access_tier || 'standard';
+    const sight = sightOf(req.user);
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const visible = nodeVisibility(accessTier, scope, 1);
+    const visible = nodeVisibility(sight, scope, 1);
 
     const sql = `
       SELECT
@@ -295,8 +297,9 @@ async function topologyHandler(req, res, next) {
   try {
     let visibleNodes = [];
     const pool = getPgPool();
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
-    const hiddenClause = accessTier === 'root' ? '' : ' AND (c.is_hidden IS NULL OR c.is_hidden = FALSE)';
+    const sight = sightOf(req.user);
+    // The sight is the last parameter of each of the three statements.
+    const shown = (param) => `AND NOT ${hiddenNode('n', param)}`;
 
     const isSuperAdmin = req.user.role === 'super-admin';
     const orgRole = req.user.org_role || req.user.role;
@@ -304,20 +307,21 @@ async function topologyHandler(req, res, next) {
 
     if (isSuperAdmin && !req.query.org_id) {
       const qRes = await pool.query(
-        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE 1=1 ${hiddenClause} ORDER BY n.created_at ASC`
+        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE 1=1 ${shown('$1')} ORDER BY n.created_at ASC`,
+        [sight]
       );
       visibleNodes = qRes.rows;
     } else if (isOrgPrivileged || isSuperAdmin) {
       const orgId = isSuperAdmin ? req.query.org_id : req.user.organization_id || 'org-default';
       const qRes = await pool.query(
-        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.organization_id = $1 ${hiddenClause} ORDER BY n.created_at ASC`,
-        [orgId]
+        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.organization_id = $1 ${shown('$2')} ORDER BY n.created_at ASC`,
+        [orgId, sight]
       );
       visibleNodes = qRes.rows;
     } else {
       const qRes = await pool.query(
-        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.user_id = $1 ${hiddenClause} ORDER BY n.created_at ASC`,
-        [req.user.id]
+        `SELECT n.id, n.name, n.role, n.country_code, n.overlay_ipv4, n.is_healthy, n.is_quarantined, n.quarantine_reason, n.admission_hold, n.latency_ms, n.rtt_ms, n.rtt_measured_at, n.device_kind, (n.profile_gateway_endpoint IS NOT NULL) AS is_profile_gateway, ${SERVING_GATEWAY} AS gateway_node_id, n.last_heartbeat AS last_heartbeat, n.last_handshake_at, n.user_id, n.organization_id, n.client_transport_method, n.client_transport_since, n.client_udp_failed_reason, n.client_exit_state, n.client_transport_reported_at, ${EFFECTIVE_COMPARTMENT} AS compartment_id, c.name AS compartment_name, COALESCE(c.is_hidden, FALSE) AS is_ghost_vault FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT} WHERE n.user_id = $1 ${shown('$2')} ORDER BY n.created_at ASC`,
+        [req.user.id, sight]
       );
       visibleNodes = qRes.rows;
     }
@@ -482,13 +486,18 @@ router.get('/topology', topologyHandler);
 router.get('/topology/links', async (req, res, next) => {
   try {
     const pool = getPgPool();
+    // A link with an end that is hidden from the reader is not one they know of.
+    const shown = (param) => `NOT EXISTS (SELECT 1 FROM nodes x
+      WHERE x.id IN (l.source_node_id, l.target_node_id) AND ${hiddenNode('x', param)})`;
     const q =
       req.user.role === 'super-admin'
-        ? await pool.query('SELECT * FROM mesh_link_configs ORDER BY updated_at DESC')
+        ? await pool.query(`SELECT l.* FROM mesh_link_configs l WHERE ${shown('$1')} ORDER BY l.updated_at DESC`, [
+            sightOf(req.user)
+          ])
         : await pool.query(
             `SELECT l.* FROM mesh_link_configs l JOIN nodes n ON n.id = l.source_node_id
-              WHERE n.organization_id = $1 ORDER BY l.updated_at DESC`,
-            [req.user.organization_id]
+              WHERE n.organization_id = $1 AND ${shown('$2')} ORDER BY l.updated_at DESC`,
+            [req.user.organization_id, sightOf(req.user)]
           );
     return res.status(200).json({ links: q.rows });
   } catch (err) {
@@ -598,8 +607,9 @@ router.post('/topology/link', async (req, res, next) => {
     // of the roles that manage its network. Without this any user could cut traffic
     // between any two nodes on the platform.
     const endsRes = await pool.query(
-      'SELECT id, organization_id, overlay_ipv4 FROM nodes WHERE id = ANY($1::varchar[])',
-      [[String(source_node_id), String(target_node_id)]]
+      `SELECT n.id, n.organization_id, n.overlay_ipv4 FROM nodes n
+        WHERE n.id = ANY($1::varchar[]) AND NOT ${hiddenNode('n', '$2')}`,
+      [[String(source_node_id), String(target_node_id)], sightOf(req.user)]
     );
     const ends = endsRes.rows;
     const bothExist = ends.length === 2 || (ends.length === 1 && source_node_id === target_node_id);
@@ -684,7 +694,10 @@ router.post('/topology/link', async (req, res, next) => {
     });
   } catch (err) {
     // The same answer the rules API gives for a save that breaks a saved assertion.
-    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.failures) {
+      const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
+      return res.status(409).json({ error: 'policy_tests_failed', failures });
+    }
     next(err);
   }
 });
@@ -716,17 +729,8 @@ async function auditLogsHandler(req, res, next) {
     });
     const names = await AuditReader.names(req.user, rows, { organizationId: everywhere ? undefined : organizationId });
 
-    // The place in the chain and its fingerprint. Only for the platform's administrator: the
-    // numbering is shared, so it would tell one organisation how busy the others are. And only with the hidden groups open:
-    // a number that is missing would tell of an entry that was left out.
-    const chain = (r) =>
-      everywhere && AuditReader.seesAll(req.user) && r.sequence_num !== null && r.sequence_num !== undefined
-        ? { sequence_num: Number(r.sequence_num), prev_hash: r.prev_hash, entry_hash: r.entry_hash }
-        : {};
-
     const logs = rows.map((r) => ({
-      ...chain(r),
-      id: `audit-${AuditReader.seesAll(req.user) ? r.id.toString().padStart(4, '0') : AuditReader.handleOf(r.id)}`,
+      id: `audit-${AuditReader.handleOf(r.id)}`,
       timestamp: r.created_at,
       // The console reads created_at and actor_username, the column names. Both
       // were renamed on the way out and only the renamed forms were sent, so the
@@ -748,7 +752,7 @@ async function auditLogsHandler(req, res, next) {
       status: r.severity === 'error' ? 'failed' : 'success',
       message: r.message,
       ip_address: r.ip_address,
-      details: AuditReader.details(req.user, r)
+      details: AuditReader.details(r)
     }));
 
     return res.status(200).json({ audit_logs: logs, total: logs.length });
@@ -765,17 +769,10 @@ router.get('/logs', auditLogsHandler);
 router.get('/verify', requireSuperAdmin, async (req, res, next) => {
   try {
     const { AuditChainService } = require('../services/AuditChainService');
-    // Parts of it are for who is told the numbers: whether a part is empty would tell how many entries there are.
-    const parts = AuditReader.seesAll(req.user);
-    const fromSeq = parts && req.query.from ? Number(req.query.from) : 1;
-    const toSeq = parts && req.query.to ? Number(req.query.to) : null;
+    // Always the whole: whether a part is empty would tell how many entries there are.
+    const report = await AuditChainService.verifyChain();
 
-    const report = await AuditChainService.verifyChain({
-      fromSequence: fromSeq,
-      toSequence: toSeq
-    });
-
-    return res.status(200).json({ verification: AuditReader.outcome(req.user, report) });
+    return res.status(200).json({ verification: AuditReader.outcome(report) });
   } catch (err) {
     next(err);
   }
@@ -786,7 +783,7 @@ router.post('/checkpoints', requireSuperAdmin, async (req, res, next) => {
   try {
     const { AuditChainService } = require('../services/AuditChainService');
     const checkpoint = await AuditChainService.createCheckpoint();
-    return res.status(201).json({ checkpoint: AuditReader.checkpoint(req.user, checkpoint) });
+    return res.status(201).json({ checkpoint: AuditReader.checkpoint(checkpoint) });
   } catch (err) {
     next(err);
   }
@@ -798,7 +795,7 @@ router.get('/checkpoints', requireSuperAdmin, async (req, res, next) => {
     const pool = getPgPool();
     const qRes = await pool.query('SELECT * FROM audit_checkpoints ORDER BY created_at DESC LIMIT 50');
     return res.status(200).json({
-      checkpoints: qRes.rows.map((row) => AuditReader.checkpoint(req.user, row)),
+      checkpoints: qRes.rows.map((row) => AuditReader.checkpoint(row)),
       public_key: Buffer.from(AuditChainService.getPublicKey()).toString('base64')
     });
   } catch (err) {
@@ -830,6 +827,31 @@ const UNREADABLE_ADDRESS = {
   code: 'unreadable_address'
 };
 
+/** Where the log goes from now on. Of a web address only the host: the rest can hold a key. */
+function noteDestination(req, eventType, { id, name, protocol, endpoint, enabled }, done) {
+  let host = endpoint;
+  if (protocol === 'webhook') {
+    try {
+      host = new URL(endpoint).host;
+    } catch {
+      host = null;
+    }
+  }
+  logAuditEvent({
+    eventType,
+    // About the platform, no single tenant.
+    organizationId: null,
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: id,
+    targetType: 'siem_destination',
+    message: `Log destination ${name} ${done}`,
+    metadata: { protocol, host, enabled },
+    ipAddress: req.ip
+  });
+}
+
 router.post('/siem', requireSuperAdmin, async (req, res, next) => {
   try {
     const { id, name, protocol, endpoint, format = 'rfc5424' } = req.body || {};
@@ -847,6 +869,7 @@ router.post('/siem', requireSuperAdmin, async (req, res, next) => {
        RETURNING *`,
       [destId, name, protocol, endpoint, format]
     );
+    noteDestination(req, 'SIEM_DESTINATION_CREATE', qRes.rows[0], 'added');
     return res.status(201).json({ destination: qRes.rows[0] });
   } catch (err) {
     next(err);
@@ -881,6 +904,7 @@ router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
        RETURNING *`,
       [newName, newProto, newEndpoint, newFormat, newEnabled, req.params.id]
     );
+    noteDestination(req, 'SIEM_DESTINATION_UPDATE', qRes.rows[0], 'changed');
     return res.status(200).json({ destination: qRes.rows[0] });
   } catch (err) {
     next(err);
@@ -890,10 +914,11 @@ router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
 router.delete('/siem/:id', requireSuperAdmin, async (req, res, next) => {
   try {
     const pool = getPgPool();
-    const qRes = await pool.query('DELETE FROM audit_siem_destinations WHERE id = $1 RETURNING id', [req.params.id]);
+    const qRes = await pool.query('DELETE FROM audit_siem_destinations WHERE id = $1 RETURNING *', [req.params.id]);
     if (qRes.rows.length === 0) {
       return res.status(404).json({ error: `SIEM destination ${req.params.id} not found` });
     }
+    noteDestination(req, 'SIEM_DESTINATION_DELETE', qRes.rows[0], 'removed');
     return res.status(200).json({ success: true, deleted: req.params.id });
   } catch (err) {
     next(err);
@@ -910,35 +935,25 @@ const csvText = (value) =>
 router.get('/export', requireSuperAdmin, async (req, res, next) => {
   try {
     const { AuditChainService } = require('../services/AuditChainService');
-    const complete = AuditReader.seesAll(req.user);
     const format = (req.query.format || 'json').toLowerCase();
     const limit = Math.max(Math.trunc(Number(req.query.limit)) || 1000, 1);
 
     const rows = await AuditReader.read(req.user, { order: 'sequence_num ASC', limit });
-    const events = rows.map((entry) => AuditReader.exported(req.user, entry));
-    const verification = AuditReader.outcome(req.user, await AuditChainService.verifyChain());
+    const events = rows.map((entry) => AuditReader.exported(entry));
+    const verification = AuditReader.outcome(await AuditChainService.verifyChain());
 
     if (format === 'csv') {
-      const number = complete ? ['sequence_num'] : [];
-      const texts = ['created_at', 'event_type', 'severity', 'actor_username', 'target_id', 'message'];
-      if (complete) texts.push('entry_hash', 'prev_hash');
-      texts.push('ip_address');
-      const lines = [
-        [...number, ...texts].join(','),
-        ...events.map((e) => [...number.map((key) => e[key]), ...texts.map((key) => csvText(e[key]))].join(','))
-      ];
+      const texts = ['created_at', 'event_type', 'severity', 'actor_username', 'target_id', 'message', 'ip_address'];
+      const lines = [texts.join(','), ...events.map((e) => texts.map((key) => csvText(e[key])).join(','))];
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader(
-        'Content-Disposition',
-        `attachment; filename="neronet_audit_${complete ? 'compliance' : 'not_complete'}_${Date.now()}.csv"`
-      );
+      res.setHeader('Content-Disposition', `attachment; filename="neronet_audit_not_complete_${Date.now()}.csv"`);
       return res.status(200).send(lines.join('\n'));
     }
 
     return res.status(200).json({
       export_timestamp: new Date().toISOString(),
-      // Without the hidden groups open the file says always that it may lack something.
-      complete,
+      // It says always that it may lack something. The complete one: scripts/export-log.js.
+      complete: false,
       chain_verification: verification,
       total_exported: events.length,
       events
@@ -954,7 +969,7 @@ router.get('/recovery-proof/latest', requireSuperAdmin, async (req, res, next) =
     const { BackupRecoveryProofService } = require('../services/BackupRecoveryProofService');
     const pool = getPgPool();
     const latest = await BackupRecoveryProofService.getLatestProof(pool);
-    return res.status(200).json({ proof: AuditReader.recoveryProof(req.user, latest) });
+    return res.status(200).json({ proof: AuditReader.recoveryProof(latest) });
   } catch (err) {
     next(err);
   }
@@ -988,7 +1003,7 @@ router.post('/recovery-proof/verify', async (req, res, next) => {
         targetPool,
         actorUserId: req.user.id
       });
-      return res.status(201).json({ proof: AuditReader.recoveryProof(req.user, proof) });
+      return res.status(201).json({ proof: AuditReader.recoveryProof(proof) });
     } finally {
       await targetPool.end().catch(() => {});
     }

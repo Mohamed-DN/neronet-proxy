@@ -518,7 +518,7 @@ describe('a pass', () => {
     const actor = {
       user: { id: 'usr-pass-member', organization_id: ORG },
       organizationIdAtIssue: ORG,
-      seesHidden: false
+      sight: 'standard'
     };
     const asked = { name: 'x', publicKey: key(), presharedKey: key(), serviceIds: [photos], minutes: 60 };
     await assert.rejects(Passes.create(ORG, asked, actor), { code: 'administrators_only' });
@@ -732,7 +732,7 @@ describe('a pass', () => {
     assert.strictEqual(exit.status, 200, JSON.stringify(exit.body));
     const own = [idOf('nas'), idOf('printer')];
     await pool.query("UPDATE nodes SET person_user_id = 'usr-pass-admin' WHERE id = ANY($1)", [own]);
-    await OwnDevices.set(ORG, { mode: 'admin', devices: own }, { seesHidden: true });
+    await OwnDevices.set(ORG, { mode: 'admin', devices: own }, { sight: 'root' });
     await pool.query(
       "INSERT INTO access_group_members (id, group_id, user_id) VALUES ('mem-grp-pass', 'grp-pass', 'usr-pass-admin')"
     );

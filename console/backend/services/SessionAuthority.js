@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config/env');
 const { getPgPool } = require('../db');
 const { isTokenBlacklisted } = require('../db/valkey');
+const { NONE } = require('./HiddenGroups');
 
 class SessionAuthorityError extends Error {
   // code: optional machine-readable reason, e.g. 'browser_selection_changed', so a
@@ -49,7 +50,7 @@ async function resolveAccessToken(token) {
               COALESCE(u.organization_id, 'org-default') AS organization_id,
               m.role AS membership_role, s.expires_at AS session_expires_at,
               s.revoked_at AS session_revoked_at, s.expires_at<=clock_timestamp() AS session_expired,
-              s.root_grant_id, s.root_organization_id,
+              s.root_grant_id, s.root_organization_id, u.hidden_place,
               s.root_grant_expires_at>clock_timestamp() AS root_grant_fresh
          FROM users u JOIN console_sessions s ON s.user_id=u.id AND s.id=$2
          LEFT JOIN memberships m ON m.user_id=u.id
@@ -78,6 +79,14 @@ async function resolveAccessToken(token) {
     // The root-password proof applies to the tenant where it was obtained. Moving
     // an account must not carry an old hidden-compartment grant into another one.
     const sameOrganization = (decoded.organization_id || 'org-default') === actor.organization_id;
+    const opened =
+      sameOrganization &&
+      decoded.compartment_access === 'root' &&
+      decoded.root_grant_id &&
+      decoded.root_grant_id === actor.root_grant_id &&
+      actor.root_grant_fresh &&
+      actor.root_organization_id === actor.organization_id &&
+      actor.hidden_place;
     return {
       user: {
         id: actor.id,
@@ -85,15 +94,8 @@ async function resolveAccessToken(token) {
         role: actor.role,
         organization_id: actor.organization_id,
         org_role: actor.membership_role || (actor.role === 'super-admin' ? 'owner' : 'member'),
-        compartment_access:
-          sameOrganization &&
-          decoded.compartment_access === 'root' &&
-          decoded.root_grant_id &&
-          decoded.root_grant_id === actor.root_grant_id &&
-          actor.root_grant_fresh &&
-          actor.root_organization_id === actor.organization_id
-            ? 'root'
-            : 'standard'
+        compartment_access: opened ? 'root' : 'standard',
+        sight: opened ? actor.hidden_place : NONE
       },
       organizationIdAtIssue: decoded.organization_id || 'org-default',
       sessionId: decoded.sid,

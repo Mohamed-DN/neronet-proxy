@@ -8,6 +8,7 @@
 const { getPgPool } = require('../db/index');
 const ProfileHandshake = require('./ProfileHandshake');
 const WholeNetwork = require('./WholeNetwork');
+const { hiddenNode } = require('./HiddenGroups');
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 
@@ -29,16 +30,15 @@ async function heardOf(rows) {
 const heldBy = (n) => (n.admission_hold ? 'waiting' : n.is_quarantined ? 'isolated' : null);
 
 /** The devices known to be the person's that are in the network. */
-async function devicesOf(organizationId, personId, seesHidden) {
-  const { hiddenNode } = require('./ServiceAccess');
+async function devicesOf(organizationId, personId, sight) {
   const people = await require('./DevicePersonService').peopleOf(organizationId);
   const own = [...people].filter(([, p]) => p.person_id === personId).map(([id]) => id);
   const { rows } = await getPgPool().query(
     `SELECT n.id, COALESCE(n.name, n.id) AS name, n.device_kind, n.last_handshake_at, n.last_heartbeat, n.is_quarantined,
             n.admission_hold
-       FROM nodes n WHERE n.id = ANY($1) AND n.overlay_ipv4 IS NOT NULL AND ($2 OR NOT ${hiddenNode('n')})
+       FROM nodes n WHERE n.id = ANY($1) AND n.overlay_ipv4 IS NOT NULL AND NOT ${hiddenNode('n', '$2')}
       ORDER BY LOWER(n.name), n.id`,
-    [own, seesHidden]
+    [own, sight]
   );
   const heard = await heardOf(rows);
   return rows.map((n) => ({ id: n.id, name: n.name, ...heard.get(n.id), ...(heldBy(n) && { held: heldBy(n) }) }));
@@ -81,9 +81,9 @@ async function partlyClosed(organizationId, service, id) {
 }
 
 /** What keeps a device out although it has an access, or null. That it or the computer is held is said where they are. */
-async function closerOf(organizationId, service, waits, seesHidden) {
+async function closerOf(organizationId, service, waits, sight) {
   const ServiceAccess = require('./ServiceAccess');
-  const reach = await ServiceAccess.reachOf(organizationId, [service], { seesHidden });
+  const reach = await ServiceAccess.reachOf(organizationId, [service], { sight });
   return (id) => {
     if (id === service.node_id) return null; // The program is on that very device.
     const through = reach(service, { subject: 'device', node_id: id });
@@ -95,15 +95,15 @@ async function closerOf(organizationId, service, waits, seesHidden) {
   };
 }
 
-async function find(organizationId, serviceId, personId, { seesHidden }) {
+async function find(organizationId, serviceId, personId, { sight }) {
   const pool = getPgPool();
-  const { hiddenNode, wakeState } = require('./ServiceAccess');
+  const { wakeState } = require('./ServiceAccess');
   const { rows } = await pool.query(
     `SELECT s.id, s.node_id, s.protocol, s.port, s.lan_host, s.lan_network, s.mapped_network, s.wake, s.lan_wakes,
             n.overlay_ipv4 AS address, n.node_capabilities AS device_capabilities
        FROM services s JOIN nodes n ON n.id = s.node_id
-      WHERE s.id = $1 AND s.organization_id = $2 AND ($3 OR NOT ${hiddenNode('n')})`,
-    [serviceId, organizationId, seesHidden]
+      WHERE s.id = $1 AND s.organization_id = $2 AND NOT ${hiddenNode('n', '$3')}`,
+    [serviceId, organizationId, sight]
   );
   const service = rows[0];
   if (!service) throw refuse(404, 'no_such_service', 'no such service');
@@ -112,9 +112,9 @@ async function find(organizationId, serviceId, personId, { seesHidden }) {
   }
   const person = await pool.query('SELECT id, username AS name FROM users WHERE id = $1', [personId]);
 
-  const devices = await devicesOf(organizationId, personId, seesHidden);
+  const devices = await devicesOf(organizationId, personId, sight);
   const { access, covers, waits } = await accessOf(serviceId, personId, devices);
-  const closer = access.length > 0 ? await closerOf(organizationId, service, waits, seesHidden) : () => null;
+  const closer = access.length > 0 ? await closerOf(organizationId, service, waits, sight) : () => null;
   // The way is that of the device that gets furthest: one with an access, not held, connected, that nothing closes.
   const ways = devices
     .map((d) => ({ device: d, closed: covers(d.id) ? closer(d.id) : null }))

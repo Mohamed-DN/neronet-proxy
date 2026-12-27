@@ -1,4 +1,5 @@
 const { getPgPool } = require('../db');
+const { NONE, EVERYTHING, closedTo } = require('./HiddenGroups');
 
 const ORG_READERS = new Set(['owner', 'admin', 'network_admin', 'auditor']);
 
@@ -27,10 +28,14 @@ async function resolveMetricsScope(user, selectedOrganization) {
 
 // All callers alias nodes as n and compartments as c. Scope is resolved from the
 // current database account, never from a tenant or role claimed by an old JWT.
-function nodeVisibility(accessTier = 'standard', scope = {}, parameterOffset = 0) {
+function nodeVisibility(sight = NONE, scope = {}, parameterOffset = 0) {
   const conditions = [];
   const params = [];
-  if (accessTier !== 'root') conditions.push('COALESCE(c.is_hidden, FALSE) = FALSE');
+  if (sight === NONE) conditions.push('COALESCE(c.is_hidden, FALSE) = FALSE');
+  else if (sight !== EVERYTHING) {
+    params.push(sight);
+    conditions.push(`NOT COALESCE(${closedTo('c', `$${parameterOffset + params.length}`)}, FALSE)`);
+  }
   for (const [value, column] of [
     [scope.organizationId, "COALESCE(n.organization_id, 'org-default')"],
     [scope.userId, 'n.user_id']

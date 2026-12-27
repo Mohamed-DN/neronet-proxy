@@ -241,8 +241,9 @@ stack with real traffic.
 
 ### After removing a person or a device
 
-If you use hidden segments, choose **Show hidden segments** on the map before you remove a person: otherwise their hidden
-devices stop or change owner too, but neither the console nor the record says so.
+A person's devices in [hidden segments](#hidden-segments) stop or change owner too. The console names them only to who has
+their segment open, and the audit log does not name them. Somebody removed no longer opens any hidden segment of the
+organisation: give theirs to somebody else first.
 
 A removal ends the account, its sessions and apps, and the keys of its devices, for good. What it cannot end is a secret
 the person may have copied: with one of these a **new** device can still ask to join. Change those they could have seen.
@@ -362,6 +363,42 @@ A server that was switched off longer than that erases itself a minute after it 
 platform and that of a single person. The page of the platform's switch, and
 `GET /api/nuke/personal-dms/status` for a person's own, say that it ran out without effect. Set it again if you still
 want it.
+
+## Hidden segments
+
+A hidden segment and what is in it are shown only to who opened it with their unlock password: on **Network map**, **Show
+hidden segments**, then **Hide hidden segments** when done. It belongs to the unlock passwords it was opened for, not to the
+organisation ([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md)). Somebody else who runs the network, with
+a password of their own, does not see it. It is hidden in the console, not in the network and not from whoever runs the server.
+
+**Set or change your unlock password** with `POST /api/auth/setup-passwords`
+`{"current_password":"...","pwd_root":"..."}`; `"remove":["pwd_root"]` takes it away. **Change it with the hidden groups open,
+or you will not see them again**: send the request with the token that `POST /api/compartments/unlock` `{"password":"..."}`
+answers with, then open them again with the new password. A password changed from an ordinary session opens nothing. Where the
+module for these passwords is off, as with the `regulated` profile, this request is not there.
+
+**Make a segment hidden** from an opened session, with `is_hidden` on `POST /api/compartments` or
+`PUT /api/compartments/{id}`. It is then open to you.
+
+**Give one to another person.** They are a member of the organisation and have set an unlock password. With the segment open,
+as an owner or administrator, send `POST /api/compartments/{id}/openers` `{"user_id":"..."}`. The answer is the same whether it
+worked or not; the person sees the segment the next time they open the hidden ones. A new unlock password of theirs, set from
+an ordinary session, loses it. `DELETE /api/compartments/{id}/openers` closes it for every password but yours.
+
+**When nobody can open one any more**, whoever runs the server gives it back:
+
+```
+docker compose exec backend node scripts/hidden-groups.js list
+docker compose exec backend node scripts/hidden-groups.js give <group id> <user name>
+```
+
+`list` shows every hidden segment, its devices and who opens it. After the update that brought this, the hidden segments belong
+to the owners and administrators who had an unlock password then: look at the list once.
+
+- **Deleting a hidden segment drops its devices into the default one**, where everybody sees them.
+- Names of devices and services, and addresses, stay unique in the whole network, hidden ones included.
+- A rule can name the address of a hidden device, and whoever reads the rules reads it.
+- The duress password for hidden segments destroys **all** those of the organisation, also the ones its owner cannot open.
 
 ## Access policy
 
@@ -900,9 +937,23 @@ things there:
   from where. The addresses of the open sessions are forgotten at once; those already in the
   log go when its entries reach their term.
 
-Entries that concern hidden segments are shown only to whoever has opened them: the page says so to everybody, always. The
-numbers and fingerprints of the chain, the count of the entries and a complete export need the hidden segments open too. The
-entries themselves, their check and the copies sent to a SIEM do not change.
+Entries that concern a hidden segment are shown only to whoever has it open: the page says so to everybody, always. Entries
+about hidden passwords and the erasures they start are shown only to the person they are about, with their hidden segments open, and
+only since they have the unlock password of today. No session is given the numbers and fingerprints of the chain or the count of the entries, and an export from the
+console says that it is not complete. The entries themselves and their check do not change.
+
+The copies sent to a SIEM leave out what is about hidden things and every entry about hidden passwords. Adding, changing or
+removing a destination leaves a line in the log, of a web address with the host only.
+
+The complete log, with numbers, fingerprints and the hidden segments, is written on the server, one entry a line as JSON. The
+check of the chain is printed beside it:
+
+```
+docker compose exec -T backend node scripts/export-log.js > neronet-log.jsonl
+```
+
+`--organization <id>`, `--since <date>` and `--until <date>` (for example `2026-12-31`, in UTC) take a part of it. Whoever gets
+the file can read all of it: keep it where only you can. If the command ends with an error, the file is not complete.
 
 Nothing is deleted while an organisation has a legal hold, or when the old part of the log was
 altered: check it on the Audit log page first. Backups, downloaded logs and the copies sent to a SIEM

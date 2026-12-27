@@ -159,6 +159,8 @@ class SiemExporter {
       const pool = getPgPool();
       const destRes = await pool.query('SELECT * FROM audit_siem_destinations WHERE enabled = TRUE');
       if (destRes.rows.length === 0) return;
+      // It requires this module's caller.
+      if (!(await require('./AuditReader').maySend(event))) return;
 
       for (const dest of destRes.rows) {
         try {
@@ -189,6 +191,8 @@ class SiemExporter {
       const buf = Buffer.from(line, 'utf8');
 
       return new Promise((resolve, reject) => {
+        // Such as a server without IPv6: without this it would end the whole program.
+        client.on('error', reject);
         client.send(buf, 0, buf.length, port, host, (err) => {
           client.close();
           if (err) reject(err);

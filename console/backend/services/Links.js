@@ -15,6 +15,7 @@ const { endOf } = require('../utils/ends');
 const { manualReason } = require('../utils/quarantine');
 const { effectiveSearchDomain, isPublicEnding } = require('../utils/meshNames');
 const DoorPages = require('./DoorPages');
+const { EVERYTHING, hiddenNode } = require('./HiddenGroups');
 
 /** The device has the program that takes visitors from the Internet. */
 const ENTRANCE_CAPABILITY = 'web-entrance-v1';
@@ -279,7 +280,7 @@ async function authorize(client, { user, organizationIdAtIssue }) {
 }
 
 /** The devices that could be the entrance, without the door and what stands beside it. */
-async function candidates(organizationId, seesHidden) {
+async function candidates(organizationId, sight) {
   const { rows } = await getPgPool().query(
     `SELECT n.id AS node_id, n.name, n.endpoints
        FROM organizations o JOIN nodes n ON COALESCE(n.organization_id, '${DEFAULT_ORG}') = o.id
@@ -287,23 +288,17 @@ async function candidates(organizationId, seesHidden) {
       WHERE o.id = $1 AND $2 = ANY(n.node_capabilities) AND n.device_kind <> 'profile' AND NOT n.is_quarantined
         AND n.profile_gateway_endpoint IS NULL AND n.overlay_ipv4 IS NOT NULL
         AND n.id IS DISTINCT FROM o.door_node_id AND same_public_address(n.endpoints, d.endpoints) IS NOT TRUE
-        AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
-              AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))
+        AND NOT ${hiddenNode('n', '$3')}
       ORDER BY LOWER(n.name), n.id`,
-    [organizationId, ENTRANCE_CAPABILITY, seesHidden]
+    [organizationId, ENTRANCE_CAPABILITY, sight]
   );
   return rows;
 }
 
 /** What may be seen of the entrance. A device the caller may not know of is only said to be there. */
-async function shownEntrance(state, seesHidden) {
+async function shownEntrance(state, sight) {
   if (!state.entrance_id) return null;
-  const { rowCount: hidden } = await getPgPool().query(
-    `SELECT 1 FROM nodes n JOIN compartments h ON h.is_hidden
-        AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}')) WHERE n.id = $1`,
-    [state.entrance_id]
-  );
-  if (hidden > 0 && !seesHidden) return { node_id: null, name: null, online: null, hidden: true };
+  if (!(await isVisible(state.entrance_id, sight))) return { node_id: null, name: null, online: null, hidden: true };
   const { lastHeard, GONE_AFTER_MS } = require('./WholeNetwork');
   const heard = await lastHeard([{ id: state.entrance_id, last_heartbeat: state.last_heartbeat }]);
   return {
@@ -333,7 +328,7 @@ async function opensNow(organizationId, client = getPgPool()) {
       protocol: 'TCP',
       port: service.port,
       organizationId,
-      accessTier: 'root',
+      sight: EVERYTHING,
       rules,
       client
     });
@@ -343,7 +338,7 @@ async function opensNow(organizationId, client = getPgPool()) {
 }
 
 /** The running links, or the one with this id. Never the hash: nobody needs it who made the link. */
-async function read(organizationId, state, { seesHidden, id = null }) {
+async function read(organizationId, state, { sight, id = null }) {
   const { rows } = await getPgPool().query(
     `SELECT l.id, l.ends_at, l.created_at, l.last_used_at, s.id AS service_id, s.name AS service, s.dns_label,
             u.id AS maker_id, u.username AS maker
@@ -353,7 +348,7 @@ async function read(organizationId, state, { seesHidden, id = null }) {
     [organizationId, id]
   );
   if (rows.length === 0) return [];
-  const visible = await access().visibleOf(organizationId, seesHidden);
+  const visible = await access().visibleOf(organizationId, sight);
   const isOpen = await opensNow(organizationId);
   const { fullName } = require('./ServiceNames');
   return rows
@@ -374,11 +369,11 @@ async function read(organizationId, state, { seesHidden, id = null }) {
 
 async function list(organizationId, actor) {
   const state = await stateOf(organizationId);
-  const entrance = await shownEntrance(state, actor.seesHidden);
+  const entrance = await shownEntrance(state, actor.sight);
   const reason = (await reasonOf(state)) || (entrance?.same_as_console ? 'same_machine' : null);
   return {
     entrance,
-    can_be_entrance: (await candidates(organizationId, actor.seesHidden)).map(({ node_id, name }) => ({
+    can_be_entrance: (await candidates(organizationId, actor.sight)).map(({ node_id, name }) => ({
       node_id,
       name
     })),
@@ -402,8 +397,8 @@ async function chooseEntrance(organizationId, nodeId, actor) {
       [nodeId, organizationId, state.door_node_id]
     );
     const beside = rows.length > 0 && (nodeId === state.door_node_id || rows[0].same_as_door === true);
-    const found = (await candidates(organizationId, actor.seesHidden)).find((n) => n.node_id === nodeId);
-    const known = found || (beside && (await isVisible(nodeId, actor.seesHidden)));
+    const found = (await candidates(organizationId, actor.sight)).find((n) => n.node_id === nodeId);
+    const known = found || (beside && (await isVisible(nodeId, actor.sight)));
     if (!known) throw refuse(409, 'not_an_entrance', 'this device does not run the program that takes visitors');
     if (beside || (await sameAsConsole(rows[0].endpoints))) {
       throw refuse(409, 'same_machine', 'the entrance has to be another machine than the door and than this server');
@@ -455,13 +450,12 @@ async function chooseEntrance(organizationId, nodeId, actor) {
   }
 }
 
-async function isVisible(nodeId, seesHidden) {
-  const { rowCount } = await getPgPool().query(
-    `SELECT 1 FROM nodes n JOIN compartments h ON h.is_hidden
-        AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}')) WHERE n.id = $1`,
-    [nodeId]
-  );
-  return seesHidden || rowCount === 0;
+async function isVisible(nodeId, sight) {
+  const { rowCount } = await getPgPool().query(`SELECT 1 FROM nodes n WHERE n.id = $1 AND ${hiddenNode('n', '$2')}`, [
+    nodeId,
+    sight
+  ]);
+  return rowCount === 0;
 }
 
 const REFUSED = {
@@ -499,7 +493,7 @@ async function create(organizationId, { serviceId, secretSha256, minutes }, acto
     const now = await stateOf(organizationId, client);
     const why = await reasonOf(now, client);
     if (why) throw refuse(409, why, REFUSED[why]);
-    const service = await access().requireService(client, organizationId, serviceId, actor.seesHidden);
+    const service = await access().requireService(client, organizationId, serviceId, actor.sight);
     const device = { door_node_id: now.door_node_id, device_capabilities: now.door_capabilities };
     if (!DoorPages.isOpen({ ...service, ...device, device_networks: now.door_networks }, now)) {
       throw refuse(409, 'not_a_page', 'only a page that the door opens over https can have a link');
@@ -535,7 +529,7 @@ async function create(organizationId, { serviceId, secretSha256, minutes }, acto
     message: `${actor.user.username} made a link that opens ${made.service} from the Internet`,
     metadata: { link: made.id, minutes }
   });
-  const [link] = await read(organizationId, state, { seesHidden: actor.seesHidden, id: made.id });
+  const [link] = await read(organizationId, state, { sight: actor.sight, id: made.id });
   return { link, dns: { name: link?.name, type: 'A', value: publicAddress(state.endpoints) } };
 }
 
@@ -544,7 +538,7 @@ async function takeBack(organizationId, id, actor) {
     organizationId,
     async (client) => {
       await authorize(client, actor);
-      const visible = await access().visibleOf(organizationId, actor.seesHidden);
+      const visible = await access().visibleOf(organizationId, actor.sight);
       const { rows } = await client.query(
         `DELETE FROM service_links l USING services s WHERE l.id = $1 AND l.organization_id = $2 AND s.id = l.service_id
             AND s.id = ANY($3) RETURNING l.id, l.service_id, l.ends_at, s.name AS service`,

@@ -11,6 +11,7 @@ const { resolveUserOrg, administers, requireAdministrator, requireOrgRole } = re
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 const MAX_GIB = 1048576;
 const MAX_REPORTED = 1024;
@@ -20,7 +21,7 @@ const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isAr
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const actorOf = (req) => ({
   actorId: req.user.id,
-  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+  sight: sightOf(req.user)
 });
 
 const route = (handler) => async (req, res, next) => {

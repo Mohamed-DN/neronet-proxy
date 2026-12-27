@@ -44,8 +44,8 @@ async function find(key) {
 }
 
 /** For the page: the keys that work and those that ended lately. Never anything of the secret. */
-async function list(organizationId, { seesHidden }) {
-  const seen = nodeVisibility(seesHidden ? 'root' : 'standard', {}, 1);
+async function list(organizationId, { sight }) {
+  const seen = nodeVisibility(sight, {}, 1);
   const { rows } = await getPgPool().query(
     `SELECT k.id, k.name, k.can, k.created_at, k.expires_at, k.last_used_on::text, u.username AS made_by,
             COALESCE(k.ended_at, CASE WHEN k.expires_at <= NOW() THEN k.expires_at END) AS ended_at,
@@ -56,7 +56,7 @@ async function list(organizationId, { seesHidden }) {
       WHERE k.organization_id = $1
         AND LEAST(k.ended_at, k.expires_at) > NOW() - INTERVAL '${SHOWN_DAYS} days'
       ORDER BY LEAST(k.ended_at, k.expires_at) <= NOW(), LOWER(k.name), k.id`,
-    [organizationId]
+    [organizationId, ...seen.params]
   );
   return rows;
 }
@@ -73,7 +73,7 @@ const record = (client, actor, organizationId, key, event) =>
   });
 
 /** Makes a key. The caller's own password was checked before; the second factor is spent here. */
-async function create(organizationId, { name, can, days, wakeServiceId }, actor, { proof, seesHidden, ipAddress }) {
+async function create(organizationId, { name, can, days, wakeServiceId }, actor, { proof, sight, ipAddress }) {
   const prepared = await MfaSessionService.prepareFreshProof(actor.id);
   const key = `nnk_${crypto.randomBytes(32).toString('base64url')}`;
   const { made, audit } = await EnrollmentService.transaction(async (client) => {
@@ -90,11 +90,11 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
     if (shown !== 'ok') throw refuse(400, `second_factor_${shown}`, 'A code of your own authenticator is needed');
 
     if (wakeServiceId) {
-      const seen = nodeVisibility(seesHidden ? 'root' : 'standard', {}, 2);
+      const seen = nodeVisibility(sight, {}, 2);
       const { rowCount } = await client.query(
         `SELECT 1 FROM services s JOIN nodes n ON n.id = s.node_id ${seen.join}
           WHERE s.id = $1 AND s.organization_id = $2 AND s.lan_host IS NOT NULL AND s.wake AND ${seen.where}`,
-        [wakeServiceId, organizationId]
+        [wakeServiceId, organizationId, ...seen.params]
       );
       if (rowCount === 0) throw refuse(400, 'cannot_be_woken', 'this is nothing that can be woken');
     }

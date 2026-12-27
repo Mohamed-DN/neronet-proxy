@@ -10,6 +10,7 @@
  */
 const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
+const { hiddenNode } = require('./HiddenGroups');
 
 const DEFAULT_ORG = 'org-default';
 const MAX_GROUPS = 100;
@@ -23,8 +24,6 @@ const rangeBeside = (action) => (String(action).toUpperCase() === 'ACCEPT' ? '10
 
 const newId = (prefix) => `${prefix}-${crypto.randomBytes(8).toString('hex')}`;
 const refuse = (status, code, message, extra = {}) => Object.assign(new Error(message), { status, code, ...extra });
-const hiddenNode = (alias) => `EXISTS (SELECT 1 FROM compartments c
-  WHERE c.id = COALESCE(${alias}.compartment_id, 'cmp-' || COALESCE(${alias}.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
 
 // --- What a group comes to ----------------------------------------------------
 
@@ -148,12 +147,12 @@ async function requireGroup(client, organizationId, groupId, { lock = true } = {
 }
 
 /** What uses a group. A service on a device the caller may not know of is only said to be there. */
-async function usesOf(client, organizationId, groupIds, seesHidden) {
+async function usesOf(client, organizationId, groupIds, sight) {
   const { rows: services } = await client.query(
-    `SELECT DISTINCT g.group_id, s.id, s.name, ${hiddenNode('n')} AS hidden
+    `SELECT DISTINCT g.group_id, s.id, s.name, ${hiddenNode('n', '$2')} AS hidden
        FROM service_grants g JOIN services s ON s.id = g.service_id JOIN nodes n ON n.id = s.node_id
       WHERE g.group_id = ANY($1) ORDER BY s.name, s.id`,
-    [groupIds]
+    [groupIds, sight]
   );
   const { rows: rules } = await client.query(
     `SELECT id, description, action, enabled, source_group_id, destination_group_id FROM acl_rules
@@ -162,7 +161,7 @@ async function usesOf(client, organizationId, groupIds, seesHidden) {
   );
   return (id) => {
     const used = services.filter((s) => s.group_id === id);
-    const seen = used.filter((s) => seesHidden || !s.hidden);
+    const seen = used.filter((s) => !s.hidden);
     return {
       services: seen.map((s) => ({ id: s.id, name: s.name })),
       rules: rules
@@ -174,7 +173,7 @@ async function usesOf(client, organizationId, groupIds, seesHidden) {
 }
 
 /** Every group with who is in it. Devices of hidden sub-networks are left out for who may not see them, uncounted. */
-async function list(organizationId, { seesHidden }) {
+async function list(organizationId, { sight }) {
   const pool = getPgPool();
   const { rows: groups } = await pool.query(
     'SELECT id, name, description, created_at, provider_group FROM access_groups WHERE organization_id = $1 ORDER BY LOWER(name), id',
@@ -184,21 +183,21 @@ async function list(organizationId, { seesHidden }) {
   const { rows: members } = await pool.query(
     `SELECT m.id, m.group_id, m.user_id, m.node_id, u.username, n.name AS device_name
        FROM access_group_everybody m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN nodes n ON n.id = m.node_id
-      WHERE m.group_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
+      WHERE m.group_id = ANY($1) AND (n.id IS NULL OR NOT ${hiddenNode('n', '$2')})
       ORDER BY m.user_id IS NULL, LOWER(COALESCE(u.username, n.name)), m.id`,
-    [ids, seesHidden]
+    [ids, sight]
   );
   const people = await require('./DevicePersonService').peopleOf(organizationId);
   const { rows: secret } = await pool.query(
-    `SELECT n.id FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND NOT $2 AND ${hiddenNode('n')}`,
-    [organizationId, seesHidden]
+    `SELECT n.id FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${hiddenNode('n', '$2')}`,
+    [organizationId, sight]
   );
   const unseen = new Set(secret.map((n) => n.id));
   const devices = new Map();
   for (const [node, { person_id: person }] of people) {
     if (!unseen.has(node)) devices.set(person, (devices.get(person) || 0) + 1);
   }
-  const uses = await usesOf(pool, organizationId, ids, seesHidden);
+  const uses = await usesOf(pool, organizationId, ids, sight);
   const provider = await require('./ProviderGroups').stateOf(organizationId);
   return groups.map(({ provider_group: from, ...group }) => ({
     ...group,
@@ -222,8 +221,11 @@ async function nameIsFree(client, organizationId, name, exceptId = '') {
   if (rowCount > 0) throw refuse(409, 'name_taken', 'another group has this name');
 }
 
-/** What is new in a group, or undefined when it was there. `hidden`: not for everybody's eyes, nor for the audit trail. */
-async function putIn(client, group, { user_id: userId = null, node_id: nodeId = null }, { actorId, seesHidden }) {
+/**
+ * What is new in a group, or undefined when it was there. `hidden`: not for everybody's eyes, so the audit trail does not
+ * name it, whoever put it in: its readers are others.
+ */
+async function putIn(client, group, { user_id: userId = null, node_id: nodeId = null }, { actorId, sight }) {
   const org = group.organization_id;
   let member;
   if (userId) {
@@ -234,11 +236,13 @@ async function putIn(client, group, { user_id: userId = null, node_id: nodeId = 
     member = { name: rows[0].name, hidden: false };
   } else {
     const { rows } = await client.query(
-      `SELECT n.name, ${hiddenNode('n')} AS hidden, n.pass_ends_at IS NOT NULL AS pass FROM nodes n
+      `SELECT n.name, ${hiddenNode('n')} AS hidden, ${hiddenNode('n', '$3')} AS unseen,
+              n.pass_ends_at IS NOT NULL AS pass
+         FROM nodes n
         WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2 AND n.overlay_ipv4 IS NOT NULL FOR UPDATE OF n`,
-      [nodeId, org]
+      [nodeId, org, sight]
     );
-    if (rows.length === 0 || (rows[0].hidden && !seesHidden)) throw refuse(404, 'no_such_device', 'no such device');
+    if (rows.length === 0 || rows[0].unseen) throw refuse(404, 'no_such_device', 'no such device');
     if (rows[0].pass) throw require('./Passes').isAPass();
     member = { name: rows[0].name, hidden: rows[0].hidden };
   }
@@ -251,18 +255,18 @@ async function putIn(client, group, { user_id: userId = null, node_id: nodeId = 
 }
 
 /** Counted without what the caller may not know of: a refusal that came early would say that something is there. */
-async function refuseTooMany(client, group, seesHidden) {
+async function refuseTooMany(client, group, sight) {
   const { rows } = await client.query(
     `SELECT COUNT(*)::int AS n FROM access_group_members m LEFT JOIN nodes n ON n.id = m.node_id
-      WHERE m.group_id = $1 AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})`,
-    [group.id, seesHidden]
+      WHERE m.group_id = $1 AND (n.id IS NULL OR NOT ${hiddenNode('n', '$2')})`,
+    [group.id, sight]
   );
   if (rows[0].n > MAX_MEMBERS) throw refuse(409, 'too_many_members', `at most ${MAX_MEMBERS} in one group`);
   const addresses = [...(await devicesOf(group.organization_id, [group.id], client)).get(group.id).block];
   const { rows: seen } = await client.query(
     `SELECT COUNT(*)::int AS n FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1
-        AND n.overlay_ipv4 = ANY($2) AND ($3 OR NOT ${hiddenNode('n')})`,
-    [group.organization_id, addresses, seesHidden]
+        AND n.overlay_ipv4 = ANY($2) AND NOT ${hiddenNode('n', '$3')}`,
+    [group.organization_id, addresses, sight]
   );
   if (seen[0].n > MAX_DEVICES) throw refuse(409, 'group_too_large', `at most ${MAX_DEVICES} devices in one group`);
 }
@@ -284,7 +288,7 @@ async function create(organizationId, { name, description, members }, actor) {
     );
     const added = [];
     for (const member of members) added.push(await putIn(client, rows[0], member, actor));
-    await refuseTooMany(client, rows[0], actor.seesHidden);
+    await refuseTooMany(client, rows[0], actor.sight);
     return { group: rows[0], added: added.filter(Boolean) };
   });
 }
@@ -307,10 +311,10 @@ async function rename(organizationId, groupId, fields) {
   );
 }
 
-async function remove(organizationId, groupId, { seesHidden }) {
+async function remove(organizationId, groupId, { sight }) {
   return change(organizationId, async (client) => {
     const group = await requireGroup(client, organizationId, groupId);
-    const uses = (await usesOf(client, organizationId, [groupId], seesHidden))(groupId);
+    const uses = (await usesOf(client, organizationId, [groupId], sight))(groupId);
     if (uses.services.length + uses.rules.length > 0 || uses.unseen) {
       throw refuse(409, 'group_in_use', 'the group is in use', { uses });
     }
@@ -329,20 +333,21 @@ async function add(client, organizationId, groupId, members, actor) {
   refuseFilled(group);
   const added = [];
   for (const member of members) added.push(await putIn(client, group, member, actor));
-  await refuseTooMany(client, group, actor.seesHidden);
+  await refuseTooMany(client, group, actor.sight);
   return { group, added: added.filter(Boolean) };
 }
 
-async function takeOut(client, organizationId, groupId, memberId, { seesHidden }) {
+async function takeOut(client, organizationId, groupId, memberId, { sight }) {
   const group = await requireGroup(client, organizationId, groupId);
   refuseFilled(group);
   const { rows } = await client.query(
-    `SELECT m.id, m.user_id, m.node_id, COALESCE(u.username, n.name) AS name, n.id IS NOT NULL AND ${hiddenNode('n')} AS hidden
+    `SELECT m.id, m.user_id, m.node_id, COALESCE(u.username, n.name) AS name,
+            n.id IS NOT NULL AND ${hiddenNode('n')} AS hidden, n.id IS NOT NULL AND ${hiddenNode('n', '$3')} AS unseen
        FROM access_group_members m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN nodes n ON n.id = m.node_id
       WHERE m.id = $1 AND m.group_id = $2`,
-    [memberId, groupId]
+    [memberId, groupId, sight]
   );
-  if (rows.length === 0 || (rows[0].hidden && !seesHidden)) throw refuse(404, 'no_such_member', 'not in this group');
+  if (rows.length === 0 || rows[0].unseen) throw refuse(404, 'no_such_member', 'not in this group');
   await client.query('DELETE FROM access_group_members WHERE id = $1', [memberId]);
   return { group, removed: rows[0] };
 }
@@ -374,7 +379,7 @@ async function preview(organizationId, groupId, { add: members = [], remove: mem
   const [before, after] = sides.map((rules) => ({ rules, defaultPolicy }));
   return require('./AclImpact').compare({
     organizationId,
-    accessTier: actor.seesHidden ? 'root' : 'standard',
+    sight: actor.sight,
     before,
     after,
     ...options

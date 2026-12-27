@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { verifyLedger } = require('./helpers/auditVerify');
 const { createApp } = require('../server');
 const { AuditChainService } = require('../services/AuditChainService');
 const { logAuditEvent, settleAuditWrites } = require('../utils/audit');
@@ -27,7 +28,6 @@ describe('Audit tenant attribution through HTTP and PostgreSQL', () => {
 
   async function tokenFor(id) {
     const user = (await db.pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0];
-    // The numbers of the chain are for who has opened the hidden groups (AuditReader).
     return issueConsoleTestToken({ ...user, compartment_access: 'root' }, { expiresIn: '1h' });
   }
 
@@ -127,10 +127,9 @@ describe('Audit tenant attribution through HTTP and PostgreSQL', () => {
   });
 
   it('keeps the real global cryptographic chain valid for attributed and unattributed appends', async () => {
-    const response = await request(app).get('/api/audit/verify').auth(tokens.platform, { type: 'bearer' });
-    assert.equal(response.status, 200);
-    assert.equal(response.body.verification.valid, true);
-    assert.equal(response.body.verification.events_count, 9);
+    const report = await verifyLedger(app, tokens.platform);
+    assert.equal(report.valid, true);
+    assert.equal(report.events_count, 9);
   });
 
   for (const path of listingPaths) {
@@ -138,14 +137,12 @@ describe('Audit tenant attribution through HTTP and PostgreSQL', () => {
       assert.deepEqual(targets(await list(path, tokens.platform)), Object.keys(events).sort());
     });
 
-    it(`${path}: only the platform super-admin gets the place in the chain`, async () => {
-      const platform = await list(path, tokens.platform);
-      assert.ok(
-        platform.every((entry) => Number.isInteger(entry.sequence_num) && /^[0-9a-f]{64}$/.test(entry.entry_hash))
-      );
-      const tenant = await list(path, tokens.auditorA);
-      assert.ok(tenant.length > 0);
-      assert.ok(tenant.every((entry) => !('sequence_num' in entry) && !('entry_hash' in entry)));
+    it(`${path}: nobody gets the place in the chain`, async () => {
+      for (const token of [tokens.platform, tokens.auditorA]) {
+        const logs = await list(path, token);
+        assert.ok(logs.length > 0);
+        assert.ok(logs.every((entry) => !('sequence_num' in entry) && !('entry_hash' in entry)));
+      }
     });
 
     it(`${path}: member can read their own event attributed to the current tenant`, async () => {

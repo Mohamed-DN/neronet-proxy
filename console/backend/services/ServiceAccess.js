@@ -12,6 +12,7 @@ const { steadyMs } = require('../utils/steadyClock');
 const { CAPABILITY: END_CAPABILITY, lastEnd } = require('../utils/ends');
 const ServiceNames = require('./ServiceNames');
 const AccessGroups = require('./AccessGroups');
+const { NONE, EVERYTHING, hiddenNode } = require('./HiddenGroups');
 
 const DEFAULT_ORG = 'org-default';
 /** Before every stored rule, whose lowest order number is 0. */
@@ -260,28 +261,25 @@ async function change(organizationId, work, { opensOrCloses = true, judged = tru
   return opensOrCloses ? AclPolicyGuard.withPolicyLock(run) : run();
 }
 
-const hiddenNode = (alias) => `EXISTS (SELECT 1 FROM compartments c
-  WHERE c.id = COALESCE(${alias}.compartment_id, 'cmp-' || COALESCE(${alias}.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
-
 /**
  * A device of the organisation the caller may know of, or a 404: a hidden one answers like one that is not there. No pass:
  * it runs nothing for others, and what it reaches was chosen when it was made.
  */
-async function requireDevice(client, organizationId, nodeId, seesHidden, { lock = false } = {}) {
+async function requireDevice(client, organizationId, nodeId, sight, { lock = false } = {}) {
   const { rows } = await client.query(
     `SELECT n.id, n.pass_ends_at FROM nodes n WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2
-        AND ($3 OR NOT ${hiddenNode('n')})${lock ? ' FOR UPDATE' : ''}`,
-    [nodeId, organizationId, seesHidden]
+        AND NOT ${hiddenNode('n', '$3')}${lock ? ' FOR UPDATE' : ''}`,
+    [nodeId, organizationId, sight]
   );
   if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
   if (rows[0].pass_ends_at) throw require('./Passes').isAPass();
 }
 
-async function requireService(client, organizationId, serviceId, seesHidden) {
+async function requireService(client, organizationId, serviceId, sight) {
   const { rows } = await client.query(
     `SELECT s.* FROM services s JOIN nodes n ON n.id = s.node_id
-      WHERE s.id = $1 AND s.organization_id = $2 AND ($3 OR NOT ${hiddenNode('n')}) FOR UPDATE OF s`,
-    [serviceId, organizationId, seesHidden]
+      WHERE s.id = $1 AND s.organization_id = $2 AND NOT ${hiddenNode('n', '$3')} FOR UPDATE OF s`,
+    [serviceId, organizationId, sight]
   );
   if (rows.length === 0) throw refuse(404, 'no_such_service', 'no such service');
   return rows[0];
@@ -322,9 +320,9 @@ function requireFiles({ kind, folder }) {
   }
 }
 
-async function create(organizationId, asked, grants, { actorId, seesHidden }) {
+async function create(organizationId, asked, grants, { actorId, sight }) {
   return change(organizationId, async (client) => {
-    await requireDevice(client, organizationId, asked.node_id, seesHidden, { lock: true });
+    await requireDevice(client, organizationId, asked.node_id, sight, { lock: true });
     const fields = await placed(client, organizationId, asked);
     requireFiles(fields);
     await requireNoDecoy(client, fields);
@@ -371,7 +369,7 @@ async function create(organizationId, asked, grants, { actorId, seesHidden }) {
       )
       .catch(portTaken);
     if (fields.kind === NETWORK) await require('./WholeNetwork').addCarrierRow(client, rows[0].id, fields.node_id);
-    for (const grant of grants) await writeGrant(client, rows[0], grant, { actorId, seesHidden });
+    for (const grant of grants) await writeGrant(client, rows[0], grant, { actorId, sight });
     return rows[0];
   });
 }
@@ -395,9 +393,9 @@ async function settlePage(client, organizationId, before, next, fields) {
 }
 
 /** The keys a program that speaks https may show from now on. */
-async function setPageKeys(organizationId, serviceId, keys, { seesHidden }) {
+async function setPageKeys(organizationId, serviceId, keys, { sight }) {
   return change(organizationId, async (client) => {
-    const before = await requireService(client, organizationId, serviceId, seesHidden);
+    const before = await requireService(client, organizationId, serviceId, sight);
     if (!before.page || before.kind !== 'web_secure') {
       throw refuse(409, 'not_a_page', 'only a page whose program speaks https has a key');
     }
@@ -410,9 +408,9 @@ async function setPageKeys(organizationId, serviceId, keys, { seesHidden }) {
   });
 }
 
-async function update(organizationId, serviceId, fields, { seesHidden }) {
+async function update(organizationId, serviceId, fields, { sight }) {
   return change(organizationId, async (client) => {
-    const before = await requireService(client, organizationId, serviceId, seesHidden);
+    const before = await requireService(client, organizationId, serviceId, sight);
     if (before.kind === NETWORK) return { before, after: await changeNetwork(client, before, fields) };
     if (fields.kind === NETWORK || fields.lan_names) {
       throw refuse(400, 'invalid_request', 'a service of one port does not become a whole network');
@@ -420,7 +418,7 @@ async function update(organizationId, serviceId, fields, { seesHidden }) {
     if (!before.lan_host && (fields.lan_host || fields.lan_port)) {
       throw refuse(400, 'invalid_request', 'a program of the device does not become a thing of its network');
     }
-    await requireDevice(client, organizationId, before.node_id, seesHidden, { lock: true });
+    await requireDevice(client, organizationId, before.node_id, sight, { lock: true });
     // What does not move needs no new consent: a service whose device closed its network can still be renamed.
     const stays =
       before.lan_host &&
@@ -507,30 +505,30 @@ async function changeNetwork(client, before, fields) {
 }
 
 /** Another device of the same home may carry its network, or no longer. */
-async function changeCarrier(organizationId, serviceId, nodeId, { add, seesHidden }) {
+async function changeCarrier(organizationId, serviceId, nodeId, { add, sight }) {
   const WholeNetwork = require('./WholeNetwork');
   return change(organizationId, async (client) => {
-    const service = await requireService(client, organizationId, serviceId, seesHidden);
-    await requireDevice(client, organizationId, nodeId, seesHidden, { lock: add });
+    const service = await requireService(client, organizationId, serviceId, sight);
+    await requireDevice(client, organizationId, nodeId, sight, { lock: add });
     await (add ? WholeNetwork.addCarrier : WholeNetwork.removeCarrier)(client, service, nodeId);
     return service;
   });
 }
 
-async function remove(organizationId, serviceId, { seesHidden }) {
+async function remove(organizationId, serviceId, { sight }) {
   return change(organizationId, async (client) => {
-    const service = await requireService(client, organizationId, serviceId, seesHidden);
+    const service = await requireService(client, organizationId, serviceId, sight);
     await client.query('DELETE FROM services WHERE id = $1', [serviceId]);
     return service;
   });
 }
 
 /** The ids of the services that the caller may know of. */
-async function visibleOf(organizationId, seesHidden) {
+async function visibleOf(organizationId, sight) {
   const { rows } = await getPgPool().query(
     `SELECT s.id FROM services s JOIN nodes n ON n.id = s.node_id
-      WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})`,
-    [organizationId, seesHidden]
+      WHERE s.organization_id = $1 AND NOT ${hiddenNode('n', '$2')}`,
+    [organizationId, sight]
   );
   return new Set(rows.map((s) => s.id));
 }
@@ -553,10 +551,10 @@ async function knowsZones(names) {
  * marked, so that it ends with the space (FileSpaces.settleAccess), and only if nobody let the person in meanwhile; then the
  * answer is undefined.
  */
-async function writeGrant(client, service, wanted, { actorId, seesHidden }) {
+async function writeGrant(client, service, wanted, { actorId, sight }) {
   const { subject, id, minutes, hours, forSpace = false } = wanted;
   if (subject === 'device') {
-    await requireDevice(client, service.organization_id, id, seesHidden);
+    await requireDevice(client, service.organization_id, id, sight);
     if (id === service.node_id) throw refuse(400, 'own_device', 'the device of the service needs no access to it');
   }
   if (subject === 'user' && !(await require('./DevicePersonService').isMember(service.organization_id, id, client))) {
@@ -608,7 +606,7 @@ async function writeGrant(client, service, wanted, { actorId, seesHidden }) {
 
 async function grant(organizationId, serviceId, wanted, actor) {
   return change(organizationId, async (client) => {
-    const service = await requireService(client, organizationId, serviceId, actor.seesHidden);
+    const service = await requireService(client, organizationId, serviceId, actor.sight);
     const granted = await writeGrant(client, service, wanted, actor);
     if (wanted.subject === 'user') {
       // Whoever has just been let in is not waiting any more, and an earlier no is not what they read afterwards.
@@ -623,15 +621,18 @@ async function grant(organizationId, serviceId, wanted, actor) {
 }
 
 /** Taken away by hand from somebody, no file space gives it back. */
-async function withdraw(organizationId, serviceId, grantId, { seesHidden }, { byHand = true } = {}) {
+async function withdraw(organizationId, serviceId, grantId, { sight }, { byHand = true } = {}) {
   return change(
     organizationId,
     async (client) => {
-      const service = await requireService(client, organizationId, serviceId, seesHidden);
-      const { rows } = await client.query('DELETE FROM service_grants WHERE id = $1 AND service_id = $2 RETURNING *', [
-        grantId,
-        serviceId
-      ]);
+      const service = await requireService(client, organizationId, serviceId, sight);
+      // The access of a device that the caller may not know of is not listed, and answers like one that is not there.
+      const { rows } = await client.query(
+        `DELETE FROM service_grants g WHERE g.id = $1 AND g.service_id = $2
+            AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = g.node_id AND ${hiddenNode('n', '$3')})
+         RETURNING *`,
+        [grantId, serviceId, sight]
+      );
       if (rows.length === 0) throw refuse(404, 'no_such_access', 'no such access');
       if (byHand && rows[0].user_id) {
         await client.query(
@@ -661,7 +662,7 @@ function wakeState({ wake, lan_wakes: knows, device_capabilities: capabilities }
 }
 
 /** Every service of the organisation with who may use it and who asks, for the people who run the network. */
-async function list(organizationId, { seesHidden }) {
+async function list(organizationId, { sight }) {
   const pool = getPgPool();
   const services = await pool.query(
     `SELECT s.id, s.node_id, s.name, s.description, s.kind, s.protocol, s.port, s.requestable, s.created_at,
@@ -672,9 +673,9 @@ async function list(organizationId, { seesHidden }) {
             CASE WHEN s.lan_host IS NOT NULL AND n.lan_networks = '{}' THEN 'not_offered' ELSE s.lan_state END AS lan_state,
             n.name AS device_name, n.overlay_ipv4 AS address, n.is_quarantined AS device_blocked
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
-      WHERE s.organization_id = $1 AND ($2 OR NOT ${hiddenNode('n')})
+      WHERE s.organization_id = $1 AND NOT ${hiddenNode('n', '$2')}
       ORDER BY LOWER(s.name), s.id`,
-    [organizationId, seesHidden]
+    [organizationId, sight]
   );
   const ids = services.rows.map((s) => s.id);
   const grants = await pool.query(
@@ -682,9 +683,9 @@ async function list(organizationId, { seesHidden }) {
             g.group_id, c.name AS group_name, g.hours_days, g.hours_from, g.hours_to, g.time_zone, g.outside_hours
        FROM service_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN nodes n ON n.id = g.node_id
        LEFT JOIN access_groups c ON c.id = g.group_id
-      WHERE g.service_id = ANY($1) AND (n.id IS NULL OR $2 OR NOT ${hiddenNode('n')})
+      WHERE g.service_id = ANY($1) AND (n.id IS NULL OR NOT ${hiddenNode('n', '$2')})
       ORDER BY g.subject <> 'everyone', g.subject <> 'group', LOWER(COALESCE(c.name, u.username, n.name)), g.id`,
-    [ids, seesHidden]
+    [ids, sight]
   );
   const requests = await pool.query(
     `SELECT r.id, r.service_id, r.user_id, r.minutes, r.reason, r.created_at, u.username
@@ -693,15 +694,15 @@ async function list(organizationId, { seesHidden }) {
     [ids]
   );
   const reach = await reachOf(organizationId, services.rows, {
-    seesHidden,
+    sight,
     groups: grants.rows.map((g) => g.group_id)
   });
-  const homes = await homesOf(services.rows, seesHidden);
+  const homes = await homesOf(services.rows, sight);
   // The devices to update, without those that the caller may not know of.
   const { rows: secret } = await pool.query(
     `SELECT COALESCE(n.name, n.id) AS name FROM nodes n
-      WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND NOT $2 AND ${hiddenNode('n')}`,
-    [organizationId, seesHidden]
+      WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${hiddenNode('n', '$2')}`,
+    [organizationId, sight]
   );
   const known = (names) => names.filter((name) => !secret.some((n) => n.name === name));
   const outdated = known(await ServiceNames.waitingFor(organizationId));
@@ -745,7 +746,7 @@ async function list(organizationId, { seesHidden }) {
 }
 
 /** The devices of each home that can carry its network, and whether each of them could right now. */
-async function homesOf(services, seesHidden) {
+async function homesOf(services, sight) {
   const WholeNetwork = require('./WholeNetwork');
   const homes = new Map(services.filter((s) => s.lan_network).map((s) => [s.id, []]));
   if (homes.size === 0) return homes;
@@ -754,8 +755,8 @@ async function homesOf(services, seesHidden) {
             n.id = s.node_id OR COALESCE(same_home(n.endpoints, now_there.endpoints), FALSE) AS beside
        FROM service_carriers c JOIN nodes n ON n.id = c.node_id
        JOIN services s ON s.id = c.service_id JOIN nodes now_there ON now_there.id = s.node_id
-      WHERE c.service_id = ANY($1) AND ($2 OR NOT ${hiddenNode('n')}) ORDER BY c.created_at, n.id`,
-    [[...homes.keys()], seesHidden]
+      WHERE c.service_id = ANY($1) AND NOT ${hiddenNode('n', '$2')} ORDER BY c.created_at, n.id`,
+    [[...homes.keys()], sight]
   );
   const heard = await WholeNetwork.lastHeard(rows);
   for (const n of rows) {
@@ -777,7 +778,7 @@ async function homesOf(services, seesHidden) {
  * What an access comes to, for somebody who wonders why it does not work: how many devices it is for, how many get
  * through, and what keeps the others out. Outside its hours none does.
  */
-async function reachOf(organizationId, services, { seesHidden = true, groups = [] } = {}) {
+async function reachOf(organizationId, services, { sight = EVERYTHING, groups = [] } = {}) {
   const pool = getPgPool();
   const AclEngine = require('./AclEngine');
   const stored = (await AclEngine.listRules(organizationId)).filter((r) => !r.service_id && !r.pass);
@@ -786,9 +787,9 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
   const nodes = await pool.query(
     `SELECT id, overlay_ipv4 AS address, is_quarantined,
             COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, '${DEFAULT_ORG}')) AS compartment,
-            name, device_kind, gateway_node_id, node_capabilities, pass_ends_at, ${hiddenNode('nodes')} AS hidden
+            name, device_kind, gateway_node_id, node_capabilities, pass_ends_at, ${hiddenNode('nodes', '$2')} AS hidden
        FROM nodes WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND overlay_ipv4 IS NOT NULL`,
-    [organizationId]
+    [organizationId, sight]
   );
   const members = await AccessGroups.devicesOf(organizationId, [...new Set(groups.filter(Boolean))], pool);
   // Closed to every list for as long as it is the entrance (blocksOf).
@@ -821,7 +822,7 @@ async function reachOf(organizationId, services, { seesHidden = true, groups = [
     group: (n, g) => members.get(g.group_id).nodes.has(n.id)
   };
   // A device the caller may not know of is neither counted nor named, whomever the access is for.
-  const shown = nodes.rows.filter((n) => seesHidden || !n.hidden);
+  const shown = nodes.rows.filter((n) => !n.hidden);
   const nameOf = (runner, device) => (runner && shown.includes(runner) ? runner : device).name;
   return (service, entry) => {
     const host = hosts.get(service.node_id);
@@ -967,11 +968,12 @@ async function ask(organizationId, serviceId, { userId, isAdministrator, minutes
   return change(
     organizationId,
     async (client) => {
-      const service = await requireService(client, organizationId, serviceId, false);
+      // Only what everybody may know of can be asked for.
+      const service = await requireService(client, organizationId, serviceId, NONE);
       if (!service.requestable) throw refuse(404, 'no_such_service', 'no such service');
       if (isAdministrator) {
         const wanted = { subject: 'user', id: userId, minutes };
-        const grant = await writeGrant(client, service, wanted, { actorId: userId, seesHidden: false });
+        const grant = await writeGrant(client, service, wanted, { actorId: userId, sight: NONE });
         await settle(client, service.id, userId, 'approved', userId);
         return { service, grant };
       }
@@ -1023,7 +1025,7 @@ async function decide(organizationId, requestId, { approve, minutes, hours }, ac
       );
       const request = rows[0];
       if (!request) throw refuse(404, 'no_such_request', 'no such request is waiting');
-      const service = await requireService(client, organizationId, request.service_id, actor.seesHidden);
+      const service = await requireService(client, organizationId, request.service_id, actor.sight);
       let granted = null;
       if (approve) {
         const wanted = { subject: 'user', id: request.user_id, minutes: minutes ?? request.minutes, hours };
@@ -1188,7 +1190,6 @@ module.exports = {
   // For the way of one person (ServiceWay).
   reachOf,
   wakeState,
-  hiddenNode,
   withHours,
   ask,
   takeBack,

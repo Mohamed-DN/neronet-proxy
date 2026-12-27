@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const request = require('supertest');
 
 const { setupTestDatabase } = require('./helpers/db');
+const { openHidden } = require('./helpers/consoleSession');
 const { createApp } = require('../server');
 const {
   NODES,
@@ -147,6 +148,10 @@ describe('ACL read endpoints stay inside the caller organisation and tier', () =
 
       const root = await get(`/api/acl/compiled/${NODES.v1.id}`, t.rootOwner);
       assert.strictEqual(root.status, 200, JSON.stringify(root.body));
+      // It belongs to who hid it: another opened session has it only once it is open to their password too.
+      const others = await post('/api/acl/preview', t.rootAdmin, { node_id: NODES.v1.id });
+      assert.strictEqual(others.status, 404, JSON.stringify(others.body));
+      await openHidden(USERS.rootAdmin.id);
       const rootPreview = await post('/api/acl/preview', t.rootAdmin, { node_id: NODES.v1.id });
       assert.strictEqual(rootPreview.status, 200, JSON.stringify(rootPreview.body));
     } finally {

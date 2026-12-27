@@ -6,6 +6,7 @@
  */
 const { getPgPool } = require('../db');
 const { nodeVisibility } = require('./FleetVisibility');
+const { EVERYTHING, closedTo, hiddenNode } = require('./HiddenGroups');
 
 /** Which ids are still there, seen or not. A person is not a secret of a hidden sub-network, so the entry may name them. */
 const STILL_THERE = {
@@ -15,9 +16,9 @@ const STILL_THERE = {
   access_group: 'SELECT id FROM access_groups WHERE id = ANY($1)'
 };
 
-/** $1: the ids. A device in a hidden sub-network, what runs on it and the sub-network itself are not looked up. */
-function lookups(accessTier, { organizationId }) {
-  const visible = nodeVisibility(accessTier, { organizationId }, 1);
+/** $1: the ids. A device in a sub-network hidden from this sight, what runs on it and the sub-network are not looked up. */
+function lookups(sight, { organizationId }) {
+  const visible = nodeVisibility(sight, { organizationId }, 1);
   const own = organizationId === undefined ? [] : [organizationId];
   const ofNetwork = own.length ? 'x.organization_id = $2' : 'TRUE';
   return {
@@ -32,8 +33,8 @@ function lookups(accessTier, { organizationId }) {
     ],
     compartment: [
       `SELECT x.id, x.name FROM compartments x
-        WHERE x.id = ANY($1) AND ${ofNetwork} ${accessTier === 'root' ? '' : 'AND NOT x.is_hidden'}`,
-      own
+        WHERE x.id = ANY($1) AND ${ofNetwork} AND NOT ${closedTo('x', `$${own.length + 2}`)}`,
+      [...own, sight]
     ],
     access_group: [`SELECT x.id, x.name FROM access_groups x WHERE x.id = ANY($1) AND ${ofNetwork}`, own],
     user: [
@@ -53,17 +54,21 @@ function writtenDown(entry, details) {
 }
 
 /**
- * Whether an entry is about something hidden: the id of a hidden sub-network, of what is in it or of what was deleted from it
- * stands in it. Only ids count, which nobody can guess: whoever writes a rule for an address, or gives something a name, must
- * not learn from the log that there is a hidden device with it.
+ * Whether an entry is about something hidden from this sight: the id of such a sub-network, of what is in it or of what was
+ * deleted from it stands in it, whatever else does. Only ids count, which nobody can guess: whoever writes a rule for an
+ * address, or gives something a name, must not learn from the log that there is a hidden device with it.
+ *
+ * What was deleted is told to who has its sub-network open. Where that was not written down it is told to nobody.
  */
-async function aboutHidden(client) {
+async function aboutHidden(client, sight) {
   const { rows } = await client.query(
-    `WITH vault AS (SELECT id FROM compartments WHERE is_hidden),
-          device AS (SELECT id FROM nodes
-                      WHERE COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) IN (SELECT id FROM vault))
-     SELECT id FROM vault UNION SELECT id FROM device UNION SELECT id FROM hidden_gone
-     UNION SELECT id FROM services WHERE node_id IN (SELECT id FROM device)`
+    `WITH device AS (SELECT n.id FROM nodes n WHERE ${hiddenNode('n', '$1')})
+     SELECT v.id FROM compartments v WHERE ${closedTo('v', '$1')}
+     UNION SELECT id FROM device UNION SELECT id FROM services WHERE node_id IN (SELECT id FROM device)
+     UNION SELECT g.id FROM hidden_gone g
+            WHERE $1::text <> '${EVERYTHING}' AND NOT EXISTS (
+              SELECT 1 FROM hidden_openings o WHERE o.compartment_id = g.compartment_id AND o.place::text = $1::text)`,
+    [sight]
   );
   if (rows.length === 0) return () => false;
   const ids = new Set(rows.map((row) => row.id));
@@ -80,12 +85,12 @@ async function aboutHidden(client) {
 }
 
 /** A map from the id of an entry to the name of what it is about, for those that have one. */
-async function namesOf(entries, accessTier, scope, detailsOf) {
+async function namesOf(entries, sight, scope, detailsOf) {
   const live = new Map();
   // There, but not for this reader: the entry must not say the name instead.
   const withheld = new Set();
   await Promise.all(
-    Object.entries(lookups(accessTier, scope)).map(async ([type, [statement, params]]) => {
+    Object.entries(lookups(sight, scope)).map(async ([type, [statement, params]]) => {
       const ids = [...new Set(entries.filter((e) => e.target_type === type && e.target_id).map((e) => e.target_id))];
       if (ids.length === 0) return;
       const { rows } = await getPgPool().query(statement, [ids, ...params]);

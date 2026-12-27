@@ -65,7 +65,7 @@ describe('privacy', () => {
         username: id,
         role,
         organization_id: 'org-default',
-        // How many entries there are is for who has opened the hidden groups.
+        // The person who runs the server, with the hidden groups opened.
         compartment_access: name === 'root' ? 'root' : 'standard'
       });
     }
@@ -99,7 +99,7 @@ describe('privacy', () => {
     assert.strictEqual(await term(), null);
   });
 
-  it('tells everybody what is kept, and only the person who runs the server how much there is', async () => {
+  it('tells everybody what is kept, only the person who runs the server of the history, and nobody how much', async () => {
     await wrote(5);
     const member = (await get('anna')).body;
     assert.strictEqual(member.history_days, null);
@@ -110,7 +110,8 @@ describe('privacy', () => {
     assert.strictEqual(member.show_past, true);
     assert.strictEqual(member.history, undefined);
     const root = (await get('root')).body;
-    assert.strictEqual(root.history.events, 1);
+    // No session is shown every entry, so none is told how many there are.
+    assert.deepStrictEqual(Object.keys(root.history).sort(), ['copies', 'oldest', 'on_hold']);
     assert.strictEqual(root.history.on_hold, false);
     assert.strictEqual((await request(app).get('/api/privacy')).status, 401);
   });

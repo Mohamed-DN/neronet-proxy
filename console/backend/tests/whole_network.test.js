@@ -427,9 +427,9 @@ describe('whole home networks', () => {
       [ORG]
     );
     await pool.query("UPDATE nodes SET compartment_id = 'cmp-h' WHERE id = 'phone'");
-    const say = async (source_ip, accessTier) => {
+    const say = async (source_ip, sight) => {
       const packet = { source_ip, destination_ip: '100.112.1.50', protocol: 'TCP', port: 443 };
-      const { verdict, reason } = await AclEngine.simulatePacket({ ...packet, organizationId: ORG, accessTier });
+      const { verdict, reason } = await AclEngine.simulatePacket({ ...packet, organizationId: ORG, sight });
       return { verdict, reason };
     };
     assert.strictEqual((await say(PHONE, 'root')).verdict, 'ACCEPT');

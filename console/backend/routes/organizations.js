@@ -12,6 +12,7 @@ const TransportPolicyService = require('../services/TransportPolicyService');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -64,16 +65,13 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
-/** Below the root tier hidden compartments stay unknown. */
-const tierOf = (user) => user.compartment_access || user.access_tier || 'standard';
-
 // Which devices "only post-quantum" would leave out (ADR 0050).
 router.get('/:id/post-quantum', requireOrgRole('owner', 'admin'), async (req, res, next) => {
   try {
     if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
       return res.status(404).json({ error: 'Organization not found' });
     }
-    return res.status(200).json(await OrgService.hybridDevices(req.params.id, tierOf(req.user)));
+    return res.status(200).json(await OrgService.hybridDevices(req.params.id, sightOf(req.user)));
   } catch (err) {
     next(err);
   }
@@ -95,7 +93,7 @@ router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
       });
     }
     if (wanted.require_hybrid === true) {
-      const { without, others, seen } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
+      const { without, others, seen } = await OrgService.hybridDevices(req.params.id, sightOf(req.user));
       if ((without.length > 0 || others) && leaveOut !== seen) {
         return res.status(409).json({
           error: 'Some devices would no longer reach the others. Confirm with leave_out.',

@@ -6,11 +6,12 @@ const { authenticateToken } = require('../middleware/auth');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { resolveUserOrg, requireAdministrator } = require('../middleware/rbac');
 const { parseDeviceName } = require('../utils/deviceName');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken, resolveUserOrg, requireAdministrator);
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
-const seesHidden = (req) => (req.user.compartment_access || req.user.access_tier) === 'root';
+const sight = (req) => sightOf(req.user);
 const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
 
 const route = (handler) => async (req, res, next) => {
@@ -43,7 +44,7 @@ function wantedOf(body) {
 router.get(
   '/',
   route(async (req, res) => {
-    res.json({ keys: await ConnectKeys.list(orgOf(req), { seesHidden: seesHidden(req) }) });
+    res.json({ keys: await ConnectKeys.list(orgOf(req), { sight: sight(req) }) });
   })
 );
 
@@ -65,7 +66,7 @@ router.post(
   route(async (req, res) => {
     const key = await ConnectKeys.create(orgOf(req), req.wantedKey, req.user, {
       proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
-      seesHidden: seesHidden(req),
+      sight: sight(req),
       ipAddress: req.ip
     });
     res.status(201).json({ key });

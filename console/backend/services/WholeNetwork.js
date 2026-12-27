@@ -12,6 +12,7 @@ const { retryDeadlock } = require('../utils/retryDeadlock');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { lastEnd } = require('../utils/ends');
 const { hasPlaceFor } = require('./HomeNetwork');
+const { NONE, hiddenNode } = require('./HiddenGroups');
 
 /** What a node that knows whole networks reports. The consent to carry one is nodes.lan_whole. */
 const CAPABILITY = 'lan-network-v1';
@@ -305,19 +306,19 @@ class Clients {
  * The networks of an organisation as they are in force: who carries each now, and who may use it under which rules.
  *
  * No clock is read here: a grant counts until the sweep removes it, and the carrier is the stored one, because two
- * builds at one version of the netmap must be the same document. `everyHour`: see ServiceAccess.blocksOf.
+ * builds at one version of the netmap must be the same document. `everyHour`: see ServiceAccess.blocksOf. `hidden`
+ * of a network is for `sight`; who carries and who may use it does not depend on it.
  */
-async function planOf(organizationId, client = getPgPool(), rules = null, { everyHour = false } = {}) {
+async function planOf(organizationId, client = getPgPool(), rules = null, { everyHour = false, sight = NONE } = {}) {
   if (!isPostgres()) return [];
   const org = organizationId || 'org-default';
   const { rows: services } = await client.query(
     `SELECT s.*, n.lan_whole, n.lan_networks, n.node_capabilities, n.is_quarantined, o.search_domain, o.slug AS org_slug,
-            EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
-                       AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))) AS hidden,
+            ${hiddenNode('n', '$2')} AS hidden,
             ARRAY(SELECT c.node_id FROM service_carriers c WHERE c.service_id = s.id ORDER BY c.node_id)::text[] AS carriers
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE s.organization_id = $1 AND s.lan_network IS NOT NULL ORDER BY s.mapped_network`,
-    [org]
+    [org, sight]
   );
   if (services.length === 0) return [];
   const { rows: grants } = await client.query(
@@ -419,24 +420,14 @@ const inPool = (address) => net.isIPv4(address) && toInt(address) >= POOL.first 
  * What becomes of a packet to or from an address of a home, for the simulator and the policy tests, or null when neither
  * end is one. The nodes ask the list of the home and what the rules say about it, never the rules between devices.
  */
-async function simulate({
-  organizationId,
-  source,
-  destination,
-  protocol,
-  port,
-  rules,
-  seesHidden,
-  everyHour,
-  client: db
-}) {
+async function simulate({ organizationId, source, destination, protocol, port, rules, sight, everyHour, client: db }) {
   if (!isPostgres() || (!inPool(source) && !inPool(destination))) return null;
   const answer = (verdict, reason, rule = null) => ({ verdict, reason, rule });
   if (inPool(source)) return answer('DROP', 'Nothing in a home network opens a connection to a device');
-  const plan = await planOf(organizationId, db, rules, { everyHour });
+  const plan = await planOf(organizationId, db, rules, { everyHour, sight });
   const at = toInt(destination);
   const home = plan.find((n) => split(n.mapped).first <= at && at <= split(n.mapped).last);
-  if (!home || (home.hidden && !seesHidden)) return answer('DROP', 'This address stands for no home network');
+  if (!home || home.hidden) return answer('DROP', 'This address stands for no home network');
   if (!home.open) return answer('DROP', `The device of ${home.name} does not open its network now`);
   if (protocol === 'ICMP') return answer('DROP', 'A home network is reached over TCP and UDP only');
   const client = home.clients.at(source);
@@ -457,11 +448,11 @@ async function simulate({
 }
 
 /** Whether an address stands for something in a home network that whoever asks may know of. */
-async function standsForHome(organizationId, address, seesHidden) {
+async function standsForHome(organizationId, address, sight) {
   if (!inPool(address)) return false;
   const at = toInt(address);
-  return (await planOf(organizationId)).some(
-    (n) => split(n.mapped).first <= at && at <= split(n.mapped).last && (seesHidden || !n.hidden)
+  return (await planOf(organizationId, undefined, null, { sight })).some(
+    (n) => split(n.mapped).first <= at && at <= split(n.mapped).last && !n.hidden
   );
 }
 

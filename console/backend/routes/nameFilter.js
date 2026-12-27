@@ -5,12 +5,13 @@ const NameFilter = require('../services/NameFilter');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
-const actorOf = (req) => ({ seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root' });
+const actorOf = (req) => ({ sight: sightOf(req.user) });
 
 const route = (handler) => async (req, res, next) => {
   try {

@@ -43,7 +43,7 @@ const onHold = async () =>
   (await getPgPool().query('SELECT 1 FROM organization_legal_holds WHERE active LIMIT 1')).rowCount > 0;
 
 /** What the page shows. `serverWide` adds what only the person who runs the server may know. */
-async function overview({ serverWide, seesAll = false }) {
+async function overview({ serverWide }) {
   const pool = getPgPool();
   const { history_days: historyDays, record_addresses: recordAddresses, show_past: showPast } = await settings();
   const answer = {
@@ -60,13 +60,12 @@ async function overview({ serverWide, seesAll = false }) {
     }
   };
   if (!serverWide) return answer;
+  // How many entries there are is not told: no session is shown all of them (AuditReader).
   const { rows } = await pool.query(
-    `SELECT COUNT(*)::int AS events, MIN(created_at) AS oldest,
+    `SELECT MIN(created_at) AS oldest,
             (SELECT COUNT(*)::int FROM audit_siem_destinations WHERE enabled) AS copies FROM audit_events`
   );
-  // How many there are would tell whoever counts them in the log that some are left out there (AuditReader).
-  const { events, ...history } = rows[0];
-  return { ...answer, history: { ...history, ...(seesAll ? { events } : {}), on_hold: await onHold() } };
+  return { ...answer, history: { ...rows[0], on_hold: await onHold() } };
 }
 
 /** Without `show_past`, as a page from before it sends, that one stays as it is. */

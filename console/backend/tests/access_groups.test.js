@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
-const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { issueConsoleTestToken, openHidden } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 const { closeValkey } = require('../db/valkey');
 const { createApp } = require('../server');
@@ -625,6 +625,7 @@ describe('groups of people and devices', () => {
          VALUES ('cmp-grp-h', $1, 'Vault', 'vault', TRUE), ('cmp-${ORG}', $1, 'Main', 'main', FALSE)`,
         [ORG]
       );
+      await openHidden('usr-grp-admin');
       // Joined to the others, so that the rules decide and not the border.
       await pool.query(
         `INSERT INTO compartment_peerings (id, organization_id, src_compartment_id, dst_compartment_id, policy)
@@ -746,6 +747,7 @@ describe('groups of people and devices', () => {
         `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-grp-h', $1, 'Vault', 'vault', TRUE)`,
         [ORG]
       );
+      await openHidden('usr-grp-admin');
       const secret = { node_id: await device('secret', 9, { compartment: 'cmp-grp-h' }) };
       const id = await group('Family', anna);
       const res = await call('post', `/groups/${id}/members`, { members: [secret] });

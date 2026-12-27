@@ -4,6 +4,7 @@ const { parseEnding } = require('../utils/meshNames');
 const crypto = require('node:crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
+const { NONE, hiddenNode } = require('./HiddenGroups');
 
 const MEMBER_ROLES = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
 
@@ -180,19 +181,18 @@ class OrgService {
    */
   /**
    * Which devices with the NeroNet program cannot do the hybrid handshake (ADR 0050), and how many there are with it. Who may
-   * not know that a compartment exists is not told of its devices either, not even how many: they come with the root tier.
-   * `others` says to everybody else that there may be more, whether or not there are.
+   * not know that a compartment exists is not told of its devices either, not even how many (ADR 0098). `others` says to
+   * everybody that there may be more, whether or not there are: no session sees every hidden group.
    */
-  static async hybridDevices(orgId, accessTier) {
+  static async hybridDevices(orgId, sight = NONE) {
     const { rows } = await getPgPool().query(
       `SELECT COALESCE(n.name, n.id) AS name, n.id, (n.profile_gateway_endpoint IS NOT NULL) AS phones,
               'hybrid-kex-v1' = ANY(n.node_capabilities) AS hybrid
          FROM nodes n
-         LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
         WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.device_kind IS DISTINCT FROM 'profile'
-          AND ($2 = 'root' OR c.is_hidden IS NOT TRUE)
+          AND NOT ${hiddenNode('n', '$2')}
         ORDER BY phones DESC, name`,
-      [orgId, accessTier]
+      [orgId, sight]
     );
     const lacking = rows.filter((r) => !r.hybrid);
     // What somebody who confirms has seen: the same word only for the same devices.
@@ -201,7 +201,7 @@ class OrgService {
       .update(JSON.stringify(lacking.map((r) => [r.id, r.phones]).sort()))
       .digest('hex');
     const without = lacking.map(({ name, phones }) => ({ name, phones }));
-    return { devices: rows.length, without, others: accessTier !== 'root', seen };
+    return { devices: rows.length, without, others: true, seen };
   }
 
   static async updateOrganization(
@@ -531,12 +531,14 @@ class OrgService {
   static async removeMember(orgId, userId, actor) {
     const removed = await require('./MemberRemoval').removeMember(orgId, userId, actor);
     if (!removed) return false;
-    const { hidden, ...all } = removed;
-    const told = {
+    const { hidden, unseen, ...all } = removed;
+    const without = (ids) => ({
       ...all,
-      held: all.held.filter((id) => !hidden.includes(id)),
-      kept: all.kept.filter((id) => !hidden.includes(id))
-    };
+      held: all.held.filter((id) => !ids.includes(id)),
+      kept: all.kept.filter((id) => !ids.includes(id))
+    });
+    // The log is read by everybody: nothing hidden goes into it, whoever removes.
+    const told = without(hidden);
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_REMOVE',
@@ -552,7 +554,7 @@ class OrgService {
       metadata: told
     });
 
-    return (actor?.compartment_access || actor?.access_tier) === 'root' ? all : told;
+    return without(unseen);
   }
 
   /**

@@ -13,9 +13,11 @@ deleted accounts receive HTTP 403 on these statistics endpoints.
 Organization owners, admins, network admins and auditors see their organization's
 visible nodes. Other members see their own nodes. Only a current platform
 super-admin may select another organization with `org_id` or read platform totals.
-The standard compartment tier excludes hidden compartments, including nodes that
-inherit a hidden default compartment. The root compartment tier remains a separate
-password-authenticated session capability; it does not remove tenant boundaries.
+An ordinary session excludes hidden compartments, including nodes that inherit a
+hidden default compartment. A session opened with an opening password also sees the
+hidden compartments open to that password, and no others
+([ADR 0098](adr/0098-hidden-groups-belong-to-opening-passwords.md)); it does not
+remove tenant boundaries.
 
 These rules cover `/api/stats`, `/overview`, `/geo`, `/geo-matrix`, `/timeseries`,
 `/bandwidth` and `/past` ([ADR 0094](adr/0094-the-map-of-yesterday.md)), plus node list/detail reads. They do not certify the authorization of other administration,
@@ -26,8 +28,9 @@ audit, recovery or session endpoints.
 The leader collects node samples once per minute. One SQL statement captures each
 fleet snapshot, including the node's organization, owner and hidden-compartment
 state. Samples are retained for 169 hours. Reads require both current visibility
-and matching capture-time organization and ownership. Previously hidden samples
-remain hidden from standard sessions after a compartment becomes visible.
+and matching capture-time organization and ownership. A sample taken while the
+device was hidden counts only for a session to which its hidden compartment of
+today is open; it stays out after the compartment becomes visible.
 
 Existing global `system_metrics` and unversioned node samples remain stored.
 Neither is backfilled into native evidence. Migration 037 adds nullable source

@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
 const { withMembers } = require('./AccessGroups');
+const { NONE, EVERYTHING, hiddenNode } = require('./HiddenGroups');
 
 // 0x0A1C0028: "ACL", ADR 0028. Any constant works as long as only this guard takes it.
 const LOCK_KEY = 0x0a1c0028;
@@ -135,14 +136,47 @@ async function defaultPolicyOf(organizationId) {
   return (res.rows[0] && res.rows[0].default_policy) || 'deny';
 }
 
-async function listTests(organizationId) {
+/** The assertions of an organisation, without those that are about something hidden from this sight. */
+async function listTests(organizationId, sight = EVERYTHING) {
   const res = await getPgPool().query(
     `SELECT id, organization_id, host(source_ip) AS source_ip, host(destination_ip) AS destination_ip,
             protocol, port, expect, description, created_by, created_at
        FROM acl_policy_tests WHERE organization_id = $1 ORDER BY created_at ASC, id ASC`,
     [organizationId]
   );
-  return res.rows;
+  return seenBy(res.rows, sight);
+}
+
+/** Whether something this sight may know of has the address: a device, a service or something in a home network. */
+async function knows(organizationId, address, sight) {
+  const { rows } = await getPgPool().query(
+    `SELECT 1 FROM nodes n WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.overlay_ipv4 = $2
+        AND NOT ${hiddenNode('n', '$3')}`,
+    [organizationId, address, sight]
+  );
+  return (
+    rows.length > 0 ||
+    Boolean(await require('./ServiceNames').deviceBehind(address, organizationId, sight)) ||
+    (await require('./WholeNetwork').standsForHome(organizationId, address, sight))
+  );
+}
+
+/** Whether the address belongs to something hidden from this sight. An address nothing has is not. */
+async function isHiddenAddress(organizationId, address, sight) {
+  if (!AclEngine.cidrContains(MESH, address)) return false;
+  return !(await knows(organizationId, address, sight)) && knows(organizationId, address, EVERYTHING);
+}
+
+/** Those of these assertions, or of their failures, that name nothing hidden from this sight. */
+async function seenBy(entries, sight) {
+  if (sight === EVERYTHING) return entries;
+  const seen = [];
+  for (const entry of entries) {
+    const { organization_id: org, source_ip: source, destination_ip: destination } = entry;
+    if (await isHiddenAddress(org, source, sight)) continue;
+    if (!(await isHiddenAddress(org, destination, sight))) seen.push(entry);
+  }
+  return seen;
 }
 
 /** The organisations whose assertions a rule change can break. */
@@ -163,7 +197,7 @@ async function failingTests({ organizationId, rules = null, defaultPolicy, tests
   const failures = [];
   const judged = rules || (await AclEngine.listRules(organizationId, client, EVERY_HOUR));
   for (const t of tests || (await listTests(organizationId))) {
-    // Root tier: an assertion is about the real policy, not about what its author sees.
+    // Everything: an assertion is about the real policy, not about what its author sees.
     const result = await AclEngine.simulatePacket({
       source_ip: t.source_ip,
       destination_ip: t.destination_ip,
@@ -171,7 +205,7 @@ async function failingTests({ organizationId, rules = null, defaultPolicy, tests
       port: Number(t.port),
       defaultPolicy,
       organizationId,
-      accessTier: 'root',
+      sight: EVERYTHING,
       rules: judged,
       ...EVERY_HOUR,
       client
@@ -261,29 +295,20 @@ function validateTest(body) {
 }
 
 /**
- * A test is judged by what really happens, so below the root tier it can only be about addresses its author may know:
- * a device they see, a service or something in a home network. One answer for hidden and for unused addresses.
+ * A test is judged by what really happens, so it can only be about addresses its author may know: a device they see, a
+ * service or something in a home network. One answer for hidden and for unused addresses.
  */
-async function refuseUnknownAddresses(organizationId, test) {
+async function refuseUnknownAddresses(organizationId, test, sight) {
   for (const address of new Set([test.source_ip, test.destination_ip])) {
-    if (!AclEngine.cidrContains(MESH, address)) continue;
-    const { rows } = await getPgPool().query(
-      `SELECT 1 FROM nodes n WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.overlay_ipv4 = $2
-          AND NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
-                             AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default')))`,
-      [organizationId, address]
-    );
-    if (rows.length > 0) continue;
-    if (await require('./ServiceNames').deviceBehind(address, organizationId, false)) continue;
-    if (await require('./WholeNetwork').standsForHome(organizationId, address, false)) continue;
+    if (!AclEngine.cidrContains(MESH, address) || (await knows(organizationId, address, sight))) continue;
     throw Object.assign(badRequest(`no device you can see has the address ${address}`), { code: 'no_such_address' });
   }
 }
 
 /** Store an assertion, refused when the current policy already breaks it. Takes the lock. */
-async function createTest(organizationId, body, actorId, { accessTier = 'standard' } = {}) {
+async function createTest(organizationId, body, actorId, { sight = NONE } = {}) {
   const test = validateTest(body);
-  if (accessTier !== 'root') await refuseUnknownAddresses(organizationId, test);
+  if (sight !== EVERYTHING) await refuseUnknownAddresses(organizationId, test, sight);
   return withPolicyLock(async () => {
     const failures = await failingTests({
       organizationId,
@@ -321,9 +346,9 @@ async function deleteTest(organizationId, id) {
   return res.rows.length > 0;
 }
 
-/** Run an organisation's assertions against its current policy. */
-async function runTests(organizationId) {
-  const tests = await listTests(organizationId);
+/** Run the assertions this sight may read against the current policy. */
+async function runTests(organizationId, sight) {
+  const tests = await listTests(organizationId, sight);
   const failures = await failingTests({
     organizationId,
     defaultPolicy: await defaultPolicyOf(organizationId),
@@ -344,6 +369,7 @@ module.exports = {
   assertChangeAllowed,
   refusal,
   listTests,
+  seenBy,
   createTest,
   deleteTest,
   runTests

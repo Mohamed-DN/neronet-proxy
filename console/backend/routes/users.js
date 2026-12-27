@@ -5,6 +5,8 @@ const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
 const { authenticateToken, requireRole, requireSelfOrAdmin } = require('../middleware/auth');
+const { matches } = require('../utils/passwordMatch');
+const { sightOf, hiddenNode } = require('../services/HiddenGroups');
 const { logAuditEvent, recordAuditEvent, forwardAuditEvent } = require('../utils/audit');
 const { revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const AccountRemoval = require('../services/AccountRemoval');
@@ -236,6 +238,14 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       }
       updates.push(`password_hash = $${pIdx++}`);
       params.push(await bcrypt.hash(req.body.password, 10));
+      // Sign-in stops at the first one that matches: another password of this account that is the same would never count.
+      const gone = new Set();
+      for (const column of ['password_hash_root', 'password_hash_stealth_wipe', 'password_hash_nuclear_wipe']) {
+        if (await matches(req.body.password, existingRes.rows[0][column])) gone.add(column);
+      }
+      // The one that confirmed this is the ordinary one for the caller, so it ends as well.
+      if (req.user.id === req.params.id && req.confirmedByDuress) gone.add('password_hash_stealth_wipe');
+      for (const column of gone) updates.push(`${column} = NULL`);
       // Whoever chose the password can act as this person: for a while they do not count as a second one.
       if (req.user.id !== req.params.id) updates.push('authority_since = NOW()', 'password_set_by_other_at = NOW()');
       else updates.push('password_set_by_other_at = NULL');
@@ -341,7 +351,10 @@ router.get('/:id/quota', requireSelfOrAdmin, async (req, res, next) => {
       return res.status(404).json({ error: 'User not found' });
     }
     const user = userRes.rows[0];
-    const countRes = await pool.query('SELECT count(*) as count FROM nodes WHERE user_id = $1', [user.id]);
+    const countRes = await pool.query(
+      `SELECT count(*) as count FROM nodes n WHERE n.user_id = $1 AND NOT ${hiddenNode('n', '$2')}`,
+      [user.id, sightOf(req.user)]
+    );
     const nodeCount = parseInt(countRes.rows[0].count, 10);
 
     // Usage, not entitlement. There are no tiers and no caps; how many nodes an

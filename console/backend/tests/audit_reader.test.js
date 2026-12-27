@@ -192,23 +192,26 @@ describe('the log for a session without the hidden groups open', () => {
 
   it('does not count the entries in what the trial of a restore left in the log', () => {
     const entry = { metadata_json: { eventsVerified: 412, trial: 'one' } };
-    assert.deepEqual(AuditReader.details({ compartment_access: 'standard' }, entry), { trial: 'one' });
-    assert.deepEqual(AuditReader.details({ compartment_access: 'root' }, entry), entry.metadata_json);
+    assert.deepEqual(AuditReader.details(entry), { trial: 'one' });
   });
 
-  it('is whole, with its numbers, once the hidden groups are open', async () => {
-    const token = await signIn('usr-reader-platform', PASSWORDS.password_hash_root);
+  it('has what the person did themselves once the hidden groups are open, and no numbers there either', async () => {
+    const who = 'usr-reader-platform';
+    const plain = (await get(await signIn(who, PASSWORDS.password_hash), '/api/audit/events')).body.audit_logs;
+    const token = await signIn(who, PASSWORDS.password_hash_root);
     const { audit_logs: logs } = (await get(token, '/api/audit/events')).body;
-    assert.ok(logs.some((entry) => entry.event_type === 'DURESS_STEALTH_WIPE'));
-    const { rows } = await db.pool.query('SELECT sequence_num FROM audit_events ORDER BY sequence_num DESC');
-    assert.deepEqual(
-      logs.map((entry) => entry.sequence_num),
-      rows.map((row) => Number(row.sequence_num))
-    );
-    const { body } = await get(token, '/api/audit/export');
-    assert.equal(body.complete, true);
-    assert.equal(body.events.length, rows.length);
-    assert.equal(body.chain_verification.events_count, rows.length);
-    assert.equal((await get(token, '/api/privacy')).body.history.events, rows.length);
+    const wiped = logs.filter((entry) => entry.event_type === 'DURESS_STEALTH_WIPE');
+    assert.equal(wiped.length, 1);
+    assert.equal(wiped[0].actor_user_id, who);
+    assert.doesNotMatch(wiped[0].message, /\d+ (hidden|device)/);
+    assert.deepEqual(shape(logs), shape(plain));
+    for (const path of PLACES.platform) {
+      const { text } = await get(token, path);
+      if (path.includes('audit')) {
+        assert.doesNotMatch(text, /sequence|entry_hash|prev_hash|_count|_events"|"checkpoint_hash|last_event_id/, path);
+      }
+    }
+    assert.equal((await get(token, '/api/audit/export')).body.complete, false);
+    assert.ok(!('events' in (await get(token, '/api/privacy')).body.history));
   });
 });

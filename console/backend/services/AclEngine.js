@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const logger = require('../utils/logger');
 const { rangeBeside, groupsOf, withMembers, withNames, atOneMoment } = require('./AccessGroups');
+const { NONE, EVERYTHING, closedTo } = require('./HiddenGroups');
 
 // --- IPv4 CIDR helpers -------------------------------------------------------
 
@@ -636,22 +637,23 @@ async function updateRule(id, updates = {}) {
  * same compartment, or two joined by an "allow" peering. Null when either address is
  * not a node of the organisation, since the compartment boundary then says nothing.
  *
- * Below the root tier a node in a hidden compartment is not a node of the organisation
- * as far as the caller can tell: answering "different sub-networks" for its address and
- * something else for an unused one would confirm that it exists.
+ * A node in a group hidden from this sight is not a node of the organisation as far as
+ * the caller can tell: answering "different sub-networks" for its address and something
+ * else for an unused one would confirm that it exists.
  */
-async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 'standard') {
+async function compartmentsConnected(organizationId, vipA, vipB, sight = NONE) {
   const org = organizationId || DEFAULT_ORG;
-  const hiddenOf = `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND hc.is_hidden = TRUE)`;
+  const hiddenOf = (param) =>
+    `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND ${closedTo('hc', param)})`;
   const rows = await query(
-    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf} AS is_hidden FROM nodes n
+    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf('$4')} AS is_hidden FROM nodes n
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND n.overlay_ipv4 IN ($2, $3)`,
-    [org, vipA, vipB],
-    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf} AS is_hidden FROM nodes n
+    [org, vipA, vipB, sight],
+    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf(null)} AS is_hidden FROM nodes n
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = ? AND n.overlay_ipv4 IN (?, ?)`,
     [org, vipA, vipB]
   );
-  const visible = (r) => accessTier === 'root' || !r.is_hidden;
+  const visible = (r) => sight === EVERYTHING || !r.is_hidden;
   const a = rows.find((r) => r.overlay_ipv4 === vipA && visible(r));
   const b = rows.find((r) => r.overlay_ipv4 === vipB && visible(r));
   if (!a || !b) return null;
@@ -668,15 +670,15 @@ async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 's
   return peered.length > 0;
 }
 
-/** Which of these addresses are devices of hidden compartments. */
-async function hiddenAmong(organizationId, addresses, client) {
+/** Which of these addresses are devices of groups hidden from this sight. */
+async function hiddenAmong(organizationId, addresses, sight, client) {
   const org = organizationId || DEFAULT_ORG;
-  const hidden = `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND hc.is_hidden = TRUE)`;
-  const read = (first, second, third) =>
+  const read = (first, second, third, param) =>
     `SELECT n.overlay_ipv4 FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = ${first}
-        AND n.overlay_ipv4 IN (${second}, ${third}) AND ${hidden}`;
+        AND n.overlay_ipv4 IN (${second}, ${third})
+        AND EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND ${closedTo('hc', param)})`;
   const params = [org, ...addresses];
-  const rows = await query(read('$1', '$2', '$3'), params, read('?', '?', '?'), params, client);
+  const rows = await query(read('$1', '$2', '$3', '$4'), [...params, sight], read('?', '?', '?', null), params, client);
   return new Set(rows.map((r) => r.overlay_ipv4));
 }
 
@@ -708,8 +710,8 @@ const matchedRule = (rule) => ({
 /**
  * Simulate packet evaluation against current ACL rules and mesh default policy.
  *
- * Below the root tier the device of a hidden compartment gets the answer of an address nobody has, whatever really
- * becomes of its packets: any other answer would say that it is there.
+ * The device of a group hidden from this sight gets the answer of an address nobody has, whatever really becomes of
+ * its packets: any other answer would say that it is there.
  */
 async function simulatePacket({
   source_ip,
@@ -718,7 +720,7 @@ async function simulatePacket({
   port = 0,
   defaultPolicy = 'deny',
   organizationId,
-  accessTier = 'standard',
+  sight = NONE,
   rules: candidateRules = null,
   everyHour = false,
   client
@@ -730,12 +732,7 @@ async function simulatePacket({
   const portNum = Number(port) || 0;
 
   // The address of a service stands for a port of its device, and the rules are about that (ADR 0065).
-  const meant = await require('./ServiceNames').deviceBehind(
-    destination_ip,
-    organizationId,
-    accessTier === 'root',
-    client
-  );
+  const meant = await require('./ServiceNames').deviceBehind(destination_ip, organizationId, sight, client);
   if (meant) {
     const packet = { source_ip, destination_ip, protocol: proto, port: portNum };
     if (proto !== meant.protocol || !meant.at_ports.includes(portNum)) {
@@ -748,7 +745,7 @@ async function simulatePacket({
       port: meant.port,
       defaultPolicy,
       organizationId,
-      accessTier,
+      sight,
       rules,
       everyHour,
       client
@@ -757,7 +754,7 @@ async function simulatePacket({
   }
 
   const unseen =
-    accessTier === 'root' ? new Set() : await hiddenAmong(organizationId, [source_ip, destination_ip], client);
+    sight === EVERYTHING ? new Set() : await hiddenAmong(organizationId, [source_ip, destination_ip], sight, client);
 
   // An address that stands for something at home (ADR 0061).
   const home = await require('./WholeNetwork').simulate({
@@ -767,7 +764,7 @@ async function simulatePacket({
     protocol: proto,
     port: portNum,
     rules,
-    seesHidden: accessTier === 'root',
+    sight,
     everyHour,
     client
   });
@@ -781,7 +778,7 @@ async function simulatePacket({
   }
 
   // The compartment boundary comes before every rule, as it does in compileFor.
-  if ((await compartmentsConnected(organizationId, source_ip, destination_ip, accessTier)) === false) {
+  if ((await compartmentsConnected(organizationId, source_ip, destination_ip, sight)) === false) {
     return {
       verdict: 'DROP',
       matched_rule: null,

@@ -155,11 +155,12 @@ describe('pages over https', () => {
       [ORG]
     );
     await pool.query("UPDATE nodes SET compartment_id = 'cmp-door-vault' WHERE id = $1", [home.id]);
-    const of = (seesHidden) => require('../services/DoorPages').doorOf(ORG, { seesHidden });
+    const of = (sight) => require('../services/DoorPages').doorOf(ORG, { sight });
     try {
-      const said = await of(false);
+      const said = await of('standard');
       assert.deepStrictEqual([said.node_id, said.hidden, said.devices.map((d) => d.name)], [null, true, ['other']]);
-      assert.deepStrictEqual([(await of(true)).name, (await of(true)).hidden], ['home', false]);
+      const all = await of('root');
+      assert.deepStrictEqual([all.name, all.hidden], ['home', false]);
     } finally {
       await pool.query('UPDATE nodes SET compartment_id = NULL WHERE id = $1', [home.id]);
     }

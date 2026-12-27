@@ -1,8 +1,8 @@
 const { describe, it, before, beforeEach, after } = require('node:test');
 const assert = require('node:assert/strict');
-const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { verifyLedger } = require('./helpers/auditVerify');
 const { createApp } = require('../server');
 const { AuditChainService } = require('../services/AuditChainService');
 const { settleAuditWrites } = require('../utils/audit');
@@ -42,11 +42,7 @@ describe('Audit canonical content integrity through the real verification API', 
       ...overrides
     });
   }
-  async function verify() {
-    const response = await request(app).get('/api/audit/verify').auth(token, { type: 'bearer' });
-    assert.equal(response.status, 200);
-    return response.body.verification;
-  }
+  const verify = () => verifyLedger(app, token);
   async function assertTampered(sequence) {
     const result = await verify();
     assert.equal(result.valid, false);

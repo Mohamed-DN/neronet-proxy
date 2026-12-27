@@ -15,6 +15,7 @@ const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
 const { nodeVisibility } = require('./FleetVisibility');
+const { NONE, sightOf } = require('./HiddenGroups');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
 const NO_HEIR =
@@ -43,7 +44,8 @@ async function heirOf(client, owners, actor, leaving) {
  * Takes away what a person has in use in one organisation: their devices wait for an administrator, whoever prepared
  * them. What they prepared for somebody else, and the machines others depend on, pass to one of `heirs` and go on. The
  * keys and invitations they made end, and their file spaces close. For the caller's transaction, which holds
- * the lifecycle lock and changes the epoch afterwards. `hidden` lists those of `held` and `kept` in a hidden group.
+ * the lifecycle lock and changes the epoch afterwards. `hidden` lists those of `held` and `kept` in a hidden group, and
+ * `unseen` those of them that are in one hidden from `actor`.
  */
 async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs }) {
   const machines = await client.query(
@@ -72,13 +74,18 @@ async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, 
         !r.pass_ends_at && r.admission_hold !== 'rejected' && r.quarantine_reason === `admission:${r.admission_hold}`
     )
     .map((r) => r.id);
-  // Named apart, for whoever may see the hidden groups (services/FleetVisibility.js).
-  const open = nodeVisibility('standard', {}, 1);
+  // Named apart: what nobody may read of in the log, and what this actor may not be told.
   const concerned = [...held, ...kept];
-  const seen = await client.query(
-    `SELECT n.id FROM nodes n ${open.join} WHERE n.id = ANY($1::text[]) AND ${open.where}`,
-    [concerned]
-  );
+  const outside = async (sight) => {
+    const open = nodeVisibility(sight, {}, 1);
+    const { rows } = await client.query(
+      `SELECT n.id FROM nodes n ${open.join} WHERE n.id = ANY($1::text[]) AND ${open.where}`,
+      [concerned, ...open.params]
+    );
+    return concerned.filter((id) => !rows.some((r) => r.id === id));
+  };
+  const hidden = await outside(NONE);
+  const unseen = await outside(sightOf(actor));
   await client.query(
     'UPDATE preauth_keys SET revoked_at = NOW() WHERE owner_id = $1 AND organization_id = $2 AND revoked_at IS NULL',
     [userId, orgId]
@@ -90,12 +97,13 @@ async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, 
   );
   const spaces = await require('./FileSpaces').closeOf(client, orgId, userId, actor?.id || null);
   for (const { id } of stopped.rows) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
-  return { held, kept, hidden: concerned.filter((id) => !seen.rows.some((r) => r.id === id)), spaces };
+  return { held, kept, hidden, unseen, spaces };
 }
 
 /**
  * Returns null when the person is not a member, otherwise the role they had and what happened to their devices and
- * account. `hidden` lists those of `held` and `kept` that are in a hidden group: not for everybody's eyes.
+ * account. `hidden` and `unseen` list those of `held` and `kept` that are not for everybody's eyes, and not for the
+ * actor's (takeEverythingInUse).
  */
 async function removeMember(orgId, userId, actor) {
   // Cutting a person off must not fail because somebody was editing one of their devices.
@@ -122,6 +130,12 @@ async function removeMember(orgId, userId, actor) {
         [orgId, userId]
       );
       if (!removed.rowCount) return null;
+      // Whoever is added again starts without the hidden groups they had open.
+      await client.query(
+        `DELETE FROM hidden_openings o USING compartments c, users u
+          WHERE c.id = o.compartment_id AND c.organization_id = $1 AND u.id = $2 AND o.place = u.hidden_place`,
+        [orgId, userId]
+      );
       // Their devices stop standing for them: an assignment left behind would count again if the account ever came
       // back to the organisation. It is told to the nodes, whose services ask them who is calling.
       const forget = () =>
@@ -137,6 +151,7 @@ async function removeMember(orgId, userId, actor) {
         held: [],
         kept: [],
         hidden: [],
+        unseen: [],
         account_suspended: false,
         left_blocking: unblocked
       };

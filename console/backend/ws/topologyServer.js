@@ -90,12 +90,13 @@ function initTopologyWebSocket(httpServer) {
     clients.add(ws);
     logger.info(`WebSocket client connected: ${ws.user.username} (${ws.user.role}) [Total: ${clients.size}]`);
 
-    // Send initial greeting handshake
+    // Send initial greeting handshake. What the session may see is the server's business and stays here.
+    const { sight: _, ...user } = ws.user;
     ws.send(
       JSON.stringify({
         type: 'CONNECTED',
         message: 'Connected to NeroNet Topology Real-Time Stream',
-        user: ws.user,
+        user,
         channel: 'neronet:topology:events',
         timestamp: new Date().toISOString()
       })
@@ -202,8 +203,9 @@ const ORG_WIDE_ROLES = new Set(['owner', 'admin', 'network_admin', 'auditor']);
  */
 function isVisibleTo(user, event) {
   if (!user) return false;
-  // A hidden device (ADR 0082) is unknown below the root tier, to its owner and the platform too.
-  if (event.hidden && user.compartment_access !== 'root') return false;
+  // A hidden device (ADR 0098) is unknown to every sight its group is not open to, to its owner and the platform too.
+  // A marked event without a list of places is for nobody.
+  if (event.hidden && !(Array.isArray(event.places) && event.places.includes(user.sight))) return false;
   if (user.role === 'super-admin') return true;
 
   const eventOrg = event.organization_id ?? event.node?.organization_id ?? null;
@@ -235,7 +237,6 @@ async function refreshSocketAuthority(client) {
 async function broadcastTopologyMessage(payload) {
   if (clients.size === 0) return;
 
-  const dataString = typeof payload === 'string' ? payload : JSON.stringify(payload);
   let dataObj = payload;
   if (typeof payload === 'string') {
     try {
@@ -249,6 +250,10 @@ async function broadcastTopologyMessage(payload) {
     logger.warn('Ignored a topology message that is not an event');
     return;
   }
+
+  // The mark and the places are for choosing who hears it, and go no further.
+  const { hidden, places, ...said } = dataObj;
+  const dataString = JSON.stringify(said);
 
   for (const client of clients) {
     if ((await refreshSocketAuthority(client)) && isVisibleTo(client.user, dataObj)) {

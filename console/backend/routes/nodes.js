@@ -35,6 +35,7 @@ const KeyRotation = require('../services/KeyRotation');
 const RouterPort = require('../services/RouterPort');
 const ModuleLoader = require('../services/ModuleLoader');
 const { IS_A_PASS } = require('../services/Passes');
+const { sightOf, hiddenNode } = require('../services/HiddenGroups');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -276,6 +277,18 @@ function verifyNodeAccess(node, user, isMutating = false) {
   return { error: 404, message: 'Node not found' };
 }
 
+/**
+ * The device the address names, or null: there is none, or it is in a group hidden from the caller (ADR 0098). Every
+ * route answers the two alike, whatever it was asked to do.
+ */
+async function nodeInSight(req) {
+  const { rows } = await getPgPool().query(`SELECT n.* FROM nodes n WHERE n.id = $1 AND NOT ${hiddenNode('n', '$2')}`, [
+    req.params.id,
+    sightOf(req.user)
+  ]);
+  return rows[0] || null;
+}
+
 /** What may still be done with a pass (ADR 0090): it is renamed, looked at, blocked and removed. */
 function fitsAPass({ method, path, body }) {
   if (method === 'DELETE') return path === '/';
@@ -287,11 +300,9 @@ function fitsAPass({ method, path, body }) {
 router.use('/:id', async (req, res, next) => {
   try {
     if (['GET', 'HEAD'].includes(req.method) || fitsAPass(req)) return next();
-    const { rows } = await getPgPool().query('SELECT * FROM nodes WHERE id = $1 AND pass_ends_at IS NOT NULL', [
-      req.params.id
-    ]);
+    const node = await nodeInSight(req);
     // Whoever may not know of the device gets the answer of the route.
-    if (rows.length === 0 || !verifyNodeAccess(rows[0], req.user, true).ok) return next();
+    if (!node?.pass_ends_at || !verifyNodeAccess(node, req.user, true).ok) return next();
     return res.status(409).json(IS_A_PASS);
   } catch (err) {
     return next(err);
@@ -303,9 +314,9 @@ router.get('/', async (req, res, next) => {
   try {
     const { limit, offset } = readPageParams(req);
     const pool = getPgPool();
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
+    const sight = sightOf(req.user);
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const visible = nodeVisibility(accessTier, scope);
+    const visible = nodeVisibility(sight, scope);
     const countRes = await pool.query(
       `SELECT count(*)::int AS n FROM nodes n ${visible.join} WHERE ${visible.where}`,
       visible.params
@@ -500,7 +511,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const pool = getPgPool();
     const scope = await resolveMetricsScope(req.user, req.query.org_id);
-    const tier = req.user.compartment_access || req.user.access_tier || 'standard';
+    const tier = sightOf(req.user);
     const visible = nodeVisibility(tier, scope, 1);
     const resNode = await pool.query(`SELECT n.* FROM nodes n ${visible.join} WHERE n.id=$1 AND ${visible.where}`, [
       req.params.id,
@@ -520,7 +531,7 @@ router.get('/:id', async (req, res, next) => {
 router.put('/:id/location', async (req, res, next) => {
   try {
     const pool = getPgPool();
-    const existing = (await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
+    const existing = await nodeInSight(req);
     const access = verifyNodeAccess(existing, req.user, true);
     if (!access.ok) return res.status(access.error).json({ error: access.message });
     if (!NodeLocation.canDeclare(req.user)) return refusePrivileged(res);
@@ -573,7 +584,7 @@ router.put('/:id/location', async (req, res, next) => {
 // who runs the mesh and not the accounts.
 /** The device whose person the caller may decide, or null once the refusal has been sent. */
 async function deviceForPerson(req, res) {
-  const node = (await getPgPool().query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
+  const node = await nodeInSight(req);
   const access = verifyNodeAccess(node, req.user, true);
   if (!access.ok) {
     res.status(access.error).json({ error: access.message });
@@ -640,8 +651,7 @@ router.put('/:id/person', async (req, res, next) => {
 // read the answer. The device's owner or an organisation administrator only.
 router.post('/:id/probe', async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const node = (await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
+    const node = await nodeInSight(req);
     const access = verifyNodeAccess(node, req.user, true);
     if (!access.ok) return res.status(access.error).json({ error: access.message });
     const outcome = await ProbeService.request(node, req.user);
@@ -653,8 +663,7 @@ router.post('/:id/probe', async (req, res, next) => {
 
 router.get('/:id/probe/:requestId', async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const node = (await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id])).rows[0] || null;
+    const node = await nodeInSight(req);
     const access = verifyNodeAccess(node, req.user, true);
     if (!access.ok) return res.status(access.error).json({ error: access.message });
     const result = await ProbeService.read(req.params.requestId, node.id);
@@ -697,8 +706,7 @@ router.put('/:id', async (req, res, next) => {
     }
 
     const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const existing = nodeRes.rows[0] || null;
+    const existing = await nodeInSight(req);
 
     const access = verifyNodeAccess(existing, req.user, true);
     if (!access.ok) {
@@ -923,9 +931,7 @@ function refuseProfileGateway(node, res) {
 // 5. Delete / Revoke Node
 router.delete('/:id', async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     const access = verifyNodeAccess(node, req.user, true);
     if (!access.ok) {
@@ -972,9 +978,7 @@ router.delete('/:id', async (req, res, next) => {
 // 5b. Revoke Node Cryptographic Key (OpenAPI 3.1.0: POST /nodes/:id/revoke)
 router.post('/:id/revoke', async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     const access = verifyNodeAccess(node, req.user, true);
     if (!access.ok) {
@@ -1014,8 +1018,7 @@ router.post('/:id/revoke', async (req, res, next) => {
 
 /** The device a decision is about, for a caller who may take it. Answers the request itself when they may not. */
 async function nodeToAdminister(req, res) {
-  const found = await getPgPool().query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-  const node = found.rows[0] || null;
+  const node = await nodeInSight(req);
   const access = verifyNodeAccess(node, req.user, true);
   if (!access.ok) {
     res.status(access.error).json({ error: access.message });
@@ -1099,8 +1102,7 @@ router.put('/:id/router-port', async (req, res, next) => {
 router.post('/:id/quarantine', async (req, res, next) => {
   try {
     const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     const access = verifyNodeAccess(node, req.user, true);
     if (!access.ok) {
@@ -1150,8 +1152,7 @@ router.post('/:id/quarantine', async (req, res, next) => {
 router.post('/:id/unquarantine', async (req, res, next) => {
   try {
     const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     const access = verifyNodeAccess(node, req.user, true);
     if (!access.ok) {
@@ -1199,8 +1200,7 @@ router.post('/:id/unquarantine', async (req, res, next) => {
 router.post('/:id/action', async (req, res, next) => {
   try {
     const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     const { action } = req.body || {};
     if (!action) {

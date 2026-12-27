@@ -1,4 +1,4 @@
-const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { issueConsoleTestToken, openHidden } = require('./helpers/consoleSession');
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');
@@ -71,6 +71,8 @@ describe('WP-406: Topology & Ghost Vaults Dynamic Unlock / Plausible Deniability
         ('${ghostCompId}', '${orgId}', 'Black Ops Vault', 'black-ops-vault', '100.64.99.0/24', TRUE, NOW(), NOW())
       ON CONFLICT (id) DO NOTHING;
     `);
+    // Written by hand, the vault is opened by no password yet.
+    await openHidden(userId);
 
     // 4. Create Standard Node and Ghost Vault Node
     await pool.query(`

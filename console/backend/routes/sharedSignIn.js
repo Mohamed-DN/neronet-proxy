@@ -11,6 +11,8 @@ const { STATE_TTL_MS } = require('../services/OidcProtocol');
 const SharedSignIn = require('../services/SharedSignIn');
 const { setOidcCookie, takeOidcCookie } = require('../utils/cookies');
 const { refuseOidc } = require('../utils/oidcAnswers');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
+const { sightOf } = require('../services/HiddenGroups');
 
 const router = express.Router();
 
@@ -134,7 +136,10 @@ router.put('/groups/:id', change, async (req, res, next) => {
     }
     return res.json(await SharedSignIn.tieGroup(req.params.id, name, req.user, { ipAddress: req.ip }));
   } catch (err) {
-    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.failures) {
+      const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
+      return res.status(409).json({ error: 'policy_tests_failed', failures });
+    }
     if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
     return next(err);
   }

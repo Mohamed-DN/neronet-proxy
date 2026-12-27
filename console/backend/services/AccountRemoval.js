@@ -192,6 +192,10 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
         "UPDATE spaces SET person_name = $2 WHERE user_id = $1 AND status IN ('making', 'open', 'closing', 'closed')",
         [userId, user.username]
       );
+      // What their opening password opened is open to nobody by it from now on. The groups stay.
+      await client.query('DELETE FROM hidden_openings o USING users u WHERE u.id = $1 AND o.place = u.hidden_place', [
+        userId
+      ]);
       await client.query('DELETE FROM users WHERE id = $1', [userId]);
       await AclEngine.bumpEpoch('acl', client);
       const record = await recordAuditEvent(client, {

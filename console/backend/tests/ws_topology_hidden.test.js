@@ -1,4 +1,4 @@
-// Events about a device in a hidden compartment (ADR 0082) reach only a session at the root tier.
+// Events about a device in a hidden compartment reach only a session its group is open to (ADR 0098).
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');
@@ -101,7 +101,7 @@ describe('Topology events of hidden devices', () => {
         timestamp_epoch: now + 610
       });
     // An engine's own event may name no organisation: then only the platform hears it, at the root tier too.
-    const platform = { ...users.superAdmin, compartment_access: 'root' };
+    const platform = { ...users.superAdmin, sight: users.rootOwner.sight };
     onlyRootHears(await eventsOf(['NODE_QUARANTINED', 'node:quarantined'], quarantine), platform);
     const attest = () => RiskEngine.attestNode(id, users.rootOwner);
     onlyRootHears(await eventsOf(['NODE_ATTESTED', 'node:updated'], attest), platform);

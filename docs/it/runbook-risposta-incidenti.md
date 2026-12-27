@@ -22,17 +22,15 @@ curl -X POST http://127.0.0.1:8081/api/stats/topology/link \
 `
 
 ### Fase 3: Estrazione Forense Audit Log Firmato
-Scaricare i log certificati con catena HMAC:
-`ash
-curl -G http://127.0.0.1:8081/api/audit/logs \
-  -H Authorization: Bearer  \
-  --data-urlencode node_id=<NODE_ID> \
-  -o incidente_audit_<NODE_ID>.json
-`
-Verifica dell'integrità della catena di firma:
-`ash
-node -e require('./console/backend/lib/audit').verifyChain('incidente_audit_<NODE_ID>.json')
-`
+La console e l'API mostrano solo quello che può vedere chi è entrato, senza numeri e impronte della catena. Il registro
+completo si prende sul server; accanto viene stampato il controllo della catena
+([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md), in inglese):
+
+```
+docker compose exec -T backend node scripts/export-log.js > incidente_audit.jsonl
+```
+
+Il file contiene tutto, segmenti nascosti compresi: tienilo dove puoi arrivare solo tu.
 
 ### Fase 4: Revoca Permanente e Bonifica
 Completata l'indagine forense:

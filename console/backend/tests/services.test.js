@@ -916,16 +916,16 @@ describe('services', () => {
       it('says nothing of an address in a hidden sub-network, also when that is the first of all', async () => {
         const id = await make({ name: 'Files', port: 445 });
         const at = (await pool.query('SELECT HOST(mesh_address) AS at FROM services WHERE id = $1', [id])).rows[0].at;
-        const behind = (seesHidden) => require('../services/ServiceNames').deviceBehind(at, ORG, seesHidden, pool);
-        assert.ok(await behind(false));
+        const behind = (sight) => require('../services/ServiceNames').deviceBehind(at, ORG, sight, pool);
+        assert.ok(await behind('standard'));
         await pool.query(
           `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-' || $1, $1, 'Main', 'main', TRUE)
              ON CONFLICT (id) DO UPDATE SET is_hidden = TRUE`,
           [ORG]
         );
         await pool.query("UPDATE nodes SET compartment_id = NULL WHERE id = 'node-nas'");
-        assert.strictEqual(await behind(false), null);
-        assert.ok(await behind(true));
+        assert.strictEqual(await behind('standard'), null);
+        assert.ok(await behind('root'));
       });
 
       it('keeps it, and leaves it to nobody for a while when it goes', async () => {

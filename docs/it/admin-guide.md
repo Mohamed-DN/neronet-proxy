@@ -247,8 +247,9 @@ avviato, con traffico vero.
 
 ### Dopo aver tolto una persona o un dispositivo
 
-Se usi segmenti nascosti, scegli **Mostra segmenti nascosti** nella mappa prima di togliere una persona: altrimenti anche i
-suoi dispositivi nascosti si fermano o cambiano proprietario, ma né la console né il registro lo dicono.
+Anche i dispositivi di una persona che stanno in [segmenti nascosti](#segmenti-nascosti) si fermano o cambiano proprietario.
+La console li nomina solo a chi ha aperto il loro segmento, e il registro attività non li nomina. Chi viene rimosso non apre
+più nessun segmento nascosto dell'organizzazione: prima dai i suoi a qualcun altro.
 
 La rimozione chiude per sempre l'account, le sue sessioni e app e le chiavi dei suoi dispositivi. Non può chiudere un
 segreto che la persona ha copiato: con uno di questi un dispositivo **nuovo** può ancora chiedere di entrare. Cambia
@@ -373,6 +374,46 @@ Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dop
 in quel modo resta spento, quello della piattaforma come quello di una singola persona. La pagina
 dell'interruttore della piattaforma e, per il proprio, `GET /api/nuke/personal-dms/status` dicono che è scaduto senza
 effetto. Se lo volete ancora, impostatelo di nuovo.
+
+## Segmenti nascosti
+
+Un segmento nascosto e quello che contiene si vedono solo da chi lo ha aperto con la propria password di sblocco: in **Mappa di
+rete**, **Mostra segmenti nascosti**, poi **Nascondi segmenti nascosti** quando hai finito. Appartiene alle password di sblocco
+per cui è stato aperto, non all'organizzazione ([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md), in
+inglese). Un'altra persona che amministra la rete, con la sua password, non lo vede. È nascosto nella console, non nella rete e
+non a chi gestisce il server.
+
+**Imposta o cambia la password di sblocco** con `POST /api/auth/setup-passwords`
+`{"current_password":"...","pwd_root":"..."}`; `"remove":["pwd_root"]` la toglie. **Cambiala con i segmenti nascosti aperti,
+altrimenti non li vedrai più**: manda la richiesta con il token che risponde `POST /api/compartments/unlock`
+`{"password":"..."}`, poi riaprili con la password nuova. Una password cambiata da una sessione normale non apre niente. Dove il
+modulo di queste password è spento, come con il profilo `regulated`, questa richiesta non c'è.
+
+**Rendi nascosto un segmento** da una sessione che li ha aperti, con `is_hidden` su `POST /api/compartments` o
+`PUT /api/compartments/{id}`. Da quel momento è aperto a te.
+
+**Dallo a un'altra persona.** Deve essere membro dell'organizzazione e avere impostato una password di sblocco. Con il segmento
+aperto, da proprietario o amministratore, manda `POST /api/compartments/{id}/openers` `{"user_id":"..."}`. La risposta è la
+stessa che abbia funzionato o no; la persona vede il segmento la prossima volta che apre quelli nascosti. Se poi cambia la
+password di sblocco da una sessione normale, lo perde. `DELETE /api/compartments/{id}/openers` lo chiude a tutte le password
+tranne la tua.
+
+**Quando nessuno riesce più ad aprirne uno**, lo ridà chi gestisce il server:
+
+```
+docker compose exec backend node scripts/hidden-groups.js list
+docker compose exec backend node scripts/hidden-groups.js give <id del segmento> <nome utente>
+```
+
+`list` mostra ogni segmento nascosto, quanti dispositivi ha e chi lo apre. Dopo l'aggiornamento che ha portato questa regola, i
+segmenti nascosti appartengono ai proprietari e agli amministratori che allora avevano una password di sblocco: guarda l'elenco
+una volta.
+
+- **Eliminando un segmento nascosto i suoi dispositivi passano in quello predefinito**, dove li vedono tutti.
+- Nomi di dispositivi e servizi, e indirizzi, restano unici in tutta la rete, compresi quelli nascosti.
+- Una regola può indicare l'indirizzo di un dispositivo nascosto, e chi legge le regole lo legge.
+- La password sotto costrizione per i segmenti nascosti li distrugge **tutti** nell'organizzazione, anche quelli che chi la usa
+  non può aprire.
 
 ## Policy di accesso
 
@@ -928,9 +969,23 @@ decide due cose:
   Gli indirizzi delle sessioni aperte si cancellano subito; quelli già nel registro spariscono
   quando le loro voci scadono.
 
-Le voci che riguardano i segmenti nascosti si mostrano solo a chi li ha aperti: la pagina lo dice a tutti, sempre. Anche i
-numeri e le impronte della catena, il conto delle voci e l'esportazione completa vogliono i segmenti nascosti aperti. Le voci,
-il loro controllo e le copie inviate a un SIEM non cambiano.
+Le voci che riguardano un segmento nascosto si mostrano solo a chi lo ha aperto: la pagina lo dice a tutti, sempre. Le voci
+sulle password nascoste e sulle cancellazioni che avviano si mostrano solo alla persona che riguardano, con i suoi segmenti
+nascosti aperti, e solo da quando ha la password di sblocco di oggi. Nessuna sessione riceve i numeri e le impronte della catena o il conto delle voci, e
+un'esportazione dalla console dice di non essere completa. Le voci e il loro controllo non cambiano.
+
+Le copie inviate a un SIEM lasciano fuori quello che riguarda cose nascoste e tutte le voci sulle password nascoste. Aggiungere,
+modificare o rimuovere una destinazione lascia una riga nel registro, di un indirizzo web con il solo host.
+
+Il registro completo, con numeri, impronte e segmenti nascosti, si scrive sul server, una voce per riga in JSON. Accanto viene
+stampato il controllo della catena:
+
+```
+docker compose exec -T backend node scripts/export-log.js > registro-neronet.jsonl
+```
+
+`--organization <id>`, `--since <data>` e `--until <data>` (per esempio `2026-12-31`, in UTC) ne prendono una parte. Chi ha il
+file può leggere tutto: tienilo dove puoi arrivare solo tu. Se il comando finisce con un errore, il file non è completo.
 
 Non si cancella nulla se un'organizzazione ha un blocco legale sui dati, o se la parte vecchia
 del registro è stata alterata: in quel caso controllala prima nella pagina Registro attività. Le copie di

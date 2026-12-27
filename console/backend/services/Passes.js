@@ -78,7 +78,7 @@ function shut({ id, address, created_at }, organizationId, why) {
 const endsPasses = (gateway) => (gateway.node_capabilities || []).includes(CAPABILITY);
 
 /** The running passes, or the one with this id. */
-async function read(organizationId, { seesHidden, id = null }) {
+async function read(organizationId, { sight, id = null }) {
   const { rows } = await getPgPool().query(
     `SELECT n.id, n.name, n.pass_ends_at, n.created_at, n.last_handshake_at, u.id AS maker_id, u.username AS maker,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'kind', s.kind)
@@ -89,7 +89,7 @@ async function read(organizationId, { seesHidden, id = null }) {
       ORDER BY n.pass_ends_at, n.id`,
     [organizationId, id]
   );
-  const visible = await access().visibleOf(organizationId, seesHidden);
+  const visible = await access().visibleOf(organizationId, sight);
   const { status } = require('./ProfileHandshake');
   return rows.map((n) => ({
     id: n.id,
@@ -177,7 +177,7 @@ async function create(organizationId, { name, publicKey, presharedKey, serviceId
     const services = [];
     // In one order, so that two of these never wait for each other.
     for (const id of [...new Set(serviceIds)].sort()) {
-      const service = await access().requireService(client, organizationId, id, actor.seesHidden);
+      const service = await access().requireService(client, organizationId, id, actor.sight);
       requireForAPass(service);
       services.push(service);
     }
@@ -206,7 +206,7 @@ async function create(organizationId, { name, publicKey, presharedKey, serviceId
     message: `${actor.user.username} made the pass ${made.name}`,
     metadata: { minutes, services: made.hosts.map((h) => h.service_id), gateway: gateway.id }
   });
-  const [pass] = await read(organizationId, { seesHidden: actor.seesHidden, id: made.id });
+  const [pass] = await read(organizationId, { sight: actor.sight, id: made.id });
   return {
     pass,
     profile: {
@@ -255,7 +255,7 @@ async function setEnd(organizationId, id, minutes, actor) {
     message: `${actor.user.username} gave the pass ${pass.name} another end`,
     metadata: { minutes }
   });
-  return (await read(organizationId, { seesHidden: actor.seesHidden, id }))[0];
+  return (await read(organizationId, { sight: actor.sight, id }))[0];
 }
 
 /**

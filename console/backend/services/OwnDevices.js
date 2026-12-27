@@ -13,6 +13,7 @@ const { normalisePublicKeyHex } = require('../utils/crypto');
 const DevicePersonService = require('./DevicePersonService');
 const EnrollmentService = require('./EnrollmentService');
 const { EXIT_ROLES } = require('./ExitService');
+const { NONE, hiddenNode } = require('./HiddenGroups');
 
 const MODES = ['off', 'person', 'admin'];
 /** After every rule that somebody wrote, whatever its number. */
@@ -20,8 +21,6 @@ const LAST = Number.MAX_SAFE_INTEGER;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 const keyOf = (stored) => normalisePublicKeyHex(stored)?.toLowerCase();
-const hidden = `EXISTS (SELECT 1 FROM compartments c
-  WHERE c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default')) AND c.is_hidden)`;
 
 async function modeOf(organizationId, client = getPgPool()) {
   if (!isPostgres()) return 'off';
@@ -29,19 +28,22 @@ async function modeOf(organizationId, client = getPgPool()) {
   return rows[0]?.own_devices ?? 'off';
 }
 
-/** The devices with a person, and whether each was confirmed for that person with the key it has now. */
-async function devicesOf(organizationId, client = getPgPool()) {
+/**
+ * The devices with a person, and whether each was confirmed for that person with the key it has now. `hidden` is for
+ * `sight`.
+ */
+async function devicesOf(organizationId, client = getPgPool(), sight = NONE) {
   const people = await DevicePersonService.peopleOf(organizationId, client);
   if (people.size === 0) return [];
   const { rows } = await client.query(
     `SELECT n.id, n.name, n.created_at, n.overlay_ipv4, n.public_key, n.is_quarantined OR n.admission_hold IS NOT NULL AS shut,
-            ${hidden} AS hidden, o.user_id AS confirmed_for, o.public_key_hex, o.by_administrator,
+            ${hiddenNode('n', '$3')} AS hidden, o.user_id AS confirmed_for, o.public_key_hex, o.by_administrator,
             n.role = ANY($2) OR n.profile_gateway_endpoint IS NOT NULL OR n.lan_networks <> '{}'
               OR EXISTS (SELECT 1 FROM network_routes r, jsonb_array_elements(r.routing_peers) p
                           WHERE p->>'node_id' = n.id) AS forwards
        FROM nodes n LEFT JOIN own_devices o ON o.node_id = n.id
       WHERE n.id = ANY($1) AND n.overlay_ipv4 IS NOT NULL ORDER BY n.id`,
-    [[...people.keys()], EXIT_ROLES]
+    [[...people.keys()], EXIT_ROLES, sight]
   );
   return rows.map(({ confirmed_for: confirmedFor, public_key_hex: key, ...node }) => {
     const person = people.get(node.id);
@@ -176,13 +178,13 @@ const audit = (organizationId, eventType, device, user, ipAddress, does) =>
 // --- For administrators -------------------------------------------------------------
 
 /** The switch and the devices it is about, for the page. */
-async function view(organizationId, seesHidden) {
+async function view(organizationId, sight) {
   const { rows } = await getPgPool().query('SELECT id, username FROM users');
   const names = new Map(rows.map((u) => [u.id, u.username]));
   return {
     mode: await modeOf(organizationId),
-    devices: (await devicesOf(organizationId))
-      .filter((d) => !d.shut && (seesHidden || !d.hidden))
+    devices: (await devicesOf(organizationId, undefined, sight))
+      .filter((d) => !d.shut && !d.hidden)
       .map((d) => ({
         id: d.id,
         name: d.name || d.id,
@@ -198,7 +200,7 @@ async function view(organizationId, seesHidden) {
  * Sets the switch, which devices take part and, in one step with it, what happens without a rule. Those left out are asked
  * for again by their person. Judged by the policy tests and undone when one breaks; with `look` undone in any case.
  */
-async function set(organizationId, { mode, devices, defaultPolicy }, { seesHidden, look = null }) {
+async function set(organizationId, { mode, devices, defaultPolicy }, { sight, look = null }) {
   const AclEngine = require('./AclEngine');
   const AclPolicyGuard = require('./AclPolicyGuard');
   const stateOf = async (client) => ({
@@ -221,12 +223,13 @@ async function set(organizationId, { mode, devices, defaultPolicy }, { seesHidde
         // Also those that are blocked or signed out now, which would come back later without having been shown.
         await client.query(
           `DELETE FROM own_devices o USING nodes n
-            WHERE n.id = o.node_id AND COALESCE(n.organization_id, 'org-default') = $1 AND ($2 OR NOT ${hidden})`,
-          [organizationId, seesHidden]
+            WHERE n.id = o.node_id AND COALESCE(n.organization_id, 'org-default') = $1
+              AND NOT ${hiddenNode('n', '$2')}`,
+          [organizationId, sight]
         );
       }
       const chosen = new Set(devices);
-      const known = (await devicesOf(organizationId, client)).filter((d) => !d.shut && (seesHidden || !d.hidden));
+      const known = (await devicesOf(organizationId, client, sight)).filter((d) => !d.shut && !d.hidden);
       if (devices.some((id) => !known.some((d) => d.id === id))) {
         throw refuse(400, 'no_such_device', 'one of the devices is not there or has no person');
       }
