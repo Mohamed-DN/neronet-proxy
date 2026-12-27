@@ -706,22 +706,6 @@ type AwgParams struct {
 	ContentPadding      string `json:"content_padding,omitempty"`
 }
 
-// StealthConfig is the retired sketch of AmneziaWG parameters: fixed 32-bit headers, one
-// set for everyone. No node reads it any more; the real parameters are AwgConfig. The type
-// stays only so documents the console still writes with it validate.
-type StealthConfig struct {
-	Jc       uint32 `json:"jc,omitempty"`
-	Jmin     uint32 `json:"jmin,omitempty"`
-	Jmax     uint32 `json:"jmax,omitempty"`
-	S1       uint32 `json:"s1,omitempty"`
-	S2       uint32 `json:"s2,omitempty"`
-	H1       uint32 `json:"h1,omitempty"`
-	H2       uint32 `json:"h2,omitempty"`
-	H3       uint32 `json:"h3,omitempty"`
-	H4       uint32 `json:"h4,omitempty"`
-	Disguise string `json:"disguise,omitempty"`
-}
-
 // DNSConfig carries MagicDNS configuration in the Netmap.
 type DNSConfig struct {
 	MagicDNS      bool     `json:"magic_dns"`
@@ -827,9 +811,6 @@ type NetmapSelf struct {
 
 	// Transport is the active transport protocol: "wireguard" or "amneziawg".
 	Transport string `json:"transport,omitempty"`
-
-	// Stealth is retired and ignored (see StealthConfig).
-	Stealth *StealthConfig `json:"stealth,omitempty"`
 
 	// Awg is the organisation's AmneziaWG parameter set (ADR 0036). It is sent to the
 	// organisation's gateway only; absent, the gateway runs no AmneziaWG device.
@@ -986,9 +967,6 @@ type NetmapPeer struct {
 
 	// Transport is the transport protocol to communicate with this peer.
 	Transport string `json:"transport,omitempty"`
-
-	// Stealth is retired and ignored (see StealthConfig).
-	Stealth *StealthConfig `json:"stealth,omitempty"`
 
 	// AccessMethod is the way a profile device connects to its gateway (ADR 0036):
 	// "wireguard" (also when empty) or "amneziawg". Only "amneziawg" changes anything: the

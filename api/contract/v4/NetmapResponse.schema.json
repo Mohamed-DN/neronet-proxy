@@ -624,9 +624,6 @@
         "transport": {
           "type": "string"
         },
-        "stealth": {
-          "$ref": "#/$defs/StealthConfig"
-        },
         "access_method": {
           "type": "string"
         },
@@ -718,9 +715,6 @@
         },
         "transport": {
           "type": "string"
-        },
-        "stealth": {
-          "$ref": "#/$defs/StealthConfig"
         },
         "awg": {
           "$ref": "#/$defs/AwgConfig"
@@ -1036,42 +1030,6 @@
         "people",
         "devices"
       ]
-    },
-    "StealthConfig": {
-      "properties": {
-        "jc": {
-          "type": "integer"
-        },
-        "jmin": {
-          "type": "integer"
-        },
-        "jmax": {
-          "type": "integer"
-        },
-        "s1": {
-          "type": "integer"
-        },
-        "s2": {
-          "type": "integer"
-        },
-        "h1": {
-          "type": "integer"
-        },
-        "h2": {
-          "type": "integer"
-        },
-        "h3": {
-          "type": "integer"
-        },
-        "h4": {
-          "type": "integer"
-        },
-        "disguise": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object"
     },
     "VlessConfig": {
       "properties": {

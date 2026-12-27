@@ -97,6 +97,7 @@ router.post('/generate', async (req, res, next) => {
       if (nodeCountry && !NodeLocation.canDeclare(actor)) {
         throw EnrollmentService.denied(403, 'Forbidden: only an organisation administrator can state a location');
       }
+      await EnrollmentService.mayAddDevice(client, actor);
       deviceName = await firstFreeName(client, { organizationId, name: deviceName, exceptId: kp.nodeId });
       const vips = await allocateNextVip(client);
       overlayIpv4 = vips.overlayIpv4;
@@ -260,6 +261,9 @@ router.get('/noise/:id', async (req, res, next) => {
     }
     if (req.user.role !== 'super-admin' && node.user_id !== req.user.id) {
       return res.status(403).json({ error: 'Access forbidden' });
+    }
+    if (req.user.role !== 'super-admin' && givenToAnother(node, req.user)) {
+      return res.status(403).json({ error: 'This device belongs to another person now' });
     }
 
     const onionEnabled = Boolean(node.onion_routing_enabled);

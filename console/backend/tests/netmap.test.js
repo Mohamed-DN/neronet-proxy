@@ -490,18 +490,37 @@ describe('Netmap delivery', () => {
         { ip_address: 'fe80::1', port: 51820 },
         { ip_address: '0.0.0.0', port: 51820 },
         { ip_address: 'not-an-address', port: 51820 },
+        { ip_address: '100.64.0.9', port: 51820 },
+        { ip_address: '100.127.255.1', port: 51820 },
+        { ip_address: 'fd7a:115c:a1e0::9', port: 51820 },
+        { ip_address: '::ffff:7f00:1', port: 51820 },
         { ip_address: '10.0.0.1', port: 0 },
         { ip_address: '10.0.0.1', port: 70000 },
-        { ip_address: '10.0.0.1', port: 51820 }
+        { ip_address: '10.0.0.1', port: 51820 },
+        { ip_address: '100.128.0.1', port: 51820 },
+        { ip_address: 'fd00::9', port: 51820 }
       ]);
 
       assert.deepStrictEqual(
         rejected.endpoints.map((e) => e._rendered),
-        ['10.0.0.1:51820']
+        ['[fd00::9]:51820', '10.0.0.1:51820', '100.128.0.1:51820']
       );
       assert.deepStrictEqual(
         rejected.rejected.map((r) => r.reason),
-        ['loopback', 'loopback', 'link-local', 'link-local', 'unspecified', 'malformed', 'port', 'port']
+        [
+          'loopback',
+          'loopback',
+          'link-local',
+          'link-local',
+          'unspecified',
+          'malformed',
+          'overlay',
+          'overlay',
+          'overlay',
+          'malformed',
+          'port',
+          'port'
+        ]
       );
     });
 

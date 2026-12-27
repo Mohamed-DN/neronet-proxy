@@ -201,8 +201,6 @@ async function formatNode(row, telemetry, viewer) {
     posture_status: derivePostureStatus(posture),
     metadata,
     transport: row.transport || 'wireguard',
-    stealth_config:
-      typeof row.stealth_config === 'string' ? JSON.parse(row.stealth_config) : row.stealth_config || null,
     daita_mode: row.daita_mode || 'off',
     dns_name: row.dns_name || null,
     last_heartbeat: row.last_heartbeat,
@@ -409,6 +407,7 @@ router.post('/', async (req, res, next) => {
       if (wantsPrivileged && !canAdministerNodes(actor, actor.org_role)) {
         throw EnrollmentService.denied(403, 'Forbidden: only an organisation administrator can change this');
       }
+      await EnrollmentService.mayAddDevice(client, actor);
       // The same key in another spelling is the same key: one node's key must not be
       // registrable twice, or the netmap would carry it twice.
       const existingKey = await client.query('SELECT id FROM nodes WHERE public_key = ANY($1::text[])', [
@@ -710,7 +709,8 @@ router.put('/:id', async (req, res, next) => {
       return res.status(400).json({ error: `role must be one of ${VALID_ROLES.join(', ')}` });
     }
     const touchesPrivileged =
-      (req.body.role !== undefined && req.body.role !== 'CLIENT_ORIGIN') ||
+      // Also back to an ordinary device: others go out through this one, or over it.
+      (req.body.role !== undefined && req.body.role !== existing.role) ||
       ['latency_ms', 'is_healthy', 'status'].some((field) => req.body[field] !== undefined);
     if (touchesPrivileged && !canAdministerNodes(req.user)) {
       return refusePrivileged(res);
@@ -1402,13 +1402,7 @@ router.post('/:id/action', async (req, res, next) => {
         return res.status(400).json({ error: `Invalid transport. Allowed: ${allowedTransports.join(', ')}` });
       }
 
-      const stealth_config = req.body.stealth_config || req.body.params?.stealth_config || null;
-
-      await pool.query(`UPDATE nodes SET transport = $1, stealth_config = $2, updated_at = NOW() WHERE id = $3`, [
-        transport,
-        stealth_config ? JSON.stringify(stealth_config) : null,
-        node.id
-      ]);
+      await pool.query('UPDATE nodes SET transport = $1, updated_at = NOW() WHERE id = $2', [transport, node.id]);
 
       await bumpNetmap();
 
@@ -1422,7 +1416,7 @@ router.post('/:id/action', async (req, res, next) => {
         targetType: 'node',
         message: `Node ${node.id} transport set to ${transport}`,
         ipAddress: req.ip,
-        metadata: { transport, stealth_config }
+        metadata: { transport }
       });
 
       const updatedRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [node.id]);
@@ -1433,7 +1427,6 @@ router.post('/:id/action', async (req, res, next) => {
       return res.status(200).json({
         success: true,
         transport,
-        stealth_config,
         node: formatted
       });
     }

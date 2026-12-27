@@ -9,6 +9,8 @@ const { setupTestDatabase } = require('./helpers/db');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 const { AUTO_QUARANTINE_REASON } = require('../utils/quarantine');
+const { createPreAuthKey } = require('../services/PreAuthKeyService');
+const { nodeKey, register: enrol } = require('./helpers/nodeEnrolment');
 
 const key = () => crypto.randomBytes(32).toString('base64');
 
@@ -117,6 +119,43 @@ describe('blocked device policy for members', () => {
     assert.strictEqual(res.status, 409);
     assert.strictEqual(res.body.code, 'owner_has_blocked_device');
     assert.ok(res.body.message);
+  });
+
+  it('refuses it by every other way too, until the block is lifted', async () => {
+    const ways = {
+      'POST /api/nodes': () =>
+        request(app).post('/api/nodes').set(auth(memberToken)).send({ name: 'laptop', public_key: key() }),
+      'POST /api/configs/generate': () =>
+        request(app).post('/api/configs/generate').set(auth(memberToken)).send({ name: 'tablet' }),
+      'a key made before the block': async () => {
+        const { secret } = await createPreAuthKey({ ownerId: 'usr-bp-member', organizationId: org, expiresInHours: 1 });
+        const body = { public_key_hex: nodeKey(), role: 'CLIENT_ORIGIN', endpoints: [], capability: {} };
+        return enrol(app, { ...body, preauth_key: secret });
+      }
+    };
+    const count = async () =>
+      (await pool.query("SELECT 1 FROM nodes WHERE user_id = 'usr-bp-member' AND NOT is_quarantined")).rowCount;
+    await addDevice('dev-bp-9', 'usr-bp-member', true, 'Lost phone');
+    const before = await count();
+    for (const [way, add] of Object.entries(ways)) {
+      const res = await add();
+      assert.deepStrictEqual([res.status, res.body.code], [409, 'owner_has_blocked_device'], way);
+    }
+    assert.strictEqual(await count(), before);
+    await pool.query("UPDATE nodes SET is_quarantined = FALSE, quarantine_reason = NULL WHERE id = 'dev-bp-9'");
+    for (const [way, add] of Object.entries(ways)) {
+      const { status, text } = await add();
+      assert.ok([200, 201].includes(status), `${way}: ${status} ${text}`);
+    }
+  });
+
+  it('leaves the part of a device in the network to the administrators, also taking it away', async () => {
+    await addDevice('dev-bp-10', 'usr-bp-member', false, null);
+    await pool.query("UPDATE nodes SET role = 'EXIT_BRIDGE' WHERE id = 'dev-bp-10'");
+    const change = (token, role) => request(app).put('/api/nodes/dev-bp-10').set(auth(token)).send({ role });
+    assert.strictEqual((await change(memberToken, 'CLIENT_ORIGIN')).status, 403);
+    assert.strictEqual((await change(memberToken, 'EXIT_BRIDGE')).status, 200, 'the same as before is no change');
+    assert.strictEqual((await change(adminToken, 'CLIENT_ORIGIN')).status, 200);
   });
 
   it('refuses a member with a block that has no recorded reason (an administrator set it)', async () => {

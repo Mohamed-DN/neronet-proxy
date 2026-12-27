@@ -291,6 +291,16 @@ describe('NeroNet Console Backend API Test Suite', { concurrency: 1 }, () => {
     assert.strictEqual(res.status, 200);
     assert.strictEqual(res.body.result.is_quarantined, true);
     assert.strictEqual(res.body.result.status, 'quarantined');
+    // Whoever has a blocked device adds none, and the next tests do.
+    const added = () =>
+      request(app)
+        .post('/api/configs/generate')
+        .set('Authorization', `Bearer ${regularUserToken}`)
+        .send({ name: 'Another phone' });
+    assert.strictEqual((await added()).body.code, 'owner_has_blocked_device');
+    await dbHelper.pool.query('UPDATE nodes SET is_quarantined = FALSE, quarantine_reason = NULL WHERE id = $1', [
+      createdNodeId
+    ]);
   });
 
   // Node telemetry belongs to the node channel under /v4/control. These console

@@ -765,7 +765,8 @@ func extractNames(shortName, fqdn string, searchDomains []string) []string {
 		}
 	}
 
-	if shortName != "" {
+	// A display name is any text. One with a dot would be somebody else's full name, such as that of a thing in a home network.
+	if shortName = strings.Trim(shortName, "."); shortName != "" && !strings.Contains(shortName, ".") {
 		add(shortName)
 		for _, d := range searchDomains {
 			add(shortName + "." + d)

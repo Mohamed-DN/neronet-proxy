@@ -399,7 +399,9 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         organizationId = (ownerRes.rows[0] && ownerRes.rows[0].organization_id) || null;
       }
       organizationId = organizationId || 'org-default';
-      await EnrollmentService.authorizeOwner(client, ownerId, organizationId, { newDevice: existing.length === 0 });
+      const newDevice = existing.length === 0;
+      const owner = await EnrollmentService.authorizeOwner(client, ownerId, organizationId, { newDevice });
+      if (newDevice) await EnrollmentService.mayAddDevice(client, owner);
 
       // The name the administrator gave the key, kept apart from the names already in use.
       // Like the role it is set at first enrolment only: the console renames after that.

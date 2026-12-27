@@ -34,3 +34,18 @@ func TestThingsOfTwoHomesKeepTheirNamesApart(t *testing.T) {
 		}
 	}
 }
+
+func TestADisplayNameWithADotIsNoNameOfTheMesh(t *testing.T) {
+	s := NewServer(Config{SingleAnswer: true})
+	home := []control.LANAccess{{Mapped: "100.112.1.0/24", Names: []control.LANName{{Name: "nas.casa.mesh", Address: "100.112.1.50"}}}}
+	s.UpdateNetmap(control.NetmapSelf{Name: "me", OverlayIPv4: "100.64.0.1", LANAccess: home}, []control.NetmapPeer{
+		{NodeID: "a", Name: "nas.casa.mesh", DNSName: "nas-casa-mesh.mesh", AllowedIPs: []string{"100.64.0.9/32"}},
+		{NodeID: "b", Name: "nas.casa", AllowedIPs: []string{"100.64.0.10/32"}},
+	}, &control.DNSConfig{SearchDomains: []string{"mesh"}})
+	for name, want := range map[string]string{"nas.casa.mesh": "100.112.1.50", "nas-casa-mesh.mesh": "100.64.0.9", "nas-casa-mesh": "100.64.0.9"} {
+		ips, err := s.Lookup(t.Context(), name)
+		if err != nil || len(ips) != 1 || !ips[0].Equal(netip.MustParseAddr(want).AsSlice()) {
+			t.Errorf("%s: %v, %v; want %s", name, ips, err, want)
+		}
+	}
+}

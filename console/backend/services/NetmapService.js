@@ -151,6 +151,11 @@ function parseIPv4(text) {
   return octets;
 }
 
+const OVERLAY_V6 = new net.BlockList();
+OVERLAY_V6.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
+const V4_INSIDE_V6 = new net.BlockList();
+V4_INSIDE_V6.addSubnet('::ffff:0:0', 96, 'ipv6');
+
 /**
  * Reject an address a peer could never dial.
  *
@@ -169,6 +174,8 @@ function classifyAddress(text) {
     if (octets[0] === 127) return { ok: false, reason: 'loopback' };
     if (octets[0] === 169 && octets[1] === 254) return { ok: false, reason: 'link-local' };
     if (octets.every((o) => o === 0)) return { ok: false, reason: 'unspecified' };
+    // An address of the mesh is inside the tunnel: whoever dialled it would dial the tunnel through itself, or somebody else.
+    if (octets[0] === 100 && octets[1] >= 64 && octets[1] < 128) return { ok: false, reason: 'overlay' };
     return { ok: true, family: 4, address: octets.join('.') };
   }
 
@@ -183,6 +190,10 @@ function classifyAddress(text) {
   if (lower === '::') return { ok: false, reason: 'unspecified' };
   // fe80::/10 is fe80: through febf:.
   if (/^fe[89ab][0-9a-f]:/.test(lower)) return { ok: false, reason: 'link-local' };
+
+  if (OVERLAY_V6.check(lower, 'ipv6')) return { ok: false, reason: 'overlay' };
+  // An IPv4 address written as IPv6 would pass by the look at the first (::ffff:7f00:1). No node reports one.
+  if (V4_INSIDE_V6.check(lower, 'ipv6')) return { ok: false, reason: 'malformed' };
 
   return { ok: true, family: 6, address: lower };
 }
@@ -546,12 +557,12 @@ function meshNameOf({ name, dns_name: stored, device_kind: kind, search_domain: 
  */
 async function compileNetmap(nodeId) {
   const selfRows = await query(
-    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.router_port, n.lan_networks, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, CASE WHEN o.old_search_domain_until > NOW() THEN o.old_search_domain END AS old_search_domain, o.slug as org_slug
+    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.daita_mode, n.transports_built, n.node_capabilities, n.router_port, n.lan_networks, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, CASE WHEN o.old_search_domain_until > NOW() THEN o.old_search_domain END AS old_search_domain, o.slug as org_slug
        FROM nodes n
        LEFT JOIN organizations o ON n.organization_id = o.id
       WHERE n.id = $1`,
     [nodeId],
-    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, NULL AS awg_port, NULL AS vless_port, 'mesh' AS device_kind, NULL AS profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
+    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.daita_mode, n.transports_built, n.node_capabilities, NULL AS awg_port, NULL AS vless_port, 'mesh' AS device_kind, NULL AS profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
        FROM nodes n
        LEFT JOIN organizations o ON n.organization_id = o.id
       WHERE n.id = ?`,
@@ -636,7 +647,7 @@ async function compileNetmap(nodeId) {
         // Same organisation only. The compiled policy already limits peers to it; this
         // keeps another tenant's keys and endpoints out of the document even if the
         // policy were ever to name one.
-        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
+        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
                 device_kind, COALESCE(pass_preshared_key, preshared_key) AS preshared_key, pass_ends_at,
                 profile_gateway_endpoint, gateway_node_id, access_method, vless_uuid, role,
@@ -645,7 +656,7 @@ async function compileNetmap(nodeId) {
           WHERE id <> $1 AND is_quarantined = FALSE AND is_healthy = TRUE
             AND COALESCE(organization_id, 'org-default') = $2`,
         [nodeId, self.organization_id || 'org-default'],
-        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
+        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
                 'mesh' AS device_kind, NULL AS preshared_key, NULL AS pass_ends_at, NULL AS profile_gateway_endpoint, NULL AS gateway_node_id, 'wireguard' AS access_method, NULL AS vless_uuid, role,
                 NULL AS user_id, NULL AS person_user_id, NULL AS compartment_id, NULL AS connection_order, 0 AS connection_forced,
@@ -911,10 +922,6 @@ async function compileNetmap(nodeId) {
     if (row.transport && row.transport !== 'wireguard') {
       peerEntry.transport = row.transport;
     }
-    const peerStealth = parseJsonColumn(row.stealth_config, null);
-    if (peerStealth) {
-      peerEntry.stealth = peerStealth;
-    }
     if (row.daita_mode && row.daita_mode !== 'off') {
       peerEntry.daita_mode = row.daita_mode;
     }
@@ -960,10 +967,6 @@ async function compileNetmap(nodeId) {
   };
   if (self.transport && self.transport !== 'wireguard') {
     selfObj.transport = self.transport;
-  }
-  const selfStealth = parseJsonColumn(self.stealth_config, null);
-  if (selfStealth) {
-    selfObj.stealth = selfStealth;
   }
   if (self.daita_mode && self.daita_mode !== 'off') {
     selfObj.daita_mode = self.daita_mode;

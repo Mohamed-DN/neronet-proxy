@@ -14,7 +14,6 @@ const { resolveUserOrg, requireAdministrator, administers } = require('../middle
 const { ownPasswordLimiter } = require('../middleware/rateLimit');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
-const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
 const { parseDeviceName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
@@ -547,22 +546,12 @@ router.post('/profile', async (req, res, next) => {
       return res.status(400).json({ error: 'only_me must be a boolean' });
     }
 
-    // A member whose device an administrator blocked cannot add another: it would undo the
-    // block. A block the risk engine set by itself does not count (the score can recover).
-    if (!isAdministrator(req.user)) {
-      const blocked = await getPgPool().query(
-        `SELECT 1 FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-            AND is_quarantined AND pass_ends_at IS NULL
-            AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
-        [req.user.id, orgOf(req), NOT_A_JUDGEMENT]
-      );
-      if (blocked.rows.length > 0) {
-        return res.status(409).json({
-          error: 'owner_has_blocked_device',
-          code: 'owner_has_blocked_device',
-          message: 'You have a blocked device; an administrator must unblock it before you add another.'
-        });
-      }
+    if (await EnrollmentService.hasBlockedDevice(getPgPool(), { ...req.user, organization_id: orgOf(req) })) {
+      return res.status(409).json({
+        error: 'owner_has_blocked_device',
+        code: 'owner_has_blocked_device',
+        message: EnrollmentService.BLOCKED_DEVICE
+      });
     }
 
     // The default gateway, unless an administrator chose another of the organisation's, or the access is made again for
@@ -672,6 +661,7 @@ router.post('/profile', async (req, res, next) => {
         req.sessionAuthority.organizationIdAtIssue
       );
       organizationId = actor.organization_id;
+      await EnrollmentService.mayAddDevice(client, actor);
       const device = await ProfileDevices.insert(client, {
         organizationId,
         makerId: actor.id,

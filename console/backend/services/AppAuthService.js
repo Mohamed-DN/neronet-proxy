@@ -30,8 +30,7 @@ const ExitService = require('./ExitService');
 const AclEngine = require('./AclEngine');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { logAuditEvent } = require('../utils/audit');
-const { isAdministrator } = require('../utils/quarantine');
-const { NOT_A_JUDGEMENT, ADMISSION_WAIT_REASONS } = require('../utils/quarantine');
+const { ADMISSION_WAIT_REASONS, isAdministrator } = require('../utils/quarantine');
 const logger = require('../utils/logger');
 
 const PLATFORMS = ['windows', 'macos', 'linux', 'android', 'ios'];
@@ -257,20 +256,8 @@ async function standing(client, userId, organizationId, authEpoch) {
     };
   }
   // The same rule as adding a device: an administrator's block is not undone by a new one.
-  if (!isAdministrator({ role: actor.role, org_role: actor.org_role })) {
-    const blocked = await client.query(
-      `SELECT 1 FROM nodes WHERE user_id = $1 AND organization_id = $2
-         AND is_quarantined AND pass_ends_at IS NULL
-         AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
-      [u.id, organizationId, NOT_A_JUDGEMENT]
-    );
-    if (blocked.rows.length > 0)
-      return {
-        ok: false,
-        reason: 'owner_has_blocked_device',
-        message: 'You have a blocked device; an administrator must unblock it first'
-      };
-  }
+  if (await EnrollmentService.hasBlockedDevice(client, actor))
+    return { ok: false, reason: 'owner_has_blocked_device', message: EnrollmentService.BLOCKED_DEVICE };
   return { ok: true, user: u, actor };
 }
 
