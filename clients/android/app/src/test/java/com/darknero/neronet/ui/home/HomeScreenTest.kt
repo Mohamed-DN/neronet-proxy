@@ -162,10 +162,10 @@ class HomeScreenTest {
         var chosen: AddMethod? = null
         setHome(state(TunnelPhase.Disconnected, hasProfiles = false, summary = null), onAdd = { chosen = it })
 
-        rule.onNodeWithText("Scan the QR code").assertHasClickAction()
-        rule.onNodeWithText("Import a file").assertHasClickAction()
-        rule.onNodeWithText("Paste the text").assertHasClickAction()
-        rule.onNodeWithText("Scan the QR code").performClick()
+        rule.onNodeWithText("Scan QR code").assertHasClickAction()
+        rule.onNodeWithText("Import file").assertHasClickAction()
+        rule.onNodeWithText("Paste text").assertHasClickAction()
+        rule.onNodeWithText("Scan QR code").performClick()
         assertEquals(AddMethod.QR, chosen)
     }
 
@@ -173,10 +173,10 @@ class HomeScreenTest {
     fun detailsToggleExpands() {
         setHome(state(connectedTwelveMinutes))
 
-        rule.onAllNodesWithText("Reachable network").assertCountEquals(0)
+        rule.onAllNodesWithText("Reachable networks").assertCountEquals(0)
         rule.onNodeWithText("Show details").performClick()
         rule.onNodeWithText("Hide details").assertExists()
-        rule.onNodeWithText("Reachable network").assertExists()
+        rule.onNodeWithText("Reachable networks").assertExists()
     }
 
     @Test

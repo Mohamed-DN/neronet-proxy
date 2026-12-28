@@ -98,7 +98,7 @@ func TestNobodyFromOutsideGetsAnythingWithoutALink(t *testing.T) {
 			if a.StatusCode != 403 && a.StatusCode != 404 || strings.Contains(body, "marker") || strings.Contains(body, photos) || strings.Contains(body, "s1") {
 				t.Errorf("%s: %d %q", path, a.StatusCode, body)
 			}
-			if !strings.Contains(body, "has ended or is missing") || a.Header.Get("Cache-Control") != "no-store" || a.Header.Get("X-Robots-Tag") == "" {
+			if !strings.Contains(body, "Link expired or incomplete") || a.Header.Get("Cache-Control") != "no-store" || a.Header.Get("X-Robots-Tag") == "" {
 				t.Errorf("%s: %v %q", path, a.Header, body)
 			}
 		}
@@ -144,7 +144,7 @@ func TestALinkOpensItsPage(t *testing.T) {
 		c := l.outsider("s1", http2)
 
 		a, body := ask(t, c, "GET", "https://"+photos+linkPath, map[string]string{"Accept-Language": "it-IT,it;q=0.9"})
-		if a.StatusCode != 200 || !strings.Contains(body, linkScript) || !strings.Contains(body, linkStyle) || !strings.Contains(body, "Sto aprendo") ||
+		if a.StatusCode != 200 || !strings.Contains(body, linkScript) || !strings.Contains(body, linkStyle) || !strings.Contains(body, "Apertura in corso") ||
 			strings.Contains(body, photos) || strings.Contains(body, "http") {
 			t.Errorf("the page of the door: %d %q", a.StatusCode, body)
 		}

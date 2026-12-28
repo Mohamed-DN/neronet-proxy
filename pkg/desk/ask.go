@@ -75,18 +75,16 @@ func (d Dialogs) Ask(ctx context.Context, name, device string, forever bool) (An
 }
 
 func (d Dialogs) ask(ctx context.Context, name, device string, forever bool) (Answer, error) {
-	watch := d.Say("Watch only", "Solo guardare")
-	text := d.Say("%s wants to see and use this computer.\nDevice: %s\n\nWithout an answer, nobody comes in. A yes in the first 3 seconds does not count.",
-		"%s vuole vedere e usare questo computer.\nDispositivo: %s\n\nSenza risposta non entra nessuno. Un sì nei primi 3 secondi non vale.")
+	watch := d.Say("View only", "Solo visualizzazione")
+	text := d.Say("%s is asking to view and control this computer.\nDevice: %s\n\nIf you don't answer, the request is rejected. You can't allow it in the first 3 seconds.", "%s chiede di visualizzare e controllare questo computer.\nDispositivo: %s\n\nSenza risposta la richiesta viene rifiutata. Nei primi 3 secondi non è possibile consentire.")
 	text = fmt.Sprintf(text, name, device)
 	if forever {
-		text += "\n\n" + d.Say("They count as an owner of this computer. If you allow it, this device comes in WITHOUT ASKING from now on. Allow it only if you know that the device is theirs.",
-			"È tra i proprietari di questo computer. Se consenti, da ora questo dispositivo entra SENZA CHIEDERE. Consenti solo se sai che il dispositivo è suo.")
+		text += "\n\n" + d.Say("This user is an owner of this computer. If you allow it, this device connects WITHOUT ASKING from now on. Allow it only if you recognize the device.", "È tra i proprietari di questo computer. Se consenti, da ora questo dispositivo accede SENZA CHIEDERE. Consenti solo se riconosci il dispositivo.")
 	}
 	// --default-cancel: Enter, pressed by somebody who was typing when the window came up, must not mean yes.
 	out, err := dialog(ctx, "", "--question", "--no-markup", "--default-cancel", "--modal",
 		"--title=NeroNet", "--width=420", "--text="+text,
-		"--ok-label="+d.Say("Allow", "Consenti"), "--cancel-label="+d.Say("Refuse", "Rifiuta"),
+		"--ok-label="+d.Say("Allow", "Consenti"), "--cancel-label="+d.Say("Reject", "Rifiuta"),
 		"--extra-button="+watch)
 	var exit *exec.ExitError
 	switch {
@@ -105,17 +103,17 @@ func (d Dialogs) ask(ctx context.Context, name, device string, forever bool) (An
 }
 
 func (d Dialogs) Show(ctx context.Context, name string, control bool) error {
-	text := d.Say("%s is looking at this screen.", "%s sta guardando questo schermo.")
+	text := d.Say("%s is viewing this screen.", "%s sta visualizzando questo schermo.")
 	if control {
-		text = d.Say("%s is using this computer.", "%s sta usando questo computer.")
+		text = d.Say("%s is controlling this computer.", "%s sta controllando questo computer.")
 	}
 	// The window comes up with the keyboard's focus, and the first space or Enter that the visitor types goes to it. So
 	// the focus is on a text, and the button works only after a click on the box. Escape closes it: it comes back.
 	for {
 		shown := time.Now()
 		_, err := dialog(ctx, fmt.Sprintf(text, name), "--text-info", "--title=NeroNet", "--width=360", "--height=200",
-			"--checkbox="+d.Say("End the visit", "Chiudi la visita"), "--ok-label="+d.Say("End now", "Chiudi ora"),
-			"--cancel-label="+d.Say("Keep it open", "Lascia aperta"))
+			"--checkbox="+d.Say("End session", "Termina sessione"), "--ok-label="+d.Say("End now", "Termina ora"),
+			"--cancel-label="+d.Say("Keep open", "Continua"))
 		var exit *exec.ExitError
 		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1 && time.Since(shown) > 300*time.Millisecond {
 			continue
@@ -127,33 +125,30 @@ func (d Dialogs) Show(ctx context.Context, name string, control bool) error {
 func (d Dialogs) Tell(name string) {
 	go func() {
 		_, _ = dialog(context.Background(), "", "--notification", "--text="+
-			fmt.Sprintf(d.Say("%s is using this computer through NeroNet.", "%s sta usando questo computer con NeroNet."), name))
+			fmt.Sprintf(d.Say("%s is controlling this computer through NeroNet.", "%s sta controllando questo computer con NeroNet."), name))
 	}()
 }
 
 // Sharing shows who may come to this screen, and returns when the person closes the window. An error means that it could
 // not be shown.
 func (d Dialogs) Sharing(ctx context.Context, s State) error {
-	text := d.Say("This screen can be seen through NeroNet.", "Questo schermo si può vedere con NeroNet.")
+	text := d.Say("Screen sharing is on.", "La condivisione dello schermo è attiva.")
 	if !s.Connected {
-		text = d.Say("NeroNet is not connected on this computer. Until it is, nobody can come in.",
-			"NeroNet non è connesso su questo computer. Finché non lo è, non può entrare nessuno.")
+		text = d.Say("NeroNet is not connected on this computer. Until it is, no user can connect.", "NeroNet non è connesso su questo computer. Finché non lo è, nessun utente può accedere.")
 	} else if !s.Open {
-		text = d.Say("Nobody can see this screen: its address could not be opened. Perhaps another program, or another account of this computer, is sharing a screen already.",
-			"Nessuno può vedere questo schermo: non è stato possibile aprire il suo indirizzo. Forse un altro programma, o un altro utente di questo computer, sta già condividendo uno schermo.")
+		text = d.Say("Screen sharing unavailable: the address couldn't be opened. Another program or another account on this computer may already be sharing a screen.", "Condivisione dello schermo non disponibile: impossibile aprire l'indirizzo. Un altro programma o un altro account di questo computer potrebbe già condividere uno schermo.")
 	} else if len(s.Ask)+len(s.Free) == 0 {
-		text = d.Say("Nobody may ask for this screen yet.\n\nOn NeroNet's site, open Services, add this computer as a remote desktop and choose who.",
-			"Per ora nessuno può chiedere di vedere questo schermo.\n\nSul sito di NeroNet apri Servizi, aggiungi questo computer come desktop remoto e scegli chi.")
+		text = d.Say("No user can request access to this screen.\n\nIn the NeroNet console, open Services, add this computer as a remote desktop and choose the users.", "Nessun utente può richiedere l'accesso a questo schermo.\n\nNella console di NeroNet apri Servizi, aggiungi questo computer come desktop remoto e scegli gli utenti.")
 	}
 	if len(s.Ask) > 0 {
-		text += "\n\n" + fmt.Sprintf(d.Say("Can ask, and come in after a yes here: %s", "Possono chiedere, ed entrano dopo un sì qui: %s"), d.list(s.Ask))
+		text += "\n\n" + fmt.Sprintf(d.Say("Access with approval: %s", "Accesso con approvazione: %s"), d.list(s.Ask))
 	}
 	if len(s.Free) > 0 {
-		text += "\n\n" + fmt.Sprintf(d.Say("Come in without asking, after a first yes for each device: %s", "Entrano senza chiedere, dopo un primo sì per ogni dispositivo: %s"), d.list(s.Free))
+		text += "\n\n" + fmt.Sprintf(d.Say("Access without approval, after the first one for each device: %s", "Accesso senza approvazione, dopo la prima per ogni dispositivo: %s"), d.list(s.Free))
 	}
 	_, err := dialog(ctx, "", "--info", "--no-markup", "--width=420",
-		"--title="+d.Say("NeroNet - this screen", "NeroNet - questo schermo"), "--text="+text,
-		"--ok-label="+d.Say("Stop sharing", "Smetti di condividere"))
+		"--title="+d.Say("NeroNet - Screen sharing", "NeroNet - Condivisione schermo"), "--text="+text,
+		"--ok-label="+d.Say("Stop sharing", "Interrompi condivisione"))
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 && !strings.Contains(string(exit.Stderr), "display") {
 		return nil // Escape, or the cross of the window

@@ -510,14 +510,14 @@ func (c *Core) RefreshNow(ctx context.Context) error {
 			}
 			switch ce.Code {
 			case "app_revoked":
-				if ferr := c.forget("This device was removed from your account. Install the app again to sign in."); ferr != nil {
+				if ferr := c.forget("This device was removed from your account. Sign in again to add it."); ferr != nil {
 					return ferr
 				}
 				if rerr := c.rotateKeys(); rerr != nil {
 					return rerr
 				}
 			case "app_suspended":
-				if ferr := c.forget("Your approval ended. Sign in again to continue."); ferr != nil {
+				if ferr := c.forget("Your approval has expired. Sign in again to continue."); ferr != nil {
 					return ferr
 				}
 			}
@@ -610,13 +610,13 @@ func (c *Core) Connect(ctx context.Context) error {
 		}
 	}
 	if errors.Is(err, ErrRevoked) {
-		_ = c.forget("This device was removed from your account. Install the app again to sign in.")
+		_ = c.forget("This device was removed from your account. Sign in again to add it.")
 		_ = c.rotateKeys()
 		return ErrRevoked
 	}
 	if errors.Is(err, ErrSuspended) {
 		// Recoverable: the keys stay, the person is asked to approve this installation again.
-		_ = c.forget("Your approval ended. Sign in again to continue.")
+		_ = c.forget("Your approval has expired. Sign in again to continue.")
 		return ErrSuspended
 	}
 	if err != nil {

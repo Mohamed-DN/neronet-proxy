@@ -172,7 +172,7 @@ console. Use it on a server at your home: whoever administers it can read what p
    sudo systemctl restart neronet-gateway-node
    ```
 
-3. In the console, **Access > Services**, "Pages over https": choose this server. NeroNet can get the certificate there too.
+3. In the console, **Access > Services**, "HTTPS pages": choose this server. NeroNet can get the certificate there too.
    With a certificate of your own, put `fullchain.pem` and `privkey.pem` in `/var/lib/neronet-gateway-door`
    (`neronet-door`, mode 0600) and restart the door.
 

@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
 class NetworkMapTest {
     @get:Rule val rule = createComposeRule()
 
-    private val picture = "Network map: this device, the gateway gw.darknero.com and your organisation's network 100.64.0.0/10."
+    private val picture = "Network map: this device, the gateway gw.darknero.com and your organization's network 100.64.0.0/10."
 
     private fun setMap(
         state: MapState = MapState.PROTECTED,
@@ -58,7 +58,7 @@ class NetworkMapTest {
                         onToggle = onToggle,
                         deviceLabel = "This device",
                         gatewayLabel = "gw.example",
-                        networkLabel = "Your organisation",
+                        networkLabel = "Your organization",
                         networkCaption = "100.64.0.0/10",
                         overflowLabel = null,
                         reducedMotion = true,
@@ -144,7 +144,7 @@ class NetworkMapTest {
                             onToggle = {},
                             deviceLabel = "This device",
                             gatewayLabel = "gw.example",
-                            networkLabel = "Your organisation",
+                            networkLabel = "Your organization",
                             networkCaption = "100.64.0.0/10",
                             overflowLabel = null,
                             reducedMotion = true,
@@ -185,7 +185,7 @@ class NetworkMapTest {
                         onToggle = {},
                         deviceLabel = "This device",
                         gatewayLabel = "gw.example",
-                        networkLabel = "Your organisation",
+                        networkLabel = "Your organization",
                         networkCaption = "100.64.0.0/10",
                         overflowLabel = "+4",
                         reducedMotion = true,

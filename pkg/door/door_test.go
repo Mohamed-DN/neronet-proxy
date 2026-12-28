@@ -414,7 +414,7 @@ func TestAnHTTPSProgramIsKnownByItsKey(t *testing.T) {
 		Keys: []string{strings.Repeat("0", 64)}}}
 	l.serveAll(s)
 	a, body := ask(t, l.browser("s1", true), "GET", "https://"+photos+"/", map[string]string{"Accept-Language": "it-IT,it;q=0.9"})
-	if a.StatusCode != http.StatusBadGateway || reached || !strings.Contains(body, "chiusa per sicurezza") || strings.Contains(body, "127.0.0.1") {
+	if a.StatusCode != http.StatusBadGateway || reached || !strings.Contains(body, "bloccata per sicurezza") || strings.Contains(body, "127.0.0.1") {
 		t.Errorf("another key: %d %v %s", a.StatusCode, reached, body)
 	}
 	if got := <-changed; got != "s1" {
@@ -483,7 +483,7 @@ func TestAProgramThatIsOffIsExplained(t *testing.T) {
 	_ = free.Close()
 	l.serveAll(s)
 	a, body := ask(t, l.browser("s1", true), "GET", "https://"+photos+"/", nil)
-	if a.StatusCode != http.StatusBadGateway || !strings.Contains(body, "does not answer") || strings.Contains(body, "127.0.0.1") {
+	if a.StatusCode != http.StatusBadGateway || !strings.Contains(body, "Application unavailable") || strings.Contains(body, "127.0.0.1") {
 		t.Errorf("%d %s", a.StatusCode, body)
 	}
 }

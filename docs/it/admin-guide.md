@@ -42,15 +42,15 @@ Riapri il programma per:
 
 - **salvare un backup** su un altro disco. Il server fa backup anche da solo, ma soltanto sul proprio disco;
 - **aggiornare**: fa un backup, poi porta il server alla versione del programma, su una copia dei dati. Che cosa succede
-  intanto è scritto [più sotto](#che-cosa-succede-durante-un-aggiornamento). "Cerca una nuova versione" scarica e controlla
+  intanto è scritto [più sotto](#che-cosa-succede-durante-un-aggiornamento). "Verifica aggiornamenti" scarica e controlla
   un programma più recente quando lo chiedi, mai da solo;
-- **spostare il server**: sul nuovo computer spunta "Ho il backup di un altro server" e dagli il backup e il foglio di
+- **spostare il server**: sul nuovo computer spunta "Ripristina da un backup" e dagli il backup e il foglio di
   recupero. Prima spegni il vecchio server. Con lo stesso nome i telefoni tengono il loro profilo. Usa un programma
   almeno recente quanto quello del vecchio server: uno più vecchio non se ne accorge e userebbe dati che non conosce.
 
 Ci sono altri due pulsanti, spenti finché non li premi ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md), in inglese):
 
-- **Uscire su Internet da questo computer.** Poi, quando aggiungi un dispositivo, spunta «Tutto il traffico dalla rete».
+- **Nodo di uscita** fa uscire i dispositivi su Internet da questo computer. Poi, quando aggiungi un dispositivo, spunta «Tutto il traffico dalla rete».
   Chi lo fa compare su Internet con l'indirizzo della tua linea. Se lo spegni, quei dispositivi restano
   senza Internet finché non li aggiungi di nuovo.
 - **Protocolli di connessione** apre altri due ingressi, per uffici, alberghi e Paesi che fermano le VPN. Uno passa dalla
@@ -58,7 +58,7 @@ Ci sono altri due pulsanti, spenti finché non li premi ([ADR 0077](../adr/0077-
   dice quando qualcuno è entrato l'ultima volta da ognuno: è l'unica prova che funziona, quindi provalo da una rete così
   o da un telefono con i dati mobili. Un server solo per la casa non ha questo pulsante.
 
-**Un server che hai avviato a mano** dal repository compare quando si apre la guida: con "Gestiscilo da qui"
+**Un server che hai avviato a mano** dal repository compare quando si apre la guida: con "Gestisci con questo programma"
 aggiornamenti, backup, rete di casa e pagine https diventano pulsanti
 ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md), in inglese). Apri il programma con l'utente che ha
 avviato il server. La guida lavora su una copia: se qualcosa va storto, o se va via la corrente a metà, riparte il
@@ -86,14 +86,14 @@ al massimo 45.
 - I dispositivi collegati restano collegati. Quelli che passano da un ripetitore perdono il collegamento circa un minuto
   dopo il sito, e lo riprendono con lui.
 - Non si può togliere l'accesso a nessuno, e un accesso che scade in quel momento dura finché il sito non torna. Se ti
-  hanno appena rubato un dispositivo, premi **Chiudi subito tutti gli accessi** nella guida: da questo server non
-  entra più nessuno, nemmeno tu, finché non premi «Fai rientrare i dispositivi». Prima di farlo togli nel sito il
+  hanno appena rubato un dispositivo, premi **Blocca tutti gli accessi** nella guida: da questo server non
+  entra più nessuno, nemmeno tu, finché non premi «Riattiva accessi». Prima di farlo togli nel sito il
   dispositivo rubato. I dispositivi che si raggiungono già direttamente non vengono staccati.
 - Se apri il programma una seconda volta, ti riporta alla pagina già aperta.
 - Se la nuova versione si ferma dopo essersi aperta, la vecchia non torna da sola: qualcuno può aver già usato la nuova.
-  La guida mostra allora il pulsante **Torna alla versione di prima**. Dopo mancherà quello che è stato fatto nel
+  La guida mostra allora il pulsante **Ripristina versione precedente**. Dopo mancherà quello che è stato fatto nel
   frattempo. Resta sul computer per sette giorni. Le persone e i dispositivi tolti nel frattempo, e le password cambiate,
-  tornano come prima: se ce ne sono, premi prima **Chiudi subito tutti gli accessi**, toglili di nuovo nel sito e solo
+  tornano come prima: se ce ne sono, premi prima **Blocca tutti gli accessi**, toglili di nuovo nel sito e solo
   allora fai rientrare i dispositivi. La cancellazione di un account, o un interruttore di sicurezza a tempo, annullati nel
   frattempo tornano attivi e aspettano una settimana: annullali di nuovo. Qualche
   app può chiedere di accedere di nuovo.

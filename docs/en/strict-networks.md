@@ -64,7 +64,7 @@ WireGuard retrying the old endpoint once. It never reached the network.
 
 ## Set-up on a server that `neronet-server` looks after
 
-Press "Networks that block VPNs" in its guide. The console's own nginx passes the secret path to the tunnel
+Press "Protocols for restricted networks" in its guide. The console's own nginx passes the secret path to the tunnel
 (`NERONET_WSS_ROUTE=on` for the `frontend` service), so there is no port and no proxy to set up. The guide also opens
 AmneziaWG on UDP 51821.
 

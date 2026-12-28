@@ -35,22 +35,22 @@ It comes with every release, for Windows, macOS and Linux. Until the first relea
 1. Install [Docker](https://docs.docker.com/get-started/get-docker/) and open it once.
 2. Open `neronet-server`. A guide opens in the browser.
 3. Say where the network is used from. **From anywhere** needs a name that leads to your line, and TCP 80, TCP 443
-   and UDP 51820 forwarded to the computer. **Only at home** opens nothing to the Internet.
+   and UDP 51820 forwarded to the computer. **At home only** opens nothing to the Internet.
 4. Choose user name and password. When the guide says that the server is ready, save the recovery sheet.
 
 Open the program again to:
 
 - **save a backup** on another disk. The server also makes backups by itself, on its own disk only;
 - **update**: it makes a backup, then brings the server to the version of the program, on a copy of the data. What this
-  means while it runs is [below](#what-happens-during-an-update). "Look for a new version" downloads and checks a newer
+  means while it runs is [below](#what-happens-during-an-update). "Check for updates" downloads and checks a newer
   program when you ask, never by itself;
-- **move the server**: on the new computer tick "I have a backup of another server" and give it the backup and the
+- **move the server**: on the new computer tick "Restore from a backup" and give it the backup and the
   recovery sheet. Switch the old server off first. With the same name, phones keep their profiles. Use a program at
   least as new as the old server's: an older one does not notice that it is, and would run on data it does not know.
 
 Two more buttons, both off until you press them ([ADR 0077](../adr/0077-ways-in-and-out-as-buttons.md)):
 
-- **Go out to the Internet through this computer.** Then tick "All traffic through the network" when you add a
+- **Exit node** lets devices go out to the Internet through this computer. Then tick "All traffic through the network" when you add a
   device. Everybody who does it appears on the Internet with the address of your line. Switched off, those devices have
   no Internet until they are added again.
 - **Connection protocols** opens two more ways in, for offices, hotels and countries that stop VPNs. One goes over
@@ -58,7 +58,7 @@ Two more buttons, both off until you press them ([ADR 0077](../adr/0077-ways-in-
   shows when somebody last came in through each: that is the only proof that it works, so try it from such a network, or
   from a phone on mobile data. A server that is only for the home does not have this button.
 
-**A server that you started by hand** from the repository shows up when the guide opens: "Look after it from here" and it
+**A server that you started by hand** from the repository shows up when the guide opens: "Manage with this program" and it
 has updates, backups, the home network and https pages as buttons ([ADR 0076](../adr/0076-taking-over-a-server-started-by-hand.md)).
 Open the program with the account that started the server. The guide works on a copy: if something fails, or the power
 goes in the middle, the old server starts again as it was. Afterwards the old one stays on the computer, switched off.
@@ -84,14 +84,14 @@ over. If something is wrong, or the power goes, the old version starts again as 
 - Devices that are connected stay connected. Those that go through a relay lose the connection about a minute after the
   site is gone, and get it back with it.
 - Nobody can be removed, and an access that ends in that time goes on until the site is back. If a device was stolen just
-  now, press **Close all access now** in the guide: nobody gets in through this server any more, you included, until you
-  press "Let the devices in again". Remove the stolen device on the site before you do. Devices that already reach each
+  now, press **Block all access** in the guide: nobody gets in through this server any more, you included, until you
+  press "Restore access". Remove the stolen device on the site before you do. Devices that already reach each
   other directly are not cut off by this.
 - Opening the program a second time leads to the page that is open already.
 - If the new version stops after it has opened, the old one does not come back by itself: people may have used the new one.
-  The guide then has the button **Go back to the version of before**. What was done since is missing afterwards. It stays on
+  The guide then has the button **Restore previous version**. What was done since is missing afterwards. It stays on
   the computer for seven days. People and devices that you removed since, and passwords that were changed, are as before:
-  if there are any, press **Close all access now** first, remove them once more on the site, and then let the devices in.
+  if there are any, press **Block all access** first, remove them once more on the site, and then let the devices in.
   The deletion of an account or a dead man's switch that was called off since is on again and waits a week: call it off again.
   Some apps may ask to sign in again.
 - The data of the old version is deleted when the new one has made its first backup. Without a backup it is emptied after
@@ -205,7 +205,7 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
    change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
    do not know, and sign. The signed list goes back to the console by itself.
 3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
-   "Only devices that you signed". It accepts the file only when the list is there, signed with that key, and has every
+   "Device signing". It accepts the file only when the list is there, signed with that key, and has every
    device as it is now. On a server with containers that you start yourself, add
    [docker-compose.gateway-signed.yml](../../docker-compose.gateway-signed.yml). On any other node copy the file and set
    `SOVEREIGN_MEMBERSHIP_KEYS=/path/owner-public.json`, first with `SOVEREIGN_MEMBERSHIP_MODE=warn`. When the log shows no
@@ -729,7 +729,7 @@ To close at once, stop `neronet-gateway-entrance` on the rented server.
 
 They cannot run NeroNet, but a device beside them can open them, one at a time.
 
-1. Open the guide of your NeroNet server and press **Switch on** under "Printers and cameras
+1. Open the guide of your NeroNet server and press **Turn on** under "Printers and cameras
    at home". It is off until you do. On any other node, set `SOVEREIGN_LAN_NETWORKS`, for
    example to `192.168.1.0/24`.
 2. In the router, give the printer or the camera a fixed address.
@@ -784,7 +784,7 @@ open it wakes it by opening it. It is off until you tick the box.
 For each device you choose: only the device, or everything in the network it is in as well.
 Five homes with the same addresses can be open at once.
 
-1. Let the device agree. For your NeroNet server, press **Switch on** under "The whole network
+1. Let the device agree. For your NeroNet server, press **Turn on** under "The whole network
    at home" in its guide. For another Linux server, tick the box when you add it under
    **Devices**. For one that is there already, start it again with `SOVEREIGN_LAN_NETWORKS=auto`
    and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.

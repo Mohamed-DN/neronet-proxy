@@ -40,8 +40,8 @@ class MainActivityTest {
 
     @Test
     fun emptyInstallShowsOnboarding() {
-        rule.onNodeWithText("Add this device").assertExists()
-        rule.onNodeWithText("Scan the QR code").assertExists()
+        rule.onNodeWithText("Add device").assertExists()
+        rule.onNodeWithText("Scan QR code").assertExists()
     }
 
     @Test
@@ -51,7 +51,7 @@ class MainActivityTest {
 
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
-        rule.onNodeWithText("Add this device").assertExists()
+        rule.onNodeWithText("Add device").assertExists()
     }
 
     @Test

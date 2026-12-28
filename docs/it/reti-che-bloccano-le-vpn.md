@@ -7,7 +7,7 @@ stessi pacchetti WireGuard dentro una WebSocket sulla porta TCP 443, quella dei 
 Guida completa, con quello che i test hanno misurato: [strict-networks.md](../en/strict-networks.md)
 (in inglese).
 
-Se del server si occupa `neronet-server`, premi «Reti che bloccano le VPN» nella sua guida: il resto di questa pagina
+Se del server si occupa `neronet-server`, premi «Protocolli per reti con restrizioni» nella sua guida: il resto di questa pagina
 fino a «Sul computer» non ti serve.
 
 ## Sul server NeroNet

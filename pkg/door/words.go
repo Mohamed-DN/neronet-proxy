@@ -12,44 +12,44 @@ type words struct{ en, it [2]string }
 
 var (
 	saysSilent = words{
-		en: [2]string{"This page does not answer", "The program that has it is off, or still starting. Try again in a minute; if it stays like this, tell whoever runs the network."},
-		it: [2]string{"Questa pagina non risponde", "Il programma che la contiene è spento o si sta ancora avviando. Riprova tra un minuto; se resta così, avvisa chi gestisce la rete."},
+		en: [2]string{"Application unavailable", "The application is off or still starting. Try again in a minute. If the problem continues, contact your administrator."},
+		it: [2]string{"Applicazione non raggiungibile", "L'applicazione è spenta o si sta avviando. Riprova tra un minuto. Se il problema continua, contatta l'amministratore."},
 	}
 	saysKey = words{
-		en: [2]string{"This page is closed for safety", "The program behind it shows a key that nobody has accepted yet. An administrator of the network has to look at it in NeroNet and accept it."},
-		it: [2]string{"Questa pagina è chiusa per sicurezza", "Il programma dietro mostra una chiave che nessuno ha ancora accettato. Un amministratore della rete deve guardarla in NeroNet e accettarla."},
+		en: [2]string{"Application blocked for security", "The application's certificate hasn't been accepted yet. An administrator must verify it in NeroNet."},
+		it: [2]string{"Applicazione bloccata per sicurezza", "Il certificato dell'applicazione non è ancora stato accettato. Un amministratore deve verificarlo in NeroNet."},
 	}
 	saysNeighbour = words{
-		en: [2]string{"Another page tried to change something here", "NeroNet stopped it. If you wanted this, open the page by its own name and do it there."},
-		it: [2]string{"Un'altra pagina ha provato a cambiare qualcosa qui", "NeroNet l'ha fermata. Se lo volevi tu, apri la pagina con il suo nome e fallo da lì."},
+		en: [2]string{"Request blocked", "Another site tried to change something here. If you meant to do this, open the application directly and do it there."},
+		it: [2]string{"Richiesta bloccata", "Un altro sito ha tentato di modificare dati qui. Se l'operazione era voluta, apri direttamente l'applicazione e ripetila."},
 	}
 	saysElsewhere = words{
-		en: [2]string{"This connection is for another page", "Open the page again."},
-		it: [2]string{"Questo collegamento è per un'altra pagina", "Apri di nuovo la pagina."},
+		en: [2]string{"Connection not valid for this application", "Reload the page."},
+		it: [2]string{"Connessione non valida per questa applicazione", "Ricarica la pagina."},
 	}
 	saysUnusable = words{
-		en: [2]string{"The door does not know this kind of request", "Open the page in a browser."},
-		it: [2]string{"La porta non conosce questo tipo di richiesta", "Apri la pagina in un browser."},
+		en: [2]string{"Request type not supported", "Open the page in a browser."},
+		it: [2]string{"Tipo di richiesta non supportato", "Apri la pagina in un browser."},
 	}
 	saysOpening = words{
-		en: [2]string{"Opening", "One moment."},
-		it: [2]string{"Sto aprendo", "Un momento."},
+		en: [2]string{"Opening", "Please wait…"},
+		it: [2]string{"Apertura in corso", "Attendi…"},
 	}
 	saysNoLink = words{
-		en: [2]string{"This link has ended or is missing", "Open the whole link you were sent. If it does not open any more, ask whoever sent it for a new one."},
-		it: [2]string{"Questo link è scaduto o manca", "Apri per intero il link che hai ricevuto. Se non si apre più, chiedine uno nuovo a chi te l'ha mandato."},
+		en: [2]string{"Link expired or incomplete", "Open the full link you received. If it has expired, ask the sender for a new one."},
+		it: [2]string{"Link scaduto o incompleto", "Apri il link completo che hai ricevuto. Se è scaduto, chiedine uno nuovo a chi te l'ha inviato."},
 	}
 	saysFull = words{
-		en: [2]string{"This link is already in use on other browsers", "A link opens on three browsers. Use one of those, or ask whoever sent it for a new one."},
-		it: [2]string{"Questo link è già in uso su altri browser", "Un link si apre su tre browser. Usa uno di quelli, o chiedine uno nuovo a chi te l'ha mandato."},
+		en: [2]string{"Browser limit reached", "A link can be used on three browsers. Use one of them, or ask the sender for a new link."},
+		it: [2]string{"Limite di browser raggiunto", "Un link può essere usato su tre browser. Usa uno di quelli, o chiedi un nuovo link a chi te l'ha inviato."},
 	}
 	saysAgain = words{
-		en: [2]string{"That did not work", "Open the link again in a minute."},
-		it: [2]string{"Non ha funzionato", "Apri di nuovo il link tra un minuto."},
+		en: [2]string{"Couldn't open the link", "Try again in a minute."},
+		it: [2]string{"Impossibile aprire il link", "Riprova tra un minuto."},
 	}
 	saysScript = words{
-		en: [2]string{"", "This page needs JavaScript. Turn it on and open the link again."},
-		it: [2]string{"", "Questa pagina ha bisogno di JavaScript. Attivalo e apri di nuovo il link."},
+		en: [2]string{"", "This page requires JavaScript. Turn it on and open the link again."},
+		it: [2]string{"", "JavaScript è necessario per questa pagina. Attivalo e apri di nuovo il link."},
 	}
 )
 
