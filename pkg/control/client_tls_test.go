@@ -9,12 +9,16 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/sovereign/proxy/v4/pkg/standin"
 )
 
 // A control plane on TLS answering the challenge endpoint, with a self-signed
@@ -186,5 +190,102 @@ func TestRequireHybridTLSKeepsTheSystemRoots(t *testing.T) {
 	}
 	if err := challenge(c); err == nil {
 		t.Fatal("a certificate no system CA signed was accepted")
+	}
+}
+
+// The stand-in is on another computer with a certificate for the whole world, and what it says counts by its signatures. So
+// its client accepts the system's CAs too, and only its client.
+func TestOnlyTheStandInMayHaveAPublicCertificate(t *testing.T) {
+	home, homeCA := tlsControlPlane(t)
+	public, publicCA := tlsControlPlane(t)
+	stranger, _ := tlsControlPlane(t)
+	system := func() (*x509.CertPool, error) {
+		pool := x509.NewCertPool()
+		pool.AppendCertsFromPEM(publicCA)
+		return pool, nil
+	}
+	broken := func() (*x509.CertPool, error) { return nil, errors.New("no roots here") }
+	client := func(url string, system func() (*x509.CertPool, error)) *Client {
+		c, err := newClientWithCA(url, homeCA, system)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	ask := func(c *Client, url string) error {
+		_, err := c.AskStandIn(t.Context(), &StandIn{URL: url, Credential: "nso1_" + strings.Repeat("ab", 32)}, standin.BeatRequest{})
+		return err
+	}
+	var unknown x509.UnknownAuthorityError
+	var otherName x509.HostnameError
+
+	c := client(home.URL, system)
+	if err := errors.Join(challenge(c), ask(c, public.URL), ask(c, home.URL)); err != nil {
+		t.Errorf("the console at home, a stand-in with a public certificate, one with home's: %v", err)
+	}
+	if err := ask(c, stranger.URL); !errors.As(err, &unknown) {
+		t.Errorf("a stand-in with a certificate of nobody: %v", err)
+	}
+	if err := ask(c, strings.Replace(public.URL, "127.0.0.1", "localhost", 1)); !errors.As(err, &otherName) {
+		t.Errorf("a stand-in with another's certificate: %v", err)
+	}
+	if err := ask(client(home.URL, broken), public.URL); !errors.As(err, &unknown) {
+		t.Errorf("without the system's CAs home's is the only one: %v", err)
+	}
+	if err := ask(client(home.URL, broken), home.URL); err != nil {
+		t.Errorf("without the system's CAs home's still counts: %v", err)
+	}
+
+	if err := challenge(client(public.URL, system)); !errors.As(err, &unknown) {
+		t.Errorf("a console with a public certificate in home's place: %v", err)
+	}
+	relay, err := tls.Dial("tcp", public.Listener.Addr().String(), c.TransportTLSConfig())
+	if err == nil {
+		_ = relay.Close()
+	}
+	if !errors.As(err, &unknown) {
+		t.Errorf("a relay with a public certificate: %v", err)
+	}
+}
+
+// What holds for the control plane's client holds for the stand-in's.
+func TestTheStandInsClientIsAsStrict(t *testing.T) {
+	_, homeCA := tlsControlPlane(t)
+	server, _ := tlsControlPlane(t)
+	server.TLS.CurvePreferences = []tls.CurveID{tls.X25519}
+	cert, _ := x509.ParseCertificate(server.TLS.Certificates[0].Certificate[0])
+	c, err := newClientWithCA("https://home.example", homeCA, func() (*x509.CertPool, error) {
+		pool := x509.NewCertPool()
+		pool.AddCert(cert)
+		return pool, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	where := &StandIn{URL: server.URL, Credential: "nso1_" + strings.Repeat("ab", 32)}
+	if _, err := c.AskStandIn(t.Context(), where, standin.BeatRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.conns.live) == 0 {
+		t.Error("its connections are not left when the network changes")
+	}
+	c.NetworkChanged()
+	if err := c.RequireHybridTLS(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.AskStandIn(t.Context(), where, standin.BeatRequest{}); err == nil {
+		t.Error("a classical handshake passed where hybrid ones are required")
+	}
+
+	moved := httptest.NewUnstartedServer(http.RedirectHandler("https://127.0.0.1:1/", http.StatusTemporaryRedirect))
+	moved.TLS = &tls.Config{Certificates: server.TLS.Certificates}
+	moved.StartTLS()
+	defer moved.Close()
+	where.URL = moved.URL
+	if _, err := c.AskStandIn(t.Context(), where, standin.BeatRequest{}); err == nil || !strings.Contains(err.Error(), "307") {
+		t.Errorf("a redirect: %v", err)
+	}
+	if c.standInClient.Timeout != c.httpClient.Timeout {
+		t.Error("it has no timeout")
 	}
 }

@@ -269,6 +269,7 @@ async function turnOn(body, actor, { proof, ipAddress }) {
   refuseWhileAway(before);
   await withProof(actor, proof, async (client) => {
     const row = await State.read(client);
+    if (!row.on_since) await State.newCredentials(row, client);
     const other = ['server_key', 'judge_key'].some((name) => row[name] !== choice[name]);
     await State.change(
       {

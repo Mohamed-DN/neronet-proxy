@@ -66,6 +66,12 @@ async function prepare() {
   return rowCount > 0;
 }
 
+/** What the devices show the stand-in, made anew: whatever somebody learned of the old ones opens nothing any more. */
+async function newCredentials(row, client) {
+  const secrets = await secretsOf(row);
+  await change({ secrets: seal({ ...secrets, credentials: Envelope.newPair().privateKey }), box_at: null }, client);
+}
+
 /** A number for a signed request: the time in milliseconds, and higher than any before also when the clock went back. */
 async function nextCounter(whose) {
   const name = COUNTERS[whose];
@@ -151,6 +157,7 @@ module.exports = {
   seal,
   secretsOf,
   prepare,
+  newCredentials,
   nextCounter,
   raiseCounter,
   raiseBoxNumber,

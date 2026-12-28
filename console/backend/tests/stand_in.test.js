@@ -486,6 +486,28 @@ describe('survival mode at home', () => {
       assert.deepStrictEqual([await told('boss'), await told('second')], [true, false]);
     });
 
+    it('gives every device a new credential when it is switched on again, and none when a setting changes', async () => {
+      const told = async () => (await mapOf('laptop')).stand_in.credential;
+      const save = async () => {
+        const res = await p.call('boss', 'put', '/stand-in', { ...p.settings(), ...p.own() });
+        assert.strictEqual(res.status, 200, res.text);
+      };
+      const first = await told();
+      await save();
+      assert.strictEqual(await told(), first);
+      assert.strictEqual((await p.call('boss', 'delete', '/stand-in', p.own())).status, 200);
+      await save();
+      const second = await told();
+      assert.notStrictEqual(second, first);
+      const known = s()
+        .openBox('network')
+        .nodes.map((node) => node.credential_sha256);
+      assert.deepStrictEqual(
+        [first, second].map((credential) => known.includes(Envelope.sha256(credential))),
+        [false, true]
+      );
+    });
+
     it('leaves a judge that knows no "off" with halves that open nothing', async () => {
       const box = s().standIn.boxes.at(-1);
       s().judge.knowsOff = false;

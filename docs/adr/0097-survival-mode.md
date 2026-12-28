@@ -41,6 +41,14 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
     while it is off. While somebody else commands and the list is not read, this server leaves what is written to its bot at Telegram:
     it may be of somebody who was blocked there.
 
+11. **The stand-in has a public certificate**, also where this server has a CA of its own: it is on another computer, whose name the
+    world can see. Only the one request of the devices to the stand-in accepts the system's CAs beside the CA of this server; the
+    console and the relays do not. What the stand-in answers counts by its signatures, so a forged certificate changes nothing of
+    that and cannot replay an old answer. Whoever has one, and sits in between, does get the credential of a device. With it, and
+    only while a stand-in runs, they read what this server had signed for that device with the addresses of its peers, can report
+    false addresses for it, and can use up its messages. It opens no console and no tunnel. Switching the mode off and on again
+    makes all credentials anew.
+
 ## What it costs
 
 A message each minute to each of the two, and a box of the size of the maps of all devices. An administrator who was blocked on the

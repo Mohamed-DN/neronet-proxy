@@ -70,7 +70,10 @@ func (e *excludedError) Is(target error) bool { return target == ErrExcluded }
 type Client struct {
 	serverURL  string
 	httpClient *http.Client
-	conns      openConns
+	// standInClient is for AskStandIn alone, whose server may have a certificate that this client does not accept for the
+	// control plane and the relays (askStandInWith). nil: httpClient.
+	standInClient *http.Client
+	conns         openConns
 
 	// urlErr is why serverURL may not be used, nil when it may. Every request returns
 	// it before anything is sent (url.go).
@@ -228,6 +231,10 @@ func (c *Client) TransportTLSConfig() *tls.Config {
 // its control plane's CA must not accept a certificate some other CA issued for the
 // same name, which is what adding to the system pool would allow.
 func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
+	return newClientWithCA(serverURL, caPEM, x509.SystemCertPool)
+}
+
+func newClientWithCA(serverURL string, caPEM []byte, system func() (*x509.CertPool, error)) (*Client, error) {
 	if u, err := url.Parse(serverURL); err != nil || !strings.EqualFold(u.Scheme, "https") {
 		return nil, errors.New("a control plane CA was given, but the address is not an https URL")
 	}
@@ -242,6 +249,7 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 	c := NewClient(serverURL)
 	c.conns.track(transport)
 	c.httpClient.Transport = transport
+	c.askStandInWith(caPEM, system)
 	return c, nil
 }
 
@@ -251,17 +259,23 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 // to whoever breaks the curve later. The relays reached with TransportTLSConfig are held to
 // the same. Call it before the first request.
 func (c *Client) RequireHybridTLS() error {
-	transport, ok := c.httpClient.Transport.(*http.Transport)
-	if !ok {
-		return errors.New("this client's TLS cannot be set")
+	clients := []*http.Client{c.httpClient}
+	if c.standInClient != nil {
+		clients = append(clients, c.standInClient)
 	}
-	cfg := &tls.Config{}
-	if transport.TLSClientConfig != nil {
-		cfg = transport.TLSClientConfig.Clone()
+	for _, client := range clients {
+		transport, ok := client.Transport.(*http.Transport)
+		if !ok {
+			return errors.New("this client's TLS cannot be set")
+		}
+		cfg := &tls.Config{}
+		if transport.TLSClientConfig != nil {
+			cfg = transport.TLSClientConfig.Clone()
+		}
+		cfg.MinVersion = tls.VersionTLS13
+		cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+		transport.TLSClientConfig = cfg
 	}
-	cfg.MinVersion = tls.VersionTLS13
-	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
-	transport.TLSClientConfig = cfg
 	return nil
 }
 
