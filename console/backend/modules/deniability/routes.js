@@ -122,7 +122,8 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
           `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${queryArgs.length}`,
           queryArgs
         );
-        if (made.length > 0) await mark(client, req.user.id, made);
+        // Also with nothing in it: how much is done must not say which password confirmed this.
+        await mark(client, req.user.id, made);
         await revokeUserSessionsWithClient(client, req.user.id, { keepSessionId: req.sessionAuthority.sessionId });
         // A new opening password is a new place that opens nothing (migration 158). Whoever has theirs open
         // takes it along, and opens it again with the new password: the change closed it (migration 039).

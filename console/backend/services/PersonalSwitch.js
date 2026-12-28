@@ -55,7 +55,7 @@ function markOf(user, name) {
   return `${name}:${crypto.createHash('sha256').update(`${name}:${value}`).digest('hex')}`;
 }
 
-/** `user` holds does_not_count and the columns of what is asked about. */
+/** `user` holds does_not_count and the columns of what is asked about: without them it would count, and nobody would see. */
 const countsFor = (user, name) => !user.does_not_count.includes(markOf(user, name));
 
 /** After something was made anew, in the same transaction. `made`: [name, whether it counts] of each. */
