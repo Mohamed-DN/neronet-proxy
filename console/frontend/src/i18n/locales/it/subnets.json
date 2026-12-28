@@ -14,7 +14,7 @@
   "remove": "Elimina segmento",
   "disconnect": "Disconnetti da {{name}}",
   "moveOut": "Sposta {{name}} nel segmento principale",
-  "moreDevices": "+{{count}} altri",
+  "moreDevices": "+{{count}}",
   "unassigned": "Non assegnati",
   "picker": {
     "search": "Cerca per nome, paese o indirizzo di rete",

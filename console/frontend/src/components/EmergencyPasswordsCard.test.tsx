@@ -43,7 +43,7 @@ async function type(chosen: string, own = 'my own password') {
 describe('emergency passwords', () => {
   it('offers Set and Remove for each to owners and administrators, and no duress one to the others', async () => {
     const { container, unmount } = show();
-    await screen.findByRole('heading', { name: 'Emergency passwords' });
+    await screen.findByRole('heading', { name: 'Additional passwords' });
     expect(rows()).toEqual(['Unlock password', 'Duress password', 'Nuke password']);
     for (const name of rows()) {
       expect(screen.getByRole('button', { name: `Set: ${name}` })).toBeEnabled();
@@ -55,7 +55,7 @@ describe('emergency passwords', () => {
     for (const role of ['member', 'network_admin', 'auditor']) {
       auth.user = person(role);
       const other = show();
-      await screen.findByRole('heading', { name: 'Emergency passwords' });
+      await screen.findByRole('heading', { name: 'Additional passwords' });
       expect(rows()).toEqual(['Unlock password', 'Nuke password']);
       other.unmount();
     }
@@ -72,7 +72,7 @@ describe('emergency passwords', () => {
 
   it('looks the same before and after a password is set or removed, and asks the server for none of it', async () => {
     const { container } = show();
-    await screen.findByRole('heading', { name: 'Emergency passwords' });
+    await screen.findByRole('heading', { name: 'Additional passwords' });
     const before = drawing(container);
 
     await press('Set: Unlock password');
@@ -111,7 +111,7 @@ describe('emergency passwords', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('deletes every hidden segment with its devices');
     expect(dialog).toHaveTextContent('Backups and copies on other computers are not deleted.');
-    expect(dialog).toHaveTextContent('The first use cannot be tested.');
+    expect(dialog).toHaveTextContent('every use really deletes the data.');
     await expectNoAxeViolations(dialog);
 
     await type('under duress 99');

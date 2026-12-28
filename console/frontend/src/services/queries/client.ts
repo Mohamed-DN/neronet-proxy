@@ -42,6 +42,8 @@ export function createQueryClient(): QueryClient {
         refetchOnWindowFocus: true,
         retry(failureCount: number, error: unknown) {
           if (error instanceof ApiError && error.isClientError) return false;
+          // Half a minute has gone by already: say so, instead of waiting for it twice more.
+          if ((error as { code?: unknown }).code === 'no_answer') return false;
           return failureCount < 2;
         }
       },

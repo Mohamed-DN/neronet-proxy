@@ -55,7 +55,7 @@
     "belongs_elsewhere": "This user is also in another organization: only a platform administrator can do this."
   },
   "emergency": {
-    "title": "Emergency passwords",
+    "title": "Additional passwords",
     "set": "Set",
     "remove": "Remove",
     "pwd_root": {
@@ -70,7 +70,7 @@
       "name": "Nuke password",
       "hint": "Deletes your account and your devices; the sign-in page answers as to a wrong password."
     },
-    "final": "Backups and copies on other computers are not deleted. The first use cannot be tested.",
+    "final": "Backups and copies on other computers are not deleted. You can't test it: every use really deletes the data.",
     "saved": "Saved.",
     "removeTitle": "Remove \"{{name}}\"?",
     "removeRoot": "You will not see the hidden segments again, even with a new password.",

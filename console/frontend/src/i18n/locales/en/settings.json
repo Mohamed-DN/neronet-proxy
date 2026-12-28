@@ -13,7 +13,7 @@
   "profileRegulatedDesc": "Nero Nuke, hidden segments and multi-hop routes are off. Only the platform administrator can change the profile, and not from this page.",
   "profileStandardDesc": "These features can't be changed from this page.",
   "moduleNames": {
-    "deniability": "Emergency passwords",
+    "deniability": "Additional passwords",
     "nuke": "Nero Nuke",
     "onion": "Multi-hop routes (not active yet)"
   },

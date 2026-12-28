@@ -14,7 +14,7 @@
   "remove": "Delete segment",
   "disconnect": "Disconnect from {{name}}",
   "moveOut": "Move {{name}} to the main segment",
-  "moreDevices": "+{{count}} more",
+  "moreDevices": "+{{count}}",
   "unassigned": "Unassigned",
   "picker": {
     "search": "Search by name, country or network address",

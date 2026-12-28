@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { apiRequest } from '../apiClient';
+import { readAll } from '../readAll';
 import type { InvitableRole } from '../roles';
 
 export type InvitationStatus = 'pending' | 'used' | 'expired' | 'revoked';
@@ -46,13 +47,8 @@ export function useInvitations(orgId: string | null | undefined): UseQueryResult
   return useQuery({
     queryKey: invitationKeys.list(orgId ?? ''),
     enabled: Boolean(orgId),
-    queryFn: async ({ signal }) => {
-      const res = await apiRequest<{ invitations?: Invitation[] }>(
-        `/organizations/${encodeURIComponent(orgId ?? '')}/invitations`,
-        { signal }
-      );
-      return Array.isArray(res?.invitations) ? res.invitations : [];
-    }
+    queryFn: ({ signal }) =>
+      readAll<Invitation>(`/organizations/${encodeURIComponent(orgId ?? '')}/invitations`, 'invitations', signal)
   });
 }
 

@@ -12,6 +12,7 @@ import type {
   UserAccount
 } from '../types';
 import { queryKeys } from './keys';
+import { readAll } from '../readAll';
 
 /**
  * Every account of the installation. The server gives them to a platform administrator only; others read the people
@@ -21,11 +22,7 @@ export function useUsers({ enabled = true } = {}): UseQueryResult<UserAccount[],
   return useQuery({
     enabled,
     queryKey: queryKeys.users,
-    queryFn: async ({ signal }) => {
-      const res = await apiRequest<{ users?: UserAccount[] } | UserAccount[]>('/users', { signal });
-      if (Array.isArray(res)) return res;
-      return res?.users || [];
-    },
+    queryFn: ({ signal }) => readAll<UserAccount>('/users', 'users', signal),
     staleTime: 10_000
   });
 }

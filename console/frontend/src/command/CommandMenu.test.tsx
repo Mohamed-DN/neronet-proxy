@@ -92,7 +92,7 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
     for (const words of ['multipassword', 'duress', 'panic', 'ghost vault', 'discreet mode', 'hidden segment']) {
       await user.clear(box);
       await user.type(box, words);
-      expect(screen.getByRole('option', { name: 'Emergency passwords' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Additional passwords' })).toBeInTheDocument();
     }
     for (const words of ['dead man switch', 'timer', 'countdown']) {
       await user.clear(box);
@@ -115,7 +115,7 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
     renderMenu({ role, modules: true });
     await user.keyboard(CTRL_K);
     await user.type(within(await screen.findByRole('dialog')).getByRole('combobox'), 'nuke');
-    await user.click(screen.getByRole('option', { name: 'Emergency passwords' }));
+    await user.click(screen.getByRole('option', { name: 'Additional passwords' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/me');
   });
 

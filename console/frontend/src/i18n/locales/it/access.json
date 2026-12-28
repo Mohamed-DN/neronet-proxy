@@ -55,7 +55,7 @@
     "belongs_elsewhere": "Questo utente fa parte anche di un'altra organizzazione: può farlo solo un amministratore della piattaforma."
   },
   "emergency": {
-    "title": "Password di emergenza",
+    "title": "Password aggiuntive",
     "set": "Imposta",
     "remove": "Rimuovi",
     "pwd_root": {
@@ -70,7 +70,7 @@
       "name": "Password Nuke",
       "hint": "Elimina il tuo account e i tuoi dispositivi; la schermata di accesso risponde come a una password errata."
     },
-    "final": "Non elimina i backup né le copie su altri computer. Il primo uso non si può provare.",
+    "final": "Non elimina i backup né le copie su altri computer. Non puoi provarla: ogni uso elimina davvero i dati.",
     "saved": "Salvato.",
     "removeTitle": "Rimuovere «{{name}}»?",
     "removeRoot": "Non vedrai più i segmenti nascosti, anche con una nuova password.",

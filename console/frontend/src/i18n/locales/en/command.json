@@ -91,8 +91,8 @@
   },
   "own": {
     "emergency": {
-      "title": "Emergency passwords",
-      "words": "multipassword multiple passwords duress coercion panic nuke self-destruct unlock hidden segment secret compartment ghost vault discreet mode"
+      "title": "Additional passwords",
+      "words": "emergency multipassword multiple passwords duress coercion panic nuke self-destruct unlock hidden segment secret compartment ghost vault discreet mode"
     },
     "deadman": {
       "title": "Dead man's switch",

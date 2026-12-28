@@ -429,7 +429,7 @@ per cui è stato aperto, non all'organizzazione ([ADR 0098](../adr/0098-hidden-g
 inglese). Un'altra persona che amministra la rete, con la sua password, non lo vede. È nascosto nella console, non nella rete e
 non a chi gestisce il server.
 
-**Imposta, cambia o rimuovi la password di sblocco** in **Il mio account**, **Password di emergenza**. **Cambiala con i segmenti
+**Imposta, cambia o rimuovi la password di sblocco** in **Il mio account**, **Password aggiuntive**. **Cambiala con i segmenti
 nascosti aperti, altrimenti non li vedrai più.** La console torna poi alla vista normale: riaprili con la password nuova. Le altre
 due password della scheda distruggono. La password di coercizione, per proprietari e amministratori, accede normalmente ed elimina
 tutti i segmenti nascosti con i loro dispositivi. La password Nuke elimina il tuo account e i tuoi dispositivi, e la schermata di

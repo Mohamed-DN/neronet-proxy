@@ -11,6 +11,7 @@ import {
   storeSession
 } from './authToken';
 import { askDevice } from './passkeys';
+import { SESSION_MS, timedFetch } from './timedFetch';
 import {
   BROWSER_PROTOCOL,
   adoptedSelection,
@@ -299,12 +300,16 @@ export async function signOut(): Promise<void> {
       for (let attempt = 0; target && attempt < 2; attempt++) {
         try {
           const operation = await beginBrowserOperation('logout', target);
-          const response = await fetch('/api/auth/logout', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', ...browserHeaders(target) },
-            body: JSON.stringify({ operation_id: operation.operation_id, ...alerts })
-          });
+          const response = await timedFetch(
+            '/api/auth/logout',
+            {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', ...browserHeaders(target) },
+              body: JSON.stringify({ operation_id: operation.operation_id, ...alerts })
+            },
+            SESSION_MS
+          );
           if (response.status !== 409) break;
         } catch (error) {
           if ((error as { status?: number }).status !== 409) throw error;

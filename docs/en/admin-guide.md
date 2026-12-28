@@ -416,7 +416,7 @@ A hidden segment and what is in it are shown only to who opened it with their un
 organisation ([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md)). Somebody else who runs the network, with
 a password of their own, does not see it. It is hidden in the console, not in the network and not from whoever runs the server.
 
-**Set, change or remove your unlock password** under **My account**, **Emergency passwords**. **Change it with the hidden segments
+**Set, change or remove your unlock password** under **My account**, **Additional passwords**. **Change it with the hidden segments
 open, or you will not see them again.** The console then goes back to the ordinary view: open them with the new password. The
 other two passwords there destroy. The duress password, for owners and administrators, signs in as usual and deletes every hidden
 segment with its devices. The Nuke password deletes your account and your devices, and the sign-in page answers as to a wrong one.
