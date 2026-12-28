@@ -633,6 +633,7 @@ router.post('/relay/admission', async (req, res) => {
     if (TransportPolicyService.livedAlone(relayId, alone)) {
       logAuditEvent({
         eventType: 'RELAY_LIVED_ON_OLD_LIST',
+        organizationId: null, // A relay belongs to the platform.
         severity: 'warn',
         targetId: relayId,
         targetType: 'relay',

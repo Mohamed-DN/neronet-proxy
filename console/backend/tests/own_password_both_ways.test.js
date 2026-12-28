@@ -173,6 +173,7 @@ describe('A route that asks again for the own password answers both ordinary ses
     ['delete', '/api/server-watch', {}],
     ['put', '/api/server-watch/telegram', { token: BOT }],
     ['delete', '/api/server-watch/telegram', {}],
+    ['post', '/api/server-watch/telegram/make', { name: 'Second bot' }],
     ['put', '/api/alerts/telegram', { token: BOT }],
     ['delete', '/api/alerts/telegram', {}],
     ['put', door, { node_id: 'no-such' }],
