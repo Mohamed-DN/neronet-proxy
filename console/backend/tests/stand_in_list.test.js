@@ -1,0 +1,485 @@
+// What the stand-in closed while this server was dark (ADR 0097): it is applied here once, lifted by a person alone, and what
+// somebody who was blocked made here meanwhile waits for a yes.
+const { describe, it, before, beforeEach, after } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const request = require('supertest');
+const { makePlatform } = require('./helpers/survival');
+const { nodeKey, register } = require('./helpers/nodeEnrolment');
+const { settleAuditWrites } = require('../utils/audit');
+const { validators, initContractSchemas, ajv } = require('../middleware/contractValidator');
+const Calls = require('../services/StandInCalls');
+const Envelope = require('../services/StandInEnvelope');
+const NetmapService = require('../services/NetmapService');
+const StandIn = require('../services/StandIn');
+
+describe('the list of the stand-in', () => {
+  let p;
+  const s = () => p.survival;
+  const now = () => s().now();
+  let number = 1;
+
+  /** A new takeover, of which the stand-in shows this list. */
+  const takeover = (entries, { kind = 'people', over, same = false } = {}) => {
+    if (!same) number += 1;
+    const grant = s().grant(number, kind);
+    Object.assign(s().judge.state, { phase: 'survival', commands: false, number, grant });
+    Object.assign(s().standIn.state, { standing_in: true, number, grant, list: s().list(number, entries, over) });
+  };
+  const again = (entries, over) => takeover(entries, { same: true, over });
+  const device = (n, node, more = []) => ({ n, kind: 'device', id: node.key, devices: [node.key, ...more], at: now() });
+  const person = (n, id, devices = []) => ({ n, kind: 'person', id, devices: devices.map((d) => d.key), at: now() });
+  const node = (id) => p.one('SELECT * FROM nodes WHERE id = $1', [id]);
+  const blocked = async (id) => (await node(id)).is_quarantined;
+  const statusOf = async (id) => (await p.one('SELECT status FROM users WHERE id = $1', [id])).status;
+  const lift = (n, which = number, who = 'boss') => p.call(who, 'post', `/stand-in/closed/${which}/${n}/lift`);
+  const page = async () => (await p.call('boss', 'get', '/stand-in')).body;
+  const answer = (id, decision) => p.call('boss', 'post', `/stand-in/held/${id}`, { decision });
+  const lastRead = () => s().judge.asked.at(-1).read;
+
+  before(async () => {
+    if (validators.size === 0) initContractSchemas();
+    p = await makePlatform();
+  });
+  beforeEach(async () => {
+    number = 1;
+    await p.on();
+    // Nothing of the tests before this one counts as made meanwhile.
+    await settleAuditWrites();
+  });
+  after(() => p.close());
+
+  it('closes a device once, and says how far it was read', async () => {
+    const [phone, tablet] = [await p.device('phone-1', 'member'), await p.device('tablet-1', 'member')];
+    takeover([device(1, phone)]);
+    await StandIn.tick();
+    const row = await node('phone-1');
+    assert.deepStrictEqual([row.is_quarantined, row.quarantine_reason], [true, 'closed in survival mode']);
+    assert.strictEqual(await blocked('tablet-1'), false);
+    assert.deepStrictEqual(lastRead(), { number: 2, up_to: 1 });
+    await StandIn.tick();
+    await StandIn.tick();
+    assert.strictEqual((await p.pool.query('SELECT 1 FROM stand_in_entries')).rowCount, 1);
+    assert.strictEqual((await p.events('STAND_IN_CLOSED')).length, 1);
+
+    again([device(1, phone), device(2, tablet)]);
+    await StandIn.tick();
+    assert.strictEqual(await blocked('tablet-1'), true);
+    const keys = await p.pool.query("SELECT 1 FROM revoked_keys WHERE node_id = 'tablet-1'");
+    assert.strictEqual(keys.rowCount, 1);
+    assert.deepStrictEqual(lastRead(), { number: 2, up_to: 2 });
+    assert.deepStrictEqual(
+      (await page()).closed.map((c) => [c.n, c.devices]),
+      [
+        [2, ['tablet-1']],
+        [1, ['phone-1']]
+      ]
+    );
+  });
+
+  it('keeps a device closed also when what comes later says less', async () => {
+    const phone = await p.device('phone-2', 'member');
+    takeover([device(1, phone)]);
+    await StandIn.tick();
+    again([]);
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-2'), true);
+    s().judge.state = { ...s().judge.state, phase: 'home', commands: true, number: 3, grant: s().grant(3, 'home') };
+    s().standIn.state = { standing_in: false, number: 3, list: null, stopped: true, grant: null };
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-2'), true);
+  });
+
+  it('reads nothing that the stand-in did not sign, or that is changed', async () => {
+    const phone = await p.device('phone-3', 'member');
+    const other = Envelope.newPair();
+    takeover([]);
+    const list = { number, last: 1, entries: [device(1, phone)], complete: true };
+    s().standIn.state.list = Envelope.sign('list', list, other.privateKey);
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-3'), false);
+    assert.strictEqual((await p.row()).stand_in_trouble, 'answers_wrong');
+    assert.strictEqual(lastRead(), null);
+  });
+
+  it('closes nothing without the word of the judge that somebody asked for it', async () => {
+    const phone = await p.device('phone-4', 'member');
+    takeover([device(1, phone)], { kind: 'network' });
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-4'), false);
+    assert.strictEqual(lastRead(), null, 'command does not come back by itself');
+    assert.deepStrictEqual((await page()).list.trouble, 'without_grant');
+    // A grant that the stand-in made itself.
+    const { publicKey, privateKey } = s().keys.standIn;
+    const own = { number, kind: 'people', server_key: publicKey, issued_at: now(), not_after: now() + 3600 };
+    s().standIn.state.grant = Envelope.sign('grant', own, privateKey);
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-4'), false);
+    s().judge.state.grant = s().grant(number, 'people');
+    s().standIn.state.grant = null;
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-4'), true);
+    assert.deepStrictEqual(lastRead(), { number, up_to: 1 });
+  });
+
+  it('waits for that word when the list is faster than the judge', async () => {
+    const phone = await p.device('phone-9', 'member');
+    takeover([device(1, phone)]);
+    s().standIn.state.grant = null;
+    s().judge.slow = 150;
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-9'), true);
+    assert.deepStrictEqual(lastRead(), { number, up_to: 1 });
+  });
+
+  for (const [what, make, trouble, closed] of [
+    [
+      'has an entry that this version does not know',
+      (a, b) => [[device(1, a), { n: 2, kind: 'network', id: 'x', at: 1 }, device(3, b)]],
+      'unknown_kind',
+      [true, false]
+    ],
+    ['is cut short', (a, b) => [[device(1, a), device(2, b)], { last: 3 }], 'cut_short', [true, true]],
+    ['has a gap', (a, b) => [[device(1, a), device(3, b)], { last: 3 }], 'cut_short', [true, false]],
+    ['is not complete', (a) => [[device(1, a)], { complete: false }], 'cut_short', [true, false]]
+  ]) {
+    it(`closes what it can of a list that ${what}, and does not take command back`, async () => {
+      const id = crypto.randomUUID().slice(0, 8);
+      const [a, b] = [await p.device(`a-${id}`, 'member'), await p.device(`b-${id}`, 'member')];
+      const [entries, over] = make(a, b);
+      takeover(entries, { over });
+      await StandIn.tick();
+      assert.deepStrictEqual([await blocked(a.id), await blocked(b.id)], closed);
+      assert.strictEqual(lastRead(), null);
+      const shown = await page();
+      assert.deepStrictEqual([shown.list.missing, shown.list.trouble, shown.additions_wait], [true, trouble, true]);
+      // The rest of it comes.
+      again([device(1, a), device(2, b)]);
+      await StandIn.tick();
+      assert.deepStrictEqual([await blocked(a.id), await blocked(b.id)], [true, true]);
+      assert.deepStrictEqual(lastRead(), { number, up_to: 2 });
+    });
+  }
+
+  it('knows a device by a key it had before, and keeps out one that it does not know', async () => {
+    const phone = await p.device('phone-5', 'member');
+    const before = crypto.randomBytes(32).toString('hex');
+    await p.pool.query('INSERT INTO node_key_history (node_id, public_key_hex) VALUES ($1, $2)', [phone.id, before]);
+    const stranger = nodeKey();
+    takeover([
+      { n: 1, kind: 'device', id: before, devices: [], at: now() },
+      { n: 2, kind: 'device', id: stranger, devices: [], at: now() }
+    ]);
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-5'), true);
+    const enrol = () =>
+      register(
+        p.app,
+        { public_key_hex: stranger, role: 'CLIENT_ORIGIN' },
+        { token: process.env.SOVEREIGN_REGISTRATION_TOKEN }
+      );
+    assert.notStrictEqual((await enrol()).status, 200);
+    assert.strictEqual((await lift(2)).status, 200);
+    assert.strictEqual((await enrol()).status, 200);
+  });
+
+  it('lifts by number: what was blocked again after a lift stays blocked', async () => {
+    const phone = await p.device('phone-6', 'member');
+    takeover([device(1, phone), device(2, phone)]);
+    await StandIn.tick();
+    assert.strictEqual((await lift(1)).status, 200);
+    assert.strictEqual(await blocked('phone-6'), true);
+    assert.strictEqual((await lift(1)).status, 409);
+    assert.strictEqual((await lift(9)).status, 404);
+    assert.strictEqual((await lift(2, number, 'member')).status, 403);
+    assert.strictEqual((await lift(2)).status, 200);
+    assert.strictEqual(await blocked('phone-6'), false);
+    // The same list once more does not close it again.
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-6'), false);
+    again([device(1, phone), device(2, phone), device(3, phone)]);
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-6'), true, 'a new entry does');
+    assert.strictEqual((await p.events('STAND_IN_LIFTED')).length >= 2, true);
+  });
+
+  it('does not lift what an administrator blocked here', async () => {
+    const phone = await p.device('phone-7', 'member');
+    await p.pool.query("UPDATE nodes SET is_quarantined = TRUE, quarantine_reason = 'stolen' WHERE id = $1", [
+      phone.id
+    ]);
+    takeover([device(1, phone)]);
+    await StandIn.tick();
+    assert.strictEqual((await lift(1)).status, 200);
+    const row = await node('phone-7');
+    assert.deepStrictEqual([row.is_quarantined, row.quarantine_reason], [true, 'stolen']);
+  });
+
+  it('tells the devices how far it was read and what was lifted', async () => {
+    const [phone, nas] = [await p.device('phone-8', 'member'), await p.device('nas-8', 'keeper')];
+    takeover([device(1, phone), device(2, phone)]);
+    const before = (await NetmapService.buildNetmap(nas.id)).version;
+    await StandIn.tick();
+    await lift(1);
+    const map = await NetmapService.buildNetmap(nas.id);
+    assert.ok(map.version > before);
+    assert.deepStrictEqual([map.stand_in.read, map.stand_in.lifted], [{ number, up_to: 2 }, [{ number, n: 1 }]]);
+    const validate = validators.get('NetmapResponse');
+    assert.ok(validate(map), ajv.errorsText(validate.errors));
+    // It stays named after a later list, because the devices still keep it.
+    const earlier = number;
+    takeover([device(1, phone)]);
+    await StandIn.tick();
+    const later = (await NetmapService.buildNetmap(nas.id)).stand_in;
+    assert.deepStrictEqual([later.read, later.lifted], [{ number, up_to: 1 }, [{ number: earlier, n: 1 }]]);
+  });
+
+  it('reads a list from before the last one when the judge misses it, and tells it once', async () => {
+    const [first, second] = [await p.device('phone-10', 'member'), await p.device('phone-11', 'member')];
+    takeover([device(1, first)]);
+    const early = number;
+    const grantOf = s().grant(early, 'people');
+    const answer = { standing_in: false, number: early, list: s().list(early, [device(1, first)]), stopped: true };
+    takeover([device(1, second)]);
+    s().judge.state.unread = early;
+    s().judge.onAsk = ({ read }) => {
+      if (read?.number === early && read.stopped) s().judge.state.unread = null;
+    };
+    try {
+      // Without the word of the judge for that number nothing of it counts.
+      s().standIn.earlier[early] = { ...answer, grant: null };
+      await StandIn.tick();
+      assert.deepStrictEqual([await blocked('phone-10'), await blocked('phone-11')], [false, true]);
+      assert.strictEqual(s().judge.state.unread, early);
+      s().standIn.earlier[early] = { ...answer, grant: grantOf };
+      await StandIn.tick();
+      assert.strictEqual(await blocked('phone-10'), true);
+      assert.strictEqual(s().judge.state.unread, null);
+      const row = await p.row();
+      assert.deepStrictEqual([Number(row.read_number), Number(row.read_up_to)], [number, 1]);
+      const asked = s().standIn.asked.length;
+      await StandIn.tick();
+      assert.ok(
+        s()
+          .standIn.asked.slice(asked)
+          .every((r) => r.number === undefined)
+      );
+      assert.deepStrictEqual(lastRead(), { number, up_to: 1 });
+    } finally {
+      s().judge.onAsk = null;
+    }
+  });
+
+  it('says that a list has ended, and in the box which survival is over', async () => {
+    const { sendBox } = require('../services/StandInCalls');
+    const over = async () => {
+      assert.strictEqual(await sendBox(), true);
+      return s().standIn.boxes.at(-1).survival_number;
+    };
+    const phone = await p.device('phone-12', 'member');
+    takeover([device(1, phone)], { over: { complete: false } });
+    s().judge.state = { ...s().judge.state, phase: 'home', commands: true, number: number + 1, unread: number };
+    s().judge.state.grant = s().grant(number + 1, 'home');
+    await StandIn.tick();
+    assert.strictEqual(await over(), number, 'its list was not read to the end');
+    again([device(1, phone)]);
+    s().standIn.state.stopped = true;
+    s().judge.state = { ...s().judge.state, phase: 'home', commands: true, number: number + 1 };
+    s().judge.state.grant = s().grant(number + 1, 'home');
+    await StandIn.tick();
+    assert.deepStrictEqual(lastRead(), { number, up_to: 1, stopped: true });
+    assert.strictEqual(await over(), number + 1);
+  });
+
+  it('blocks a person with their session and their devices', async () => {
+    await p.person('leaver');
+    await p.signIn();
+    const [phone, forgotten] = [await p.device('leaver-phone', 'leaver'), await p.device('leaver-pc', 'leaver')];
+    assert.strictEqual((await p.call('leaver', 'get', '/auth/me')).status, 200);
+    takeover([person(1, 'leaver', [phone])]);
+    await StandIn.tick();
+    assert.strictEqual(await statusOf('leaver'), 'suspended');
+    assert.notStrictEqual((await p.call('leaver', 'get', '/auth/me')).status, 200);
+    assert.strictEqual(await blocked(phone.id), true);
+    const other = await node(forgotten.id);
+    assert.ok(other.is_quarantined || other.admission_hold, 'also a device that the stand-in did not know');
+    assert.strictEqual((await lift(1)).status, 200);
+    assert.strictEqual(await statusOf('leaver'), 'active');
+  });
+
+  it('blocks also the last administrator of the platform', async () => {
+    const others = "UPDATE users SET status = $1 WHERE role = 'super-admin' AND id <> 'boss' AND status = $2";
+    await p.pool.query(others, ['suspended', 'active']);
+    try {
+      takeover([person(1, 'boss')]);
+      await StandIn.tick();
+      assert.strictEqual(await statusOf('boss'), 'suspended');
+    } finally {
+      await p.pool.query(others, ['active', 'suspended']);
+      await p.pool.query("UPDATE users SET status = 'active' WHERE id = 'boss'");
+      await p.signIn();
+    }
+  });
+
+  it('forgets the codes once the stand-in could have asked for them, and keeps them otherwise', async () => {
+    const home = () => {
+      number += 1;
+      s().judge.state = { ...s().judge.state, phase: 'home', commands: true, number, grant: s().grant(number, 'home') };
+      Object.assign(s().standIn.state, { standing_in: false, stopped: true });
+    };
+    const left = async () => (await page()).codes.left;
+    assert.strictEqual((await p.call('boss', 'post', '/stand-in/codes', p.own())).status, 200);
+    takeover([], { kind: 'network' });
+    await StandIn.tick();
+    home();
+    await StandIn.tick();
+    assert.strictEqual(await left(), 10);
+    takeover([]);
+    await StandIn.tick();
+    assert.strictEqual(await left(), 10);
+    home();
+    await StandIn.tick();
+    assert.strictEqual(await left(), 0);
+  });
+
+  describe('of somebody who used this server meanwhile', () => {
+    const shape = async () =>
+      Object.fromEntries((await page()).held.filter((h) => h.kind !== 'change').map((h) => [`${h.kind} ${h.name}`, h]));
+    const rules = async () => (await p.pool.query('SELECT id FROM acl_rules ORDER BY id')).rows.map((r) => r.id);
+    let mallory = 0;
+    let who;
+    let friend;
+
+    /** What they do in the hour: a device, a person, a role, a rule, access to a service, a group. */
+    beforeEach(async () => {
+      mallory += 1;
+      who = `mallory-${mallory}`;
+      friend = `friend-${mallory}`;
+      await p.person(who, 'super-admin', 'admin');
+      await p.person(`helper-${mallory}`);
+      await p.signIn();
+      await p.pool.query("UPDATE users SET created_at = NOW() - INTERVAL '9 days'");
+      const nas = await p.device(`shelf-${mallory}`, 'keeper');
+      const old = await p.device(`${who}-old`, who);
+      await p.pool.query("UPDATE nodes SET created_at = NOW() - INTERVAL '9 days'");
+      await StandIn.tick();
+      takeover([], { kind: 'people' });
+      s().standIn.silent = true;
+      await Calls.hello();
+
+      const done = async (res, status) => assert.strictEqual((await res).status, status, (await res).text);
+      const invited = await p.call('boss', 'post', `/organizations/${p.ORG}/invitations`, {});
+      assert.strictEqual(invited.body.code, 'stand_in_waits', 'this server heard that it is not in command');
+      // From here on as if it had not.
+      await p.pool.query('UPDATE stand_in SET running_until = NULL');
+      await require('../services/StandInState').read();
+      const own = await p.device(`${who}-new`, who);
+      const invite = await p.call(who, 'post', `/organizations/${p.ORG}/invitations`, {});
+      assert.strictEqual(invite.status, 201, invite.text);
+      const token = invite.body.token ?? invite.body.invitation.token;
+      const body = { token, username: friend, password: 'Correct horse battery 1', email: `${friend}@example.test` };
+      await done(request(p.app).post('/api/invitations/accept').send(body), 201);
+      const { id: friendId } = await p.one('SELECT id FROM users WHERE username = $1', [friend]);
+      friend = friendId;
+      await p.device(`${who}-friend`, friend);
+      await done(p.call(who, 'put', `/organizations/${p.ORG}/members/helper-${mallory}`, { role: 'admin' }), 200);
+      await done(
+        p.call(who, 'post', '/acl/rules', {
+          id: `door-${mallory}`,
+          source_cidr: `${own.overlay}/32`,
+          destination_cidr: `${nas.overlay}/32`,
+          protocol: 'TCP',
+          port_start: 22,
+          port_end: 22,
+          action: 'ACCEPT',
+          description: 'door'
+        }),
+        201
+      );
+      await p.pool.query(
+        'INSERT INTO services (id, organization_id, node_id, name, port) VALUES ($1::text, $2, $3, $1::text, 443)',
+        [`photos-${mallory}`, p.ORG, nas.id]
+      );
+      await p.pool.query(
+        "INSERT INTO service_grants (id, service_id, subject, user_id, created_by) VALUES ($1, $2, 'user', 'member', $3)",
+        [`grant-${mallory}`, `photos-${mallory}`, who]
+      );
+      await settleAuditWrites();
+      s().standIn.silent = false;
+      again([person(1, who, [old])]);
+      await StandIn.tick();
+    });
+
+    it('stops all of it with the block, and lists it', async () => {
+      const held = await shape();
+      assert.deepStrictEqual(
+        Object.keys(held).sort(),
+        [
+          `access photos-${mallory}`,
+          `device ${who}-friend`,
+          `device ${who}-new`,
+          `person friend-${mallory}`,
+          `role helper-${mallory}`,
+          'rule door'
+        ].sort()
+      );
+      assert.ok(Object.values(held).every((h) => h.stopped && h.because_of === who));
+      assert.strictEqual(await statusOf(who), 'suspended');
+      assert.strictEqual(await statusOf(friend), 'suspended');
+      for (const id of [`${who}-new`, `${who}-friend`]) {
+        const row = await node(id);
+        assert.ok(row.admission_hold || row.is_quarantined, id);
+      }
+      assert.ok(!(await rules()).includes(`door-${mallory}`));
+      assert.strictEqual(
+        (await p.pool.query('SELECT 1 FROM service_grants WHERE id = $1', [`grant-${mallory}`])).rowCount,
+        0
+      );
+      const role = await p.one('SELECT role FROM memberships WHERE user_id = $1', [`helper-${mallory}`]);
+      assert.strictEqual(role.role, 'member');
+      assert.strictEqual(await statusOf(`helper-${mallory}`), 'active', 'who only got a role keeps the account');
+      // Reading the list once more stops nothing twice.
+      await StandIn.tick();
+      assert.deepStrictEqual(await shape(), held);
+    });
+
+    it('gives back one thing with each yes', async () => {
+      const held = await shape();
+      const say = async (name, decision) => {
+        const res = await answer(held[name].id, decision);
+        assert.strictEqual(res.status, 200, res.text);
+      };
+      await say('rule door', 'yes');
+      assert.ok((await rules()).includes(`door-${mallory}`));
+      await say(`access photos-${mallory}`, 'yes');
+      assert.strictEqual(
+        (await p.pool.query('SELECT 1 FROM service_grants WHERE id = $1', [`grant-${mallory}`])).rowCount,
+        1
+      );
+      await say(`role helper-${mallory}`, 'yes');
+      const role = await p.one('SELECT role FROM memberships WHERE user_id = $1', [`helper-${mallory}`]);
+      assert.strictEqual(role.role, 'admin');
+      await say(`person friend-${mallory}`, 'yes');
+      assert.strictEqual(await statusOf(friend), 'active');
+      await say(`device ${who}-friend`, 'yes');
+      assert.strictEqual((await node(`${who}-friend`)).admission_hold, null);
+      assert.strictEqual(await statusOf(who), 'suspended');
+      assert.strictEqual((await answer(held['rule door'].id, 'yes')).status, 409);
+      assert.ok((await p.events('STAND_IN_HELD_RETURNED')).length >= 5);
+    });
+
+    it('leaves the rest for good, and asks an administrator of the platform alone', async () => {
+      const held = await shape();
+      const one = held[`device ${who}-friend`];
+      assert.strictEqual((await p.call('keeper', 'post', `/stand-in/held/${one.id}`, { decision: 'yes' })).status, 403);
+      assert.strictEqual((await answer(one.id, 'maybe')).status, 400);
+      assert.strictEqual((await answer(crypto.randomUUID(), 'yes')).status, 404);
+      assert.strictEqual((await answer(one.id, 'leave')).status, 200);
+      assert.strictEqual((await node(`${who}-friend`)).admission_hold, 'rejected');
+      assert.strictEqual((await answer(held['rule door'].id, 'leave')).status, 200);
+      assert.ok(!(await rules()).includes(`door-${mallory}`));
+      assert.strictEqual((await shape())['rule door'], undefined);
+      assert.ok((await p.events('STAND_IN_HELD_LEFT')).length >= 2);
+    });
+  });
+});

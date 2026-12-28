@@ -1,0 +1,149 @@
+/** What this server remembers of survival mode (ADR 0097): one row, with its secrets sealed. */
+const { getPgPool, isPostgres } = require('../db/index');
+const { CryptoShreddingService } = require('./CryptoShreddingService');
+const Envelope = require('./StandInEnvelope');
+
+const SEALED_FOR = 'server:stand-in';
+/** Longer than any grant may be. */
+const MOST_AHEAD_MS = 90 * 60_000;
+/** Everybody waits this much longer than the stand-in, which stops earlier by its own clock. */
+const LATER_MS = 30_000;
+
+/** Two answers can arrive at once, and none of these ever goes back. */
+const RISING = ['number', 'home_grant_number', 'running_number', 'people_number', 'away_number'];
+
+/** The row as it was read last, for whoever cannot wait for the database. */
+let last = null;
+
+async function read(client = getPgPool()) {
+  if (!isPostgres()) return null;
+  const { rows } = await client.query('SELECT * FROM stand_in');
+  const row = rows[0] ?? null;
+  // A BIGINT comes as text.
+  if (row) {
+    for (const name of Object.keys(row)) {
+      if (/(^|_)(number|counter|up_to)$/.test(name) && row[name] !== null) row[name] = Number(row[name]);
+    }
+  }
+  if (client === getPgPool()) last = row;
+  return row;
+}
+
+async function change(fields, client = getPgPool()) {
+  const names = Object.keys(fields);
+  if (names.length === 0) return;
+  const sets = names
+    .map((name, i) => `${name} = ${RISING.includes(name) ? `GREATEST(${name}, $${i + 1}::bigint)` : `$${i + 1}`}`)
+    .join(', ');
+  await client.query(`UPDATE stand_in SET ${sets}`, Object.values(fields));
+}
+
+const seal = (secrets) => CryptoShreddingService.wrapDEK(Buffer.from(JSON.stringify(secrets)), SEALED_FOR);
+
+/** The secrets of the row. Sealed with a retiring key of the server, they are sealed again with the new. */
+async function secretsOf(row) {
+  const { dek, current } = CryptoShreddingService.unwrapDEK(row.secrets, SEALED_FOR);
+  const secrets = JSON.parse(dek.toString());
+  if (!current) {
+    await getPgPool().query('UPDATE stand_in SET secrets = $1 WHERE secrets = $2', [seal(secrets), row.secrets]);
+  }
+  return secrets;
+}
+
+/** Makes the keys of this server once, because the other two have to know them before it is switched on. */
+async function prepare() {
+  const pair = Envelope.newPair();
+  const secrets = { key: pair.privateKey, credentials: Envelope.newPair().privateKey };
+  const { rowCount } = await getPgPool().query(
+    'INSERT INTO stand_in (home_key, secrets) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    [pair.publicKey, seal(secrets)]
+  );
+  return rowCount > 0;
+}
+
+/** A number for a signed request: the time in milliseconds, and higher than any before also when the clock went back. */
+async function nextCounter() {
+  const { rows } = await getPgPool().query(
+    'UPDATE stand_in SET counter = GREATEST(counter + 1, $1) RETURNING counter',
+    [Date.now()]
+  );
+  return Number(rows[0].counter);
+}
+
+const raiseCounter = (counter) =>
+  getPgPool().query('UPDATE stand_in SET counter = GREATEST(counter, $1::bigint)', [counter]);
+
+const raiseBoxNumber = (number) =>
+  getPgPool().query('UPDATE stand_in SET box_number = GREATEST(box_number, $1::bigint)', [number]);
+
+/** In seconds, so that it goes on above the last one also in a database that was restored. */
+async function nextBoxNumber(client = getPgPool()) {
+  const { rows } = await client.query(
+    'UPDATE stand_in SET box_number = GREATEST(box_number + 1, $1) RETURNING box_number',
+    [Math.floor(Date.now() / 1000)]
+  );
+  return Number(rows[0].box_number);
+}
+
+/** Whether the list of a stand-in that may be in command was not read to its end yet. */
+const listMissing = (row) => Boolean(row?.running_number) && !(row.read_whole && row.read_number >= row.running_number);
+
+/** Whether what adds somebody has to wait: a grant runs, and what the stand-in closed is not known here. */
+const additionsWait = (row = last) =>
+  Boolean(row?.on_since) && listMissing(row) && row.running_until !== null && row.running_until > new Date();
+
+/**
+ * Remembers a grant that the judge signed, of whatever age. Answers whether it is one, and throws for one that is none.
+ */
+async function rememberGrant(envelope, client = getPgPool()) {
+  const row = await read(client);
+  const grant = Envelope.openGrant(envelope, row.judge_key);
+  const { number, kind, server_key: server, not_after: until } = grant;
+  if (kind === 'home') {
+    if (server !== row.home_key) throw new Error('this grant is for somebody else');
+    if (number > row.home_grant_number) {
+      await change(
+        {
+          home_grant: JSON.stringify({ payload: envelope.payload, signature: envelope.signature }),
+          home_grant_number: number,
+          number,
+          ...(number > row.running_number && { running_until: null })
+        },
+        client
+      );
+      await require('./AclEngine').bumpNetmap(client);
+    }
+    return grant;
+  }
+  if (server !== row.server_key) throw new Error('this grant is for somebody else');
+  const fields = { number };
+  if (kind === 'people' && number > (row.people_number ?? 0)) fields.people_number = number;
+  if (number >= (row.running_number ?? 0)) {
+    const same = number === row.running_number ? (row.running_until?.getTime() ?? 0) : 0;
+    const ends = Math.min(until * 1000 + LATER_MS, Date.now() + MOST_AHEAD_MS);
+    fields.running_number = number;
+    fields.running_until = number > row.home_grant_number ? new Date(Math.max(same, ends)) : null;
+  }
+  if (number > (row.away_number ?? 0)) {
+    // Before anything says that this server commands again.
+    fields.away_number = number;
+    fields.away_since = row.commanded_at ?? new Date(grant.issued_at * 1000);
+  }
+  await change(fields, client);
+  return grant;
+}
+
+module.exports = {
+  read,
+  change,
+  seal,
+  secretsOf,
+  prepare,
+  nextCounter,
+  raiseCounter,
+  raiseBoxNumber,
+  nextBoxNumber,
+  listMissing,
+  additionsWait,
+  rememberGrant
+};

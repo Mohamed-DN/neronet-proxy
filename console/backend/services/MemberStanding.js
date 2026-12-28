@@ -125,7 +125,7 @@ function block(orgId, userId, actor, { ipAddress } = {}) {
  * Suspends an account and everything of it that is in use, in every organisation. For the caller's transaction, which
  * holds the lifecycle lock and has checked that it may be done. `places` says it for each organisation.
  */
-async function suspendWithClient(client, afterCommit, userId, actor, status = 'suspended') {
+async function suspendWithClient(client, afterCommit, userId, actor, status = 'suspended', { withoutHeir } = {}) {
   const { rows: places } = await client.query(
     `SELECT organization_id FROM memberships WHERE user_id = $1
       UNION SELECT COALESCE(organization_id, 'org-default') FROM nodes WHERE $1 IN (user_id, person_user_id)
@@ -144,6 +144,7 @@ async function suspendWithClient(client, afterCommit, userId, actor, status = 's
       orgId: place,
       userId,
       actor,
+      withoutHeir,
       heirs: owners.map((r) => r.user_id).filter((id) => id !== userId)
     });
     taken.places.set(place, part);

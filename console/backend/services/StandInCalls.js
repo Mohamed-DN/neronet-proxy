@@ -1,0 +1,387 @@
+/**
+ * What this server asks the judge and the stand-in (ADR 0097), and what it makes of the answers. Nothing goes out while
+ * survival mode is off.
+ */
+const crypto = require('node:crypto');
+const { getPgPool } = require('../db/index');
+const Box = require('./StandInBox');
+const Envelope = require('./StandInEnvelope');
+const List = require('./StandInList');
+const State = require('./StandInState');
+const { telegramOf } = require('./StandInTelegram');
+const logger = require('../utils/logger');
+const { readAnswer } = require('../utils/readAnswer');
+
+const TIMEOUT_MS = 10_000;
+const MOST_BYTES = 4 * 1024 * 1024;
+
+let fetch = null;
+
+/** Asks one of the two: { status, body }. Throws when there is no answer that can be read. */
+async function ask(base, method, path, envelope, timeoutMs = TIMEOUT_MS) {
+  const res = await (fetch ?? globalThis.fetch)(`${base}${path}`, {
+    method,
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(envelope)
+  });
+  const text = await readAnswer(res, MOST_BYTES);
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    if (res.ok) throw new Error('its answer is none');
+  }
+  return { status: res.status, body: body !== null && typeof body === 'object' ? body : {} };
+}
+
+/** What is wrong with one of the two, for the page. A word, because the reason of a failed request can hold an address. */
+const isChallenge = (value) => typeof value === 'string' && /^[0-9a-f]{32,64}$/.test(value);
+const troubleOf = (status) => (status === 401 || status === 403 ? 'refuses' : 'answers_wrong');
+
+async function askJudge(event, fields, timeoutMs, again = true) {
+  const row = await State.read();
+  const { key } = await State.secretsOf(row);
+  const request = { from: 'home', counter: await State.nextCounter(), event, ...fields };
+  let answer;
+  try {
+    answer = await ask(row.judge_url, 'POST', '/v1/request', Envelope.sign('judge-request', request, key), timeoutMs);
+  } catch {
+    await State.change({ judge_trouble: 'silent' });
+    return null;
+  }
+  if (again && answer.status === 409 && whole(answer.body?.counter)) {
+    // This server's clock went back, or its database did.
+    await State.raiseCounter(answer.body.counter);
+    return askJudge(event, fields, timeoutMs, false);
+  }
+  if (again && answer.status === 409 && event === 'setup' && isChallenge(answer.body?.challenge)) {
+    return askJudge(event, { ...fields, challenge: answer.body.challenge }, timeoutMs, false);
+  }
+  if (answer.status !== 200) {
+    await State.change({ judge_trouble: troubleOf(answer.status) });
+    logger.warn(`[STAND-IN] the judge answers ${event} with ${answer.status}`);
+    return { refused: answer.status };
+  }
+  return answer.body;
+}
+
+const whole = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
+const PHASES = ['home', 'question', 'survival', 'return', 'closing', 'lost'];
+
+/** Takes in what the judge says of the state of things. Answers the row afterwards. */
+async function takeJudge(body) {
+  if (body.grant) {
+    try {
+      await State.rememberGrant(body.grant);
+    } catch (err) {
+      await State.change({ judge_trouble: 'answers_wrong' });
+      logger.warn(`[STAND-IN] the grant of the judge does not count: ${err.message}`);
+      return null;
+    }
+  }
+  const row = await State.read();
+  const phase = body.lost === true ? 'lost' : body.phase;
+  if (!PHASES.includes(phase)) {
+    await State.change({ judge_trouble: 'answers_wrong' });
+    return null;
+  }
+  const unread = whole(body.unread);
+  wanted = unread;
+  const fields = {
+    phase,
+    judge_heard_at: new Date(),
+    judge_trouble: null,
+    number: whole(body.number) ?? 0,
+    back_at: whole(body.back_at) ? new Date(body.back_at * 1000) : null
+  };
+  // The judge gave command back while nobody here had heard that it was gone.
+  if (unread && unread > (row.away_number ?? 0)) {
+    fields.away_number = unread;
+    fields.away_since = row.commanded_at ?? row.on_since;
+  }
+  if (unread && unread >= (row.running_number ?? 0)) fields.running_number = unread;
+  // The settings are there no more.
+  if (phase === 'lost') fields.settings_hash = null;
+  await State.change(fields);
+  const after = await State.read();
+  if (body.commands === true && phase === 'home' && !State.listMissing(after)) {
+    await State.change({ commanded_at: new Date() });
+    await forgetCodes(after);
+  }
+  return State.read();
+}
+
+/** What was used of the codes is not in the list. Once the stand-in could ask for them they count no more. */
+async function forgetCodes(row) {
+  if (!row.people_number || row.people_number <= row.codes_number) return;
+  await getPgPool().query('DELETE FROM stand_in_codes');
+  await State.change({ codes_number: row.people_number });
+}
+
+/** The number of a list that the judge still counts as unread, and whether the stand-in said that its last one has ended. */
+let wanted = null;
+let ended = null;
+
+/** Says that this server is there. Answers the row with what the judge said, null when it said nothing of use. */
+async function hello(timeoutMs) {
+  const row = await State.read();
+  // One that could not be read to its end is not read: this server must not get command back by itself.
+  const stopped = ended === row.read_number;
+  const read = row.read_whole ? { number: row.read_number, up_to: row.read_up_to, ...(stopped && { stopped }) } : null;
+  const body = await askJudge('hello', { number: row.number, read }, timeoutMs);
+  if (!body || body.refused) return null;
+  return takeJudge(body);
+}
+
+/**
+ * Reads the list of a survival before the last one, when the judge still misses it: home was away again before it had read
+ * that. The judge hears of it at once, because this server remembers only the last list as read.
+ */
+async function readEarlier(timeoutMs) {
+  const row = await State.read();
+  const number = wanted;
+  if (!number || !row.read_number || number >= row.read_number) return false;
+  const answer = await readList(timeoutMs, number);
+  if (!answer?.list?.whole || answer.list.number !== number) return false;
+  const read = { number, up_to: answer.list.up_to, stopped: answer.stopped };
+  const body = await askJudge('hello', { number: row.number, read }, timeoutMs);
+  if (body && !body.refused) await takeJudge(body);
+  return true;
+}
+
+/**
+ * Asks the stand-in for its list, the last one or that of `number`, and applies it. Answers { standingIn, stopped, list },
+ * null when there is no answer.
+ */
+async function readList(timeoutMs, number, again = true) {
+  const row = await State.read();
+  const { key } = await State.secretsOf(row);
+  const request = Envelope.sign('standin-request', { counter: await State.nextCounter(), want: 'list', number }, key);
+  let answer;
+  try {
+    answer = await ask(row.url, 'POST', '/v1/list', request, timeoutMs);
+  } catch {
+    await State.change({ stand_in_trouble: 'silent' });
+    return null;
+  }
+  if (again && answer.status === 409 && whole(answer.body?.counter)) {
+    await State.raiseCounter(answer.body.counter);
+    return readList(timeoutMs, number, false);
+  }
+  if (answer.status !== 200) {
+    await State.change({ stand_in_trouble: troubleOf(answer.status) });
+    return null;
+  }
+  const { body } = answer;
+  let list = null;
+  try {
+    const grant = body.grant ? await State.rememberGrant(body.grant) : null;
+    if (body.list) list = await List.apply(body.list, grant);
+    if (list && !number) ended = body.stopped === true ? list.number : null;
+  } catch (err) {
+    // Nothing of it was applied, or all of it: it is one transaction.
+    await State.change({ stand_in_trouble: 'answers_wrong' });
+    logger.warn(`[STAND-IN] its list does not count: ${err.message}`);
+    return { standingIn: body.standing_in === true, stopped: body.stopped === true, list: null };
+  }
+  await State.change({ stand_in_heard_at: new Date(), stand_in_trouble: null });
+  return { standingIn: body.standing_in === true, stopped: body.stopped === true, list };
+}
+
+/** What the judge is given once, and again after every change of it. Null while there is nobody to write to. */
+async function settingsOf(row) {
+  const telegram = row.chosen_by && (await telegramOf(row.chosen_by));
+  if (!telegram) return null;
+  const { token, chat, person, language } = telegram;
+  const settings = { standin_key: row.server_key, bot_token: token, chat, person, language };
+  return { settings, hash: Envelope.sha256(JSON.stringify(settings)) };
+}
+
+/**
+ * Gives the judge the settings when it does not have these, with new halves of the keys of the box. Until it has said yes
+ * nothing is sealed with them: the stand-in keeps the box that it can open.
+ */
+async function setup(timeoutMs) {
+  const row = await State.read();
+  if (!['home', 'lost'].includes(row.phase)) return false;
+  const wanted = await settingsOf(row);
+  if (!wanted) {
+    // The judge goes on with what it has.
+    await State.change({ judge_trouble: 'nobody_to_write_to' });
+    return false;
+  }
+  if (wanted.hash === row.settings_hash) return false;
+  const shares = Envelope.newShares();
+  const { settings, hash } = wanted;
+  const boxNumber = await State.nextBoxNumber();
+  // Also when the answer is lost on the way, the old halves may be worth nothing already.
+  await State.change({ settings_hash: null });
+  const body = await askJudge(
+    'setup',
+    {
+      number: row.number,
+      settings: {
+        ...settings,
+        share_network: shares.judge.network,
+        share_people: shares.judge.people,
+        box_number: boxNumber
+      }
+    },
+    timeoutMs
+  );
+  if (!body || body.refused) return false;
+  const secrets = await State.secretsOf(row);
+  await State.change({ secrets: State.seal({ ...secrets, shares }), settings_hash: hash, judge_trouble: null });
+  if (body.phase || body.lost) await takeJudge({ ...body, lost: false });
+  else if (body.grant) await State.rememberGrant(body.grant);
+  await State.read();
+  return true;
+}
+
+let sentDigest = null;
+let sentAt = 0;
+
+/** Sends the box, unless `onlyIfChanged` and the stand-in has the same already. Answers whether the stand-in has it now. */
+async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) {
+  const row = await State.read();
+  if (!row?.on_since || !row.settings_hash) return false;
+  const secrets = await State.secretsOf(row);
+  if (!secrets.shares) return false;
+  const content = await Box.contentOf({
+    home: secrets.key,
+    credentials: secrets.credentials,
+    backupDays: row.backup_days
+  });
+  // Below this number the stand-in keeps what it closed, also in the next survival. One that was not read is not over.
+  const survivalNumber = State.listMissing(row) ? row.running_number : row.number;
+  const digest = `${row.settings_hash}/${survivalNumber}/${content.digest}`;
+  if (onlyIfChanged && digest === sentDigest) return true;
+  const number = await State.nextBoxNumber();
+  const payload = Box.payloadOf(content, {
+    number,
+    shares: secrets.shares,
+    backupDays: row.backup_days,
+    survivalNumber
+  });
+  sentDigest = null;
+  let status, body;
+  try {
+    ({ status, body } = await ask(row.url, 'PUT', '/v1/box', Envelope.sign('box', payload, secrets.key), timeoutMs));
+  } catch {
+    await State.change({ stand_in_trouble: 'silent' });
+    return false;
+  }
+  if (again && status === 409 && whole(body?.number)) {
+    await State.raiseBoxNumber(body.number);
+    return sendBox({ timeoutMs, again: false });
+  }
+  if (status < 200 || status > 299) {
+    await State.change({ stand_in_trouble: troubleOf(status) });
+    logger.warn(`[STAND-IN] it answers the box with ${status}`);
+    return false;
+  }
+  sentDigest = digest;
+  sentAt = Date.now();
+  await State.change({ box_at: new Date(), stand_in_heard_at: new Date(), stand_in_trouble: null });
+  return true;
+}
+
+/**
+ * Tells the judge that it is off. Only falling silent would look like a dark house, and the stand-in would take over. A judge
+ * that does not know the word is given halves of keys that nobody else gets: no box can be opened with them.
+ */
+async function tellOff(timeoutMs) {
+  const row = await State.read();
+  if (!row?.ending) return true;
+  const body = await askJudge('off', { number: row.number }, timeoutMs);
+  if (body && !body.refused) {
+    await State.change({ ending: false, judge_trouble: null });
+    return true;
+  }
+  if ([400, 404, 422].includes(body?.refused)) {
+    const wanted = await settingsOf(row);
+    const half = () => crypto.randomBytes(32).toString('hex');
+    if (!wanted) return false;
+    const settings = { ...wanted.settings, share_network: half(), share_people: half() };
+    const fields = { number: row.number, settings: { ...settings, box_number: await State.nextBoxNumber() } };
+    const done = await askJudge('setup', fields, timeoutMs);
+    if (done && !done.refused) {
+      await State.change({ ending: false, judge_trouble: null });
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Before everything on this server is erased: the stand-in gets an empty box in place of what it has, and the judge hears that
+ * it is off. Neither may hold the erasure up.
+ */
+async function emptyBeforeErasure(timeoutMs = 5000) {
+  const row = await State.read();
+  if (!row?.on_since) return;
+  const { key, shares } = await State.secretsOf(row);
+  await State.change({ on_since: null, ending: true });
+  const box = async () => {
+    const nothing = { network: { nodes: [] }, people: { codes: [], people: [], devices: [] }, relayKeys: [] };
+    const content = { ...nothing, madeAt: Math.floor(Date.now() / 1000) };
+    const about = { number: await State.nextBoxNumber(), backupDays: row.backup_days, survivalNumber: row.number };
+    const payload = { ...Box.payloadOf(content, { ...about, shares: shares ?? Envelope.newShares() }), erase: true };
+    const { status } = await ask(row.url, 'PUT', '/v1/box', Envelope.sign('box', payload, key), timeoutMs);
+    if (status > 299) throw new Error(`the stand-in answers the empty box with ${status}`);
+  };
+  const results = await Promise.allSettled([box(), tellOff(timeoutMs)]);
+  for (const { reason } of results) if (reason) logger.warn(`[STAND-IN] ${reason.message}`);
+}
+
+/** The part of the map for a device that knows a stand-in, or undefined. From the database alone, like the rest of it. */
+async function netmapPart(nodeId) {
+  const row = await State.read();
+  // Without a grant of its own this server could not say which later ones are newer.
+  if (!row?.on_since || !row.home_grant) return undefined;
+  const { credentials } = await State.secretsOf(row);
+  const lifted = await List.lifted();
+  return {
+    url: row.url,
+    server_key: row.server_key,
+    judge_key: row.judge_key,
+    home_key: row.home_key,
+    credential: Envelope.credentialOf(credentials, nodeId),
+    grant: JSON.parse(row.home_grant),
+    read: row.read_number === null ? null : { number: row.read_number, up_to: row.read_up_to },
+    ...(lifted.length > 0 && { lifted }),
+    backup_days: row.backup_days
+  };
+}
+
+/** What has to have changed before another box is worth making. */
+async function fingerprint() {
+  const { rows } = await getPgPool().query(
+    `SELECT (SELECT epoch FROM mesh_epochs WHERE name = 'netmap') AS map,
+            (SELECT md5(string_agg(concat_ws('/', id, username, role, status), ',' ORDER BY id)) FROM users) AS people,
+            (SELECT md5(string_agg(sha256, ',' ORDER BY sha256)) FROM stand_in_codes) AS codes,
+            (SELECT concat_ws('/', settings_hash, number, read_number, read_whole) FROM stand_in) AS settings`
+  );
+  return JSON.stringify(rows[0]);
+}
+
+module.exports = {
+  hello,
+  readList,
+  readEarlier,
+  setup,
+  sendBox,
+  tellOff,
+  emptyBeforeErasure,
+  settingsOf,
+  netmapPart,
+  fingerprint,
+  boxAge: () => Date.now() - sentAt,
+  setFetch(replacement) {
+    fetch = replacement;
+    sentDigest = null;
+    sentAt = 0;
+  }
+};

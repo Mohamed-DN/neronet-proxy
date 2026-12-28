@@ -94,7 +94,11 @@ const ERASED = [
   'warrant_canaries',
   'system_metrics',
   'server_watch',
-  'server_stops'
+  'server_stops',
+  'stand_in_codes',
+  'stand_in_held',
+  'stand_in_entries',
+  'stand_in'
 ];
 
 /** Together and only when all of the above are gone: the people, with them the switch, and what is

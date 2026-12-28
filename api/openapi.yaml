@@ -1834,6 +1834,139 @@ paths:
           description: "`telegram_making_over`, `telegram_same_bot`"
 
   # ----------------------------------------------------------------------------
+  # Survival mode: a stand-in elsewhere keeps the network going while this server is dark (ADR 0097).
+  # For administrators of the platform
+  # ----------------------------------------------------------------------------
+  /stand-in:
+    get:
+      summary: How it stands, what was closed meanwhile and what waits for a yes
+      responses:
+        "200":
+          description: >-
+            on, prepared; home, stand_in and judge, each with key and print, the last two with heard_at and trouble; number,
+            phase, back_at, additions_wait, list (missing, trouble, read), box, drill_until, telegram, codes, devices, closed, held
+    put:
+      summary: Switch it on, or change with whom. The caller's own chat with the bot from outside is told
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stand_in_url, stand_in_key, judge_url, judge_key]
+              properties:
+                stand_in_url: { type: string, description: "https" }
+                stand_in_key: { type: string, description: 64 characters }
+                judge_url: { type: string, description: "https" }
+                judge_key: { type: string, description: 64 characters }
+                backup_days: { type: integer, minimum: 1, maximum: 90, description: How long the oldest backup lives }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`not_prepared`, `no_telegram_chat`, `stand_in_commands`"
+    delete:
+      summary: Switch it off. Asks for the caller's own password. Once more while the judge was not told, it is forgotten
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+      responses:
+        "200":
+          description: As GET. `judge_still_on` until the judge has heard of it
+        "409":
+          description: "`stand_in_commands`"
+
+  /stand-in/prepare:
+    post:
+      summary: Make the keys of this server, once. The stand-in and the judge have to be given the public one
+      responses:
+        "200":
+          description: As GET
+
+  /stand-in/codes:
+    post:
+      summary: Ten codes for the caller, good once each at the stand-in and nowhere else, in place of those before
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`codes`, shown only here"
+
+  /stand-in/drill:
+    post:
+      summary: Say nothing to the judge and to the stand-in for 25 minutes, so that everything happens as in earnest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`not_ready`"
+    delete:
+      summary: End the drill
+      responses:
+        "200":
+          description: As GET
+
+  /stand-in/held/{id}:
+    post:
+      summary: The answer to one thing that a blocked person made or received meanwhile
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: ["yes", leave], description: "`yes` gives it back, `leave` leaves it as it is" }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`already_decided`, `cannot_come_back`, `person_blocked`"
+
+  /stand-in/closed/{number}/{n}/lift:
+    post:
+      summary: Lift one thing that the stand-in closed
+      parameters:
+        - { name: number, in: path, required: true, schema: { type: integer } }
+        - { name: n, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: As GET
+        "404":
+          description: "`no_such_entry`"
+        "409":
+          description: "`already_lifted`"
+
+  # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
   # ----------------------------------------------------------------------------
   /privacy:

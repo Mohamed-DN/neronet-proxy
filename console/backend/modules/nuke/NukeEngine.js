@@ -684,6 +684,10 @@ async function eraseEverything(client) {
     logger.error(`Owner wipe: could not read the webhook address: ${e.message}`);
   }
 
+  await require('../../services/StandInCalls')
+    .emptyBeforeErasure()
+    .catch((e) => logger.warn(`Owner wipe: the stand-in could not be told: ${e.message}`));
+
   // Before the database, so that a server that stops in between does it again.
   await clearCaches();
   await invalidateCanary();

@@ -73,7 +73,8 @@ const KNOWN_CAPABILITIES = [
   'pass-end-v1',
   'rule-end-v1',
   'web-entrance-v1',
-  'door-links-v1'
+  'door-links-v1',
+  'stand-in-v1'
 ];
 const MAX_ENABLED_RELAYS = 32; // the node refuses a document with more candidates
 const MAX_HOMES = 2; // the node refuses a peer advertising more

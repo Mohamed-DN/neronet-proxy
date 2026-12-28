@@ -18,7 +18,8 @@ if (!config.SERVER_ENDPOINT) {
   config.SERVER_ENDPOINT = 'vpn.example.com:51820';
 }
 
-const TEMPLATE_DB_NAME = 'neronet_test_template';
+// Branches with different migrations can test on one server, each with a template of its own.
+const TEMPLATE_DB_NAME = process.env.NERONET_TEST_TEMPLATE || 'neronet_test_template';
 const ADVISORY_LOCK_ID = 7429148;
 
 // Preserve the initial base database connection URL so that multiple setupTestDatabase calls

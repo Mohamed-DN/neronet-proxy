@@ -34,6 +34,16 @@ const PERMISSION_MATRIX = [
   { method: 'PUT', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
   { method: 'DELETE', path: '/api/server-watch', roles: ['super-admin'], rule: 'platform' },
   { method: 'POST', path: '/api/server-watch/trial', roles: ['super-admin'], rule: 'platform' },
+  // Survival mode (ADR 0097)
+  { method: 'GET', path: '/api/stand-in', roles: ['super-admin'], rule: 'platform' },
+  { method: 'PUT', path: '/api/stand-in', roles: ['super-admin'], rule: 'platform' },
+  { method: 'DELETE', path: '/api/stand-in', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/stand-in/prepare', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/stand-in/codes', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/stand-in/drill', roles: ['super-admin'], rule: 'platform' },
+  { method: 'DELETE', path: '/api/stand-in/drill', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/stand-in/held/:id', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/stand-in/closed/:number/:n/lift', roles: ['super-admin'], rule: 'platform' },
   {
     method: 'POST',
     path: '/api/auth/logout',

@@ -59,9 +59,12 @@ const alertRoutes = require('./routes/alerts');
 const botRoutes = require('./routes/bots');
 const serverWatchRoutes = require('./routes/serverWatch');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
+const standInRoutes = require('./routes/standIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
 const Closed = require('./services/Closed');
+const StandIn = require('./services/StandIn');
+const { whileAsking, additionsWait } = require('./middleware/standIn');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
 const { requireFeature } = require('./middleware/featureFlag');
@@ -89,6 +92,7 @@ function createApp() {
   });
 
   app.use(Closed.onlyOurGateway(require('./closed').answer));
+  app.use(whileAsking);
 
   // Core Middleware
   app.use(securityHeaders);
@@ -102,6 +106,7 @@ function createApp() {
   app.use(cookieParser);
   app.use(requestLogger);
   app.use(requestMetrics);
+  app.use(additionsWait);
 
   // Mount API Sub-Routers
 
@@ -166,6 +171,7 @@ function createApp() {
   app.use('/api/alerts', alertRoutes);
   app.use('/api/bots', botRoutes);
   app.use('/api/server-watch', serverWatchRoutes);
+  app.use('/api/stand-in', standInRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
@@ -239,6 +245,7 @@ const loadWorkers = () => [
     { startSweeper: require('./services/ServerStops').start },
     { startSweeper: require('./services/ServerDisk').start },
     require('./services/ServerWatch'),
+    { startSweeper: () => StandIn.startSweeper({ leads: () => getDistributedLeaderService().isLeader }) },
     require('./services/AlertService'),
     require('./services/BotMessages'),
     require('./services/BotReader'),
@@ -253,6 +260,8 @@ const loadWorkers = () => [
 /** From here on this version acts, and an update or a takeover does not go back any more. */
 async function act(workers) {
   Closed.opened();
+  // Nobody is answered until it is known who commands (ADR 0097), for a minute at most.
+  await StandIn.begin();
   for (const work of workers) work();
 
   // Leader election among control plane instances (ADR 0001). Periodic jobs that
@@ -329,7 +338,7 @@ function start() {
       const consoles = () => (wss = initTopologyWebSocket(server));
       const trial = Closed.trial();
       if (trial) trial.then(consoles);
-      else consoles();
+      else StandIn.opened().then(consoles);
 
       server.listen(config.PORT, config.HOST, () => {
         logger.info(`=======================================================`);

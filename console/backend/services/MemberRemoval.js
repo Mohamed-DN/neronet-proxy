@@ -46,8 +46,9 @@ async function heirOf(client, owners, actor, leaving) {
  * keys and invitations they made end, and their file spaces close. For the caller's transaction, which holds
  * the lifecycle lock and changes the epoch afterwards. `hidden` lists those of `held` and `kept` in a hidden group, and
  * `unseen` those of them that are in one hidden from `actor`.
+ * `withoutHeir`: with nobody to take them those machines stay as they are, and the rest is taken away all the same.
  */
-async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs }) {
+async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, heirs, withoutHeir = false }) {
   const machines = await client.query(
     `SELECT id FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
       AND (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL OR person_user_id <> $1) FOR UPDATE`,
@@ -56,8 +57,10 @@ async function takeEverythingInUse(client, afterCommit, { orgId, userId, actor, 
   const kept = machines.rows.map((r) => r.id);
   if (kept.length > 0) {
     const heir = await heirOf(client, heirs, actor, userId);
-    if (!heir) throw new RemovalError('no_active_owner', NO_HEIR);
-    await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [kept, heir]);
+    if (!heir && !withoutHeir) throw new RemovalError('no_active_owner', NO_HEIR);
+    if (heir) {
+      await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = ANY($1::text[])', [kept, heir]);
+    }
   }
   const stopped = await client.query(
     `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_by = $3,
