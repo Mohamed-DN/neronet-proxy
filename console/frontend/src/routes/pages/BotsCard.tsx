@@ -38,6 +38,7 @@ import {
   isAboutPassword,
   useToast
 } from '../../ui';
+import { BotDrawing } from './BotDrawing';
 import { AddDialog, BotDialog, LinkDialog, MakeDialog, NameField } from './botDialogs';
 import { CommandsDialog, SenderDialog } from './commandDialogs';
 import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
@@ -420,29 +421,33 @@ function Bots({
 
   return (
     <>
-      <CardHeader
-        as="h2"
-        title={t('bots.title')}
-        hint={
-          <>
-            <span className="block">{t('settings:telegram.hint')}</span>
-            <span className="mt-1.5 block">{t('settings:telegram.privacy')}</span>
-          </>
-        }
-        actions={
-          programs?.may_manage && (
-            <Button
-              size="sm"
-              onClick={() => {
-                clear();
-                setOpen({ what: data.bot && !data.bot.refused ? 'add' : 'make' });
-              }}
-            >
-              {t('bots.new')}
-            </Button>
-          )
-        }
-      />
+      <div className="flex gap-4">
+        <BotDrawing />
+        <CardHeader
+          className="min-w-0 flex-1"
+          as="h2"
+          title={t('bots.title')}
+          hint={
+            <>
+              <span className="block">{t('settings:telegram.hint')}</span>
+              <span className="mt-1.5 block">{t('settings:telegram.privacy')}</span>
+            </>
+          }
+          actions={
+            programs?.may_manage && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  clear();
+                  setOpen({ what: data.bot && !data.bot.refused ? 'add' : 'make' });
+                }}
+              >
+                {t('bots.new')}
+              </Button>
+            )
+          }
+        />
+      </div>
       <div className="space-y-4 text-body text-content">
         <RowList label={t('bots.title')} className="-mx-5">
           {bots.map((bot) => (
