@@ -56,6 +56,9 @@ the owner says so. Then: desktop and terminal in the browser, passkeys, several 
 over HTTP/3 only where measurements show networks the present methods do not pass
 ([ADR 0063](adr/0063-which-vpn-protocols.md)), a NeroFS folder as a ready-made service.
 
+For later, designed and not started: every device under its person, also without an account, and several NeroNets
+seen and managed from one place ([design](design/devices-and-several-networks.md)).
+
 ### Not planned
 
 - Rosenpass: NetBird deprecated it, and the hybrid handshake covers the same need.
