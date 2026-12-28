@@ -67,6 +67,7 @@
   "connection": {
     "degraded": "Aggiornamenti in tempo reale interrotti",
     "offline": "Il server non risponde",
+    "fault": "Errore del server",
     "degradedBody": "Il canale in tempo reale è fermo. I valori cambiano solo quando ricarichi la pagina.",
     "offlineBody": "Vedi i dati dell'ultima risposta, non lo stato attuale.",
     "retryIn": "Nuovo tentativo fra {{seconds}} s",

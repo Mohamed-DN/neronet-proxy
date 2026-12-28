@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet } from 'react-router';
 
@@ -6,6 +6,7 @@ import ConnectionStatus from '../components/ConnectionStatus';
 import { BottomTabBar } from '../components/BottomTabBar';
 import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
+import { getConnectionState, subscribeToConnection } from '../services/connection';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
 import { Skeleton, SkipLink, cn, useLayoutSize } from '../ui';
 import products from '../products.json';
@@ -64,12 +65,14 @@ export function RootLayout() {
   useLiveUpdates(true);
 
   const counts = fleetCounts(nodes.data);
+  const offline = useSyncExternalStore(subscribeToConnection, () => getConnectionState().status === 'offline');
 
   const bar = {
     features: features.data ?? { cloud_pc: false },
     // null until the list has arrived once: a count that nobody gave is not zero.
     nodeCount: nodes.data ? counts.total : null,
-    reachableCount: counts.reachable,
+    // Who is connected is reckoned from the last word of each device: with the server away nobody's arrives.
+    reachableCount: offline ? null : counts.reachable,
     quarantinedCount: counts.quarantined,
     waitingCount: counts.waiting,
     highRiskCount: counts.highRisk,

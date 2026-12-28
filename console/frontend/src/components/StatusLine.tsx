@@ -14,7 +14,8 @@ import { StationSymbol, cn } from '../ui';
 export interface StatusLineProps {
   /** null while the list of devices has not arrived. */
   nodeCount: number | null;
-  reachableCount: number;
+  /** null while nobody can say. */
+  reachableCount: number | null;
   quarantinedCount: number;
   /** Devices an administrator still has to let in. */
   waitingCount: number;
@@ -120,7 +121,10 @@ export function StatusLine({
         <StationSymbol kind="service" size={14} />
         {nodeCount === 0
           ? t('status.noDevices')
-          : t('status.inService', { reachable: nodeCount === null ? '—' : reachableCount, total: nodeCount ?? '—' })}
+          : t('status.inService', {
+              reachable: nodeCount === null ? '—' : (reachableCount ?? '—'),
+              total: nodeCount ?? '—'
+            })}
       </span>
 
       <DecoysTouched />

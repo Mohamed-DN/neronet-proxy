@@ -459,7 +459,7 @@ export default function UsersRoute() {
           />
         </div>
         <div className="text-caption tabular-nums text-ink-muted">
-          {isUsersError ? '—' : `${filteredUsers.length} / ${users.length}`}
+          {isUsersError || isLoadingUsers ? '—' : `${filteredUsers.length} / ${users.length}`}
         </div>
       </div>
 
@@ -522,7 +522,9 @@ export default function UsersRoute() {
               </span>
             ),
             badge: (
-              <span className="text-caption tabular-nums text-ink-muted">{isUsersError ? '—' : users.length}</span>
+              <span className="text-caption tabular-nums text-ink-muted">
+                {isUsersError || isLoadingUsers ? '—' : users.length}
+              </span>
             ),
             content:
               size === 'tablet' ? (
@@ -549,7 +551,11 @@ export default function UsersRoute() {
           <span>{t('tabOrganizations')}</span>
         </span>
       ),
-      badge: <span className="text-caption tabular-nums text-ink-muted">{isOrgsError ? '—' : orgs.length}</span>,
+      badge: (
+        <span className="text-caption tabular-nums text-ink-muted">
+          {isOrgsError || isLoadingOrgs ? '—' : orgs.length}
+        </span>
+      ),
       content: (
         <Card className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">

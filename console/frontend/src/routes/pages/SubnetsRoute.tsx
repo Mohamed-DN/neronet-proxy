@@ -19,7 +19,7 @@ import { Dialog } from '../../ui/Dialog';
 import { FormField } from '../../ui/FormField';
 import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
-import { EmptyState } from '../../ui/States';
+import { EmptyState, ErrorState, Skeleton } from '../../ui/States';
 import { useShell } from '../shell';
 import { useToast } from '../../ui/Toast';
 
@@ -131,6 +131,11 @@ export function SubnetsRoute() {
   const compartmentsQuery = useCompartments();
   const topologyQuery = useTopology();
   const peeringsQuery = useCompartmentPeerings();
+
+  // Until all three have answered nobody knows what is there: "none" would be a guess, and so would a segment on its own.
+  const reads = [compartmentsQuery, topologyQuery, peeringsQuery];
+  const unread = reads.filter((query) => query.data === undefined);
+  const unreadError = unread.find((query) => query.isError)?.error;
 
   const createCompartment = useCreateCompartment();
   const deleteCompartment = useDeleteCompartment();
@@ -334,7 +339,11 @@ export function SubnetsRoute() {
       )}
 
       <div className="mt-6">
-        {nodes.length === 0 && compartments.length <= 1 ? (
+        {unreadError ? (
+          <ErrorState error={unreadError} onRetry={() => unread.forEach((query) => void query.refetch())} />
+        ) : unread.length > 0 ? (
+          <Skeleton lines={4} />
+        ) : nodes.length === 0 && compartments.length <= 1 ? (
           <Card>
             <EmptyState
               title={t('title')}

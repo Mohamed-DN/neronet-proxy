@@ -689,4 +689,12 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(screen.getByRole('button', { name: /Send the erasure request/i }));
     expect(posted).toBe(1);
   });
+
+  it('counts nothing it was not told: no zero legal holds while the server is away', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => jsonResponse({ error: 'x' }, 500));
+    renderNuke();
+    expect(await screen.findByRole('button', { name: 'Try again' }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText('0')).toBeNull();
+    expect(screen.queryByText('No data')).toBeNull();
+  }, 12_000);
 });

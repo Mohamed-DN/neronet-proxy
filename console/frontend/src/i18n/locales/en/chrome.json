@@ -67,6 +67,7 @@
   "connection": {
     "degraded": "Live updates interrupted",
     "offline": "The server isn't responding",
+    "fault": "Server error",
     "degradedBody": "Live updates have stopped. Values change only when you reload the page.",
     "offlineBody": "Showing the last response received, not the current state.",
     "retryIn": "Reconnecting in {{seconds}}s",

@@ -462,4 +462,22 @@ describe('Hidden segments', () => {
     await screen.findByRole('heading', { name: 'Vault' });
     expect(within(card('Vault')).queryByRole('button', { name: CONTROLS })).toBeNull();
   });
+
+  it('says that nothing came while the server is away, and never that there are no devices', async () => {
+    const base = vi.mocked(fetch).getMockImplementation();
+    let away = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) =>
+        away && url.includes('/api/stats/topology') ? json({ error: 'x' }, 500) : base!(url, init)
+      )
+    );
+    renderSubnets();
+    expect(screen.queryByText(/No devices enrolled|first device/i)).toBeNull();
+    const again = await screen.findByRole('button', { name: 'Try again' }, { timeout: 8000 });
+    expect(screen.queryByText(/first device/i)).toBeNull();
+    away = false;
+    await userEvent.click(again);
+    expect(await screen.findByRole('list', { name: 'Network segments' })).toBeInTheDocument();
+  }, 12_000);
 });

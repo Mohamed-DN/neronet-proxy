@@ -45,6 +45,9 @@ import { WithHint } from '../../ui/Hint';
 /** What the backend's /owner-dms/trigger compares; the UI shows a translated phrase and sends this one. */
 const SERVER_PURGE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
 
+const NO_HOLDS: LegalHold[] = [];
+const NO_REQUESTS: DualAuthRequest[] = [];
+
 export default function NukeRoute() {
   const { t, i18n } = useTranslation(['nuke', 'ui']);
 
@@ -84,8 +87,13 @@ export default function NukeRoute() {
 
   // Queries
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
-  const { data: legalHolds = [], isLoading: holdsLoading, refetch: refetchHolds } = useLegalHolds();
-  const { data: dualAuthRequests = [], isLoading: authLoading, refetch: refetchAuth } = useDualAuthRequests();
+  const holds = useLegalHolds();
+  const requests = useDualAuthRequests();
+  const legalHolds = holds.data ?? NO_HOLDS;
+  const dualAuthRequests = requests.data ?? NO_REQUESTS;
+  // A zero that nobody counted would say that nothing stands in the way of an erasure.
+  const activeHolds = holds.data ? legalHolds.filter((h) => h.active).length : '—';
+  const pendingRequests = requests.data ? dualAuthRequests.filter((r) => r.status === 'pending').length : '—';
   const { refetch: refetchDms } = useOwnerDmsStatus();
 
   // Mutations
@@ -156,8 +164,8 @@ export default function NukeRoute() {
 
   const handleRefreshAll = () => {
     refetchOverview();
-    refetchHolds();
-    refetchAuth();
+    void holds.refetch();
+    void requests.refetch();
     refetchDms();
   };
 
@@ -533,12 +541,12 @@ export default function NukeRoute() {
           <Stat label={t('stats.keysStatus')} value={keysLabel(overview?.keys_status)} hint={t('stats.keysHint')} />
           <Stat
             label={t('stats.legalHolds')}
-            value={overview?.active_legal_holds ?? legalHolds.filter((h) => h.active).length}
+            value={overview?.active_legal_holds ?? activeHolds}
             note={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : undefined}
           />
           <Stat
             label={t('stats.dualAuthGate')}
-            value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
+            value={overview?.pending_authorizations ?? pendingRequests}
             note={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : undefined}
           />
           <Stat label={t('stats.deadManSwitch')} value={dmsLabel(overview?.owner_dms_armed)} hint={t('switch.hint')} />
@@ -555,7 +563,7 @@ export default function NukeRoute() {
               label: t('tabs.dualAuth'),
               badge: (
                 <Badge tone="warning" mono>
-                  {dualAuthRequests.filter((r) => r.status === 'pending').length}
+                  {pendingRequests}
                 </Badge>
               ),
               content: (
@@ -603,7 +611,9 @@ export default function NukeRoute() {
                       columns={dualAuthColumns}
                       rows={filteredDualAuth}
                       rowKey={(r) => r.id}
-                      loading={authLoading}
+                      loading={requests.isLoading}
+                      error={requests.data ? null : requests.error && because('', requests.error)}
+                      onRetry={() => void requests.refetch()}
                     />
                   </Card>
                 </div>
@@ -614,7 +624,7 @@ export default function NukeRoute() {
               label: t('tabs.legalHolds'),
               badge: (
                 <Badge tone="danger" mono>
-                  {legalHolds.filter((h) => h.active).length}
+                  {activeHolds}
                 </Badge>
               ),
               content: (
@@ -660,7 +670,9 @@ export default function NukeRoute() {
                       columns={holdColumns}
                       rows={filteredHolds}
                       rowKey={(h) => h.id}
-                      loading={holdsLoading}
+                      loading={holds.isLoading}
+                      error={holds.data ? null : holds.error && because('', holds.error)}
+                      onRetry={() => void holds.refetch()}
                     />
                   </Card>
                 </div>

@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useAuth } from '../../context/AuthContext';
+import { useAlerts } from '../../services/queries/alerts';
 import { effectiveRole } from '../../services/roles';
-import { PageHeader } from '../../ui';
+import { ErrorState, PageHeader, Skeleton } from '../../ui';
 import { ROUTES } from '../paths';
 import { AlertsCard } from './AlertsCard';
 import { BotsCard } from './BotsCard';
@@ -15,6 +16,7 @@ export default function AlertsWhereRoute() {
   const { t } = useTranslation(['alerts', 'chrome']);
   const { user } = useAuth();
   const runsIt = effectiveRole(user) === 'super-admin';
+  const alerts = useAlerts();
   const codes = Boolean(user?.totp_enabled);
   return (
     <div className="max-w-[56rem] space-y-6">
@@ -26,6 +28,9 @@ export default function AlertsWhereRoute() {
         {t('chrome:nav.items.alerts')}
       </Link>
       <PageHeader title={t('whereTitle')} />
+      {/* The cards draw what they were told, and nothing without an answer: then the page was only its title. */}
+      {!alerts.data && alerts.isError && <ErrorState error={alerts.error} onRetry={() => void alerts.refetch()} />}
+      {alerts.isLoading && <Skeleton lines={4} />}
       <BotsCard mayManage={runsIt} codes={codes} />
       {runsIt && <ServerWatchCard codes={codes} />}
       <AlertsCard />
