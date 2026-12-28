@@ -2,12 +2,28 @@
  * The check-in of a person's own dead man's switch (ADR 0101), for the sign-in and for the module that runs the switches
  * (modules/nuke/NukeEngine.js).
  */
+const crypto = require('crypto');
 
-const CHECK_IN =
-  "UPDATE dead_man_switch SET last_heartbeat_at = NOW(), next_deadline_at = NOW() + heartbeat_interval_seconds * INTERVAL '1 second'";
+/**
+ * A server from before ADR 0101 may run on this database for a while, after a way back. It knows neither the deadline that
+ * acts nor the marks below, and what it leaves of them is old: believed, it would delete an account whose owner was there.
+ * So each says by itself what it belongs to, and is void once that changed. For the deadline it is `kept`: the two times of
+ * the row as this server wrote them last. The older one writes the first with every sweep, the second with every check-in.
+ *
+ * EVERY statement of ours that writes one of the two writes `kept` with it, or the deadline is silently void. Nothing may
+ * tell that one was.
+ */
+const keeping = (updatedAt, lastHeartbeatAt) => `kept = ARRAY[${updatedAt}, ${lastHeartbeatAt}]`;
 
-// The deadline of a person's switch that acts. It differs from the one that is shown only after a check-in that did not count.
-const COUNTED = 'LEAST(dead_man_switch.counted_deadline_at, dead_man_switch.next_deadline_at)';
+/** The deadline that acts where it is not the one that is shown, else NULL. An UPDATE judges the row as it was. */
+const apart = (row = 'dead_man_switch') =>
+  `CASE WHEN ${row}.kept = ARRAY[${row}.updated_at, ${row}.last_heartbeat_at] THEN ${row}.counted_deadline_at END`;
+
+/** The deadline of a person's switch that acts. It differs from the one that is shown only after a check-in that did not count. */
+const counted = (row = 'dead_man_switch') => `LEAST(${apart(row)}, ${row}.next_deadline_at)`;
+
+const CHECK_IN = `UPDATE dead_man_switch SET last_heartbeat_at = NOW(),
+    next_deadline_at = NOW() + heartbeat_interval_seconds * INTERVAL '1 second', ${keeping('updated_at', 'NOW()')}`;
 
 /**
  * Starts the time of a person's switch again, where one is on. `db` is the pool, or the transaction of a sign-in. Without
@@ -16,7 +32,7 @@ const COUNTED = 'LEAST(dead_man_switch.counted_deadline_at, dead_man_switch.next
  */
 function checkInPersonal(db, userId, counts) {
   return db.query(
-    `${CHECK_IN}, counted_deadline_at = CASE WHEN $2 THEN NULL ELSE ${COUNTED} END
+    `${CHECK_IN}, counted_deadline_at = CASE WHEN $2 THEN NULL ELSE ${counted()} END
       WHERE user_id = $1 AND switch_tier = 'personal_user' AND status = 'active' RETURNING last_heartbeat_at`,
     [userId, counts]
   );
@@ -27,17 +43,32 @@ function checkInPersonal(db, userId, counts) {
  * password, a passkey or a link to the shared sign-in of their own and put the deadline off with it for ever. A passkey
  * has its own mark (passkeys.checks_in); these stand in users.does_not_count, by the name of their column or as SHARED.
  * As above: nothing may tell.
+ *
+ * A mark carries a fingerprint of the value it marks, so what was made anew, by whatever server, is not marked. Nothing
+ * hashes a password again at the sign-in. Whoever adds that must carry the mark over to the new hash.
  */
 const SHARED = 'shared_sign_in';
 
-/** The SET clause for what is made anew. `made`: [name, whether it counts] of each; the names are ours, never a caller's. */
-const marking = (made) =>
-  `does_not_count = ${made.reduce(
-    (list, [name, counts]) =>
-      counts ? `array_remove(${list}, '${name}')` : `array_append(array_remove(${list}, '${name}'), '${name}')`,
-    'does_not_count'
-  )}`;
+function markOf(user, name) {
+  const value =
+    name === SHARED ? JSON.stringify([user.oidc_idp_id, user.oidc_sub, user.oidc_linked_at?.getTime()]) : user[name];
+  return `${name}:${crypto.createHash('sha256').update(`${name}:${value}`).digest('hex')}`;
+}
 
-const countsFor = (user, name) => !user.does_not_count.includes(name);
+/** `user` holds does_not_count and the columns of what is asked about. */
+const countsFor = (user, name) => !user.does_not_count.includes(markOf(user, name));
 
-module.exports = { CHECK_IN, COUNTED, SHARED, checkInPersonal, countsFor, marking };
+/** After something was made anew, in the same transaction. `made`: [name, whether it counts] of each. */
+async function mark(client, userId, made) {
+  const { rows } = await client.query(
+    `SELECT does_not_count, password_hash, password_hash_root, oidc_idp_id, oidc_sub, oidc_linked_at
+       FROM users WHERE id = $1 FOR UPDATE`,
+    [userId]
+  );
+  if (rows.length === 0) return;
+  const others = rows[0].does_not_count.filter((entry) => !made.some(([name]) => entry.startsWith(`${name}:`)));
+  const marks = made.filter(([, counts]) => !counts).map(([name]) => markOf(rows[0], name));
+  await client.query('UPDATE users SET does_not_count = $2 WHERE id = $1', [userId, [...others, ...marks]]);
+}
+
+module.exports = { CHECK_IN, SHARED, apart, checkInPersonal, counted, countsFor, keeping, mark };

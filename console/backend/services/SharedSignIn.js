@@ -15,7 +15,7 @@ const config = require('../config/env');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
-const { SHARED, marking } = require('./PersonalSwitch');
+const { SHARED, mark } = require('./PersonalSwitch');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
 const ProviderSessions = require('./ProviderSessions');
@@ -263,7 +263,7 @@ async function takeBack(client, user, organizationId) {
     rows.length > 0 && lower >= 0 ? await Oidc.applyRole(client, user, organizationId, ROLE_HIERARCHY[lower]) : {};
   await client.query(
     `UPDATE users SET oidc_sub = NULL, oidc_idp_id = NULL, oidc_linked_at = NULL, oidc_role_before = NULL,
-            ${marking([[SHARED, true]])}, updated_at = NOW() WHERE id = $1`,
+            updated_at = NOW() WHERE id = $1`,
     [user.id]
   );
   return change;
@@ -421,9 +421,10 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
         ]);
         await client.query(
           `UPDATE users SET oidc_idp_id = $2, oidc_sub = $3, oidc_linked_at = NOW(), oidc_role_before = $4,
-                  ${marking([[SHARED, Boolean(pending.counts)]])}, updated_at = NOW() WHERE id = $1`,
+                  updated_at = NOW() WHERE id = $1`,
           [user.id, row.id, claims.sub, before.rows[0]?.role ?? null]
         );
+        await mark(client, user.id, [[SHARED, Boolean(pending.counts)]]);
         const { change: roleChange } = await Oidc.applyRole(client, current, row.organization_id, role);
         // Whoever may no longer use their password goes on in this session as one of the shared sign-in, asked again as
         // all of those are. The others keep a session of their own.

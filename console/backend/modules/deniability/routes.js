@@ -9,7 +9,7 @@ const { logAuditEvent } = require('../../utils/audit');
 const { matches } = require('../../utils/passwordMatch');
 const { retryDeadlock } = require('../../utils/retryDeadlock');
 const { NONE, sightOf } = require('../../services/HiddenGroups');
-const { marking } = require('../../services/PersonalSwitch');
+const { mark } = require('../../services/PersonalSwitch');
 const EnrollmentService = require('../../services/EnrollmentService');
 const { keepPasskeys, revokeUserSessionsWithClient } = require('../../services/ConsoleSessionService');
 
@@ -106,7 +106,6 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
         made.push([OWN, false]);
       }
     }
-    if (made.length > 0) setClauses.push(marking(made));
     for (const column of emptied) setClauses.push(`${column} = NULL`);
     queryArgs.push(req.user.id);
 
@@ -123,6 +122,7 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
           `UPDATE users SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${queryArgs.length}`,
           queryArgs
         );
+        if (made.length > 0) await mark(client, req.user.id, made);
         await revokeUserSessionsWithClient(client, req.user.id, { keepSessionId: req.sessionAuthority.sessionId });
         // A new opening password is a new place that opens nothing (migration 158). Whoever has theirs open
         // takes it along, and opens it again with the new password: the change closed it (migration 039).

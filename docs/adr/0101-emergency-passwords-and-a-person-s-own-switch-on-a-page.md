@@ -57,7 +57,13 @@ Changing where the log is copied to (`POST`, `PUT` and `DELETE /api/audit/siem`)
 3. **Who am I?** Nothing depends on it.
 4. **A local file?** None.
 5. **Which clock?** That of the database, for the deadline, the check-in and the reminder.
-6. **Two versions at once?** The migration empties one column and adds five, which change nothing until the new release sets
-   them. An older server does not know the deadline that acts: a check-in there does not end it. A
-   sign-in with a second factor begun on an older server does not count. An older server writes the column again for a switch
-   set through it, and what is made on it with the duress password counts.
+6. **Two versions at once?** The migrations empty one column, void what was marked before them and add six, which change
+   nothing until the new release sets them. An older server knows neither the deadline that acts nor the marks. What it
+   leaves of them would be old, and after a step forward an account could be deleted although its owner had been there. So
+   each says what it belongs to. The deadline holds while the two times beside it are the ones this release wrote last: an
+   older server changes one with each look at the switch, within a minute, and the other with each check-in. A mark holds
+   while the password or the connection is the one that was marked. No log and no answer says that one was void.
+   The price: a void deadline gives whoever forces the person one more period, and a password or connection made
+   under force on a server before migration 166 counts from then on, until it is made anew. The other mistake deletes an
+   account. A sign-in with a second factor begun on an older server does not count. An older server writes the emptied
+   column again for a switch set through it, and what is made on it with the duress password counts.

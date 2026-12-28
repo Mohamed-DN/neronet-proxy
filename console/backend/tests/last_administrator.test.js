@@ -13,6 +13,7 @@ const Keys = require('../services/PreAuthKeyService');
 const { CryptoShreddingService } = require('../services/CryptoShreddingService');
 
 const { unlock } = require('../scripts/unlock-administrator');
+const { countsFor, mark } = require('../services/PersonalSwitch');
 
 const DURESS = 'Nuclear-Pass-1!';
 
@@ -161,14 +162,14 @@ describe('Accounts that end by their own hand', () => {
     await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-la-locked'");
 
     assert.strictEqual(await unlock('la-nobody'), null);
-    await pool.query("UPDATE users SET does_not_count = '{password_hash,shared_sign_in}' WHERE id = 'la-root'");
+    const marked = async () => {
+      const { rows } = await pool.query("SELECT does_not_count, password_hash FROM users WHERE id = 'la-root'");
+      return !countsFor(rows[0], 'password_hash');
+    };
+    await mark(pool, 'la-root', [['password_hash', false]]);
+    assert.strictEqual(await marked(), true);
     const password = await unlock('la-root');
-    const marks = await pool.query("SELECT does_not_count FROM users WHERE id = 'la-root'");
-    assert.deepStrictEqual(
-      marks.rows[0].does_not_count,
-      ['shared_sign_in'],
-      'the new password is their own; the rest stays marked'
-    );
+    assert.strictEqual(await marked(), false, 'the new password is their own');
     assert.strictEqual((await signIn('la-root', password)).status, 200, 'whoever runs the server opens it again');
     await pool.query("UPDATE users SET status = 'revoked' WHERE id = 'la-root'");
 

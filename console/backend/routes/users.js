@@ -15,7 +15,7 @@ const AccountEmail = require('../services/AccountEmail');
 const AccountName = require('../services/AccountName');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
-const { marking } = require('../services/PersonalSwitch');
+const { mark } = require('../services/PersonalSwitch');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
 const { retryDeadlock } = require('../utils/retryDeadlock');
@@ -247,7 +247,6 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       // The one that confirmed this is the ordinary one for the caller, so it ends as well.
       if (req.user.id === req.params.id && req.confirmedByDuress) gone.add('password_hash_stealth_wipe');
       for (const column of gone) updates.push(`${column} = NULL`);
-      updates.push(marking([['password_hash', req.user.id !== req.params.id || req.confirmationCounts]]));
       // Whoever chose the password can act as this person: for a while they do not count as a second one.
       if (req.user.id !== req.params.id) updates.push('authority_since = NOW()', 'password_set_by_other_at = NOW()');
       else updates.push('password_set_by_other_at = NULL');
@@ -269,6 +268,7 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
           const written = [];
           if (own && req.body.password) await keepPasskeys(client, req.params.id);
           await client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
+          if (req.body.password) await mark(client, req.params.id, [['password_hash', !own || req.confirmationCounts]]);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
           if (suspends) {

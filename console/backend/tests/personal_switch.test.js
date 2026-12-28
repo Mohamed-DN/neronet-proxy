@@ -302,7 +302,8 @@ describe("A person's own dead man's switch", () => {
     await signIn('ps-anna', DURESS);
     const before = (await row('ps-anna')).counted_deadline_at;
     await query(
-      "UPDATE dead_man_switch SET updated_at = NOW() - INTERVAL '2 days', counted_deadline_at = NOW() - INTERVAL '1 day' WHERE user_id = 'ps-anna'"
+      `UPDATE dead_man_switch SET updated_at = NOW() - INTERVAL '2 days', counted_deadline_at = NOW() - INTERVAL '1 day',
+              kept = ARRAY[NOW() - INTERVAL '2 days', last_heartbeat_at] WHERE user_id = 'ps-anna'`
     );
     await NukeEngine.checkExpiredDeadManSwitches();
     const left = (await row('ps-anna')).counted_deadline_at - Date.now();

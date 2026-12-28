@@ -13,7 +13,7 @@ async function unlock(username) {
   const hash = await bcrypt.hash(password, 10);
   return EnrollmentService.transaction(async (client) => {
     const { rows } = await client.query(
-      `UPDATE users SET status = 'active', password_hash = $2, does_not_count = array_remove(does_not_count, 'password_hash'), updated_at = NOW()
+      `UPDATE users SET status = 'active', password_hash = $2, updated_at = NOW()
         WHERE username = $1 AND role = 'super-admin' AND status <> 'active'
           AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'super-admin' AND status = 'active')
         RETURNING id, organization_id`,

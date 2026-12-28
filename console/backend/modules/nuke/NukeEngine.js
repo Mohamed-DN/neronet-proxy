@@ -8,7 +8,7 @@ const { blacklistToken, publishTopologyEvent, clearValkey } = require('../../db/
 const { recordAuditEvent, forwardAuditEvent } = require('../../utils/audit');
 const { invalidateCanary } = require('../../services/CanaryService');
 const { bumpNetmap } = require('../../services/AclEngine');
-const { CHECK_IN, COUNTED, checkInPersonal } = require('../../services/PersonalSwitch');
+const { CHECK_IN, apart, checkInPersonal, counted, keeping } = require('../../services/PersonalSwitch');
 const logger = require('../../utils/logger');
 const { ERASED, ERASED_LAST } = require('./platformTables');
 
@@ -363,17 +363,18 @@ async function setupPersonalDMS(userId, settings, { counts = true } = {}) {
   // Every deadline is written and judged by the clock of the database.
   await getPgPool().query(
     `INSERT INTO dead_man_switch (
-       id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, last_heartbeat_at, next_deadline_at, status
-     ) VALUES ($1, $2, 'personal_user', '', $3::bigint, NOW(), NOW() + $3::bigint * INTERVAL '1 second', 'active')
+       id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, last_heartbeat_at, next_deadline_at, status, updated_at
+     ) VALUES ($1, $2, 'personal_user', '', $3::bigint, NOW(), NOW() + $3::bigint * INTERVAL '1 second', 'active', NOW())
      ON CONFLICT (user_id, switch_tier) DO UPDATE SET
        passphrase_hash = EXCLUDED.passphrase_hash,
        heartbeat_interval_seconds = EXCLUDED.heartbeat_interval_seconds,
        last_heartbeat_at = EXCLUDED.last_heartbeat_at,
        next_deadline_at = EXCLUDED.next_deadline_at,
-       counted_deadline_at = CASE WHEN $4 OR dead_man_switch.status <> 'active' THEN NULL ELSE ${COUNTED} END,
+       counted_deadline_at = CASE WHEN $4 OR dead_man_switch.status <> 'active' THEN NULL ELSE ${counted()} END,
        steganography_secret = NULL,
        status = 'active',
-       updated_at = NOW()`,
+       updated_at = NOW(),
+       ${keeping('NOW()', 'NOW()')}`,
     [`dms-usr-${uuidv4().substring(0, 8)}`, userId, interval, counts]
   );
 
@@ -800,14 +801,15 @@ async function destroyIfDue(userId, timer, stillDue) {
  * wrong one, and what it adds is taken off again when the time is put right. Never more than the whole time.
  */
 function giveBackTimeAway(pool) {
-  const later = (deadline) => `${deadline} = CASE WHEN ${deadline} IS NULL
+  const later = (column, deadline = column) => `${column} = CASE WHEN ${deadline} IS NULL
               OR NOW() - updated_at BETWEEN INTERVAL '-5 minutes' AND INTERVAL '5 minutes' THEN ${deadline}
               ELSE LEAST(${deadline} + (NOW() - updated_at), NOW() + heartbeat_interval_seconds * INTERVAL '1 second') END`;
   return pool.query(
     `UPDATE dead_man_switch
         SET ${later('next_deadline_at')},
-            ${later('counted_deadline_at')},
-            updated_at = NOW()
+            ${later('counted_deadline_at', `(${apart()})`)},
+            updated_at = NOW(),
+            ${keeping('NOW()', 'last_heartbeat_at')}
       WHERE status = 'active'`
   );
 }
@@ -850,7 +852,7 @@ async function checkExpiredDeadManSwitches({ dates = true } = {}) {
     const due = await pool.query(
       `SELECT d.user_id FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
         WHERE d.switch_tier = 'personal_user' AND d.status = 'active'
-          AND LEAST(d.counted_deadline_at, d.next_deadline_at) < NOW() AND ${FRESH}`
+          AND ${counted('d')} < NOW() AND ${FRESH}`
     );
     for (const { user_id: uid } of due.rows) {
       logger.info(`Personal Dead Man Switch expired for user ${uid}. Silently wiping account...`);
@@ -858,7 +860,7 @@ async function checkExpiredDeadManSwitches({ dates = true } = {}) {
         client.query(
           `SELECT 1 FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
             WHERE d.user_id = $1 AND d.switch_tier = 'personal_user' AND d.status = 'active'
-              AND LEAST(d.counted_deadline_at, d.next_deadline_at) < NOW() AND ${FRESH} FOR UPDATE`,
+              AND ${counted('d')} < NOW() AND ${FRESH} FOR UPDATE`,
           [uid]
         )
       );
