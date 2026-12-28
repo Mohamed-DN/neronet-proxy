@@ -148,6 +148,42 @@ describe('the list of the stand-in', () => {
     assert.deepStrictEqual(lastRead(), { number, up_to: 1 });
   });
 
+  it('takes no word of the judge that is for another stand-in', async () => {
+    const phone = await p.device('phone-other', 'member');
+    takeover([device(1, phone)]);
+    const before = await p.row();
+    const elsewhere = s().grant(number, 'people', { server_key: Envelope.newPair().publicKey });
+    s().judge.state.grant = elsewhere;
+    s().standIn.state.grant = elsewhere;
+    await StandIn.tick();
+    const { people_number: people, running_number: running, running_until: until } = await p.row();
+    assert.deepStrictEqual(
+      [people, running, until],
+      [before.people_number, before.running_number, before.running_until]
+    );
+    assert.strictEqual(await blocked('phone-other'), false);
+    s().judge.state.grant = s().standIn.state.grant = s().grant(number, 'people');
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-other'), true);
+  });
+
+  it('holds a device that comes by itself with the token of the fleet until the list is read', async () => {
+    const enrol = async () => {
+      const token = process.env.SOVEREIGN_REGISTRATION_TOKEN;
+      const key = nodeKey();
+      await register(p.app, { public_key_hex: key, role: 'CLIENT_ORIGIN' }, { token });
+      const found = await p.pool.query('SELECT admission_hold FROM nodes ORDER BY created_at DESC LIMIT 1');
+      return found.rows[0].admission_hold;
+    };
+    takeover([], { over: { complete: false } });
+    await StandIn.tick();
+    assert.strictEqual((await page()).additions_wait, true);
+    assert.strictEqual(await enrol(), 'pending_approval');
+    again([]);
+    await StandIn.tick();
+    assert.strictEqual(await enrol(), null);
+  });
+
   it('waits for that word when the list is faster than the judge', async () => {
     const phone = await p.device('phone-9', 'member');
     takeover([device(1, phone)]);

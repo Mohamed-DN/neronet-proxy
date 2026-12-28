@@ -361,6 +361,20 @@ describe('survival mode at home', () => {
       await StandIn.tick();
     });
 
+    it('names only people whose account is active', async () => {
+      const names = async () => {
+        assert.strictEqual(await box(), true);
+        return s()
+          .openBox('people')
+          .people.map((one) => one.id);
+      };
+      assert.ok((await names()).includes('other'));
+      await p.pool.query("UPDATE users SET status = 'suspended' WHERE id = 'other'");
+      assert.ok(!(await names()).includes('other'));
+      await p.pool.query("UPDATE users SET status = 'active' WHERE id = 'other'");
+      await StandIn.tick();
+    });
+
     it('gives a rule and a peer the end of the device that it lets in', async () => {
       const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 7_200_000);
       const inBox = async () => {
