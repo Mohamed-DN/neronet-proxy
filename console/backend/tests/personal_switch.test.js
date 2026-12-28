@@ -228,6 +228,73 @@ describe("A person's own dead man's switch", () => {
     await person('ps-chief', 'admin');
   });
 
+  describe('what is made with a password that does not count', () => {
+    const NEW = 'another-Word-22';
+    const counts = async (id, password) => {
+      await age(id);
+      await signIn(id, password);
+      assert.equal(await shownAgain(id), true, 'the page shows the new date in any case');
+      return countedAgain(id);
+    };
+    const passwords = (token, body) => send(token, 'post', '/api/auth/setup-passwords', body);
+    const change = (token, id, body) => send(token, 'put', `/api/users/${id}`, body);
+    async function forced(id) {
+      await person(id, 'member');
+      assert.equal((await setUp(await signIn(id), 10)).status, 200);
+      return signIn(id, DURESS);
+    }
+
+    it('is an own password, however it is chosen', async () => {
+      const a = await forced('ps-new-own');
+      const changed = await change(a, 'ps-new-own', { password: NEW, current_password: DURESS });
+      assert.equal(changed.status, 200, JSON.stringify(changed.body));
+      assert.doesNotMatch(JSON.stringify(changed.body), /count|checks/);
+      assert.equal(await counts('ps-new-own', NEW), false);
+      // Nor does the next one, chosen with that one.
+      const again = await signIn('ps-new-own', NEW);
+      assert.equal((await change(again, 'ps-new-own', { password: OWN_PASSWORD, current_password: NEW })).status, 200);
+      assert.equal(await counts('ps-new-own', OWN_PASSWORD), false);
+      assert.equal(await counts('ps-new-own', OPENING), true, 'the opening password is the one from before');
+
+      const b = await forced('ps-new-own-2');
+      assert.equal((await passwords(b, { pwd_standard: NEW, current_password: DURESS })).status, 200);
+      assert.equal(await counts('ps-new-own-2', NEW), false);
+    });
+
+    it('is an opening password', async () => {
+      const token = await forced('ps-new-opening');
+      assert.equal((await passwords(token, { pwd_root: NEW, current_password: DURESS })).status, 200);
+      assert.equal(await counts('ps-new-opening', NEW), false);
+      assert.equal(await counts('ps-new-opening', OWN_PASSWORD), true);
+      const own = await signIn('ps-new-opening');
+      assert.equal((await passwords(own, { pwd_root: OPENING, current_password: OWN_PASSWORD })).status, 200);
+      assert.equal(await counts('ps-new-opening', OPENING), true, 'one chosen by the person counts again');
+    });
+
+    it('is the duress password that takes the place of the ordinary one', async () => {
+      const a = await forced('ps-duress-gone');
+      assert.equal((await passwords(a, { remove: ['pwd_stealth'], current_password: DURESS })).status, 200);
+      assert.equal(await counts('ps-duress-gone', DURESS), false);
+      const b = await forced('ps-duress-new');
+      assert.equal((await passwords(b, { pwd_stealth: NEW, current_password: DURESS })).status, 200);
+      assert.equal(await counts('ps-duress-new', DURESS), false);
+    });
+
+    it('counts again once somebody else gave a password and the person chose their own', async () => {
+      const token = await forced('ps-free');
+      assert.equal((await change(token, 'ps-free', { password: NEW, current_password: DURESS })).status, 200);
+      await query("UPDATE users SET role = 'super-admin' WHERE id = 'ps-boss'");
+      const boss = await signIn('ps-boss');
+      const given = 'given-Word-333';
+      const res = await change(boss, 'ps-free', { password: given, current_password: OWN_PASSWORD });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const own = await signIn('ps-free', given);
+      assert.equal((await change(own, 'ps-free', { password: OWN_PASSWORD, current_password: given })).status, 200);
+      assert.equal(await counts('ps-free', OWN_PASSWORD), true);
+      await query("UPDATE users SET role = 'user' WHERE id = 'ps-boss'");
+    });
+  });
+
   it('gives the time that counts back too when the server was off or the account blocked', async () => {
     const token = await signIn('ps-anna');
     assert.equal((await setUp(token, 10)).status, 200);

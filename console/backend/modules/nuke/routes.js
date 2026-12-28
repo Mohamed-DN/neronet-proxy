@@ -195,7 +195,7 @@ const notePersonalSwitch = (req, eventType, message) =>
 router.post('/personal-dms/setup', authenticateToken, confirmSelfDestruct, async (req, res, next) => {
   try {
     const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body || {}, {
-      counts: !req.confirmedByDuress
+      counts: req.confirmationCounts
     });
     const days = Number((req.body.heartbeat_interval_seconds / 86_400).toFixed(2));
     notePersonalSwitch(

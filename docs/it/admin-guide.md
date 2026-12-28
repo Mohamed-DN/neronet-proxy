@@ -386,7 +386,11 @@ inglese).
 - **Accedere vale come conferma**, con la tua password, con quella di sblocco o con una passkey, oppure con l'accesso condiviso. Vale anche
   **Conferma presenza** nella scheda. Una console lasciata aperta e una chiave API no.
 - **La password di coercizione non vale**, anche se la pagina mostra poi una nuova data a chi ti sta accanto. Il tempo continua
-  finché non accedi con la tua password abituale.
+  finché non accedi con la tua password abituale. **Non vale nemmeno ciò che crei con quella**: una password, una passkey o un
+  collegamento all'accesso condiviso. Quando sei al sicuro chiedi una nuova password a un amministratore, poi scegli la tua e
+  aggiungi di nuovo le passkey.
+- **La password di coercizione disattiva davvero lo switch.**
+- **Una passkey vale**: chi ti obbliga a usare il dito o il viso rinvia la scadenza.
 - **Chi ha la tua console aperta vede che è attivo e può rinviarlo.**
 - **Un promemoria** arriva ai tuoi [avvisi](#avvisi-sul-telefono-o-sul-computer) quando resta un quarto del tempo, al massimo
   7 giorni e almeno 1 giorno prima: «Conferma dell'account richiesta». Solo owner e amministratori possono attivare gli

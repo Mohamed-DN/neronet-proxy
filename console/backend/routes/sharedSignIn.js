@@ -70,7 +70,9 @@ router.post(
   '/account/connect',
   requireLocalSession,
   ownPassword('Account not connected'),
-  answer(async (req, res) => leave(req, res, await SharedSignIn.startConnecting(req.user, session(req))))
+  answer(async (req, res) =>
+    leave(req, res, await SharedSignIn.startConnecting(req.user, session(req), req.confirmationCounts))
+  )
 );
 router.post(
   '/account/connect/finish',

@@ -2,6 +2,7 @@ const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { unlock } = require('../scripts/unlock-administrator');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const request = require('supertest');
 const { createApp } = require('../server');
@@ -219,6 +220,47 @@ describe('Signing in with a passkey (ADR 0099)', () => {
       [id]
     );
     assert.deepEqual(rows, [{ again: true, counted_deadline_at: null }]);
+  });
+
+  it('does not count when it was made with a password that does not, and nothing says so', async () => {
+    const id = await person();
+    await q('UPDATE users SET password_hash_stealth_wipe = $2 WHERE id = $1', [
+      id,
+      bcrypt.hashSync('duress-Word-1', 4)
+    ]);
+    const token = await signedIn(id);
+    const asked = await askToAdd(token, { current_password: 'duress-Word-1' });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    // The cookie can be read by whoever holds the browser.
+    const readable = JSON.parse(Buffer.from(cookiesOf(asked).split('.')[1], 'base64url').toString());
+    const usual = JSON.parse(Buffer.from(cookiesOf(await askToAdd(token)).split('.')[1], 'base64url').toString());
+    assert.deepEqual(Object.keys(readable), Object.keys(usual));
+    assert.equal(readable.by.length, usual.by.length);
+    const device = new PasskeyDevice({ origin });
+    const made = await post(
+      '/',
+      { response: device.make(asked.body), name: 'Forced' },
+      { token, cookie: cookiesOf(asked) }
+    );
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    assert.deepEqual(Object.keys(made.body).sort(), ['created_at', 'host', 'id', 'last_used_at', 'name', 'synced']);
+    await q(
+      `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at)
+       VALUES ('dms-' || $1, $1, 'personal_user', '', 864000, NOW() + INTERVAL '1 day')`,
+      [id]
+    );
+    const { res } = await enter(device, { counts: 1 });
+    assert.equal(res.status, 200);
+    const button = await request(app)
+      .post('/api/nuke/personal-dms/heartbeat')
+      .set('Authorization', `Bearer ${res.body.token}`);
+    assert.equal(button.status, 200, JSON.stringify(button.body));
+    const { rows } = await q(
+      `SELECT next_deadline_at > NOW() + INTERVAL '9 days' AS shown, counted_deadline_at < NOW() + INTERVAL '2 days' AS kept
+         FROM dead_man_switch WHERE user_id = $1`,
+      [id]
+    );
+    assert.deepEqual(rows, [{ shown: true, kept: true }]);
   });
 
   it('answers one question once, for whoever asked it, and only the kind it is', async () => {

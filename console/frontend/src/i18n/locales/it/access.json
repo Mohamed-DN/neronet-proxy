@@ -81,7 +81,7 @@
     "hint": "Ogni accesso vale come conferma.",
     "deadline": "Prossima scadenza: {{date}}.",
     "checkIn": "Conferma presenza",
-    "loses": "Se non accedi entro il termine, il tuo account e i tuoi dispositivi vengono eliminati. Chi ha la tua console aperta vede che è attivo e può rinviarlo. L'accesso con la password di coercizione non lo rinvia, anche se la pagina mostra una nuova data: usa la tua password abituale.",
+    "loses": "Se non accedi entro il termine, il tuo account e i tuoi dispositivi vengono eliminati. Chi ha la tua console aperta vede che è attivo e può rinviarlo. La password di coercizione lo disattiva ma non lo rinvia, anche se la pagina mostra una nuova data. Non lo rinviano nemmeno le password e le passkey create con quella.",
     "unheard": "Non ricevi avvisi, quindi nessuno ti avverte prima della scadenza.",
     "last_administrator": "Finché sei l'unico amministratore della piattaforma, l'account non viene eliminato.",
     "last_owner": "Finché sei l'unico proprietario di un'organizzazione, l'account non viene eliminato.",

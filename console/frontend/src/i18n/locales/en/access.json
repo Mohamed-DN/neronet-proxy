@@ -81,7 +81,7 @@
     "hint": "Each sign-in counts as a check-in.",
     "deadline": "Next deadline: {{date}}.",
     "checkIn": "Check in",
-    "loses": "If you don't sign in before the deadline, your account and devices are deleted. Anyone with your console open can see it's on and postpone it. Signing in with the duress password doesn't postpone it, even if the page shows a new date: use your usual password.",
+    "loses": "If you don't sign in before the deadline, your account and devices are deleted. Anyone with your console open can see it's on and postpone it. The duress password turns it off but doesn't postpone it, even if the page shows a new date. Neither do passwords and passkeys created with it.",
     "unheard": "You get no alerts, so nothing warns you before the deadline.",
     "last_administrator": "While you are the only platform administrator, your account is not deleted.",
     "last_owner": "While you are the only owner of an organization, your account is not deleted.",

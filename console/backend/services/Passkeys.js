@@ -70,6 +70,16 @@ function readQuestion(sealed, kind, place) {
   return question;
 }
 
+/**
+ * Whether what confirmed this counts for the dead man's switch (PersonalSwitch), so that the browser that carries it cannot
+ * read it: the question is signed and not sealed. New each time, or two of them side by side would tell.
+ */
+function madeBy(handle, sessionId, counts, salt = crypto.randomBytes(16).toString('base64url')) {
+  const said = `${salt} ${handle} ${sessionId} ${Boolean(counts)}`;
+  return `${salt}.${crypto.createHmac('sha256', signingKey()).update(said).digest('base64url')}`;
+}
+const wasCounted = ({ by, handle, sid }) => by === madeBy(handle, sid, true, String(by).split('.')[0]);
+
 /** Once, also when two servers get the same answer at the same moment. */
 async function spend(client, question) {
   const { rowCount } = await client.query(
@@ -160,7 +170,7 @@ async function list(userId, host) {
 }
 
 /** The proof of who is asking is judged here. What comes back within five minutes is only the new key. */
-async function startAdding(actor, { proof, origin }) {
+async function startAdding(actor, { proof, origin, counts }) {
   const place = placeOf(origin);
   const prepared = await Mfa.prepareFreshProof(actor.id);
   if (prepared.state === 'setup') throw refuse(403, 'authenticator_first', 'Connect an authenticator app first');
@@ -182,6 +192,7 @@ async function startAdding(actor, { proof, origin }) {
     const handle = mine[0]?.handle ?? crypto.randomBytes(32).toString('base64url');
     const question = ask(ADDING, place, {
       handle,
+      by: madeBy(handle, actor.sessionId, counts),
       user: user.id,
       sid: actor.sessionId,
       epoch: String(user.console_auth_epoch)
@@ -236,8 +247,8 @@ async function finishAdding(actor, { sealed, response, name, origin }) {
     const { rows } = await client.query('SELECT COUNT(*)::int AS n FROM passkeys WHERE user_id = $1', [user.id]);
     if (rows[0].n >= MOST) throw refuse(409, 'passkeys_full', 'Remove a passkey before adding another');
     const added = await client.query(
-      `INSERT INTO passkeys (id, user_id, credential_id, public_key, uses, transports, host, name, synced, handle)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (credential_id) DO NOTHING
+      `INSERT INTO passkeys (id, user_id, credential_id, public_key, uses, transports, host, name, synced, handle, checks_in)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (credential_id) DO NOTHING
        RETURNING id, name, host, synced, created_at, last_used_at`,
       [
         crypto.randomUUID(),
@@ -249,7 +260,8 @@ async function finishAdding(actor, { sealed, response, name, origin }) {
         place.host,
         called,
         credentialBackedUp,
-        question.handle
+        question.handle,
+        wasCounted(question)
       ]
     );
     if (added.rowCount !== 1) throw notMade();
@@ -333,14 +345,15 @@ async function signIn({ sealed, response, origin, ipAddress, browser = null }) {
     ]);
     const session = await Sessions.issueSessionWithClient(client, {
       user: { ...user, compartment_access: 'standard' },
-      ipAddress
+      ipAddress,
+      checksIn: key.checks_in
     });
     await client.query('UPDATE console_sessions SET passkey_id = $2 WHERE id = $1', [
       jwt.decode(session.token).sid,
       key.id
     ]);
-    // The person is there, as with their own password (ADR 0101).
-    await checkInPersonal(client, user.id, true);
+    // The person is there, as with their own password, unless the key was made with one that does not count (ADR 0101).
+    await checkInPersonal(client, user.id, key.checks_in);
     if (admitted) session.browser = await Browser.recordIssuance(client, admitted, session, { select: false });
     return { session, passkey: { id: key.id, name: key.name } };
   });

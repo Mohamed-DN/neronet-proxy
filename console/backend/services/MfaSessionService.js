@@ -8,7 +8,7 @@ const { CryptoShreddingService } = require('./CryptoShreddingService');
 const TotpService = require('./TotpService');
 const MfaPolicy = require('./MfaPolicy');
 const Browser = require('./BrowserContextService');
-const { checkInPersonal } = require('./PersonalSwitch');
+const { SHARED, checkInPersonal, countsFor } = require('./PersonalSwitch');
 
 // A sign-in with one of these, or at an identity provider, is the person being there and counts as a check-in of their
 // dead man's switch (ADR 0101). The passwords that erase never do.
@@ -112,7 +112,6 @@ async function signIn({
 }) {
   const secret =
     verifiedUser.totp_enabled && providedOtp ? await openSecret(verifiedUser, verifiedUser.totp_secret) : null;
-  const checksIn = Boolean(providerSignInId) || CHECK_IN_PASSWORDS.includes(passwordColumn);
   return Sessions.transaction(async (client) => {
     const user = await lockedUser(client, verifiedUser.id);
     requireSnapshot(user, verifiedUser);
@@ -125,6 +124,9 @@ async function signIn({
       verifiedUser[passwordColumn] !== user[passwordColumn]
     )
       deny();
+    const checksIn = providerSignInId
+      ? countsFor(user, SHARED)
+      : CHECK_IN_PASSWORDS.includes(passwordColumn) && countsFor(user, passwordColumn);
     const admitted = browser
       ? await Browser.admitOperation(client, browser.proof, browser.operationId, ['login', 'register'])
       : null;

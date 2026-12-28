@@ -2,6 +2,7 @@ const { getPgPool } = require('../db/index');
 const DuressService = require('../services/DuressService');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
+const { countsFor } = require('../services/PersonalSwitch');
 const { matches } = require('../utils/passwordMatch');
 const { ownPasswordLimiter } = require('./rateLimit');
 
@@ -23,12 +24,14 @@ function auditRejection(req, eventType, message, severity = 'critical') {
  * Whether the password is one that this account signs in with, for the ordinary console: its own, or the duress password
  * that ends the hidden groups. That one does here what it does at the sign-in, and the request goes on in the same way.
  * req.confirmedByDuress is for a route that changes these passwords. The opening password, and the one that ends the
- * account, are wrong ones here.
+ * account, are wrong ones here. req.confirmationCounts says whether it was the person, as the dead man's switch sees it
+ * (services/PersonalSwitch.js): what is made with this request counts as much.
  */
 async function confirms(req, password, user) {
   // Both, whatever the first says, as at the sign-in.
   const own = await matches(password, user?.password_hash);
   const duress = await matches(password, user?.password_hash_stealth_wipe);
+  req.confirmationCounts = own && countsFor(user, 'password_hash');
   if (own || !duress) return own;
   if (!(await DuressService.isEnabledFor(user))) return false;
   try {
@@ -62,7 +65,8 @@ function requireOwnPassword({
   const check = async (req, res, next) => {
     try {
       const { rows } = await getPgPool().query(
-        `SELECT id, username, role, organization_id, password_hash, password_hash_stealth_wipe FROM users WHERE id = $1`,
+        `SELECT id, username, role, organization_id, password_hash, password_hash_stealth_wipe, does_not_count
+           FROM users WHERE id = $1`,
         [req.user.id]
       );
       if (freshSignIn && rows[0]?.password_hash === 'SSO_MANAGED_ACCOUNT') {
@@ -75,7 +79,11 @@ function requireOwnPassword({
               AND (c.strict IS NOT TRUE OR p.authenticated_at > NOW() - $3 * INTERVAL '1 minute')`,
           [req.sessionAuthority?.sessionId, req.user.id, FRESH_SIGN_IN_MINUTES]
         );
-        if (recent.rowCount > 0) return next();
+        if (recent.rowCount > 0) {
+          // Such an account has no duress password.
+          req.confirmationCounts = true;
+          return next();
+        }
         return res.status(status).json({
           error: `Sign out, sign in again and repeat this within ${FRESH_SIGN_IN_MINUTES} minutes`,
           code: 'sign_in_again'

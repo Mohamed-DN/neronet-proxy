@@ -15,6 +15,7 @@ const config = require('../config/env');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
+const { SHARED, marking } = require('./PersonalSwitch');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
 const ProviderSessions = require('./ProviderSessions');
@@ -262,7 +263,7 @@ async function takeBack(client, user, organizationId) {
     rows.length > 0 && lower >= 0 ? await Oidc.applyRole(client, user, organizationId, ROLE_HIERARCHY[lower]) : {};
   await client.query(
     `UPDATE users SET oidc_sub = NULL, oidc_idp_id = NULL, oidc_linked_at = NULL, oidc_role_before = NULL,
-            updated_at = NOW() WHERE id = $1`,
+            ${marking([[SHARED, true]])}, updated_at = NOW() WHERE id = $1`,
     [user.id]
   );
   return change;
@@ -358,7 +359,7 @@ async function ofAccount(userId, sessionId) {
 }
 
 /** The caller has just proved with their password who they are here; now they prove it there. */
-async function startConnecting(user, sessionId) {
+async function startConnecting(user, sessionId, counts) {
   const row = await enabledConfig();
   if (!(await isLocalSession(sessionId))) {
     refuse(403, 'Sign in with your password here first', 'local_sign_in_needed');
@@ -369,7 +370,9 @@ async function startConnecting(user, sessionId) {
     purpose: 'connect',
     prompt: 'login',
     userId: user.id,
-    sessionId
+    sessionId,
+    // Sealed, and as a number: true and false differ in length.
+    counts: Number(counts)
   });
 }
 
@@ -418,7 +421,7 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
         ]);
         await client.query(
           `UPDATE users SET oidc_idp_id = $2, oidc_sub = $3, oidc_linked_at = NOW(), oidc_role_before = $4,
-                  updated_at = NOW() WHERE id = $1`,
+                  ${marking([[SHARED, Boolean(pending.counts)]])}, updated_at = NOW() WHERE id = $1`,
           [user.id, row.id, claims.sub, before.rows[0]?.role ?? null]
         );
         const { change: roleChange } = await Oidc.applyRole(client, current, row.organization_id, role);

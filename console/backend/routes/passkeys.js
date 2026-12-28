@@ -116,6 +116,7 @@ own.post('/start', authenticateToken, passkeyAddLimiter, confirmed, async (req, 
   try {
     const { totp_code, recovery_code } = req.body;
     const question = await Passkeys.startAdding(actorOf(req), {
+      counts: req.confirmationCounts,
       proof: { code: totp_code, recovery_code },
       origin: req.get('Origin')
     });

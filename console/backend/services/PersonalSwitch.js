@@ -22,4 +22,22 @@ function checkInPersonal(db, userId, counts) {
   );
 }
 
-module.exports = { CHECK_IN, COUNTED, checkInPersonal };
+/**
+ * What was made with something that does not count does not count either: else whoever forces a person would make a
+ * password, a passkey or a link to the shared sign-in of their own and put the deadline off with it for ever. A passkey
+ * has its own mark (passkeys.checks_in); these stand in users.does_not_count, by the name of their column or as SHARED.
+ * As above: nothing may tell.
+ */
+const SHARED = 'shared_sign_in';
+
+/** The SET clause for what is made anew. `made`: [name, whether it counts] of each; the names are ours, never a caller's. */
+const marking = (made) =>
+  `does_not_count = ${made.reduce(
+    (list, [name, counts]) =>
+      counts ? `array_remove(${list}, '${name}')` : `array_append(array_remove(${list}, '${name}'), '${name}')`,
+    'does_not_count'
+  )}`;
+
+const countsFor = (user, name) => !user.does_not_count.includes(name);
+
+module.exports = { CHECK_IN, COUNTED, SHARED, checkInPersonal, countsFor, marking };

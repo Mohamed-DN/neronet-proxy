@@ -23,7 +23,13 @@ that it was there.
    says so at the time: the page, the API and the reminder follow the date of that sign-in, and the deadline that acts goes on in
    a column of its own until the person signs in with their own or their opening password. The same holds for a check-in in that
    session and for a time set again with that password. The person is told beforehand, where they turn the switch on, in the same
-   sentence for everybody. Turned off with the duress password it is off.
+   sentence for everybody. Turned off with the duress password it is really off, because an erasure by mistake cannot be undone.
+   What is made with something that does not count does not count either: an ordinary or an opening password, a passkey, a
+   connection to the shared sign-in, and the duress password itself where it becomes the ordinary one. Otherwise whoever forces
+   a person would make one and postpone the time for ever. Each has a mark, which no answer, alert or log shows. It goes when
+   the person makes a new one with something that counts, or chooses their own after an administrator gave them one. What
+   decides is the password that confirms, not the session it is typed in: whoever knows the ordinary password can sign in with
+   it anyway, and a person who signed in with the wrong one and then uses their own must not be erased for it.
 5. **A reminder before it runs out** goes to that person's own alerts, and to nobody else: with a quarter of the time left, at
    most 7 days and at least 1 day before, once between two check-ins. Its words say only that the account needs a
    confirmation: an alert shows on a locked screen. The status says whether such a reminder can reach the person at all.
@@ -41,6 +47,7 @@ Changing where the log is copied to (`POST`, `PUT` and `DELETE /api/audit/siem`)
   before they turn it on.
 - Alerts can be turned on by owners and administrators only. Other people get no reminder.
 - With a time of one day or less, the reminder comes right after each check-in, at most every ten minutes.
+- A passkey counts as the person. Whoever makes them use their finger or face postpones the time.
 - A program that signs in with a person's password counts as that person.
 
 ## Built for one machine, ready for several
@@ -50,7 +57,7 @@ Changing where the log is copied to (`POST`, `PUT` and `DELETE /api/audit/siem`)
 3. **Who am I?** Nothing depends on it.
 4. **A local file?** None.
 5. **Which clock?** That of the database, for the deadline, the check-in and the reminder.
-6. **Two versions at once?** The migration empties one column and adds three, which change nothing until the new release sets
+6. **Two versions at once?** The migration empties one column and adds five, which change nothing until the new release sets
    them. An older server does not know the deadline that acts: a check-in there does not end it. A
    sign-in with a second factor begun on an older server does not count. An older server writes the column again for a switch
-   set through it.
+   set through it, and what is made on it with the duress password counts.

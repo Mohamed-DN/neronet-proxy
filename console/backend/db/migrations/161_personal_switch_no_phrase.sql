@@ -11,6 +11,10 @@ ALTER TABLE console_mfa_challenges ADD COLUMN IF NOT EXISTS checks_in BOOLEAN NO
 ALTER TABLE dead_man_switch ADD COLUMN IF NOT EXISTS counted_deadline_at TIMESTAMPTZ;
 ALTER TABLE console_sessions ADD COLUMN IF NOT EXISTS checks_in BOOLEAN NOT NULL DEFAULT TRUE;
 
+-- What a person signs in with and does not count, because it was made with something that does not.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS does_not_count TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE passkeys ADD COLUMN IF NOT EXISTS checks_in BOOLEAN NOT NULL DEFAULT TRUE;
+
 -- As in migration 123: whoever was kept out gets their whole time again, of both.
 CREATE OR REPLACE FUNCTION give_personal_timers_their_time() RETURNS TRIGGER AS $$
 BEGIN

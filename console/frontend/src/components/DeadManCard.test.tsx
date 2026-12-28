@@ -52,7 +52,7 @@ describe('one’s own dead man’s switch', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent("If you don't sign in before the deadline, your account and devices are deleted.");
     expect(dialog).toHaveTextContent("Anyone with your console open can see it's on and postpone it.");
-    expect(dialog).toHaveTextContent("Signing in with the duress password doesn't postpone it");
+    expect(dialog).toHaveTextContent("The duress password turns it off but doesn't postpone it");
     await expectNoAxeViolations(dialog);
     await userEvent.type(own(), 'mine');
     server.next.push({ status: 200, body: { success: true, warning: { code: 'last_owner' } } });

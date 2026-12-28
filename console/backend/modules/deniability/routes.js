@@ -9,6 +9,7 @@ const { logAuditEvent } = require('../../utils/audit');
 const { matches } = require('../../utils/passwordMatch');
 const { retryDeadlock } = require('../../utils/retryDeadlock');
 const { NONE, sightOf } = require('../../services/HiddenGroups');
+const { marking } = require('../../services/PersonalSwitch');
 const EnrollmentService = require('../../services/EnrollmentService');
 const { keepPasskeys, revokeUserSessionsWithClient } = require('../../services/ConsoleSessionService');
 
@@ -84,6 +85,9 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
     if (clash) return res.status(400).json({ error: 'Each password must be different' });
 
     const setClauses = [];
+    const made = provided
+      .filter((p) => [OWN, OPENING].includes(p.column))
+      .map((p) => [p.column, req.confirmationCounts]);
     const queryArgs = [];
     for (const p of provided) {
       queryArgs.push(await bcrypt.hash(p.value, 10));
@@ -97,8 +101,12 @@ router.post('/setup-passwords', authenticateToken, confirmHiddenPasswords, async
     // goes on working when only the hidden ones change.
     if (req.confirmedByDuress) {
       if (standard && !set.has(DURESS)) emptied.add(DURESS);
-      if (!standard && (set.has(DURESS) || emptied.has(DURESS))) setClauses.push(`${OWN} = ${DURESS}`);
+      if (!standard && (set.has(DURESS) || emptied.has(DURESS))) {
+        setClauses.push(`${OWN} = ${DURESS}`);
+        made.push([OWN, false]);
+      }
     }
+    if (made.length > 0) setClauses.push(marking(made));
     for (const column of emptied) setClauses.push(`${column} = NULL`);
     queryArgs.push(req.user.id);
 

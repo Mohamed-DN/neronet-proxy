@@ -375,7 +375,10 @@ the log ([ADR 0101](../adr/0101-emergency-passwords-and-a-person-s-own-switch-on
 - **Signing in counts as a check-in**, with your password, your unlock password or a passkey, or through the shared sign-in. So does **Check
   in** on the card. A console left open and an API key do not.
 - **The duress password does not count**, although the page then shows a new date to whoever stands beside you. The time goes on
-  until you sign in with your usual password.
+  until you sign in with your usual password. **Nor does what you create with it**: a password, a passkey or a connection to the
+  shared sign-in. Once you are safe, ask an administrator for a new password, then choose your own and add your passkeys again.
+- **The duress password does turn the switch off**, for real.
+- **A passkey counts**: whoever makes you use your finger or your face postpones the time.
 - **Whoever has your console open sees that it runs and can check in for you.**
 - **A reminder** comes to your [alerts](#alerts-on-your-phone-or-computer) with a quarter of the time left, at most 7 days and at
   least 1 day before: "Account confirmation required". Only owners and administrators can turn alerts on. The card
