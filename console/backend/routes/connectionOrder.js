@@ -20,6 +20,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 const router = express.Router();
 router.use(authenticateToken);
@@ -71,7 +72,7 @@ router.get('/organization', async (req, res, next) => {
 
 router.put('/organization', requireOrgRole('owner', 'admin'), async (req, res, next) => {
   try {
-    const result = await ConnectionOrderService.setOrganization(orgOf(req), req.body);
+    const result = await ConnectionOrderService.setOrganization(orgOf(req), req.body, sightOf(req.user));
     if (!result) return res.status(404).json({ error: 'Organization not found' });
     await audit(req, {
       scope: 'organization',
@@ -88,7 +89,7 @@ router.put('/organization', requireOrgRole('owner', 'admin'), async (req, res, n
 
 router.get('/lines/:id', async (req, res, next) => {
   try {
-    const view = await ConnectionOrderService.getLine(orgOf(req), req.params.id);
+    const view = await ConnectionOrderService.getLine(orgOf(req), req.params.id, sightOf(req.user));
     if (!view) return res.status(404).json({ error: 'no_such_line', code: 'no_such_line' });
     res.set('Cache-Control', 'no-store');
     return res.json(view);
@@ -99,7 +100,7 @@ router.get('/lines/:id', async (req, res, next) => {
 
 router.put('/lines/:id', requireOrgRole('owner', 'admin', 'network_admin'), async (req, res, next) => {
   try {
-    const result = await ConnectionOrderService.setLine(orgOf(req), req.params.id, req.body);
+    const result = await ConnectionOrderService.setLine(orgOf(req), req.params.id, req.body, sightOf(req.user));
     if (!result) return res.status(404).json({ error: 'no_such_line', code: 'no_such_line' });
     await audit(req, {
       scope: 'line',
@@ -116,7 +117,7 @@ router.put('/lines/:id', requireOrgRole('owner', 'admin', 'network_admin'), asyn
 
 // A device is visible to administrators and to its owner; to anyone else it does not exist.
 async function visibleDevice(req) {
-  const found = await ConnectionOrderService.getDevice(orgOf(req), req.params.id);
+  const found = await ConnectionOrderService.getDevice(orgOf(req), req.params.id, sightOf(req.user));
   if (!found) return null;
   if (!isAdmin(req) && found.ownerId !== req.user.id) return null;
   return found;
@@ -138,7 +139,13 @@ router.get('/devices/:id', async (req, res, next) => {
 router.put('/devices/:id', async (req, res, next) => {
   try {
     if (!(await visibleDevice(req))) return res.status(404).json({ error: 'no_such_device', code: 'no_such_device' });
-    const result = await ConnectionOrderService.setDevice(orgOf(req), req.params.id, req.body, actorOf(req));
+    const result = await ConnectionOrderService.setDevice(
+      orgOf(req),
+      req.params.id,
+      req.body,
+      actorOf(req),
+      sightOf(req.user)
+    );
     if (!result) return res.status(404).json({ error: 'no_such_device', code: 'no_such_device' });
     await audit(req, {
       scope: 'device',
@@ -166,7 +173,7 @@ router.get('/me', async (req, res, next) => {
 
 router.put('/me', async (req, res, next) => {
   try {
-    const result = await ConnectionOrderService.setPerson(orgOf(req), req.user.id, req.body);
+    const result = await ConnectionOrderService.setPerson(orgOf(req), req.user.id, req.body, sightOf(req.user));
     if (!result) return res.status(404).json({ error: 'Organization not found' });
     await audit(req, {
       scope: 'person',
@@ -199,7 +206,14 @@ router.post('/preview', async (req, res, next) => {
       req.params = { id };
       if (!(await visibleDevice(req))) return res.status(404).json({ error: 'no_such_device', code: 'no_such_device' });
     }
-    const result = await ConnectionOrderService.preview(orgOf(req), scope, id, settings, actorOf(req));
+    const result = await ConnectionOrderService.preview(
+      orgOf(req),
+      scope,
+      id,
+      settings,
+      actorOf(req),
+      sightOf(req.user)
+    );
     if (!result) return res.status(404).json({ error: 'not_found', code: 'not_found' });
     res.set('Cache-Control', 'no-store');
     return res.json(result);

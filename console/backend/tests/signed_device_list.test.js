@@ -12,6 +12,7 @@ const { createApp } = require('../server');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
 const KeyRotation = require('../services/KeyRotation');
 const SignedDeviceList = require('../services/SignedDeviceList');
+const { EVERYTHING } = require('../services/HiddenGroups');
 
 /** ADR 0047: the control plane keeps the owner's list and passes it on; it exports what the owner signs. */
 describe('Signed device list', () => {
@@ -146,14 +147,24 @@ describe('Signed device list', () => {
         (await put({ bundle: bundle({ serial, devices: [{ node_id: 'x' }] }) })).body.code,
         'older_list'
       );
-    assert.strictEqual((await as(admin, 'get', PATH)).body.bundle, five, 'byte for byte');
+    const { bundle: list, serial, signed_by: keys } = (await as(admin, 'get', PATH)).body;
+    assert.deepStrictEqual({ list, serial, keys }, { list: '', serial: 5, keys: ['x'] }, 'told, not shown');
+    assert.strictEqual((await SignedDeviceList.exportFor('org-default', EVERYTHING)).bundle, five, 'byte for byte');
   });
 
   it('says which devices the list does not have as they are', async () => {
     const before = (await as(admin, 'get', PATH)).body;
     const all = before.devices.filter((d) => !d.held).map(({ held, ...d }) => d);
     const [first, second, ...rest] = all;
-    const signed = [...rest, { ...first, addresses: ['100.64.200.200/32'] }, { node_id: 'gone', name: 'old phone' }];
+    const gone = await join();
+    await pool.query('DELETE FROM nodes WHERE id = $1', [gone.id]);
+    const signed = [
+      ...rest,
+      { ...first, addresses: ['100.64.200.200/32'] },
+      { node_id: gone.id, name: 'old phone' },
+      // Not a device that was ever here, as far as this server knows.
+      { node_id: 'unknown', name: 'something else' }
+    ];
     assert.strictEqual(
       (await as(admin, 'put', PATH, { bundle: bundle({ serial: 5.5e3, devices: signed }) })).status,
       200
@@ -161,6 +172,8 @@ describe('Signed device list', () => {
     const { waiting } = (await as(admin, 'get', PATH)).body;
     const name = (d) => d.name || d.node_id;
     assert.deepStrictEqual(waiting, { new: [name(second)], changed: [name(first)], removed: ['old phone'] });
+    const whole = await SignedDeviceList.exportFor('org-default', EVERYTHING);
+    assert.deepStrictEqual(whole.waiting.removed, ['old phone', 'something else']);
     assert.strictEqual((await as(admin, 'delete', PATH)).status, 204);
     assert.strictEqual((await as(admin, 'get', PATH)).body.waiting, null);
   });

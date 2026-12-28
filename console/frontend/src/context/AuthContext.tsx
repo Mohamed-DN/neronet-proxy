@@ -21,6 +21,7 @@ import {
   type ConsoleUser
 } from '../services/session';
 import { createQueryClient } from '../services/queries/client';
+import { forgetSecondStep } from '../services/sharedSignIn';
 
 /**
  * The session, as the console sees it.
@@ -192,6 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       stopAsking();
       try {
         const signedIn = await attempt();
+        forgetSecondStep();
         if (ticket !== admissionTicket.current) throw new DOMException('The sign-in was superseded', 'AbortError');
         setUser(signedIn);
         setRole(signedIn.role ?? 'user');
@@ -226,6 +228,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       async logout() {
         admissionTicket.current++;
         const ending = signOut();
+        forgetSecondStep();
         stopAsking();
         forget(false);
         setLoading(false);

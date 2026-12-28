@@ -215,6 +215,18 @@ Sign again after adding a device, removing one, changing a route or an exit, or 
 waiting. Until then a new device is refused. If something goes wrong, switch it off in the guide, or remove the setting on the
 node and restart it. After a move to another computer the guide has it switched off.
 
+**The console gives you the devices that it shows you.** A list signed from it leaves out devices in
+[hidden segments](#hidden-segments) that are not open to you, and a node that checks the list then refuses them. Whoever uses
+hidden segments signs the complete list, which only the server writes, and hands in the result as always:
+
+```
+docker compose exec -T backend node scripts/device-list.js > devices.json
+neronet-sign devices.json
+```
+
+`--organization <id>` names another organisation, and `--out <file>` writes a file for its user alone. The file has the names of
+the hidden devices too: keep it like the key.
+
 - Without the page: download the list in the console, run `neronet-sign devices.json`, and hand in `devices-signed.json`. The
   program keeps a copy of each list next to the key; on another computer, name the last one with
   `neronet-sign members -devices devices.json -previous FILE`. The same is at `GET`, `PUT` `{"bundle":"..."}` and `DELETE`
@@ -408,7 +420,10 @@ docker compose exec backend node scripts/hidden-groups.js give <group id> <user 
 to the owners and administrators who had an unlock password then: look at the list once.
 
 - **Deleting a hidden segment drops its devices into the default one**, where everybody sees them.
-- Names of devices and services, and addresses, stay unique in the whole network, hidden ones included.
+- Names of devices and services, and addresses, stay unique in the whole network, hidden ones included. A name that cannot be
+  used is refused with the same words whatever the reason is.
+- Changing the ways of connecting, or removing a gateway, warns about the devices that you see.
+- With a [signed device list](#a-device-list-the-server-cannot-change), sign the complete one from the server.
 - A rule can name the address of a hidden device, and whoever reads the rules reads it.
 - The duress password for hidden segments destroys **all** those of the organisation, also the ones its owner cannot open.
 
@@ -983,7 +998,8 @@ about hidden passwords and the erasures they start are shown only to the person 
 only since they have the unlock password of today. No session is given the numbers and fingerprints of the chain or the count of the entries, and an export from the
 console says that it is not complete. The entries themselves and their check do not change.
 
-The copies sent to a SIEM leave out what is about hidden things and every entry about hidden passwords. Adding, changing or
+The copies sent to a SIEM leave out what is about hidden things, every entry about hidden passwords, and the numbers and
+fingerprints of the chain. Adding, changing or
 removing a destination leaves a line in the log, of a web address with the host only.
 
 The complete log, with numbers, fingerprints and the hidden segments, is written on the server, one entry a line as JSON. The

@@ -261,7 +261,7 @@ describe('ServicesRoute', () => {
     await userEvent.type(label, 'foto');
     refuse = { status: 409, body: { error: 'refused', code: 'dns_name_in_use' } };
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText(/already has this name in the network/)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(/can't be used in the network/)).toHaveAttribute('role', 'alert');
     expect(sent[0]?.body).toMatchObject({ name: 'Foto di papà', dns_label: 'foto' });
   });
 

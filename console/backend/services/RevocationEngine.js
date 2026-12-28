@@ -6,17 +6,21 @@
  * and the withdrawn device stayed reachable, which is the difference between a
  * revocation and a note that one was intended.
  *
- * Revocations go to every node for a retention window rather than being tracked per
- * node. Applying one twice is harmless, so a stateless window is idempotent and
- * survives a node being offline — where a per-node cursor would have to be stored,
- * replicated, and reconciled after a control plane failover. Past the window a node
- * has re-synced its ACL policy, and a revoked peer is no longer in it.
+ * A revocation goes to every node that could have had the key, for a retention window
+ * rather than being tracked per node. Applying one twice is harmless, so a stateless
+ * window is idempotent and survives a node being offline — where a per-node cursor would
+ * have to be stored, replicated, and reconciled after a control plane failover. Past the
+ * window a node has re-synced its ACL policy, and a revoked peer is no longer in it.
+ *
+ * Only devices of one organisation are ever peers (NetmapService), so no other one is told.
+ * Of a device in a hidden group (ADR 0098) only those are told that it could have met.
  */
 
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { bumpEpoch } = require('./AclEngine');
 const NodeCredentialService = require('./NodeCredentialService');
+const { compartmentOf, hiddenNode } = require('./HiddenGroups');
 const logger = require('../utils/logger');
 
 // Long enough to cover a node that was off overnight, short enough that the list
@@ -35,13 +39,61 @@ async function query(pgSql, pgParams, sqliteSql, sqliteParams, client = null) {
   return [];
 }
 
+/** What a device knew a moment ago, as SQL (migration 165): a list of groups, exits and the two words. */
+const lately = (node) =>
+  `(SELECT k.knew FROM knew_before k WHERE k.node_id = ${node}.id AND k.until > NOW() - make_interval(secs => $2))`;
+
+/**
+ * Who may hold the key of a device as a peer: `organization_id`, and in `known_to` the ids of the nodes when it is in a
+ * hidden group, or null for the whole organisation. It has to be asked while the device and its group are there.
+ *
+ * For a hidden one these are its own group and those linked with it, whatever the link says now, and what carries traffic
+ * past the borders of groups: every gateway, and the two ends of an exit. A gateway itself is a peer of whatever its
+ * devices reach, so everybody hears of its key. What was so until a moment ago counts as well, on both sides: a tunnel may
+ * outlast the change. A name too many does no harm here, one too few leaves a tunnel up.
+ */
+async function whoKnows(nodeId, client = null) {
+  if (!isPostgres()) return { organization_id: null, known_to: null };
+  const { rows } = await (client || getPgPool()).query(
+    `WITH it AS (
+       SELECT d.id, COALESCE(d.organization_id, 'org-default') AS org, d.exit_node_id,
+              d.profile_gateway_endpoint IS NULL AND ${hiddenNode('d')} AND 'all' NOT IN ${lately('d')} AS secret,
+              ARRAY(SELECT ${compartmentOf('d')} UNION ${lately('d')}) AS own
+         FROM nodes d WHERE d.id = $1
+     ), met AS (
+       SELECT it.own || ARRAY(
+                SELECT unnest(ARRAY[p.src_compartment_id, p.dst_compartment_id]) FROM compartment_peerings p
+                 WHERE p.src_compartment_id = ANY(it.own) OR p.dst_compartment_id = ANY(it.own)) AS ids FROM it
+     )
+     SELECT it.org AS organization_id, CASE WHEN it.secret THEN ARRAY(
+              SELECT n.id::text FROM nodes n, met
+               WHERE COALESCE(n.organization_id, 'org-default') = it.org
+                 AND (${compartmentOf('n')} = ANY(met.ids) OR n.id = ANY(met.ids) OR n.id = it.exit_node_id
+                   OR n.exit_node_id = it.id OR n.profile_gateway_endpoint IS NOT NULL
+                   OR EXISTS (SELECT 1 FROM ${lately('n')} l WHERE l.knew IN (it.id, 'gateway') OR l.knew = ANY(met.ids)))
+               ORDER BY 1) END AS known_to
+       FROM it`,
+    [nodeId, RETENTION_HOURS * 3600]
+  );
+  return rows[0] || { organization_id: null, known_to: null };
+}
+
+/** SQL of a key that is revoked once more: whoever was to be told still is, unless that time is over. */
+const TOLD_BEFORE_TOO = `
+         organization_id = CASE WHEN revoked_keys.expires_at <= NOW() OR revoked_keys.organization_id = EXCLUDED.organization_id
+                                THEN EXCLUDED.organization_id END,
+         known_to = CASE WHEN revoked_keys.expires_at <= NOW() THEN EXCLUDED.known_to
+                         WHEN revoked_keys.known_to IS NOT NULL AND EXCLUDED.known_to IS NOT NULL
+                         THEN revoked_keys.known_to || EXCLUDED.known_to END`;
+
 /**
  * Revoke a node's key.
  *
  * Bumps the ACL epoch as well: a revoked peer must disappear from every other node's
- * compiled policy, and that only happens if they re-sync.
+ * compiled policy, and that only happens if they re-sync. `everybody` tells the nodes of
+ * all organisations, for a device that was shared with another one.
  */
-async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, client = null } = {}) {
+async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, client = null, everybody = false } = {}) {
   const ids = (Array.isArray(nodeIds) ? nodeIds : [nodeIds]).filter(Boolean);
   if (ids.length === 0) return [];
 
@@ -73,9 +125,10 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
       continue;
     }
 
+    const told = everybody ? {} : await whoKnows(row.id, client);
     await query(
-      `INSERT INTO revoked_keys (public_key_hex, node_id, reason, revoked_by, expires_at)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO revoked_keys (public_key_hex, node_id, reason, revoked_by, expires_at, organization_id, known_to)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (public_key_hex) DO UPDATE SET
          reason = CASE
            WHEN EXCLUDED.reason LIKE 'quarantine:%' AND revoked_keys.reason NOT LIKE 'quarantine:%'
@@ -84,8 +137,8 @@ async function revokeNodeKeys(nodeIds, { reason = 'manual', actorId = null, clie
          END,
          revoked_by = EXCLUDED.revoked_by,
          revoked_at = NOW(),
-         expires_at = GREATEST(revoked_keys.expires_at, EXCLUDED.expires_at)`,
-      [keyHex, row.id, stored, actorId, expiresAt],
+         expires_at = GREATEST(revoked_keys.expires_at, EXCLUDED.expires_at),${TOLD_BEFORE_TOO}`,
+      [keyHex, row.id, stored, actorId, expiresAt, told.organization_id, told.known_to],
       `INSERT INTO revoked_keys (public_key_hex, node_id, reason, revoked_by, expires_at)
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT (public_key_hex) DO UPDATE SET
@@ -183,11 +236,14 @@ async function revokeUserNodes(userId, { reason = 'user_destroyed', actorId = nu
   );
 }
 
-/** Keys a node must stop talking to. */
-async function activeRevocations() {
+/** The keys that `node` must stop talking to: those it could have had. Without a node, every revoked key. */
+async function activeRevocations(node = null) {
   const rows = await query(
-    'SELECT public_key_hex FROM revoked_keys WHERE expires_at > NOW() ORDER BY revoked_at DESC',
-    [],
+    `SELECT public_key_hex FROM revoked_keys
+      WHERE expires_at > NOW() AND ($1::text IS NULL OR organization_id IS NULL
+            OR (organization_id = $2 AND (known_to IS NULL OR $1 = ANY(known_to))))
+      ORDER BY revoked_at DESC`,
+    [node && node.id, node && (node.organization_id || 'org-default')],
     "SELECT public_key_hex FROM revoked_keys WHERE expires_at > datetime('now') ORDER BY revoked_at DESC",
     []
   );
@@ -207,6 +263,8 @@ async function purgeExpired() {
 
 module.exports = {
   RETENTION_HOURS,
+  TOLD_BEFORE_TOO,
+  whoKnows,
   revokeNodeKeys,
   revokeUserNodes,
   activeRevocations,

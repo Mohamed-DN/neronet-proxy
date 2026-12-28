@@ -26,6 +26,7 @@ const crypto = require('crypto');
 
 const { getDatabase, isPostgres, getPgPool } = require('../../db/index');
 const { normalisePublicKeyHex } = require('../../utils/crypto');
+const { NONE, hiddenNode } = require('../../services/HiddenGroups');
 const logger = require('../../utils/logger');
 
 // Tor rotates circuits on roughly this cadence. A long-lived circuit gives a hostile
@@ -137,12 +138,15 @@ function describeDiversity(hops) {
  * The last hop is the exit and is chosen first: it carries the country constraint,
  * and choosing it last would frequently leave no eligible exit after the other hops
  * had consumed the available operators.
+ *
+ * A relay in a hidden group is not there for a `sight` that has it closed (ADR 0098), and a device has every one closed.
  */
 async function buildCircuit({
   requesterNodeId = null,
   organizationId = 'org-default',
   targetCountry = '',
-  hopCount = DEFAULT_HOP_COUNT
+  hopCount = DEFAULT_HOP_COUNT,
+  sight = NONE
 } = {}) {
   const hops = Math.min(Math.max(Number(hopCount) || DEFAULT_HOP_COUNT, 2), MAX_HOP_COUNT);
   const country = String(targetCountry || '')
@@ -155,8 +159,9 @@ async function buildCircuit({
       WHERE role IN ('RELAY', 'EXIT_BRIDGE', 'HYBRID')
         AND is_healthy = TRUE
         AND is_quarantined = FALSE
-        AND COALESCE(organization_id, 'org-default') = $1`,
-    [organizationId || 'org-default'],
+        AND COALESCE(organization_id, 'org-default') = $1
+        AND NOT ${hiddenNode('nodes', '$2')}`,
+    [organizationId || 'org-default', sight],
     `SELECT id, user_id, public_key, overlay_ipv4, endpoints, country_code, asn, role, latency_ms
        FROM nodes
       WHERE role IN ('RELAY', 'EXIT_BRIDGE', 'HYBRID')

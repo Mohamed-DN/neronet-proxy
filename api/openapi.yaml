@@ -414,7 +414,7 @@ paths:
         "400":
           description: The name is empty, too long or holds control characters (code invalid_name)
         "409":
-          description: Another device of the organisation has this name (code name_in_use)
+          description: The name cannot be used (code name_in_use). Why is not said
 
   /nodes/{id}/quarantine:
     post:

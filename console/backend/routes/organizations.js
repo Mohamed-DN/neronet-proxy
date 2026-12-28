@@ -191,7 +191,7 @@ router.put('/:id/access-methods', requireOrgRole('owner', 'admin'), async (req, 
     }
     // ADR 0037: switching a method off must not leave a device with no way to connect, and the
     // devices whose profile was made for it must be named and confirmed first.
-    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body);
+    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body, sightOf(req.user));
     if (plan && plan.strands_total > 0) {
       return res.status(409).json({
         error: 'would_strand_devices',
@@ -242,7 +242,7 @@ router.post('/:id/access-methods/preview', requireOrgRole('owner', 'admin'), asy
     if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
       return res.status(404).json({ error: 'Organization not found' });
     }
-    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body);
+    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body, sightOf(req.user));
     if (!plan) return res.status(400).json({ error: 'invalid_access_methods', code: 'invalid_access_methods' });
     res.set('Cache-Control', 'no-store');
     return res.status(200).json(plan);
@@ -257,7 +257,7 @@ router.post('/:id/access-methods/regenerate', requireOrgRole('owner', 'admin'), 
       return res.status(404).json({ error: 'Organization not found' });
     }
     const method = req.body && req.body.method !== undefined ? req.body.method : 'amneziawg';
-    const result = await AccessMethodService.regenerateParams(req.params.id, method);
+    const result = await AccessMethodService.regenerateParams(req.params.id, method, sightOf(req.user));
     if (!result) return res.status(404).json({ error: 'Organization not found' });
     await logAuditEvent({
       eventType: method === 'vless-reality' ? 'ACCESS_METHODS_VLESS_REGENERATED' : 'ACCESS_METHODS_AWG_REGENERATED',
@@ -475,7 +475,7 @@ const deviceList = (work) => async (req, res, next) => {
 router.get(
   '/:id/device-list',
   requireOrgRole('owner', 'admin', 'network_admin'),
-  deviceList(async (req, res) => res.json(await SignedDeviceList.exportFor(req.params.id)))
+  deviceList(async (req, res) => res.json(await SignedDeviceList.exportFor(req.params.id, sightOf(req.user))))
 );
 router.put(
   '/:id/device-list',

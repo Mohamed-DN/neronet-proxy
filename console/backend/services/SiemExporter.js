@@ -41,11 +41,9 @@ function formatSyslogRFC5424(event, sender) {
   // Structured Data (SD-ELEMENT). Names and messages come from people: escaped as RFC 5424 section 6.3.3 asks, and on
   // one line, or a chosen name could write a record of its own.
   const sdParams = [
-    `seq="${sdValue(event.sequence_num || 0)}"`,
     `event_type="${sdValue(event.event_type)}"`,
     `severity="${sdValue(event.severity)}"`,
-    `actor="${sdValue(event.actor_username || 'system')}"`,
-    `hash="${sdValue(event.entry_hash || '')}"`
+    `actor="${sdValue(event.actor_username || 'system')}"`
   ];
   if (event.target_id) sdParams.push(`target_id="${sdValue(event.target_id)}"`);
   if (event.ip_address) sdParams.push(`ip="${sdValue(event.ip_address)}"`);
@@ -65,13 +63,10 @@ function formatCef(event) {
   const header = (value) => oneLine(value).replace(/[\\|]/g, '\\$&');
   const extension = {
     rt: timeOf(event).getTime(),
-    externalId: event.sequence_num || 0,
     suser: event.actor_username || 'system',
     src: event.ip_address,
     cs1Label: event.target_id && 'target',
     cs1: event.target_id,
-    cs2Label: event.entry_hash && 'hash',
-    cs2: event.entry_hash,
     msg: event.message
   };
   const pairs = Object.entries(extension)
@@ -90,9 +85,7 @@ function formatLeef(event) {
     sev: CEF_SEVERITY[event.severity] || 3,
     usrName: event.actor_username || 'system',
     src: event.ip_address,
-    sequence: event.sequence_num || 0,
     target: event.target_id,
-    hash: event.entry_hash,
     msg: event.message
   };
   const pairs = Object.entries(attributes)
@@ -160,11 +153,14 @@ class SiemExporter {
       const destRes = await pool.query('SELECT * FROM audit_siem_destinations WHERE enabled = TRUE');
       if (destRes.rows.length === 0) return;
       // It requires this module's caller.
-      if (!(await require('./AuditReader').maySend(event))) return;
+      const { maySend, exported } = require('./AuditReader');
+      if (!(await maySend(event))) return;
+      // As in a file: without its number and its fingerprint in the chain.
+      const copy = exported(event);
 
       for (const dest of destRes.rows) {
         try {
-          await SiemExporter.sendToDestination(dest, (FORMATS[dest.format] || FORMATS.rfc5424)(event), event);
+          await SiemExporter.sendToDestination(dest, (FORMATS[dest.format] || FORMATS.rfc5424)(copy), copy);
         } catch (err) {
           logger.warn(`Failed forwarding audit event to SIEM '${dest.name}': ${err.message}`);
         }

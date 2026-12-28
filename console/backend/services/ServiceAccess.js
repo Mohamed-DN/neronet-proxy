@@ -6,6 +6,7 @@
  */
 const crypto = require('crypto');
 const { getPgPool, isPostgres, transaction } = require('../db/index');
+const { NOT_FREE } = require('../utils/deviceName');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const logger = require('../utils/logger');
 const { steadyMs } = require('../utils/steadyClock');
@@ -294,7 +295,7 @@ async function requireNoDecoy(client, { node_id: nodeId, protocol, port }) {
 
 const portTaken = (err) => {
   if (err.code === '23505' && err.constraint === 'idx_services_home_address') {
-    throw refuse(409, 'home_address_taken', 'another service already answers at this home address');
+    throw refuse(409, 'home_address_taken', NOT_FREE);
   }
   if (err.code !== '23505' || !/port/.test(err.constraint || '')) throw err;
   throw refuse(409, 'port_has_service', 'this port of the device already has a service');
@@ -707,7 +708,7 @@ async function list(organizationId, { sight }) {
   const known = (names) => names.filter((name) => !secret.some((n) => n.name === name));
   const outdated = known(await ServiceNames.waitingFor(organizationId));
   const notHome = known(await ServiceNames.waitingFor(organizationId, ServiceNames.HOME_CAPABILITY));
-  const signed = await require('./SignedDeviceList').homesOnList(organizationId);
+  const signed = await require('./SignedDeviceList').homesOnList(organizationId, sight);
   const troubles = await require('./ServiceCheck').toldAbout(ids);
   return services.rows.map(({ lan_network, mapped_network, lan_names, search_domain, org_slug, ...row }) => {
     const { page, other_origins, page_keys, page_state, page_seen_key, mesh_address, door_node_id, ...rest } = row;

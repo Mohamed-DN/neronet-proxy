@@ -20,11 +20,15 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/sigbundle"
 )
 
-// deviceExport is what the console answers at GET /api/organizations/{id}/device-list.
+// deviceExport is what the console answers at GET /api/organizations/{id}/device-list, and what the command
+// scripts/device-list.js writes on its server. Only the second has the list that is there in Bundle.
 type deviceExport struct {
-	OrganizationID string           `json:"organization_id"`
-	Bundle         string           `json:"bundle"`
-	Devices        []exportedDevice `json:"devices"`
+	OrganizationID string `json:"organization_id"`
+	Bundle         string `json:"bundle"`
+	// Serial and SignedBy tell of that list without showing it: when it was signed, and the ids of the keys.
+	Serial   uint64           `json:"serial"`
+	SignedBy []string         `json:"signed_by"`
+	Devices  []exportedDevice `json:"devices"`
 	// HomesWaitFor are the devices that would refuse a list with a home network on it (ADR 0061).
 	HomesWaitFor []string `json:"homes_wait_for"`
 	// PagesWaitFor are those that would refuse one with a page (ADR 0064).
@@ -250,27 +254,48 @@ func (p *proposal) lastList(owner []sigbundle.Signer, o membersOptions, export d
 			consoles = nil
 		}
 	}
+	// Without the list itself its serial is the console's word: enough for a warning, not for the serial of the next one.
+	told := uint64(0)
 	switch {
-	case own == nil && consoles == nil:
+	case consoles != nil:
+		told = consoles.Serial
+	case export.Bundle != "" || export.Serial == 0:
+	case len(export.SignedBy) > 0 && !signedByOne(owner, export.SignedBy):
+		p.note("console_list_unusable", "WARNING: %s. It is ignored. That is normal only if you replaced your key.\n"+
+			"If the console refuses your new list as older, delete the one it has first.", "the console's list is not signed with your key")
+	default:
+		told = export.Serial
+	}
+	switch {
+	case own == nil && told == 0:
 		p.note("first", "There is no signed list before this one, so every device is new.")
 		return &membership.List{}, 0, true, nil
 	case own == nil:
 		p.note("no_copy", "WARNING: this computer has no copy of the last list. The console says it is the one signed %s.\n"+
 			"If you signed a later one, stop here and name it with -previous. Every device is shown, also those that did not change.",
-			date(consoles.Serial))
+			date(told))
+		if consoles == nil {
+			return &membership.List{}, 0, false, nil
+		}
 		return consoles, consoles.Serial, false, nil
-	case consoles == nil || consoles.Serial < own.Serial:
+	case told < own.Serial:
 		p.note("console_behind", "WARNING: the console did not return your last list, signed %s. If you did upload it, someone replaced it.",
 			date(own.Serial))
-	case consoles.Serial > own.Serial:
+	case told > own.Serial:
 		p.note("console_ahead", "The console has a later list than this computer, signed %s. If you did not sign it elsewhere, stop here: someone has your key.",
-			date(consoles.Serial))
+			date(told))
 	}
 	highest := own.Serial
 	if consoles != nil {
 		highest = max(highest, consoles.Serial)
 	}
 	return own, highest, true, nil
+}
+
+func signedByOne(owner []sigbundle.Signer, ids []string) bool {
+	return slices.ContainsFunc(owner, func(s sigbundle.Signer) bool {
+		return slices.ContainsFunc(s.Keys, func(k sigbundle.PublicKey) bool { return slices.Contains(ids, k.ID()) })
+	})
 }
 
 func date(serial uint64) string {

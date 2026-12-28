@@ -160,7 +160,7 @@ async function create(organizationId, { name, publicKey, presharedKey, serviceId
       throw refuse(409, 'signed_list', 'the devices of this organization are on a signed list, and a pass cannot be');
     }
     const gateway = gatewayId
-      ? await ProfileGatewayService.gatewayById(organizationId, gatewayId, client)
+      ? await ProfileGatewayService.gatewayById(organizationId, gatewayId, client, actor.sight)
       : await ProfileGatewayService.defaultGateway(organizationId, client);
     if (!gateway) throw refuse(409, 'no_profile_gateway', 'this organization has no such gateway for profile devices');
     if (!endsPasses(gateway)) {

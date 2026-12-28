@@ -185,8 +185,7 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
     const syslog = formatSyslogRFC5424(sampleEvent, { hostname: 'control-plane-01' });
     assert.ok(syslog.startsWith('<10>1 ')); // facility 1 (8) + crit (2) = 10
     assert.ok(syslog.includes('NODE_REVOCATION'));
-    assert.ok(syslog.includes('seq="42"'));
-    assert.ok(syslog.includes('hash="abcdef1234567890'));
+    assert.ok(syslog.includes('target_id="node-rogue"'));
 
     // Test sending to mock UDP socket
     const server = dgram.createSocket('udp4');
@@ -221,16 +220,14 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
     };
     const cef = FORMATS.cef(event);
     assert.match(cef, /^<12>1 1970-01-01T00:00:00.000Z \S+ neronet \d+ USER_LOGIN - CEF:0\|NeroNet\|Console\|4\|/);
-    assert.ok(
-      cef.endsWith('|USER_LOGIN|USER_LOGIN|6|rt=0 externalId=7 suser=a\\=b|c^d x src=10.0.0.9 msg=one \\= two')
-    );
+    assert.ok(cef.endsWith('|USER_LOGIN|USER_LOGIN|6|rt=0 suser=a\\=b|c^d x src=10.0.0.9 msg=one \\= two'));
     // Nothing of an event can add a field to the header.
     assert.match(FORMATS.cef({ ...event, event_type: 'A B\nC' }), / neronet \d+ A_B_C - CEF:0/);
     const leef = FORMATS.leef(event);
     assert.ok(
       leef.includes(' - LEEF:2.0|NeroNet|Console|4|USER_LOGIN|^|devTime=0^devTimeFormat=epoch^sev=6^usrName=a=b c d x^')
     );
-    assert.strictEqual(JSON.parse(FORMATS.json_nd(event)).sequence_num, 7);
+    assert.strictEqual(JSON.parse(FORMATS.json_nd(event)).message, 'one = two');
 
     const add = (body) =>
       request(app)

@@ -835,7 +835,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       drain_and_exit: false,
       // The only channel that reaches a running node. It was always empty, so
       // revoking a peering agreement changed a database row and left the tunnel up.
-      revoked_keys: await RevocationEngine.activeRevocations(),
+      revoked_keys: await RevocationEngine.activeRevocations(known[0]),
       is_quarantined: quarantined,
       quarantine_reason: quarantineReason,
       // This is the only channel that tells a running node its policy is stale.

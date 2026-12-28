@@ -14,6 +14,7 @@
 
 const { getPgPool } = require('../db/index');
 const { administers } = require('../middleware/rbac');
+const { EVERYTHING, hiddenNode } = require('./HiddenGroups');
 
 const DEFAULT_ORG = 'org-default';
 /** The IAM action ADR 0030's can(actor, 'gateway.use', gateway) checks once IAM lands. */
@@ -40,15 +41,15 @@ function servingGatewaySql(d = 'd') {
       ORDER BY f.is_default_profile_gateway DESC, f.id LIMIT 1))`;
 }
 
-/** The organisation's gateways, the default first. */
-async function gateways(organizationId, client = getPgPool()) {
+/** The organisation's gateways, the default first. The network counts them all; a page gives the `sight` of its reader. */
+async function gateways(organizationId, client = getPgPool(), sight = EVERYTHING) {
   const res = await client.query(
     `SELECT id, name, public_key, overlay_ipv4, profile_gateway_endpoint, is_default_profile_gateway,
             is_healthy, is_quarantined, last_heartbeat, node_capabilities, awg_port, vless_port
        FROM nodes
-      WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND ${IS_GATEWAY}
+      WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND ${IS_GATEWAY} AND NOT ${hiddenNode('nodes', '$2')}
       ORDER BY ${DEFAULT_ORDER}`,
-    [orgKey(organizationId)]
+    [orgKey(organizationId), sight]
   );
   return res.rows;
 }
@@ -73,9 +74,9 @@ async function defaultGateway(organizationId, client = getPgPool()) {
 }
 
 /** The gateway `nodeId` if it is one of this organisation's gateways, else null. */
-async function gatewayById(organizationId, nodeId, client = getPgPool()) {
+async function gatewayById(organizationId, nodeId, client = getPgPool(), sight = EVERYTHING) {
   if (typeof nodeId !== 'string' || !nodeId) return null;
-  return (await gateways(organizationId, client)).find((g) => g.id === nodeId) || null;
+  return (await gateways(organizationId, client, sight)).find((g) => g.id === nodeId) || null;
 }
 
 /** The gateway that serves a device naming `gatewayNodeId`. */
@@ -85,13 +86,14 @@ async function servingGateway(organizationId, gatewayNodeId, client = getPgPool(
 }
 
 /** How many profile devices each gateway of the organisation serves: Map(id -> count). */
-async function devicesServed(organizationId, client = getPgPool()) {
+async function devicesServed(organizationId, client = getPgPool(), sight = EVERYTHING) {
   const res = await client.query(
     `SELECT ${servingGatewaySql('d')} AS gateway_id, COUNT(*)::int AS devices
        FROM nodes d
       WHERE d.device_kind = 'profile' AND COALESCE(d.organization_id, '${DEFAULT_ORG}') = $1
+        AND NOT ${hiddenNode('d', '$2')}
       GROUP BY 1`,
-    [orgKey(organizationId)]
+    [orgKey(organizationId), sight]
   );
   return new Map(res.rows.filter((r) => r.gateway_id).map((r) => [r.gateway_id, r.devices]));
 }

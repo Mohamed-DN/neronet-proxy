@@ -614,7 +614,7 @@ async function revokePeeringAgreement(peeringId, actor) {
 
     if (importedIds.length > 0) {
       const { revokeNodeKeys } = require('./RevocationEngine');
-      await revokeNodeKeys(importedIds, { reason: 'peering_revoked', actorId: actor && actor.id });
+      await revokeNodeKeys(importedIds, { reason: 'peering_revoked', actorId: actor && actor.id, everybody: true });
     }
   } catch (err) {
     logger.error(`Peering ${peeringId} revoked in the database but key revocation failed: ${err.message}`);

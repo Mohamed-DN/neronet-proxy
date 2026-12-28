@@ -1,4 +1,4 @@
-import { MutationCache, QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../apiClient';
 import { answerLost } from '../because';
@@ -20,6 +20,15 @@ import { answerLost } from '../because';
  */
 export function createQueryClient(): QueryClient {
   const client: QueryClient = new QueryClient({
+    // 403 and 404 are answers: the right is gone, or the thing is. What was read before leaves the screen with it, while
+    // a server that does not answer leaves it there (ReloadFailed).
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (error instanceof ApiError && [403, 404].includes(error.status) && query.state.data !== undefined) {
+          query.setState({ data: undefined });
+        }
+      }
+    }),
     // With the answer lost the change may have been made: every list on screen is read again, so it can be checked.
     mutationCache: new MutationCache({
       onError: (error) => {

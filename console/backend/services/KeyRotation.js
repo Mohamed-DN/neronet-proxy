@@ -144,12 +144,13 @@ async function rotate(node, body, ip) {
     ]);
     await client.query('INSERT INTO node_key_history (public_key_hex, node_id) VALUES ($1, $2)', [oldKey, node.id]);
     // Peers drop the old key when they hear of it, also those that fetch no new netmap.
+    const told = await RevocationEngine.whoKnows(node.id, client);
     await client.query(
-      `INSERT INTO revoked_keys (public_key_hex, node_id, reason, expires_at)
-       VALUES ($1, $2, 'key_rotated', NOW() + make_interval(hours => $3))
+      `INSERT INTO revoked_keys (public_key_hex, node_id, reason, expires_at, organization_id, known_to)
+       VALUES ($1, $2, 'key_rotated', NOW() + make_interval(hours => $3), $4, $5)
        ON CONFLICT (public_key_hex) DO UPDATE SET reason = 'key_rotated', revoked_at = NOW(),
-         expires_at = GREATEST(revoked_keys.expires_at, EXCLUDED.expires_at)`,
-      [oldKey, node.id, RevocationEngine.RETENTION_HOURS]
+         expires_at = GREATEST(revoked_keys.expires_at, EXCLUDED.expires_at),${RevocationEngine.TOLD_BEFORE_TOO}`,
+      [oldKey, node.id, RevocationEngine.RETENTION_HOURS, told.organization_id, told.known_to]
     );
     // Whoever copied the old identity may hold its credential too. The node registers again with the new key.
     await NodeCredentialService.revokeNodeCredentials(node.id, client);

@@ -221,6 +221,18 @@ Firma di nuovo dopo aver aggiunto o tolto un dispositivo, cambiato una rotta o u
 console dice chi aspetta. Fino ad allora un dispositivo nuovo viene rifiutato. Se qualcosa va storto spegnilo dalla guida,
 oppure togli l'impostazione sul nodo e riavvialo. Dopo il passaggio a un altro computer la guida lo trova spento.
 
+**La console ti dà i dispositivi che ti mostra.** Un elenco firmato da lì lascia fuori i dispositivi nei
+[segmenti nascosti](#segmenti-nascosti) che non sono aperti per te, e un nodo che controlla l'elenco li rifiuta. Chi usa
+segmenti nascosti firma l'elenco completo, che scrive solo il server, e consegna il risultato come sempre:
+
+```
+docker compose exec -T backend node scripts/device-list.js > devices.json
+neronet-sign devices.json
+```
+
+`--organization <id>` indica un'altra organizzazione, e `--out <file>` scrive un file per il solo utente che lo crea. Il file
+contiene anche i nomi dei dispositivi nascosti: custodiscilo come la chiave.
+
 - Senza la pagina: scarica l'elenco nella console, lancia `neronet-sign devices.json` e consegna `devices-signed.json`. Il
   programma conserva una copia di ogni elenco vicino alla chiave; su un altro computer indica l'ultimo con
   `neronet-sign members -devices devices.json -previous FILE`. Lo stesso è a `GET`, `PUT` `{"bundle":"..."}` e `DELETE`
@@ -422,7 +434,11 @@ segmenti nascosti appartengono ai proprietari e agli amministratori che allora a
 una volta.
 
 - **Eliminando un segmento nascosto i suoi dispositivi passano in quello predefinito**, dove li vedono tutti.
-- Nomi di dispositivi e servizi, e indirizzi, restano unici in tutta la rete, compresi quelli nascosti.
+- Nomi di dispositivi e servizi, e indirizzi, restano unici in tutta la rete, compresi quelli nascosti. Un nome che non si può
+  usare viene rifiutato con le stesse parole, qualunque sia il motivo.
+- Cambiare i modi di connessione, o togliere un gateway, avvisa dei dispositivi che vedi.
+- Con un [elenco firmato dei dispositivi](#un-elenco-dei-dispositivi-che-il-server-non-può-cambiare), firma quello completo del
+  server.
 - Una regola può indicare l'indirizzo di un dispositivo nascosto, e chi legge le regole lo legge.
 - La password sotto costrizione per i segmenti nascosti li distrugge **tutti** nell'organizzazione, anche quelli che chi la usa
   non può aprire.
@@ -1012,7 +1028,8 @@ sulle password nascoste e sulle cancellazioni che avviano si mostrano solo alla 
 nascosti aperti, e solo da quando ha la password di sblocco di oggi. Nessuna sessione riceve i numeri e le impronte della catena o il conto delle voci, e
 un'esportazione dalla console dice di non essere completa. Le voci e il loro controllo non cambiano.
 
-Le copie inviate a un SIEM lasciano fuori quello che riguarda cose nascoste e tutte le voci sulle password nascoste. Aggiungere,
+Le copie inviate a un SIEM lasciano fuori quello che riguarda cose nascoste, tutte le voci sulle password nascoste e i numeri e
+le impronte della catena. Aggiungere,
 modificare o rimuovere una destinazione lascia una riga nel registro, di un indirizzo web con il solo host.
 
 Il registro completo, con numeri, impronte e segmenti nascosti, si scrive sul server, una voce per riga in JSON. Accanto viene

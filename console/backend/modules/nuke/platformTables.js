@@ -54,6 +54,7 @@ const ERASED = [
   'provider_storage',
   'probe_requests',
   'drop_transfers',
+  'knew_before',
   'nodes',
   'preauth_keys',
   'user_connection_orders',

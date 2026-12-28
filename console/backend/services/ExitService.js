@@ -20,6 +20,7 @@ const { administers } = require('../middleware/rbac');
 const AclEngine = require('./AclEngine');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const { normalisePublicKeyHex } = require('../utils/crypto');
+const { NONE, hiddenNode } = require('./HiddenGroups');
 
 const EXIT_ROLES = ['EXIT_BRIDGE', 'HYBRID'];
 const DEFAULT_ORG = 'org-default';
@@ -30,15 +31,19 @@ const OVERLAY_LAST = AclEngine.parseCidr('100.64.0.0/10').last;
 
 const orgKey = (org) => org || DEFAULT_ORG;
 
-/** Exits an organisation's devices may use: its mesh nodes started as exits. */
-async function exitCandidates(organizationId, client = getPgPool()) {
+/**
+ * Exits an organisation's devices may use: its mesh nodes started as exits, without those hidden from `sight`. `chosen` is
+ * the one that the asking device has already: it stays on its list, or the app would take it for switched off.
+ */
+async function exitCandidates(organizationId, { sight = NONE, chosen = null, client = getPgPool() } = {}) {
   const res = await client.query(
-    `SELECT id, name, is_healthy, profile_gateway_endpoint IS NOT NULL AS is_gateway
-       FROM nodes
-      WHERE COALESCE(organization_id, '${DEFAULT_ORG}') = $1 AND device_kind = 'mesh'
-        AND role = ANY($2::text[]) AND is_quarantined = FALSE
-      ORDER BY (profile_gateway_endpoint IS NULL), name, id`,
-    [orgKey(organizationId), EXIT_ROLES]
+    `SELECT n.id, n.name, n.is_healthy, n.profile_gateway_endpoint IS NOT NULL AS is_gateway
+       FROM nodes n
+      WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND n.device_kind = 'mesh'
+        AND n.role = ANY($2::text[]) AND n.is_quarantined = FALSE
+        AND (n.id = $4 OR NOT ${hiddenNode('n', '$3')})
+      ORDER BY (n.profile_gateway_endpoint IS NULL), n.name, n.id`,
+    [orgKey(organizationId), EXIT_ROLES, sight, chosen]
   );
   return res.rows.map((r) => ({
     node_id: r.id,

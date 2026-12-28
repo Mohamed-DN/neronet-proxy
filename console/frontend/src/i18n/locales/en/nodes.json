@@ -161,7 +161,7 @@
     "save": "Save",
     "saved": "Name saved.",
     "dns": "DNS name",
-    "inUse": "Another device already has this name. Choose a different one.",
+    "inUse": "This name can't be used. Choose a different one.",
     "invalid": "Enter a name of 1 to 64 characters, with a letter or a digit.",
     "failed": "Couldn't save the name. Try again."
   },

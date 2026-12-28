@@ -7,7 +7,7 @@ import SharedAccountCard from '../components/SharedAccountCard';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import '../i18n';
 import { clearSession, readAccessToken } from '../services/authToken';
-import { askAgainNextTime, browser, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
+import { askAgainNextTime, browser, readArrival, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import { testRouter } from '../test/router';
 import EnterRoute from './EnterRoute';
@@ -65,8 +65,14 @@ afterEach(() => {
 
 /** A page that only somebody signed in sees. */
 function Inside() {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <SharedAccountCard /> : <p>Nobody is signed in</p>;
+  const { isAuthenticated, logout } = useAuth();
+  if (!isAuthenticated) return <p>Nobody is signed in</p>;
+  return (
+    <>
+      <SharedAccountCard />
+      <button onClick={() => void logout()}>Sign out here</button>
+    </>
+  );
 }
 
 function open(path: string) {
@@ -363,6 +369,32 @@ describe('coming back from NeroID', () => {
     await userEvent.type(await screen.findByLabelText(/Verification code/), '123456{Enter}');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
     expect(bodies('/auth/mfa/verify')).toEqual([{ mfa_token: 'm1', code: '123456' }]);
+  });
+
+  it('keeps nothing of a second step that was set up, once it is done and after signing out', async () => {
+    const waiting = { mfa_required: true, mfa_setup_required: true, mfa_token: 'm2' };
+    answers['/auth/oidc/callback'] = { body: waiting };
+    answers['/auth/mfa/setup'] = {
+      body: { secret: 'NEWSECRET', qrDataUrl: 'data:,', otpauthUri: 'otpauth://x', recoveryCodes: ['one'] }
+    };
+    answers['/auth/mfa/verify'] = { status: 401, body: { error: 'x', code: 'invalid_code' } };
+    answers['/auth/logout'] = {};
+    left('sign_in', ROUTES.me);
+    back('eight');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('checkbox'));
+    await user.type(screen.getByLabelText(/Verification code/), '000000{Enter}');
+    await screen.findByRole('alert');
+    expect(readArrival().mfa?.token).toBe('m2');
+    answers['/auth/mfa/verify'] = { body: { token: 'session', user: USER } };
+    await user.type(screen.getByLabelText(/Verification code/), '123456{Enter}');
+    expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
+    expect(JSON.stringify(readArrival())).toBe('{}');
+
+    setArrival({ mfa: { token: 'm3', enrolment: null } });
+    await user.click(screen.getByRole('button', { name: 'Sign out here' }));
+    await screen.findByText('Nobody is signed in');
+    expect(readArrival().mfa).toBeUndefined();
   });
 
   it('says why a session that came from there has ended', async () => {

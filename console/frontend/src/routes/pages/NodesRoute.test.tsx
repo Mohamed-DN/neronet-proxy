@@ -524,7 +524,7 @@ describe('Devices page', () => {
         if (init?.method === 'PUT') {
           sent.push([url, JSON.parse(String(init.body))]);
           return refuse
-            ? jsonResponse({ error: 'another device already has this name', code: 'name_in_use' }, 409)
+            ? jsonResponse({ error: 'this cannot be used here: choose another', code: 'name_in_use' }, 409)
             : jsonResponse({ node: device });
         }
         if (url === '/api/nodes') return jsonResponse({ nodes: [device] });
@@ -545,7 +545,7 @@ describe('Devices page', () => {
     await user.clear(name);
     await user.type(name, 'Office NAS');
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
-    expect(await screen.findByText(/Another device already has this name/)).toBeInTheDocument();
+    expect(await screen.findByText(/This name can't be used/)).toBeInTheDocument();
     refuse = false;
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
     expect(await screen.findByText('Name saved.')).toBeInTheDocument();

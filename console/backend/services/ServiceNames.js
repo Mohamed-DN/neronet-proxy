@@ -3,7 +3,7 @@
  * service, so it comes, changes and goes with it, and the resolvers of the nodes learn it with their netmap.
  */
 const { getPgPool, isPostgres } = require('../db/index');
-const { lockNames, labelsInUse } = require('../utils/deviceName');
+const { NOT_FREE, lockNames, labelsInUse } = require('../utils/deviceName');
 const DoorPages = require('./DoorPages');
 const { hiddenNode } = require('./HiddenGroups');
 const { slugLabel, isReservedLabel, labelWithSuffix, effectiveSearchDomain } = require('../utils/meshNames');
@@ -19,12 +19,14 @@ const HTTPS = 443;
 const HTTP = 80;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
+const notFree = () => refuse(409, 'dns_name_in_use', NOT_FREE);
 
 /** What somebody wrote, as a label: "Nero FS" is nero-fs. */
 function parseLabel(value) {
   const label = typeof value === 'string' && value.length <= 64 ? slugLabel(value) : '';
   if (!label) throw refuse(400, 'invalid_dns_name', 'the name in the network needs a letter from a to z or a digit');
-  if (isReservedLabel(label)) throw refuse(400, 'reserved_dns_name', `computers look for ${label} by themselves`);
+  // Computers look for these by themselves.
+  if (isReservedLabel(label)) throw notFree();
   return label;
 }
 
@@ -41,13 +43,9 @@ async function choose(client, organizationId, { name, wanted, exceptId = '', ...
        FROM resting_service_names WHERE organization_id = $1 AND until > NOW()`,
     [organizationId, place.node_id, place.protocol, place.port]
   );
-  const held = new Map(resting.map((r) => [r.dns_label, r.same]));
-  for (const [label, same] of held) if (same) taken.delete(label);
+  for (const { dns_label: label, same } of resting) if (same) taken.delete(label);
   if (wanted) {
-    if (held.get(wanted) === false) {
-      throw refuse(409, 'dns_name_resting', `${wanted} was the name of another service until a short time ago`);
-    }
-    if (taken.has(wanted)) throw refuse(409, 'dns_name_in_use', `${wanted} is the name of something else`);
+    if (taken.has(wanted)) throw notFree();
     return wanted;
   }
   const label = slugLabel(name) || 'service';

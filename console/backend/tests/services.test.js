@@ -969,7 +969,7 @@ describe('services', () => {
       assert.deepStrictEqual(code(await chosen('TV', 1)), [409, 'dns_name_in_use']);
       assert.deepStrictEqual(code(await chosen('nas-2', 1)), [409, 'dns_name_in_use']);
       for (const name of ['wpad', 'localhost', '2024']) {
-        assert.deepStrictEqual(code(await chosen(name, 1)), [400, 'reserved_dns_name'], name);
+        assert.deepStrictEqual(code(await chosen(name, 1)), [409, 'dns_name_in_use'], name);
       }
       assert.deepStrictEqual(code(await chosen('...', 1)), [400, 'invalid_dns_name']);
       assert.strictEqual((await post('', photos({ name: 'WPAD', port: 9 }))).body.service.dns_label, 'wpad-2');
@@ -986,14 +986,14 @@ describe('services', () => {
     it('lets one that was given up rest, except for the same program', async () => {
       const id = await make({ name: 'Files', port: 445 });
       await request(app).delete(`/api/services/${id}`).set(as.admin);
-      assert.deepStrictEqual(code(await post('', photos({ dns_label: 'files', port: 80 }))), [409, 'dns_name_resting']);
+      assert.deepStrictEqual(code(await post('', photos({ dns_label: 'files', port: 80 }))), [409, 'dns_name_in_use']);
       assert.strictEqual((await post('', photos({ name: 'Files', port: 80 }))).body.service.dns_label, 'files-2');
       const again = await post('', photos({ name: 'Files', port: 445 }));
       assert.strictEqual(again.body.service.dns_label, 'files');
       // It rests as well when the device goes with everything on it, and until the time is over.
       await pool.query(`DELETE FROM nodes WHERE id = 'node-nas'`);
       const onTv = (port) => post('', { ...photos({ dns_label: 'files', port }), node_id: 'node-tv' });
-      assert.deepStrictEqual(code(await onTv(80)), [409, 'dns_name_resting']);
+      assert.deepStrictEqual(code(await onTv(80)), [409, 'dns_name_in_use']);
       await pool.query(`UPDATE resting_service_names SET until = NOW() - INTERVAL '1 second'`);
       assert.strictEqual((await onTv(80)).status, 201);
     });

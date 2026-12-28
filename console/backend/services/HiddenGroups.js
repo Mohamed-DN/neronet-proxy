@@ -33,6 +33,18 @@ const closedTo = (group, param = null) =>
 const hiddenNode = (node, param = null) =>
   `EXISTS (SELECT 1 FROM compartments h WHERE h.id = ${compartmentOf(node)} AND ${closedTo('h', param)})`;
 
+/**
+ * The device that a request names in its address, or null: there is none, or it is in a group hidden from the caller. Every
+ * route answers the two alike, whatever it was asked to do, to the owner of the device too: they open their hidden groups.
+ */
+async function nodeInSight(req) {
+  const { rows } = await getPgPool().query(`SELECT n.* FROM nodes n WHERE n.id = $1 AND NOT ${hiddenNode('n', '$2')}`, [
+    req.params.id,
+    sightOf(req.user)
+  ]);
+  return rows[0] || null;
+}
+
 /** The group is open to whoever makes it hidden. */
 async function openTo(client, compartmentId, sight) {
   await client.query(
@@ -56,4 +68,15 @@ async function giveTo(organizationId, compartmentId, userId, db = getPgPool()) {
 const keepAlone = (compartmentId, sight, db = getPgPool()) =>
   db.query('DELETE FROM hidden_openings WHERE compartment_id = $1 AND place::text <> $2', [compartmentId, sight]);
 
-module.exports = { NONE, EVERYTHING, sightOf, compartmentOf, closedTo, hiddenNode, openTo, giveTo, keepAlone };
+module.exports = {
+  NONE,
+  EVERYTHING,
+  sightOf,
+  compartmentOf,
+  closedTo,
+  hiddenNode,
+  nodeInSight,
+  openTo,
+  giveTo,
+  keepAlone
+};

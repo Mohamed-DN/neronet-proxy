@@ -25,7 +25,14 @@ const ClientTransport = require('../services/ClientTransport');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { validateEndpoints } = require('../services/NetmapService');
 const NodeLocation = require('../services/NodeLocation');
-const { INVALID_NAME, parseDeviceName, lockNames, isNameTaken, firstFreeName } = require('../utils/deviceName');
+const {
+  INVALID_NAME,
+  NOT_FREE,
+  parseDeviceName,
+  lockNames,
+  isNameTaken,
+  firstFreeName
+} = require('../utils/deviceName');
 const { slugLabel, effectiveSearchDomain } = require('../utils/meshNames');
 const DevicePersonService = require('../services/DevicePersonService');
 const NodeLive = require('../services/NodeLive');
@@ -35,7 +42,7 @@ const KeyRotation = require('../services/KeyRotation');
 const RouterPort = require('../services/RouterPort');
 const ModuleLoader = require('../services/ModuleLoader');
 const { IS_A_PASS } = require('../services/Passes');
-const { sightOf, hiddenNode } = require('../services/HiddenGroups');
+const { sightOf, nodeInSight } = require('../services/HiddenGroups');
 
 const VALID_ROLES = ['CLIENT_ORIGIN', 'EXIT_BRIDGE', 'HYBRID', 'RELAY'];
 // Organisation roles that decide what a node is for the rest of the mesh.
@@ -275,18 +282,6 @@ function verifyNodeAccess(node, user, isMutating = false) {
   }
 
   return { error: 404, message: 'Node not found' };
-}
-
-/**
- * The device the address names, or null: there is none, or it is in a group hidden from the caller (ADR 0098). Every
- * route answers the two alike, whatever it was asked to do.
- */
-async function nodeInSight(req) {
-  const { rows } = await getPgPool().query(`SELECT n.* FROM nodes n WHERE n.id = $1 AND NOT ${hiddenNode('n', '$2')}`, [
-    req.params.id,
-    sightOf(req.user)
-  ]);
-  return rows[0] || null;
 }
 
 /** What may still be done with a pass (ADR 0090): it is renamed, looked at, blocked and removed. */
@@ -794,7 +789,7 @@ router.put('/:id', async (req, res, next) => {
       if (!renamed) {
         await pool.query(statement, params);
       } else if (!(await updateUnlessNamed(pool, existing, name, statement, params))) {
-        return res.status(409).json({ error: 'another device already has this name', code: 'name_in_use' });
+        return res.status(409).json({ error: NOT_FREE, code: 'name_in_use' });
       }
     }
     // Lifting a quarantine by any route lets the node register again.
@@ -1488,7 +1483,7 @@ router.post('/:id/action', async (req, res, next) => {
         'UPDATE nodes SET dns_name = $1, updated_at = NOW() WHERE id = $2',
         [stored, node.id]
       );
-      if (!free) return res.status(409).json({ error: 'dns_name is already in use', code: 'dns_name_in_use' });
+      if (!free) return res.status(409).json({ error: NOT_FREE, code: 'dns_name_in_use' });
 
       await bumpNetmap();
 

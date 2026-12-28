@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -161,6 +162,64 @@ func TestSignMembersTrustsItsOwnCopyOfTheLastList(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(shown, "differs  vless_sha256", "hash aaaaaaaaaaaa", "hash bbbbbbbbbbbb")
+}
+
+// A session is not given the list that is there, only when it was signed and by whom (ADR 0098).
+func TestSignMembersKnowsTheConsolesListByItsSerial(t *testing.T) {
+	dir := t.TempDir()
+	key, _ := sigbundle.GenerateKey()
+	other, _ := sigbundle.GenerateKey()
+	signer := key.Signer("owner")
+	ids := func(s sigbundle.Signer) []string { return []string{s.Keys[0].ID(), s.Keys[1].ID()} }
+	kept := filepath.Join(dir, "key")
+	at := time.Unix(1_800_000_000, 0)
+	review := func(kept string, serial uint64, by []string) *proposal {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]any{"organization_id": "org", "bundle": "", "serial": serial, "signed_by": by,
+			"devices": []membership.Device{{NodeID: "laptop", PublicKeyHex: strings.Repeat("1", 64), Addresses: []string{"100.64.0.1/32"}}}})
+		var export deviceExport
+		if err := json.Unmarshal(raw, &export); err != nil {
+			t.Fatal(err)
+		}
+		at = at.Add(time.Minute)
+		p, err := propose(export, signer, membersOptions{kept: kept, now: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := review(kept, 0, nil)
+	if _, err := first.sign(key); err != nil {
+		t.Fatal(err)
+	}
+	mine := first.list.Serial
+	for name, c := range map[string]struct {
+		kept   string
+		serial uint64
+		by     []string
+		notes  []string
+		kinds  int
+	}{
+		"nothing there":         {filepath.Join(dir, "elsewhere"), 0, nil, []string{"first"}, 1},
+		"the last one":          {kept, mine, ids(signer), nil, 0},
+		"an earlier one":        {kept, mine - 5, ids(signer), []string{"console_behind"}, 0},
+		"a later one":           {kept, mine + 1<<40, ids(signer), []string{"console_ahead"}, 0},
+		"another key's":         {kept, mine, ids(other.Signer("other")), []string{"console_list_unusable", "console_behind"}, 0},
+		"no copy here":          {filepath.Join(dir, "elsewhere"), mine, ids(signer), []string{"no_copy"}, 1},
+		"none, but one is kept": {kept, 0, nil, []string{"console_behind"}, 0},
+	} {
+		p := review(c.kept, c.serial, c.by)
+		var codes []string
+		for _, n := range p.notes {
+			codes = append(codes, n.Code)
+		}
+		if !slices.Equal(codes, c.notes) || len(p.changes) != c.kinds {
+			t.Errorf("%s: notes %q, %d change(s)", name, codes, len(p.changes))
+		}
+		if p.list.Serial != uint64(at.Unix()) {
+			t.Errorf("%s: a serial that nobody signed decided about the next one", name)
+		}
+	}
 }
 
 // After a lost key the console still has the old key's list; and anyone who may upload can leave nonsense there.

@@ -57,3 +57,33 @@ describe('a change whose answer is lost', () => {
     }
   });
 });
+
+describe('a later read that fails', () => {
+  const after = async (error: ApiError) => {
+    const client = createQueryClient();
+    client.setQueryData(['device'], { name: 'nas' });
+    await client
+      .fetchQuery({
+        queryKey: ['device'],
+        queryFn: async () => {
+          throw error;
+        },
+        retry: false,
+        staleTime: 0
+      })
+      .catch(() => {});
+    return client.getQueryState(['device']);
+  };
+
+  it('takes away what is no longer there or no longer allowed', async () => {
+    for (const status of [403, 404]) {
+      expect(await after(new ApiError('no', status))).toMatchObject({ status: 'error', data: undefined });
+    }
+  });
+
+  it('leaves what was read when the server is silent or broken', async () => {
+    for (const status of [0, 500, 502]) {
+      expect(await after(new ApiError('gone quiet', status))).toMatchObject({ status: 'error', data: { name: 'nas' } });
+    }
+  });
+});

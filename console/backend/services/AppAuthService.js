@@ -28,6 +28,7 @@ const MfaSessionService = require('./MfaSessionService');
 const ControlPlaneKeyService = require('./ControlPlaneKeyService');
 const ExitService = require('./ExitService');
 const AclEngine = require('./AclEngine');
+const { hiddenNode } = require('./HiddenGroups');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { ADMISSION_WAIT_REASONS, isAdministrator } = require('../utils/quarantine');
@@ -1324,9 +1325,11 @@ async function revokeSession(actor, sessionId, { reason = 'revoked', ip = null, 
 }
 
 async function ownDevices(session) {
+  // An app opens no hidden groups.
   const res = await getPgPool().query(
     `SELECT id, name, role, device_kind, overlay_ipv4, overlay_ipv6, is_healthy, is_quarantined, admission_hold
-       FROM nodes WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at DESC LIMIT 200`,
+       FROM nodes WHERE user_id = $1 AND organization_id = $2 AND NOT ${hiddenNode('nodes')}
+      ORDER BY created_at DESC LIMIT 200`,
     [session.userId, session.organizationId]
   );
   return {
@@ -1349,12 +1352,12 @@ async function ownDevices(session) {
 // Exit choice for this device (ADR 0032 addendum). An app device is a direct client of a mesh exit.
 
 async function exitState(session, client = getPgPool()) {
-  const [exits, own, who] = await Promise.all([
-    ExitService.exitCandidates(session.organizationId, client),
+  const [own, who] = await Promise.all([
     client.query('SELECT exit_node_id, client_allow_lan FROM nodes WHERE id = $1', [session.nodeId]),
     client.query('SELECT id, role FROM users WHERE id = $1', [session.userId])
   ]);
   const row = own.rows[0] || {};
+  const exits = await ExitService.exitCandidates(session.organizationId, { chosen: row.exit_node_id, client });
   const canChoose = await ExitService.mayChooseExit(
     who.rows[0],
     session.organizationId,
@@ -1392,7 +1395,7 @@ async function setExit(session, body, ctx = {}) {
       throw new AppAuthError(403, 'exit_not_permitted', 'You may not choose an exit for this device');
     }
     if (b.node_id !== null) {
-      const exits = await ExitService.exitCandidates(session.organizationId);
+      const { exits } = await exitState(session);
       if (!exits.some((e) => e.node_id === b.node_id)) {
         throw new AppAuthError(404, 'no_such_exit', 'That node is not an exit your organisation offers');
       }

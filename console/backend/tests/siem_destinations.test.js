@@ -3,6 +3,7 @@ const { describe, it, before, after, mock } = require('node:test');
 const assert = require('node:assert');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -12,7 +13,7 @@ const config = require('../config/env');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
-const { SiemExporter } = require('../services/SiemExporter');
+const { FORMATS, SiemExporter } = require('../services/SiemExporter');
 const { settleAuditWrites } = require('../utils/audit');
 
 const listen = (server) =>
@@ -132,6 +133,48 @@ describe('SIEM destinations', () => {
   it('throws on a protocol or a format it does not know', async () => {
     await assert.rejects(send({ protocol: 'smtp', endpoint: '127.0.0.1:1' }), /protocol/);
     await assert.rejects(send({ protocol: 'udp', endpoint: '127.0.0.1:1', format: 'json' }), /format/);
+  });
+
+  it('sends an entry in every format without its place in the chain', async () => {
+    const got = [];
+    const server = http.createServer((req, res) => {
+      let text = '';
+      req.on('data', (chunk) => (text += chunk));
+      req.on('end', () => {
+        got.push(text);
+        res.end();
+      });
+    });
+    const port = await listen(server);
+    const formats = Object.keys(FORMATS);
+    try {
+      for (const format of formats)
+        await dbHelper.pool.query(
+          "INSERT INTO audit_siem_destinations (id, name, protocol, endpoint, format) VALUES ($1, $1, 'webhook', $2, $1)",
+          [format, `http://127.0.0.1:${port}/`]
+        );
+      await SiemExporter.forwardEvent({
+        id: '918273',
+        sequence_num: '645342',
+        prev_hash: 'a1'.repeat(32),
+        entry_hash: 'b2'.repeat(32),
+        hmac_key_id: 'key-of-the-chain',
+        event_type: 'USER_LOGIN',
+        severity: 'info',
+        actor_username: 'ada',
+        message: 'signed in',
+        created_at: new Date(),
+        metadata_json: { way: 'password' }
+      });
+      assert.strictEqual(got.length, formats.length);
+      for (const text of got) {
+        assert.match(text, /signed in/);
+        assert.doesNotMatch(text, /918273|645342|a1a1|b2b2|key-of-the-chain|sequence|hash|seq=|externalId/);
+      }
+    } finally {
+      server.close();
+      await dbHelper.pool.query('DELETE FROM audit_siem_destinations');
+    }
   });
 
   it('refuses them with 400 when a destination is added or changed', async () => {

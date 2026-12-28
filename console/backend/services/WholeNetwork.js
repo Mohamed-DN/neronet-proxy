@@ -13,6 +13,7 @@ const { normalisePublicKeyHex } = require('../utils/crypto');
 const { lastEnd } = require('../utils/ends');
 const { hasPlaceFor } = require('./HomeNetwork');
 const { NONE, hiddenNode } = require('./HiddenGroups');
+const { NOT_FREE } = require('../utils/deviceName');
 
 /** What a node that knows whole networks reports. The consent to carry one is nodes.lan_whole. */
 const CAPABILITY = 'lan-network-v1';
@@ -135,7 +136,7 @@ async function requireOwnName(client, organizationId, name, serviceId = '') {
     [organizationId, serviceId]
   );
   if (rows.some((r) => slugLabel(r.name) === label)) {
-    throw refuse(409, 'network_name_taken', 'another home already has this name');
+    throw refuse(409, 'network_name_taken', NOT_FREE);
   }
 }
 

@@ -578,9 +578,10 @@ async function compileNetmap(nodeId) {
   // First, and alone: a change that comes in between must give a new document an old number, which is fetched again, and
   // never an old document the new number.
   const version = await getVersion();
-  const [policy, revokedKeys] = await Promise.all([
+  const [policy, revokedKeys, revokedForSelf] = await Promise.all([
     AclEngine.compilePolicyFor(nodeId, ends),
-    RevocationEngine.activeRevocations()
+    RevocationEngine.activeRevocations(),
+    RevocationEngine.activeRevocations(self)
   ]);
 
   const routeList = await RouteEngine.routesFor(nodeId);
@@ -1014,7 +1015,7 @@ async function compileNetmap(nodeId) {
     peers,
     acl: policy,
     routes: routeList,
-    revoked_keys: revokedKeys.slice().sort(),
+    revoked_keys: revokedForSelf.sort(),
     dns: {
       magic_dns: true,
       search_domains: [...new Set([searchDomain, self.old_search_domain, 'mesh', 'neronet'].filter(Boolean))],
