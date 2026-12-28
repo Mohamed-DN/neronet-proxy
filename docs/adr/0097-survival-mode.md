@@ -18,14 +18,21 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
    other, given after an administrator asked for it, also lets the stand-in block.
 3. **The box.** Every five minutes, and soon after each change, the stand-in gets what it needs in two sealed parts, one for each kind of
    grant. Half of each key is at the judge. What goes in is named field by field in `StandInBox.js`. A device shows the stand-in a
-   credential that counts nowhere else.
+   credential that counts nowhere else. After a person or a group was erased no older box stays there, and the halves are new.
 4. **After each start** this server asks the judge and the stand-in who commands before it answers anybody, for 60 seconds at most, also
    without internet.
 5. **The list** of what was closed is applied here once, in one transaction with how far it was read. Without a grant of the second kind
-   it closes nothing. While it is not read to its end nobody can be added, and command does not come back by itself.
+   it closes nothing. While it is not read to its end nobody can be added, and command does not come back by itself. A list counts only for a number that the
+   judge gave, also an empty one.
 6. **What a blocked person made here meanwhile waits**: devices, people, roles, rules, access. An administrator of the platform says yes
    to each. What cannot be stopped is listed. A person lifts what was closed, by its number; nothing lifts itself.
 7. **After a restore** the list is read again from its start, and the higher number counts.
+
+8. **Hidden groups.** The page of the stand-in shows no device in a hidden group. Whoever switches survival mode on is told so, in the
+   same sentence for everybody: such a device cannot be blocked alone there, only with its person. Its key goes along with the person,
+   without a name. A device learns of the list only the keys that it knows from its own map.
+9. **An end** that this server would act on by itself, of a key, a pass or an app sign-in, is in the box for each peer and each rule.
+   The devices act on it. A key that is renewed by use has no end there.
 
 ## What it costs
 

@@ -333,7 +333,7 @@ func (s *server) beatFor(q *standin.BeatRequest, credential [32]byte) (*standin.
 			beat.Live = append(beat.Live, standin.Live{PublicKey: key, Endpoints: p.endpoints, RelayHomes: p.relayHomes})
 		}
 	}
-	return beat, s.memory.newest().list(), http.StatusOK
+	return beat, s.memory.newest().list().For(func(key string) bool { return d.knows[key] }), http.StatusOK
 }
 
 // endpointsIn keeps what is an address and a port that somebody else can reach.

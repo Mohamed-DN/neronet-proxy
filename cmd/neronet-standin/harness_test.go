@@ -61,6 +61,8 @@ type bench struct {
 	nodes                     int
 	without                   map[int]bool // nodes that home left out
 	rules                     bool         // each peer with a rule in both directions
+	unnamed                   bool         // node 3 is Bruno's, and home does not show it
+	others                    []string     // what node 1 knows besides its peers
 }
 
 func newBench(t *testing.T) *bench { return benchIn(t, t.TempDir()) }
@@ -111,7 +113,11 @@ func (b *bench) networkBox() *standin.NetworkBox {
 	n := &standin.NetworkBox{}
 	for i := range b.nodes {
 		if !b.without[i] {
-			n.Nodes = append(n.Nodes, standin.BoxNode{NodeID: nodeID(i), PublicKey: nodeKey(i), CredentialSHA256: sum(nodeCred(i)), State: b.state(i)})
+			row := standin.BoxNode{NodeID: nodeID(i), PublicKey: nodeKey(i), CredentialSHA256: sum(nodeCred(i)), State: b.state(i)}
+			if i == 1 {
+				row.Others = b.others
+			}
+			n.Nodes = append(n.Nodes, row)
 		}
 	}
 	return n
@@ -129,6 +135,10 @@ func (b *bench) peopleBox() *standin.PeopleBox {
 		}
 		if i >= 3 {
 			d.Person = nil
+		}
+		if i == 3 && b.unnamed {
+			p.People[1].Keys = []string{nodeKey(3)}
+			continue
 		}
 		if !b.without[i] {
 			p.Devices = append(p.Devices, d)

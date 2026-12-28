@@ -101,10 +101,11 @@ async function closePerson(client, afterCommit, userId) {
 
 /**
  * Applies what is new in a list and remembers in the same transaction how far it was read. `envelope` must be by the
- * stand-in, and `grant` is the word of the judge that came with it. One from before the last list only adds what it closed.
+ * stand-in, `grant` is the word of the judge that came with it, and `asked` the number that the judge still misses, if this is
+ * the answer to that. One from before the last list only adds what it closed.
  * Answers { number, up_to, whole, applied }, or null for a list that says nothing here.
  */
-async function apply(envelope, grant = null) {
+async function apply(envelope, grant = null, asked = null) {
   const before = await State.read();
   const list = Envelope.open('list', envelope, before.server_key);
   if (!Number.isSafeInteger(list.number) || list.number < 0) throw new Error('this is no list');
@@ -113,6 +114,7 @@ async function apply(envelope, grant = null) {
   const { good, trouble } = readable(list);
   const nothingNew = list.number === before.read_number && good.length <= before.read_up_to;
   if (nothingNew && !trouble && before.read_whole) {
+    if (before.list_trouble) await State.change({ list_trouble: null });
     return { number: list.number, up_to: before.read_up_to, whole: true, applied: 0 };
   }
 
@@ -123,7 +125,9 @@ async function apply(envelope, grant = null) {
       const audits = [];
       // Closing counts only with the word of the judge that somebody asked for it.
       const allowed = list.number === row.people_number || (grant?.kind === 'people' && grant.number === list.number);
-      if (good.length > 0 && !allowed) {
+      // One without entries counts too, as read: so also its number has to be one that the judge gave.
+      const given = [row.running_number, row.people_number, grant?.number, asked].includes(list.number);
+      if (!allowed && (good.length > 0 || !given)) {
         const { rowCount } = await client.query('SELECT 1 FROM stand_in_entries WHERE number = $1 LIMIT 1', [
           list.number
         ]);
@@ -166,7 +170,7 @@ async function apply(envelope, grant = null) {
           eventType: 'STAND_IN_CLOSED',
           severity: 'warn',
           actorUsername: BY.username,
-          targetId: result.blocked[0] ?? entry.subject,
+          targetId: entry.kind === 'person' ? entry.subject : (result.blocked[0] ?? entry.subject),
           targetType: entry.kind === 'person' ? 'user' : 'node',
           message: `Closed in survival mode and now here: ${entry.kind} ${entry.subject}, ${waiting} things made meanwhile wait`,
           metadata: { number: list.number, n: entry.n, devices: result.blocked, held: waiting }

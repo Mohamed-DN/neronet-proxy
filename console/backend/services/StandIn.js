@@ -45,8 +45,9 @@ const standsInNow = (row) => ['survival', 'return', 'closing'].includes(row.phas
 /** Asks for the list once more if the word of the judge that it needs came only after it, in the answer of the judge. */
 async function listWithWord(judge, list, timeoutMs) {
   const [, answer] = await Promise.all([judge, list]);
-  const { list_trouble: trouble, people_number: known } = await State.read();
-  const waited = trouble === 'without_grant' && answer?.list && answer.list.number === known;
+  const { list_trouble: trouble, people_number: people, running_number: running } = await State.read();
+  const known = [people, running];
+  const waited = trouble === 'without_grant' && answer?.list && known.includes(answer.list.number);
   return waited ? Calls.readList(timeoutMs).catch(failed) : answer;
 }
 
@@ -316,6 +317,7 @@ async function turnOff(actor, ipAddress) {
   const audit = await EnrollmentService.transaction(async (client) => {
     await State.change({ on_since: null, ending: true, settings_hash: null, drill_until: null, phase: null }, client);
     await client.query('DELETE FROM stand_in_codes');
+    await client.query('DELETE FROM stand_in_erasures');
     await AclEngine.bumpNetmap(client);
     return recordAuditEvent(
       client,

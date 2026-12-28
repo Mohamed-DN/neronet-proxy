@@ -531,6 +531,9 @@ func (m *netmapManager) takeList(list *standin.List) {
 		if e.Kind == standin.EntryDevice {
 			keys, person = append(keys, e.ID), ""
 		}
+		if e.ID == "" { // of a device that this node does not know
+			continue
+		}
 		i := slices.IndexFunc(n.Taken, func(t takenAway) bool { return t.Number == list.Number && t.N == e.N })
 		if i < 0 {
 			i = len(n.Taken)

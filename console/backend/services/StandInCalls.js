@@ -43,7 +43,7 @@ const troubleOf = (status) => (status === 401 || status === 403 ? 'refuses' : 'a
 async function askJudge(event, fields, timeoutMs, again = true) {
   const row = await State.read();
   const { key } = await State.secretsOf(row);
-  const request = { from: 'home', counter: await State.nextCounter(), event, ...fields };
+  const request = { from: 'home', counter: await State.nextCounter('judge'), event, ...fields };
   let answer;
   try {
     answer = await ask(row.judge_url, 'POST', '/v1/request', Envelope.sign('judge-request', request, key), timeoutMs);
@@ -51,9 +51,8 @@ async function askJudge(event, fields, timeoutMs, again = true) {
     await State.change({ judge_trouble: 'silent' });
     return null;
   }
-  if (again && answer.status === 409 && whole(answer.body?.counter)) {
+  if (again && answer.status === 409 && (await State.raiseCounter('judge', answer.body?.counter))) {
     // This server's clock went back, or its database did.
-    await State.raiseCounter(answer.body.counter);
     return askJudge(event, fields, timeoutMs, false);
   }
   if (again && answer.status === 409 && event === 'setup' && isChallenge(answer.body?.challenge)) {
@@ -158,7 +157,11 @@ async function readEarlier(timeoutMs) {
 async function readList(timeoutMs, number, again = true) {
   const row = await State.read();
   const { key } = await State.secretsOf(row);
-  const request = Envelope.sign('standin-request', { counter: await State.nextCounter(), want: 'list', number }, key);
+  const request = Envelope.sign(
+    'standin-request',
+    { counter: await State.nextCounter('stand_in'), want: 'list', number },
+    key
+  );
   let answer;
   try {
     answer = await ask(row.url, 'POST', '/v1/list', request, timeoutMs);
@@ -166,8 +169,7 @@ async function readList(timeoutMs, number, again = true) {
     await State.change({ stand_in_trouble: 'silent' });
     return null;
   }
-  if (again && answer.status === 409 && whole(answer.body?.counter)) {
-    await State.raiseCounter(answer.body.counter);
+  if (again && answer.status === 409 && (await State.raiseCounter('stand_in', answer.body?.counter))) {
     return readList(timeoutMs, number, false);
   }
   if (answer.status !== 200) {
@@ -178,7 +180,7 @@ async function readList(timeoutMs, number, again = true) {
   let list = null;
   try {
     const grant = body.grant ? await State.rememberGrant(body.grant) : null;
-    if (body.list) list = await List.apply(body.list, grant);
+    if (body.list) list = await List.apply(body.list, grant, number);
     if (list && !number) ended = body.stopped === true ? list.number : null;
   } catch (err) {
     // Nothing of it was applied, or all of it: it is one transaction.
@@ -212,7 +214,8 @@ async function setup(timeoutMs) {
     await State.change({ judge_trouble: 'nobody_to_write_to' });
     return false;
   }
-  if (wanted.hash === row.settings_hash) return false;
+  const erased = await lastErasure();
+  if (wanted.hash === row.settings_hash && !erased) return false;
   const shares = Envelope.newShares();
   const { settings, hash } = wanted;
   const boxNumber = await State.nextBoxNumber();
@@ -234,6 +237,7 @@ async function setup(timeoutMs) {
   if (!body || body.refused) return false;
   const secrets = await State.secretsOf(row);
   await State.change({ secrets: State.seal({ ...secrets, shares }), settings_hash: hash, judge_trouble: null });
+  renewedAfter = erased;
   if (body.phase || body.lost) await takeJudge({ ...body, lost: false });
   else if (body.grant) await State.rememberGrant(body.grant);
   await State.read();
@@ -242,6 +246,13 @@ async function setup(timeoutMs) {
 
 let sentDigest = null;
 let sentAt = 0;
+
+/** The last person or group that was erased since the stand-in last lost its older boxes, and the one before the halves. */
+let renewedAfter = null;
+async function lastErasure() {
+  const { rows } = await getPgPool().query('SELECT MAX(id)::text AS id FROM stand_in_erasures');
+  return rows[0].id;
+}
 
 /** Sends the box, unless `onlyIfChanged` and the stand-in has the same already. Answers whether the stand-in has it now. */
 async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) {
@@ -256,7 +267,9 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
   });
   // Below this number the stand-in keeps what it closed, also in the next survival. One that was not read is not over.
   const survivalNumber = State.listMissing(row) ? row.running_number : row.number;
-  const digest = `${row.settings_hash}/${survivalNumber}/${content.digest}`;
+  // Somebody was erased: no box with them stays there. With the new halves (see setup) a copy opens no more either.
+  const erased = await lastErasure();
+  const digest = `${row.settings_hash}/${survivalNumber}/${erased}/${content.digest}`;
   if (onlyIfChanged && digest === sentDigest) return true;
   const number = await State.nextBoxNumber();
   const payload = Box.payloadOf(content, {
@@ -265,6 +278,7 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
     backupDays: row.backup_days,
     survivalNumber
   });
+  if (erased) payload.erase = true;
   sentDigest = null;
   let status, body;
   try {
@@ -273,8 +287,7 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
     await State.change({ stand_in_trouble: 'silent' });
     return false;
   }
-  if (again && status === 409 && whole(body?.number)) {
-    await State.raiseBoxNumber(body.number);
+  if (again && status === 409 && (await State.raiseBoxNumber(body?.number))) {
     return sendBox({ timeoutMs, again: false });
   }
   if (status < 200 || status > 299) {
@@ -285,6 +298,10 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
   sentDigest = digest;
   sentAt = Date.now();
   await State.change({ box_at: new Date(), stand_in_heard_at: new Date(), stand_in_trouble: null });
+  if (renewedAfter) {
+    await getPgPool().query('DELETE FROM stand_in_erasures WHERE id <= $1', [renewedAfter]);
+    renewedAfter = null;
+  }
   return true;
 }
 
@@ -362,6 +379,7 @@ async function fingerprint() {
     `SELECT (SELECT epoch FROM mesh_epochs WHERE name = 'netmap') AS map,
             (SELECT md5(string_agg(concat_ws('/', id, username, role, status), ',' ORDER BY id)) FROM users) AS people,
             (SELECT md5(string_agg(sha256, ',' ORDER BY sha256)) FROM stand_in_codes) AS codes,
+            (SELECT MAX(id) FROM stand_in_erasures) AS erased,
             (SELECT concat_ws('/', settings_hash, number, read_number, read_whole) FROM stand_in) AS settings`
   );
   return JSON.stringify(rows[0]);

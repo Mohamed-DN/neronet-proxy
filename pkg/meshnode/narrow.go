@@ -200,14 +200,14 @@ func narrowedByState(doc *control.NetmapResponse, state *standin.NodeState) *con
 	return out
 }
 
-// stateRules is the rules in home's word, as a document, for endsOf.
+// stateRules is what ends in home's word, as a document, for endsOf and withoutEnded. Its peers go by their key.
 func stateRules(state *standin.NodeState) *control.NetmapResponse {
 	if state == nil {
 		return nil
 	}
 	doc := &control.NetmapResponse{ACL: state.ACL}
 	for _, p := range state.Peers {
-		doc.Peers = append(doc.Peers, control.NetmapPeer{ACL: p.ACL})
+		doc.Peers = append(doc.Peers, control.NetmapPeer{NodeID: p.PublicKey, AllowedIPs: p.Overlay, EndsAt: p.EndsAt, ACL: p.ACL})
 	}
 	return doc
 }
@@ -215,9 +215,14 @@ func stateRules(state *standin.NodeState) *control.NetmapResponse {
 func stateWithoutEnded(state *standin.NodeState, now time.Time) *standin.NodeState {
 	rules := withoutEnded(stateRules(state), now)
 	out := *state
-	out.ACL, out.Peers = rules.ACL, slices.Clone(state.Peers)
+	left := make(map[string]control.NetmapPeer, len(rules.Peers))
+	for _, p := range rules.Peers {
+		left[p.NodeID] = p
+	}
+	out.ACL = rules.ACL
+	out.Peers = slices.DeleteFunc(slices.Clone(state.Peers), func(p standin.StatePeer) bool { return left[p.PublicKey].NodeID == "" })
 	for i := range out.Peers {
-		out.Peers[i].ACL = rules.Peers[i].ACL
+		out.Peers[i].ACL = left[out.Peers[i].PublicKey].ACL
 	}
 	return &out
 }

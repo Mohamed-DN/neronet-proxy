@@ -49,6 +49,32 @@ describe('the list of the stand-in', () => {
   });
   after(() => p.close());
 
+  it('counts an empty list only for a number that the judge gave', async () => {
+    const before = await p.row();
+    const invented = (n) =>
+      Object.assign(s().standIn.state, { number: n, list: s().list(n, []), grant: null, stopped: true });
+    for (const n of [2 ** 45, 9]) {
+      invented(n);
+      await StandIn.tick();
+      const row = await p.row();
+      assert.deepStrictEqual(
+        [row.read_number, row.read_up_to, row.read_whole, row.list_trouble],
+        [before.read_number, before.read_up_to, before.read_whole, 'without_grant']
+      );
+      assert.strictEqual(lastRead(), null);
+    }
+    takeover([]);
+    invented(2 ** 45);
+    await StandIn.tick();
+    assert.strictEqual((await page()).additions_wait, true, 'in a real survival its list is still missing');
+    s().standIn.state.stopped = false;
+    takeover([], { same: true });
+    await StandIn.tick();
+    assert.deepStrictEqual(lastRead(), { number, up_to: 0 });
+    assert.strictEqual((await p.row()).list_trouble, null);
+    assert.strictEqual((await page()).additions_wait, false);
+  });
+
   it('closes a device once, and says how far it was read', async () => {
     const [phone, tablet] = [await p.device('phone-1', 'member'), await p.device('tablet-1', 'member')];
     takeover([device(1, phone)]);

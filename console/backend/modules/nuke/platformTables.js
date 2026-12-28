@@ -96,6 +96,7 @@ const ERASED = [
   'server_watch',
   'server_stops',
   'stand_in_codes',
+  'stand_in_erasures',
   'stand_in_held',
   'stand_in_entries',
   'stand_in'

@@ -435,9 +435,9 @@ func (s *server) countClosed() {
 		}
 	}
 	if r.people != nil {
-		for _, d := range r.people.devices {
-			if r.closedPersons[personOf(d)] {
-				r.closed[d.PublicKey] = true
+		for person := range r.closedPersons {
+			for _, key := range r.people.keysOf(person) {
+				r.closed[key] = true
 			}
 		}
 	}

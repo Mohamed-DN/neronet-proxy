@@ -206,6 +206,7 @@ func withoutEnded(doc *control.NetmapResponse, now time.Time) *control.NetmapRes
 		out.Peers[i].ACL, out.Peers[i].LANAccess = rules(p.ACL, ruleOver), homes(p.LANAccess)
 	}
 	out.Identities = slices.DeleteFunc(slices.Clone(doc.Identities), func(i control.NetmapIdentity) bool { return gone[i.NodeID] })
+	out.ExitClients = slices.DeleteFunc(slices.Clone(doc.ExitClients), func(c control.ExitClient) bool { return gone[c.NodeID] })
 	out.Self.LANAccess = homes(doc.Self.LANAccess)
 	out.Self.LANNetworks = slices.Clone(doc.Self.LANNetworks)
 	for i, n := range out.Self.LANNetworks {

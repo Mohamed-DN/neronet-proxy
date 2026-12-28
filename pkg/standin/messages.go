@@ -83,6 +83,8 @@ func (g Grant) Newer(old Grant) bool {
 type StatePeer struct {
 	PublicKey string   `json:"public_key"`
 	Overlay   []string `json:"overlay"`
+	// EndsAt is when home would take the peer away (RFC 3339). Absent, it has no end.
+	EndsAt string `json:"ends_at,omitempty"`
 	// ACL is the policy of a device that this node, a gateway, applies for it. Absent, the state says nothing about it.
 	ACL *acl.CompiledPeerPolicy `json:"acl,omitempty"`
 }
@@ -110,6 +112,11 @@ func (s *NodeState) Check() error {
 		seen[p.PublicKey] = true
 		for _, raw := range p.Overlay {
 			if _, err := netip.ParsePrefix(raw); err != nil {
+				return err
+			}
+		}
+		if p.EndsAt != "" {
+			if _, err := time.Parse(time.RFC3339, p.EndsAt); err != nil {
 				return err
 			}
 		}
@@ -170,7 +177,8 @@ const (
 type Entry struct {
 	N    uint64 `json:"n"`
 	Kind string `json:"kind"`
-	// ID is the public key of the device, or the id of the person.
+	// ID is the public key of the device, or the id of the person. A node is not told the key of a device that it does not
+	// know: the entry is then there with its number alone.
 	ID string `json:"id"`
 	// Devices are the public keys that it closed.
 	Devices []string `json:"devices"`
@@ -195,7 +203,7 @@ func (l *List) Check() error {
 			return fmt.Errorf("entry %d of a list has the number %d", i+1, e.N)
 		}
 		switch {
-		case e.Kind == EntryDevice && isKey(e.ID), e.Kind == EntryPerson && e.ID != "":
+		case e.Kind == EntryDevice && (isKey(e.ID) || e.ID == "" && len(e.Devices) == 0), e.Kind == EntryPerson && e.ID != "":
 		default:
 			return fmt.Errorf("entry %d of a list is of the unknown kind %q, or names nothing", e.N, e.Kind)
 		}
@@ -206,4 +214,24 @@ func (l *List) Check() error {
 		}
 	}
 	return nil
+}
+
+// For is the list for somebody who knows only these keys: every entry, without the other keys.
+func (l *List) For(knows func(key string) bool) *List {
+	out := *l
+	out.Entries = make([]Entry, len(l.Entries))
+	for i, e := range l.Entries {
+		if e.Kind == EntryDevice && !knows(e.ID) {
+			e.ID = ""
+		}
+		devices := []string{}
+		for _, key := range e.Devices {
+			if knows(key) && (e.Kind != EntryDevice || e.ID != "") {
+				devices = append(devices, key)
+			}
+		}
+		e.Devices = devices
+		out.Entries[i] = e
+	}
+	return &out
 }

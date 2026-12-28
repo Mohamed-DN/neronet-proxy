@@ -274,7 +274,90 @@ describe('survival mode at home', () => {
       assert.deepStrictEqual([one, two], [null, null]);
     });
 
-    it('gives a rule the end of the device that it lets in', async () => {
+    it('lets neither of the two spoil the count of the other, or name a number that no clock makes', async () => {
+      const counts = async () => {
+        const row = await p.row();
+        return ['counter', 'stand_in_counter', 'box_number'].map((name) => Number(row[name]));
+      };
+      const far = 9_007_199_254_740_000;
+      const start = await counts();
+      const real = [s().judge.counter, s().standIn.counter];
+      s().standIn.counter = far;
+      await StandIn.tick();
+      let row = await p.row();
+      assert.deepStrictEqual([row.stand_in_trouble, row.judge_trouble], ['answers_wrong', null]);
+      for (const [i, count] of (await counts()).entries()) assert.ok(count < start[i] + 3_600_000);
+
+      s().standIn.counter = start[1] + 40 * 365 * 86_400_000;
+      await StandIn.tick();
+      row = await p.row();
+      assert.strictEqual(row.stand_in_trouble, null);
+      const [ofJudge, ofStandIn] = await counts();
+      assert.ok(ofStandIn >= s().standIn.counter && ofJudge < start[0] + 3_600_000);
+
+      s().judge.counter = far;
+      await StandIn.tick();
+      assert.strictEqual((await p.row()).judge_trouble, 'answers_wrong');
+      s().judge.counter = real[0];
+
+      s().standIn.boxes.at(-1).number = 2 ** 45;
+      assert.strictEqual(await box(), false);
+      assert.strictEqual((await p.row()).stand_in_trouble, 'answers_wrong');
+      assert.ok((await counts())[2] < start[2] + 3600);
+      s().standIn.boxes.pop();
+      assert.strictEqual(await box(), true);
+    });
+
+    it('leaves no box with somebody who was erased, and none that the old halves open', async () => {
+      const calls = require('../services/StandInCalls');
+      const halves = s().judge.settings.share_people;
+      const erased = () => s().standIn.boxes.at(-1).erase;
+      for (const [make, erase] of [
+        [
+          `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+           SELECT 'leaver', 'leaver', 'leaver@example.test', password_hash, 'user', organization_id FROM users WHERE id = 'member'`,
+          "DELETE FROM users WHERE id = 'leaver'"
+        ],
+        [
+          "INSERT INTO compartments (id, organization_id, name, slug) SELECT 'cmp-gone', organization_id, 'gone', 'gone' FROM users WHERE id = 'member'",
+          "DELETE FROM compartments WHERE id = 'cmp-gone'"
+        ]
+      ]) {
+        await p.pool.query(make);
+        assert.strictEqual(await calls.sendBox({ onlyIfChanged: true }), true);
+        assert.strictEqual(erased(), undefined);
+        await p.pool.query(erase);
+        assert.strictEqual(await calls.sendBox({ onlyIfChanged: true }), true);
+        assert.strictEqual(erased(), true, 'at once');
+        await StandIn.tick();
+        assert.strictEqual(erased(), true);
+        assert.ok(s().openBox('people').people.length > 0);
+        assert.strictEqual((await p.pool.query('SELECT 1 FROM stand_in_erasures')).rowCount, 0);
+        assert.strictEqual(await box(), true);
+        assert.strictEqual(erased(), undefined, 'and once');
+      }
+      assert.notStrictEqual(s().judge.settings.share_people, halves);
+      await p.pool.query("DELETE FROM users WHERE id = 'nobody-there'");
+      assert.strictEqual((await p.pool.query('SELECT 1 FROM stand_in_erasures')).rowCount, 0);
+    });
+
+    it('gives the key of a device in a hidden group with its person, without a name', async () => {
+      await p.pool.query(
+        `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) SELECT 'cmp-hid', organization_id, 'hid', 'hid', TRUE FROM users WHERE id = 'member'`
+      );
+      const phone = await p.device('phone-hid', 'member', { more: { compartment_id: 'cmp-hid' } });
+      assert.strictEqual(await box(), true);
+      const people = s().openBox('people');
+      assert.ok(!people.devices.some((d) => d.public_key === phone.key));
+      assert.ok(!JSON.stringify(people).includes('phone-hid'));
+      assert.deepStrictEqual(people.people.find((one) => one.id === 'member').keys, [phone.key]);
+      assert.strictEqual(people.people.find((one) => one.id === 'keeper').keys, undefined);
+      await p.pool.query("DELETE FROM nodes WHERE id = 'phone-hid'");
+      await p.pool.query("DELETE FROM compartments WHERE id = 'cmp-hid'");
+      await StandIn.tick();
+    });
+
+    it('gives a rule and a peer the end of the device that it lets in', async () => {
       const soon = new Date(Math.floor(Date.now() / 1000) * 1000 + 7_200_000);
       const inBox = async () => {
         assert.strictEqual(await box(), true);
@@ -283,7 +366,9 @@ describe('survival mode at home', () => {
             .openBox('network')
             .nodes.find((n) => n.node_id === 'nas').state
         );
-        return state.acl.inbound_rules.find((r) => r.allowed_peer_vip === laptop.overlay)?.until;
+        const until = state.acl.inbound_rules.find((r) => r.allowed_peer_vip === laptop.overlay)?.until;
+        assert.strictEqual(state.peers.find((one) => one.public_key === laptop.key).ends_at, until);
+        return until;
       };
       const set = (sql, values = []) => p.pool.query(`UPDATE nodes SET ${sql} WHERE id = 'laptop'`, values);
       assert.strictEqual(await inBox(), undefined);

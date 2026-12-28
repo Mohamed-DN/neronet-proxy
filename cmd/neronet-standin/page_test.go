@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -266,5 +267,61 @@ func TestASessionEnds(t *testing.T) {
 	b.give(5, standin.KindNetwork)
 	if w.do("GET", "/", nil) != 404 {
 		t.Fatal(w.page)
+	}
+}
+
+// A device that home does not show is closed with its person. The page never names it, and only home reads its key.
+func TestADeviceWithoutANameIsClosedWithItsPerson(t *testing.T) {
+	b := newBench(t)
+	b.unnamed, b.others = true, []string{nodeKey(3)}
+	b.put(1, nil)
+	b.give(5, standin.KindPeople)
+	if status, _, _ := b.beat(3); status != 200 {
+		t.Fatalf("before: %d", status)
+	}
+	w := b.browser()
+	w.signIn(code(1))
+	w.do("GET", "/", nil)
+	seen := w.page
+	w.do("GET", "/block?kind=person&id=bruno", nil)
+	seen += w.page
+	if status := w.do("GET", "/block?kind=device&id="+nodeKey(3), nil); status == 200 {
+		t.Error("it can be asked for by its key")
+	}
+	if w.block("person", "bruno"); strings.Contains(seen+w.page, nodeKey(3)) {
+		t.Error("the page shows it")
+	}
+	for i, want := range map[int]int{0: 200, 1: 200, 2: 401, 3: 401} {
+		if status, _, _ := b.beat(i); status != want {
+			t.Errorf("node %d gets %d", i, status)
+		}
+	}
+	if _, list := b.readList(); !slices.Equal(list.Entries[0].Devices, []string{nodeKey(2), nodeKey(3)}) {
+		t.Errorf("home reads %v", list.Entries[0].Devices)
+	}
+	for i, want := range map[int][]string{0: {nodeKey(2)}, 1: {nodeKey(2), nodeKey(3)}} {
+		if _, _, list := b.beat(i); !slices.Equal(list.Entries[0].Devices, want) {
+			t.Errorf("node %d is told %v", i, list.Entries[0].Devices)
+		}
+	}
+	b.start()
+	b.give(5, standin.KindPeople)
+	if status, _, _ := b.beat(3); status != 401 {
+		t.Errorf("after a restart: %d", status)
+	}
+}
+
+func TestADeviceIsNotToldTheKeyOfOneItDoesNotKnow(t *testing.T) {
+	b := openPage(t)
+	w := b.browser()
+	w.signIn(code(1))
+	w.block("device", nodeKey(3))
+	w.block("device", nodeKey(2))
+	_, _, list := b.beat(0)
+	if e := list.Entries; len(e) != 2 || e[0].ID != "" || len(e[0].Devices) != 0 || e[1].ID != nodeKey(2) {
+		t.Errorf("%+v", list.Entries)
+	}
+	if _, whole := b.readList(); whole.Entries[0].ID != nodeKey(3) {
+		t.Errorf("home reads %+v", whole.Entries)
 	}
 }

@@ -297,3 +297,54 @@ func TestTheEarlierEndCounts(t *testing.T) {
 		g.expect("home's word ends it earlier", allOpen)
 	})
 }
+
+// An exit has a client as a peer, and no rule for it that could end. Home's word says when it ends.
+func TestAClientOfThisExitEndsInHomesWord(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := newDarkNode(t)
+		doc := homeDoc(t, 95)
+		doc.ExitClients = []control.ExitClient{{NodeID: "phone", AllowedIPs: []string{phoneAt + "/32"}}, {NodeID: "laptop", AllowedIPs: []string{laptopAt + "/32"}}}
+		doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.3.0/24", Clients: []control.LANClient{{NodeID: "phone"}, {NodeID: "laptop"}}}}
+		g.apply(t, doc)
+		word := homeWord(doc)
+		word.Peers[1].EndsAt = time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
+		clients := func(when string, want int) {
+			t.Helper()
+			now := g.transportDocument
+			if len(now.ExitClients) != want || len(now.Self.LANNetworks[0].Clients) != want {
+				t.Errorf("%s: %d clients of the exit and %d of the home, want %d", when, len(now.ExitClients), len(now.Self.LANNetworks[0].Clients), want)
+			}
+		}
+		for i := range 96 {
+			g.mustHear(standInSays(t, grantNow(12, standin.KindNetwork), word, nil))
+			g.tendStandIn(t.Context())
+			g.EnforceEnds()
+			g.EnforceStaleness(time.Now())
+			if i < 4 {
+				g.expect("before its end", allOpen)
+				clients("before its end", 2)
+			} else {
+				g.expect("after its end", withoutPhone)
+				clients("after its end", 1)
+			}
+			time.Sleep(30 * time.Minute)
+		}
+		g = g.again()
+		g.load(true)
+		g.expect("restarted", withoutPhone)
+		clients("restarted", 1)
+	})
+}
+
+func TestAnEntryAboutAnUnknownDeviceIsLeftOut(t *testing.T) {
+	g := newDarkNode(t)
+	doc := homeDoc(t, 95)
+	g.apply(t, doc)
+	list := listOf(12, newKey, phoneKey)
+	list.Entries[0].ID, list.Entries[0].Devices = "", []string{}
+	g.mustHear(standInSays(t, grantNow(12, standin.KindPeople), homeWord(doc), list))
+	g.expect("the other one counts", withoutPhone)
+	if len(g.standIn.notes.Taken) != 1 {
+		t.Errorf("%+v", g.standIn.notes.Taken)
+	}
+}

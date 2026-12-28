@@ -13,8 +13,9 @@ CREATE TABLE IF NOT EXISTS stand_in (
     judge_url TEXT,
     judge_key CHAR(64),
     backup_days SMALLINT NOT NULL DEFAULT 30 CHECK (backup_days BETWEEN 1 AND 90),
-    -- Rises with every signed request.
+    -- Rises with every signed request, one for the judge and one for the stand-in.
     counter BIGINT NOT NULL DEFAULT 0,
+    stand_in_counter BIGINT NOT NULL DEFAULT 0,
     -- The highest number of a change of command that was ever heard of. Never lowered.
     number BIGINT NOT NULL DEFAULT 0,
     -- The settings that the judge has confirmed, as a hash. Null: it has to be given them.
@@ -96,3 +97,20 @@ CREATE TABLE IF NOT EXISTS stand_in_codes (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS stand_in_codes_user ON stand_in_codes (user_id);
+
+-- After a person or a group was erased for good: the stand-in keeps no older box, and the halves of the keys are made anew. A
+-- table of its own, so that no erasure waits for the row above.
+CREATE TABLE IF NOT EXISTS stand_in_erasures (
+    id BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY
+);
+CREATE OR REPLACE FUNCTION tell_stand_in_of_erasure() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+    INSERT INTO stand_in_erasures SELECT FROM stand_in WHERE on_since IS NOT NULL AND EXISTS (SELECT 1 FROM gone);
+    RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS stand_in_user_erased ON users;
+CREATE TRIGGER stand_in_user_erased AFTER DELETE ON users REFERENCING OLD TABLE AS gone
+    FOR EACH STATEMENT EXECUTE FUNCTION tell_stand_in_of_erasure();
+DROP TRIGGER IF EXISTS stand_in_compartment_erased ON compartments;
+CREATE TRIGGER stand_in_compartment_erased AFTER DELETE ON compartments REFERENCING OLD TABLE AS gone
+    FOR EACH STATEMENT EXECUTE FUNCTION tell_stand_in_of_erasure();

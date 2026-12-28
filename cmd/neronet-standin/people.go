@@ -227,11 +227,11 @@ func (s *server) block(token, form, kind, id string) error {
 	if t.Closed {
 		return nil
 	}
-	e := standin.Entry{Kind: kind, ID: id, Devices: []string{}, At: s.now().unix()}
-	for _, d := range r.people.devices {
-		if kind == standin.EntryDevice && d.PublicKey == id || kind == standin.EntryPerson && personOf(d) == id {
-			e.Devices = append(e.Devices, d.PublicKey)
-		}
+	e := standin.Entry{Kind: kind, ID: id, At: s.now().unix()}
+	if kind == standin.EntryPerson {
+		e.Devices = r.people.keysOf(id)
+	} else {
+		e.Devices = []string{id}
 	}
 	if err := s.keep(func(m *memory) {
 		l := &m.Lists[len(m.Lists)-1]

@@ -9,6 +9,11 @@ const MOST_AHEAD_MS = 90 * 60_000;
 /** Everybody waits this much longer than the stand-in, which stops earlier by its own clock. */
 const LATER_MS = 30_000;
 
+/** Each of the two has its own, so that neither can spoil the one of the other. */
+const COUNTERS = { judge: 'counter', stand_in: 'stand_in_counter' };
+/** A year less than the judge allows (AHEAD in judge/src/rules.js), to go on from there. */
+const MOST_CLOCK_AHEAD_MS = 99 * 365 * 86_400_000;
+
 /** Two answers can arrive at once, and none of these ever goes back. */
 const RISING = ['number', 'home_grant_number', 'running_number', 'people_number', 'away_number'];
 
@@ -62,19 +67,26 @@ async function prepare() {
 }
 
 /** A number for a signed request: the time in milliseconds, and higher than any before also when the clock went back. */
-async function nextCounter() {
+async function nextCounter(whose) {
+  const name = COUNTERS[whose];
   const { rows } = await getPgPool().query(
-    'UPDATE stand_in SET counter = GREATEST(counter + 1, $1) RETURNING counter',
+    `UPDATE stand_in SET ${name} = GREATEST(${name} + 1, $1) RETURNING ${name} AS counter`,
     [Date.now()]
   );
   return Number(rows[0].counter);
 }
 
-const raiseCounter = (counter) =>
-  getPgPool().query('UPDATE stand_in SET counter = GREATEST(counter, $1::bigint)', [counter]);
-
-const raiseBoxNumber = (number) =>
-  getPgPool().query('UPDATE stand_in SET box_number = GREATEST(box_number, $1::bigint)', [number]);
+/**
+ * Goes on above what one of the two says it had counted to. Answers false, and changes nothing, for a number that no clock of
+ * this server can have made: the judge would take none above it.
+ */
+async function raise(name, value, most) {
+  if (!Number.isSafeInteger(value) || value < 0 || value > most) return false;
+  await getPgPool().query(`UPDATE stand_in SET ${name} = GREATEST(${name}, $1::bigint)`, [value]);
+  return true;
+}
+const raiseCounter = (whose, counter) => raise(COUNTERS[whose], counter, Date.now() + MOST_CLOCK_AHEAD_MS);
+const raiseBoxNumber = (number) => raise('box_number', number, (Date.now() + MOST_CLOCK_AHEAD_MS) / 1000);
 
 /** In seconds, so that it goes on above the last one also in a database that was restored. */
 async function nextBoxNumber(client = getPgPool()) {

@@ -14,6 +14,7 @@ type device struct {
 	credential [32]byte // SHA-256 of what it shows here
 	state      *standin.Envelope
 	peers      map[string]bool // keys of those it may hear of
+	knows      map[string]bool // keys it has in home's word: its own, its peers and those behind them
 }
 
 // network is the opened network box, by node id.
@@ -25,6 +26,18 @@ type people struct {
 	names   map[string]string
 	order   []string // persons as home listed them
 	devices []standin.BoxDevice
+	unnamed map[string][]string // by person: keys of devices that are closed with them and never shown
+}
+
+// keysOf are the keys of all devices of a person.
+func (p *people) keysOf(person string) []string {
+	keys := []string{}
+	for _, d := range p.devices {
+		if personOf(d) == person {
+			keys = append(keys, d.PublicKey)
+		}
+	}
+	return append(keys, p.unnamed[person]...)
 }
 
 func personOf(d standin.BoxDevice) string {
@@ -67,6 +80,16 @@ func readNetwork(in *standin.NetworkBox, home string, only map[string]bool) (net
 		raw, _ := hex.DecodeString(row.CredentialSHA256)
 		copy(d.credential[:], raw)
 		peers[row.NodeID] = state.Peers
+		d.knows = map[string]bool{row.PublicKey: true}
+		for _, p := range state.Peers {
+			d.knows[p.PublicKey] = true
+		}
+		for _, key := range row.Others {
+			if !isHex(key, 32) {
+				return nil, errors.New("the network box holds a key that is not in order")
+			}
+			d.knows[key] = true
+		}
 		n[row.NodeID] = d
 	}
 	if len(n) == 0 {
@@ -84,7 +107,8 @@ func readNetwork(in *standin.NetworkBox, home string, only map[string]bool) (net
 }
 
 func readPeople(in *standin.PeopleBox) (*people, error) {
-	p := &people{codes: map[string]string{}, names: map[string]string{}, devices: in.Devices}
+	p := &people{codes: map[string]string{}, names: map[string]string{}, devices: in.Devices, unnamed: map[string][]string{}}
+	seen := map[string]bool{}
 	for _, one := range in.People {
 		if one.ID == "" || p.names[one.ID] != "" {
 			return nil, errors.New("the people box holds a person who is not in order")
@@ -94,6 +118,13 @@ func readPeople(in *standin.PeopleBox) (*people, error) {
 			p.names[one.ID] = one.ID
 		}
 		p.order = append(p.order, one.ID)
+		for _, key := range one.Keys {
+			if !isHex(key, 32) || seen[key] {
+				return nil, errors.New("the people box holds a key that is not in order")
+			}
+			seen[key] = true
+		}
+		p.unnamed[one.ID] = one.Keys
 	}
 	for _, c := range in.Codes {
 		for _, hash := range c.SHA256 {
@@ -103,7 +134,6 @@ func readPeople(in *standin.PeopleBox) (*people, error) {
 			p.codes[hash] = c.Person
 		}
 	}
-	seen := map[string]bool{}
 	for _, d := range in.Devices {
 		if !isHex(d.PublicKey, 32) || seen[d.PublicKey] || personOf(d) != "" && p.names[personOf(d)] == "" {
 			return nil, errors.New("the people box holds a device that is not in order")

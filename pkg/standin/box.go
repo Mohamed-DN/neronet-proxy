@@ -53,6 +53,8 @@ type BoxNode struct {
 	PublicKey        string    `json:"public_key"`
 	CredentialSHA256 string    `json:"credential_sha256"`
 	State            *Envelope `json:"state"`
+	// Others are the keys this node knows besides its own and those of its peers: of devices behind a gateway.
+	Others []string `json:"others,omitempty"`
 }
 
 // NetworkBox is what the network part holds.
@@ -76,6 +78,8 @@ type BoxCodes struct {
 type BoxPerson struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Keys are those of devices that home does not show. They are closed with the person, and named nowhere.
+	Keys []string `json:"keys,omitempty"`
 }
 
 type BoxDevice struct {
