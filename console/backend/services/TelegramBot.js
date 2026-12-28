@@ -1,7 +1,7 @@
 /**
- * This server's own bot on Telegram (ADR 0086): its sealed token, and how somebody links their own chat with it. It obeys nobody.
- * What is written to it is read only while a page of the console waits for the code of a link, and nothing but that code is
- * looked at.
+ * This server's own bot on Telegram (ADR 0086): its sealed token, and how somebody links their own chat with it.
+ * What is written to a bot is read while a page of the console waits for the code of a link. The one of the server is read all the time
+ * while somebody may give it commands or another bot writes to it (BotReader.js, ADR 0103).
  */
 const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
@@ -56,8 +56,10 @@ const MAKINGS = ['telegram_making', 'bot_making'];
 const LINK_MINUTES = 10;
 /** How many times in a row it reads on, when more was written than it takes at once. */
 const MOST_READS = 3;
+/** The same after it was not read for a while: what waited is worked off first, because it is judged as old. */
+const MOST_READS_LATE = 50;
 /** What Telegram is asked for. Only the bot of the server can make another one (ADR 0100). */
-const hears = (of) => (of === SERVER ? ['message', 'managed_bot'] : ['message']);
+const hears = (of) => (of === SERVER ? ['message', 'managed_bot', 'callback_query'] : ['message']);
 const USERNAME = /^\w{5,64}$/;
 const START = /^\/start ([A-Za-z0-9_-]{22})$/;
 const COME_BACK = {
@@ -494,54 +496,88 @@ async function came(token, code, chat, from, of) {
   if (rowCount === 1) await Telegram.write(token, chat, COME_BACK[rows[0].language], rows[0].language, fetch);
 }
 
-/** Reads what was written to the bot. Answers with what stands in the way, if anything does. */
-async function listen(of) {
+/** One update. What somebody asks the bot of the server for, or another bot tells it, is for those who know about that (ADR 0103). */
+async function heard(bot, token, { message, managed_bot: made, callback_query: press }, of, late) {
+  // In a private chat both numbers are of whoever writes.
+  const alone = message?.chat?.type === 'private' && message.chat.id === message.from?.id;
+  const [, code] = START.exec(message?.text) ?? [];
+  if (code && alone && !message.from.is_bot) return came(token, code, message.chat.id, message.from, of);
+  if (of !== SERVER) return;
+  if (made) return wasMade(bot, made);
+  if (alone && message.from.is_bot) return require('./BotSenders').heard(message);
+  if (alone) return require('./BotCommands').heard(bot, message, { late });
+  if (press) return require('./BotCommands').pressed(bot, press);
+}
+
+/**
+ * Reads what was written to the bot, for up to `waits` seconds until something is: { busy } while another one reads, { trouble } with
+ * what stands in the way, or {}. Whoever reads has the row for 40 seconds, longer than Telegram may take, and asks for it again
+ * before each part of the work. The place moves on after the work, so a stop loses nothing.
+ */
+async function read(of, waits = 0) {
   const pool = getPgPool();
   const { rows } = await pool.query(
     // After a quiet week Telegram goes on from any number, also a lower one, so where it was counts for a day only. Telegram
-    // itself knows what was taken before, and keeps the rest no longer than that.
-    `UPDATE ${of.table} SET reading_until = NOW() + INTERVAL '40 seconds',
-            next_update = CASE WHEN reading_until > NOW() - INTERVAL '1 day' THEN next_update ELSE 0 END
-      WHERE ${of.row[0]} = $1 AND (reading_until IS NULL OR reading_until < NOW()) RETURNING *`,
+    // itself knows what was taken before, and keeps the rest no longer than that. A time far ahead is of a clock that was wrong.
+    `UPDATE ${of.table} t SET reading_until = NOW() + INTERVAL '40 seconds',
+            next_update = CASE WHEN was.reading_until > NOW() - INTERVAL '1 day' THEN was.next_update ELSE 0 END
+       FROM (SELECT * FROM ${of.table} WHERE ${of.row[0]} = $1 FOR UPDATE) was
+      WHERE t.${of.row[0]} = $1 AND (was.reading_until BETWEEN NOW() AND NOW() + INTERVAL '2 minutes') IS NOT TRUE
+      RETURNING t.*, t.reading_until::text AS mine,
+                (was.reading_until > NOW() - INTERVAL '2 minutes') IS NOT TRUE AS late`,
     [of.row[1]]
   );
   const bot = rows[0];
-  // Another page is at it: this one finds in the table what that one hears.
-  if (!bot) return null;
+  if (!bot) return { busy: true };
+  let { mine } = bot;
   let next = bot.next_update;
+  const keep = async (time) => {
+    const kept = await pool.query(
+      `UPDATE ${of.table} SET reading_until = clock_timestamp() + $1 * INTERVAL '1 second', next_update = $2
+        WHERE token = $3 AND reading_until = $4::timestamptz RETURNING reading_until::text AS mine`,
+      [time, next, bot.token, mine]
+    );
+    mine = kept.rows[0]?.mine;
+    return Boolean(mine);
+  };
   try {
     const token = await openToken(bot.token, of);
-    for (let i = 0; i < MOST_READS; i++) {
+    for (let i = 0; i < (bot.late ? MOST_READS_LATE : MOST_READS); i++) {
+      const wait = i === 0 ? waits : 0;
       const { result, refused } = await Telegram.call(
         token,
         'getUpdates',
-        { offset: Number(next), limit: Telegram.AT_ONCE, timeout: 0, allowed_updates: hears(of) },
-        fetch
+        { offset: Number(next), limit: Telegram.AT_ONCE, timeout: wait, allowed_updates: hears(of) },
+        fetch,
+        wait
       );
       if (!Array.isArray(result)) {
         if (refused === 401) await takes(bot, false, of);
-        return { 401: 'telegram_token_refused', 409: 'telegram_bot_in_use' }[refused] ?? 'telegram_no_answer';
+        return {
+          trouble: { 401: 'telegram_token_refused', 409: 'telegram_bot_in_use' }[refused] ?? 'telegram_no_answer'
+        };
       }
-      for (const { update_id: id, message, managed_bot: made } of result) {
-        next = String(id + 1);
-        const [, code] = START.exec(message?.text) ?? [];
-        // In a private chat both numbers are of the person.
-        if (code && message.chat?.type === 'private' && message.chat.id === message.from?.id) {
-          await came(token, code, message.chat.id, message.from, of);
+      for (const update of result) {
+        if (!(await keep(40))) return { busy: true };
+        try {
+          await heard(bot, token, update, of, bot.late);
+        } catch (err) {
+          // Never the text. One that cannot be worked on must not come again for ever.
+          logger.warn(`[TELEGRAM] something written to the bot was passed over: ${err.message}`);
         }
-        if (made && of === SERVER) await wasMade(bot, made);
+        next = String(update.update_id + 1);
       }
       if (result.length < Telegram.AT_ONCE) break;
     }
     await takes(bot, true, of);
-    return null;
+    return {};
   } finally {
-    await pool.query(
-      `UPDATE ${of.table} SET reading_until = NOW() + INTERVAL '1 second', next_update = $1 WHERE token = $2`,
-      [next, bot.token]
-    );
+    if (mine) await keep(1);
   }
 }
+
+/** Reads once for a page. Answers with what stands in the way, if anything does: another one that reads does not, it hears the same. */
+const listen = async (of) => (await read(of)).trouble ?? null;
 
 async function openLink(userId, of) {
   const { rows } = await getPgPool().query(
@@ -609,6 +645,12 @@ async function tell(subscription, alert, language) {
   if (outcome === 'sent') await takes(bot, true);
   if (outcome === 'refused') await takes(bot, false);
   return outcome === 'refused' ? 'failed' : outcome;
+}
+
+/** Asks Telegram for one thing with the bot of the server. */
+async function ask(method, body) {
+  const bot = await row();
+  return bot ? Telegram.call(await openToken(bot.token), method, body, fetch) : { refused: 0 };
 }
 
 /** One text through a bot to one of its chats, and what became of it. */
@@ -683,6 +725,7 @@ async function hint(userId) {
 }
 
 module.exports = {
+  SERVER,
   WATCH,
   WATCH_CAPABILITY,
   programs,
@@ -690,6 +733,10 @@ module.exports = {
   mustRunIt,
   spendProof,
   openToken,
+  read,
+  listen,
+  ask,
+  row,
   checkWatchBot,
   view,
   set,

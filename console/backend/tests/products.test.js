@@ -22,6 +22,9 @@ const KEEPS = {
   'utils/crypto.js': 'a comment in a profile'
 };
 
+/** Everything in them goes through `shown`, which is looked at below. */
+const WORDS_OF_CHATS = ['services/alertWords.js', 'services/commandWords.js'];
+
 describe('the names of the products', () => {
   it('are the same in the server and in the pages', () => {
     assert.deepEqual(PRODUCTS, JSON.parse(fs.readFileSync(path.join(ROOT, '../frontend/src/products.json'), 'utf8')));
@@ -42,6 +45,14 @@ describe('the names of the products', () => {
           assert.ok(!`${title} ${body}`.includes('NeroNet'), `${kind} ${language}`);
         }
       }
+      const commands = require.resolve('../services/commandWords');
+      delete require.cache[commands];
+      const said = (one) =>
+        typeof one === 'function' ? one('x') : typeof one === 'string' ? one : Object.values(one).map(said).join(' ');
+      const all = said(require('../services/commandWords').WORDS);
+      delete require.cache[commands];
+      assert.ok(all.includes('Open Other') || all.includes('open Other'));
+      assert.ok(!all.includes('NeroNet'));
     } finally {
       Object.assign(PRODUCTS, before);
     }
@@ -52,7 +63,7 @@ describe('the names of the products', () => {
     for (const dir of ['', 'services', 'routes', 'utils', 'middleware', 'ws', 'db']) {
       for (const file of fs.readdirSync(path.join(ROOT, dir)).filter((name) => name.endsWith('.js'))) {
         const name = path.posix.join(dir, file);
-        if (KEEPS[name] || name === 'utils/products.js' || name === 'services/alertWords.js') continue;
+        if (KEEPS[name] || name === 'utils/products.js' || WORDS_OF_CHATS.includes(name)) continue;
         const code = fs
           .readFileSync(path.join(ROOT, name), 'utf8')
           .replace(/\/\*[\s\S]*?\*\//g, '')

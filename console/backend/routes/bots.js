@@ -5,6 +5,8 @@
 const express = require('express');
 const router = express.Router();
 const AlertService = require('../services/AlertService');
+const BotCommands = require('../services/BotCommands');
+const BotSenders = require('../services/BotSenders');
 const Bots = require('../services/Bots');
 const Telegram = require('../services/Telegram');
 const TelegramBot = require('../services/TelegramBot');
@@ -58,6 +60,56 @@ const withToken = (req, res, next) =>
 router.get(
   '/',
   route(async (req, res) => res.json(await Bots.overview(orgOf(req), req.user)))
+);
+
+// What people may ask the bot of the server for (ADR 0103): each allows it for themselves.
+const commands = async (req, res) => res.json(await BotCommands.overview(orgOf(req), req.user));
+const wantedCommands = (req, res, next) => {
+  const { may, wake, days } = req.body ?? {};
+  const list = (value, most) =>
+    Array.isArray(value) &&
+    value.length <= most &&
+    new Set(value).size === value.length &&
+    value.every((one) => typeof one === 'string');
+  const ok =
+    list(may, BotCommands.READS.length) &&
+    may.every((one) => BotCommands.READS.includes(one)) &&
+    list(wake, 50) &&
+    may.length + wake.length > 0 &&
+    Number.isInteger(days) &&
+    days >= 1 &&
+    days <= BotCommands.MAX_DAYS;
+  return ok ? next() : res.status(400).json({ error: 'may, wake or days is not right', code: 'invalid_request' });
+};
+
+router.get('/commands', route(commands));
+
+router.put(
+  '/commands',
+  wantedCommands,
+  ownPasswordFor('Telegram commands not allowed'),
+  route(async (req, res) => {
+    const by = { proof: proofOf(req), ipAddress: req.ip };
+    await BotCommands.allow(orgOf(req), req.body, req.user, by);
+    await commands(req, res);
+  })
+);
+
+router.delete(
+  '/commands',
+  route(async (req, res) => {
+    await BotCommands.end(req.user, { ipAddress: req.ip });
+    await commands(req, res);
+  })
+);
+
+router.delete(
+  '/commands/everybody',
+  requireSuperAdmin,
+  route(async (req, res) => {
+    await BotCommands.end(req.user, { everybody: true, ipAddress: req.ip });
+    await commands(req, res);
+  })
 );
 
 // Programs that write through the bot of the server.
@@ -205,6 +257,41 @@ router.post(
   '/:id/telegram/try',
   alertTrialLimiter,
   route(async (req, res) => res.json({ outcome: await Bots.tryIt(orgOf(req), req.params.id, req.user.id) }))
+);
+
+// A bot of somebody's own that writes to the bot of the server (ADR 0103).
+router.post(
+  '/:id/telegram/sender',
+  requireSuperAdmin,
+  ownPasswordFor('Telegram bot not connected'),
+  route(async (req, res) => {
+    const by = { proof: proofOf(req) };
+    res.json(await BotSenders.start(orgOf(req), req.params.id, req.body.username, req.user, by));
+  })
+);
+
+router.get(
+  '/:id/telegram/sender',
+  requireSuperAdmin,
+  route(async (req, res) => res.json(await BotSenders.state(req.params.id, req.user.id)))
+);
+
+router.post(
+  '/:id/telegram/sender/confirm',
+  requireSuperAdmin,
+  route(async (req, res) => {
+    await BotSenders.confirm(orgOf(req), req.params.id, req.user, req.ip);
+    res.json(await Bots.one(orgOf(req), req.user.id, req.params.id));
+  })
+);
+
+router.delete(
+  '/:id/telegram/sender',
+  requireSuperAdmin,
+  route(async (req, res) => {
+    await BotSenders.drop(orgOf(req), req.params.id, req.user, req.ip);
+    res.json(await Bots.one(orgOf(req), req.user.id, req.params.id));
+  })
 );
 
 module.exports = router;

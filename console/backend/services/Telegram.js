@@ -31,14 +31,17 @@ async function read(res) {
   return JSON.parse(Buffer.concat(parts).toString());
 }
 
-/** Asks for one thing: { result }, or { refused } with the number Telegram gives, 0 when there was no answer of its own. */
-async function call(token, method, body = {}, fetch = globalThis.fetch) {
+/**
+ * Asks for one thing: { result }, or { refused } with the number Telegram gives, 0 when there was no answer of its own. `waits` is for
+ * how many seconds Telegram may hold the answer back.
+ */
+async function call(token, method, body = {}, fetch = globalThis.fetch, waits = 0) {
   if (!TOKEN.test(token)) return { refused: 401 };
   try {
     const res = await fetch(`${HOST}/bot${token}/${method}`, {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(TIMEOUT_MS + waits * 1000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });

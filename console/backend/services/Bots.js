@@ -25,7 +25,7 @@ const HOME_CHAT = "EXISTS (SELECT 1 FROM alert_browsers a WHERE a.user_id = $2 A
 /** The bots of an organisation, or one of them. `linked` and `failed` are about who asks. */
 async function list(organizationId, userId, id = null) {
   const { rows } = await getPgPool().query(
-    `SELECT b.id, b.name, b.username, b.token IS NULL AS through_home, b.links, b.refused_at IS NOT NULL AS refused,
+    `SELECT b.id, b.name, b.username, b.token IS NULL AS through_home, b.sender_name, b.links, b.refused_at IS NOT NULL AS refused,
             c.bot IS NOT NULL AND (b.token IS NOT NULL OR ${HOME_CHAT}) AS linked,
             c.failed_at IS NOT NULL AS failed,
             (SELECT COUNT(*)::int FROM connect_keys k WHERE k.tell_bot_id = b.id AND ${WORKS}) AS keys
@@ -324,6 +324,7 @@ async function tryIt(organizationId, id, userId) {
 }
 
 module.exports = {
+  mustRun,
   overview,
   one,
   placeOf,

@@ -677,7 +677,11 @@ describe('the watch', () => {
           /^https:\/\/t\.me\/newbot\/home_bot\/casadizoe_[0-9a-f]{6}_bot\?name=Casa%20di%20Zo%C3%AB%20bot$/
         );
         const listened = asked.find(([method]) => method === 'getUpdates');
-        assert.deepStrictEqual(listened[1].allowed_updates, ['message', 'managed_bot'], 'before the form is open');
+        assert.deepStrictEqual(
+          listened[1].allowed_updates,
+          ['message', 'managed_bot', 'callback_query'],
+          'before the form is open'
+        );
         assert.deepStrictEqual(await poll(), { state: 'waiting' });
         assert.strictEqual((await confirm()).body.code, 'telegram_making_over');
         tellsOf(BOSS);

@@ -1575,6 +1575,53 @@ paths:
         "409":
           description: "`too_many_bots`"
 
+  /bots/commands:
+    get:
+      summary: What the caller may ask the server's own bot for in their Telegram chat
+      responses:
+        "200":
+          description: "`others` only for a super-admin: who else has commands"
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+    put:
+      summary: Allow commands for the caller, in place of what was allowed before
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [may, wake, days]
+              properties:
+                may: { type: array, items: { type: string, enum: [status, devices, alerts] } }
+                wake: { type: array, items: { type: string }, description: The computers that may be woken }
+                days: { type: integer, minimum: 1, maximum: 365 }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+        "400":
+          description: "`no_such_computer`"
+        "409":
+          description: "`telegram_link_first`"
+        "502":
+          description: The bot cannot be read; the code says why
+    delete:
+      summary: End the commands of the caller
+      responses:
+        "200":
+          description: As GET
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+  /bots/commands/everybody:
+    delete:
+      summary: End the commands of everybody, as /disable in Telegram does (super-admin)
+      responses:
+        "200":
+          description: As GET
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+
   /bots/make:
     post:
       summary: Begin to make one more bot in Telegram, from the server's own bot, as /server-watch/telegram/make does
@@ -1743,6 +1790,48 @@ paths:
           description: "`outcome`, as above"
         "404":
           description: "`no_telegram_chat`"
+  /bots/{id}/telegram/sender:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Begin to connect a bot that is there already, so that it writes through the server's own bot (super-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username: { type: string, description: The username of that bot at Telegram }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`code`, which that bot has to send to the bot called `to` within ten minutes"
+        "400":
+          description: "`invalid_bot_name`"
+        "409":
+          description: "`telegram_same_bot`; `own_bot` where the messages go through a bot with a token"
+    get:
+      summary: How far it is. The server listens for that bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), username, number, trouble"
+    delete:
+      summary: Pass over what that bot writes from now on
+      responses:
+        "200":
+          description: Done
+  /bots/{id}/telegram/sender/confirm:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Take the bot that sent the code. Only its number at Telegram counts afterwards
+      responses:
+        "200":
+          description: Connected
+        "409":
+          description: "`telegram_making_over`, `telegram_same_bot`"
 
   # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
@@ -2040,12 +2129,28 @@ components:
         id: { type: string }
         name: { type: string }
         username: { type: string, nullable: true, description: "Null with `through_home`" }
+        sender_name: { type: string, nullable: true, description: The bot of somebody's own that writes there as well }
         through_home: { type: boolean, description: "Its programs write through the server's own bot, in a topic of their own" }
         links: { type: boolean, description: Whether addresses in what they say are passed on. Otherwise they are replaced }
         refused: { type: boolean, description: Telegram no longer takes its token }
         linked: { type: boolean, description: Whether the chat of who asks is linked }
         failed: { type: boolean, description: Whether the last message to that chat did not arrive }
         keys: { type: integer, description: How many keys tell through it. They end with it }
+    BotCommands:
+      type: object
+      required: [linked, mine, computers]
+      properties:
+        linked: { type: boolean, description: Whether the caller's own chat is linked with the server's bot }
+        mine:
+          type: [object, "null"]
+          properties:
+            may: { type: array, items: { type: string, enum: [status, devices, alerts] } }
+            wake: { type: array, items: { type: string } }
+            expires_at: { type: string, format: date-time }
+        computers:
+          type: array
+          items: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        others: { type: array, items: { type: string } }
     LoggedAlert:
       type: object
       required: [kind]

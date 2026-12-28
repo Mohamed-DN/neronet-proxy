@@ -270,7 +270,13 @@ const OPEN = `
   SELECT 'passkey:' || p.id, 'passkey', COALESCE(u.organization_id, '${DEFAULT_ORG}'), 'passkeys-of:' || md5(u.id), u.id, FALSE,
          NULL, NULL
     FROM passkeys p JOIN users u ON u.id = p.user_id
-   WHERE u.status = 'active' AND p.created_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
+   WHERE u.status = 'active' AND p.created_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'
+  UNION ALL
+  -- And may be asked of the bot in Telegram (ADR 0103).
+  SELECT 'commands:' || md5(c.user_id) || ':' || (EXTRACT(EPOCH FROM c.created_at) * 1000000)::bigint, 'commands', c.organization_id,
+         'commands-of:' || md5(c.user_id), c.user_id, FALSE, NULL, NULL
+    FROM bot_commands c
+   WHERE c.created_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
 /** What waits for $1 in OPEN: after a start it takes a while to be known, and is not over because of that. */
 const LATE = "'(silent|keys-silent|server-off|server-away)%'";
@@ -289,7 +295,7 @@ const RUNS_IT = `(${MAY_HEAR}) OR (u.status = 'active' AND EXISTS (SELECT 1 FROM
   WHERE m.user_id = u.id AND m.organization_id = b.organization_id AND m.role IN ('owner', 'admin')))`;
 
 /** News for the one it is about, and for nobody else. */
-const TO_THEMSELVES = ['password', 'own-device', 'connected', 'passkey'];
+const TO_THEMSELVES = ['password', 'own-device', 'connected', 'passkey', 'commands'];
 
 /** Whether somebody is told of it: `user_id` and the organization they hear of, whether they run the platform, and MAY_HEAR. */
 const concerns = (browser, f) => {

@@ -247,7 +247,15 @@ describe('bots for other programs', () => {
       assert.strictEqual(made.status, 201);
       const { id } = made.body;
       const none = { refused: false, linked: false, failed: false, keys: 0 };
-      const shown = { id, name: 'Kuma', username: 'kuma_bot', through_home: false, links: false, ...none };
+      const shown = {
+        id,
+        name: 'Kuma',
+        username: 'kuma_bot',
+        through_home: false,
+        sender_name: null,
+        links: false,
+        ...none
+      };
       assert.deepStrictEqual(made.body, shown);
       assert.deepStrictEqual((await call('boss', 'get')).body, { bots: [shown], may_manage: true, may_link: true });
       assert.deepStrictEqual((await call('admin', 'get')).body, { bots: [shown], may_manage: false, may_link: true });
@@ -478,6 +486,15 @@ describe('bots for other programs', () => {
       assert.strictEqual((await call('second', 'post', `/${id}/telegram/link/confirm`)).body.code, 'no_telegram_link');
       const { rows } = await pool.query('SELECT chat FROM bot_chats');
       assert.ok(!rows[0].chat.includes('51') || rows[0].chat.startsWith('enc:'), 'sealed');
+      // Somebody who runs both organisations tries it from the other one.
+      await pool.query(
+        `INSERT INTO bot_chats SELECT (jsonb_populate_record(c, jsonb_build_object('user_id', $1::text))).* FROM bot_chats c`,
+        [people.far.id]
+      );
+      const before = written.length;
+      assert.strictEqual((await call('far', 'post', `/${id}/telegram/try`)).body.code, 'no_telegram_chat');
+      assert.strictEqual(written.length, before);
+      await pool.query('DELETE FROM bot_chats WHERE user_id = $1', [people.far.id]);
       instead = { sendMessage: () => 500 };
       assert.deepStrictEqual((await call('admin', 'post', `/${id}/telegram/try`)).body, { outcome: 'failed' });
       assert.strictEqual((await call('admin', 'get')).body.bots[0].failed, true);

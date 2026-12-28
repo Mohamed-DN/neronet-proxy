@@ -66,37 +66,67 @@ const withoutLinks = (text) => text.replace(ADDRESS, (found) => (NO_SITE.test(fo
 const compose = (name, { title, text }) =>
   [name, ...[...(title ? [title] : []), ...text.split('\n')].map((line) => (MARK + line).trimEnd())].join('\n');
 
+/** What another bot wrote (ADR 0103), clean and no longer than what a program may send. Empty when nothing is left. */
+function cut(said) {
+  const letters = [...plain(said)];
+  return letters.length > MOST_TEXT ? `${letters.slice(0, MOST_TEXT - 1).join('')}…` : letters.join('');
+}
+
+/** One at a time until the end, so that the count is right. */
+const inTurn = (client) => client.query("SELECT pg_advisory_xact_lock(hashtext('bot-queue'))");
+
+/** Whether nothing more may wait: of this bot, or in all. */
+async function isFull(client, bot) {
+  const { rows } = await client.query(
+    `SELECT (SELECT COUNT(DISTINCT message) FROM bot_queue WHERE bot = $1)::int AS waiting,
+            (SELECT COUNT(DISTINCT message) FROM bot_queue)::int AS in_all`,
+    [bot]
+  );
+  return rows[0].waiting >= MOST_WAITING || rows[0].in_all >= MOST_WAITING_IN_ALL;
+}
+
+const queue = (client, bot, body) =>
+  client.query(
+    `INSERT INTO bot_queue (message, bot, user_id, body)
+     SELECT $1, c.bot, c.user_id, $2 FROM bot_chats c WHERE c.bot = $3`,
+    [crypto.randomUUID(), body, bot]
+  );
+
+const cleaned = (bot, { title, text }) =>
+  bot.links ? { title, text } : { title: withoutLinks(title), text: withoutLinks(text) };
+
+/** Keeps what a bot wrote for whoever hears it. Nobody is told that it was too much: a bot gets no answer. */
+async function keep(client, id, said) {
+  const { rows } = await client.query('SELECT name, links, organization_id FROM bots WHERE id = $1', [id]);
+  if (!rows[0] || (await isFull(client, id))) return;
+  const body = compose(rows[0].name, cleaned(rows[0], said));
+  await queue(client, id, await CryptoShreddingService.sealForOrg(rows[0].organization_id, body));
+}
+
 /**
  * Keeps a message for whoever is linked now. Answers nothing about who that is, also when it is nobody. The key is asked for again in
  * the transaction.
  */
-async function take(key, { title, text }) {
+async function take(key, said) {
   const bot = (
     await getPgPool().query('SELECT name, links, token IS NULL AS home FROM bots WHERE id = $1', [key.tell_bot_id])
   ).rows[0];
   if (!bot) throw refuse(401, 'key_refused', 'this key does not work');
   const name = bot.home && bot.name !== key.name ? `${bot.name} · ${key.name}` : key.name;
-  const said = bot.links ? { title, text } : { title: withoutLinks(title), text: withoutLinks(text) };
-  const body = await CryptoShreddingService.sealForOrg(key.organization_id, compose(name, said));
+  const body = await CryptoShreddingService.sealForOrg(key.organization_id, compose(name, cleaned(bot, said)));
   await transaction(async (client) => {
-    // One at a time, so that the count is right.
-    await client.query("SELECT pg_advisory_xact_lock(hashtext('bot-queue'))");
+    await inTurn(client);
     const { rows } = await client.query(
-      `SELECT b.id, (SELECT COUNT(DISTINCT message) FROM bot_queue WHERE bot = b.id)::int AS waiting,
-              (SELECT COUNT(DISTINCT message) FROM bot_queue)::int AS in_all
+      `SELECT b.id
          FROM connect_keys k JOIN bots b ON b.id = k.tell_bot_id AND b.organization_id = k.organization_id AND b.kind = 'programs'
         WHERE k.id = $1 AND 'tell' = ANY(k.can) AND ${WORKS} AND runs_organisation(k.created_by, k.organization_id)`,
       [key.id]
     );
     if (!rows[0]) throw refuse(401, 'key_refused', 'this key does not work');
-    if (rows[0].waiting >= MOST_WAITING || rows[0].in_all >= MOST_WAITING_IN_ALL) {
+    if (await isFull(client, rows[0].id)) {
       throw refuse(429, 'too_many_waiting', 'too many messages wait to be sent', { retryAfter: 60 });
     }
-    await client.query(
-      `INSERT INTO bot_queue (message, bot, user_id, body)
-       SELECT $1, c.bot, c.user_id, $2 FROM bot_chats c WHERE c.bot = $3`,
-      [crypto.randomUUID(), body, rows[0].id]
-    );
+    await queue(client, rows[0].id, body);
   });
 }
 
@@ -217,4 +247,4 @@ function startSweeper() {
   timer.unref();
 }
 
-module.exports = { read, take, heard, sayAtHome, sweep, startSweeper };
+module.exports = { withoutLinks, cut, inTurn, keep, read, take, heard, sayAtHome, sweep, startSweeper };

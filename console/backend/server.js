@@ -241,6 +241,7 @@ const loadWorkers = () => [
     require('./services/ServerWatch'),
     require('./services/AlertService'),
     require('./services/BotMessages'),
+    require('./services/BotReader'),
     require('./services/DoorCertificates'),
     require('./services/NameFilter'),
     require('./services/ProviderGroups'),
