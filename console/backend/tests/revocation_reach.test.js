@@ -1,6 +1,9 @@
 // Which devices are told that a key was revoked: all that could have it as a peer, and no other.
 const { describe, it, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
+const request = require('supertest');
+const { createApp } = require('../server');
+const { closeValkey } = require('../db/valkey');
 const { setupTestDatabase } = require('./helpers/db');
 const { seedHiddenTier, NODES, ORG_A, HIDDEN_COMPARTMENT, LAB_COMPARTMENT } = require('./helpers/hiddenTier');
 const RevocationEngine = require('../services/RevocationEngine');
@@ -38,7 +41,10 @@ describe('Who is told of a revoked key', () => {
   before(async () => {
     db = await setupTestDatabase();
   });
-  after(async () => db && (await db.cleanup()));
+  after(async () => {
+    closeValkey();
+    if (db) await db.cleanup();
+  });
 
   beforeEach(async () => {
     await query('DELETE FROM revoked_keys');
@@ -173,6 +179,25 @@ describe('Who is told of a revoked key', () => {
     await query("UPDATE revoked_keys SET expires_at = NOW() - INTERVAL '1 minute'");
     await revoke('v1');
     assert.deepEqual(await toldOf('v1'), ['gate', 'h1', 'h2', 'v1']);
+  });
+
+  it('keeps telling the old hidden group when the key is revoked again in another one', async () => {
+    await revoke('h1');
+    await move('h1', OTHER_GROUP);
+    await longAgo();
+    await revoke('h1');
+    assert.deepEqual(await toldOf('h1'), ['gate', 'h1', 'h2', 'k1']);
+  });
+
+  it('answers a heartbeat with the keys that are for this device', async () => {
+    const app = createApp();
+    await revoke('h1');
+    const heard = async (name) => {
+      const res = await request(app).post('/v4/control/heartbeat').send({ node_id: nodes[name] });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      return res.body.revoked_keys.includes(KEY.h1.repeat(64));
+    };
+    assert.deepEqual([await heard('h2'), await heard('v1'), await heard('b1')], [true, false, false]);
   });
 
   it('tells every device of a key that was revoked before this was written down', async () => {

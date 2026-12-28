@@ -332,9 +332,13 @@ describe("A person's own dead man's switch", () => {
         code: TotpService.generateTotp(secret)
       });
       assert.equal(res.status, 200, JSON.stringify(res.body));
+      return res.body.token;
     };
-    await finish(DURESS);
+    const forced = await finish(DURESS);
     assert.equal(await countedAgain('ps-code'), false);
+    const button = await send(forced, 'post', '/api/nuke/personal-dms/heartbeat');
+    assert.equal(button.status, 200, JSON.stringify(button.body));
+    assert.equal(await countedAgain('ps-code'), false, 'nor does the button of a session opened with it');
     await finish(OWN_PASSWORD);
     assert.equal(await countedAgain('ps-code'), true);
   });
