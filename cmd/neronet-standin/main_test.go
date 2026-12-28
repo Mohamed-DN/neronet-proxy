@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -422,5 +423,59 @@ func TestConnectionsOfOneAddress(t *testing.T) {
 	})
 	for _, c := range append(held, other) {
 		_ = c.Close()
+	}
+}
+
+// A router may bring each caller from an address of its own in 127.0.0.0/8. Only what it does not tell apart shares one.
+func TestCallersOfARouterAreCountedApart(t *testing.T) {
+	now := time.Now()
+	l := newLimiter(allowance{2, time.Hour}, allowance{100, time.Hour})
+	take := func(from string) (n int) {
+		for range 5 {
+			if l.take(source(net.TCPAddrFromAddrPort(netip.MustParseAddrPort(from))), now) {
+				n++
+			}
+		}
+		return n
+	}
+	for from, want := range map[string]int{"127.0.113.7:1": 2, "127.0.113.8:1": 2, "203.0.113.9:1": 2, "127.0.0.1:1": 5, "[::1]:1": 5} {
+		if got := take(from); got != want {
+			t.Errorf("%s: %d of 5 attempts, not %d", from, got, want)
+		}
+	}
+
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln := limitListener(inner, false)
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("x"))
+		}
+	}()
+	open := func(from net.IP) bool {
+		c, err := (&net.Dialer{LocalAddr: &net.TCPAddr{IP: from}}).Dial("tcp", inner.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, err = c.Read(make([]byte, 1))
+		return err == nil
+	}
+	one, other := net.IPv4(127, 0, 113, 7), net.IPv4(127, 0, 113, 8)
+	for range connectionsPerAddress {
+		if !open(one) {
+			t.Fatal("refused before the limit")
+		}
+	}
+	if open(one) || !open(other) {
+		t.Error("the limit of one caller is not its own")
 	}
 }

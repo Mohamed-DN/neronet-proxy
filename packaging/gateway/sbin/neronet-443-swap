@@ -33,6 +33,10 @@
 #   LISTEN_ADDRS          router listen addresses, space separated   default "0.0.0.0:443 [::]:443"
 #   RELAY_SNI             optional: the name of the DERP relay (neronet-gateway-relay); routed to RELAY_BACKEND
 #   RELAY_BACKEND         the relay on loopback, default 127.0.0.1:8447
+#   STANDIN_SNI           optional: the name of the stand-in for survival mode (neronet-gateway-standin); routed to
+#                         STANDIN_BACKEND. It counts attempts for each caller, so the caller 203.0.113.7 comes from
+#                         127.0.113.7 there; all callers over IPv6 together come from 127.0.0.1
+#   STANDIN_BACKEND       the stand-in on loopback, default 127.0.0.1:8449
 #   PUBLIC_PORT           default 443
 #   NERONET_PROXY_PROTOCOL  yes: send a PROXY header to the gateway only   default no
 #   PROXY_LISTEN          loopback listener used for that   default 127.0.0.1:8446
@@ -89,6 +93,8 @@ done
 : "${PUBLIC_PORT:=443}"
 : "${RELAY_SNI:=}"
 : "${RELAY_BACKEND:=127.0.0.1:8447}"
+: "${STANDIN_SNI:=}"
+: "${STANDIN_BACKEND:=127.0.0.1:8449}"
 : "${NERONET_PROXY_PROTOCOL:=no}"
 : "${PROXY_LISTEN:=127.0.0.1:8446}"
 : "${ROUTER_CONF:=/etc/neronet-gateway/router/nginx.conf}"
@@ -107,6 +113,15 @@ done
 case $PROBE_DEADLINE in
 '' | *[!0-9]*) die "PROBE_DEADLINE must be a number of seconds" ;;
 esac
+if [ -n "$STANDIN_SNI" ]; then
+	case $STANDIN_SNI in
+	*[!a-z0-9.-]* | [.-]* | *[.-]) die "STANDIN_SNI is one name in small letters" ;;
+	esac
+	[[ $STANDIN_BACKEND =~ ^127\.0\.0\.1:[0-9]{1,5}$ ]] || die "STANDIN_BACKEND has to be on loopback: 127.0.0.1 with a port"
+	for v in NERONET_SNI OTHER_SNI RELAY_SNI; do
+		[ "${!v,,}" != "$STANDIN_SNI" ] || die "STANDIN_SNI and $v are the same name"
+	done
+fi
 UNKNOWN_SNI="no-one.invalid"
 
 now_ms() { date +%s%3N; }
@@ -120,6 +135,12 @@ handshake() {
 	out=$(timeout 5 openssl s_client -connect "$1:$2" -servername "$3" </dev/null 2>/dev/null) || true
 	printf '%s' "$out" | grep -q 'Cipher is [A-Z]' || return 0
 	printf '%s' "$out" | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d= -f2
+}
+
+# is_for host port sni: the certificate presented is one for that name.
+is_for() {
+	timeout 5 openssl s_client -connect "$1:$2" -servername "$3" </dev/null 2>/dev/null |
+		openssl x509 -noout -checkhost "$3" 2>/dev/null | grep -q 'does match'
 }
 
 # split_hp host:port sets H and P (handles [v6]:port).
@@ -169,12 +190,22 @@ stream {
         ${NERONET_SNI} ${target};
 CONF
 	[ -z "$RELAY_SNI" ] || printf '        %s %s;\n' "$RELAY_SNI" "$RELAY_BACKEND"
+	[ -z "$STANDIN_SNI" ] || printf '        %s %s;\n' "$STANDIN_SNI" "$STANDIN_BACKEND"
 	cat <<CONF
         default ${OTHER_BACKEND};
     }
-    server {
 CONF
+	# One "proxy_protocol on" would be for every service, and a second server in between would name itself as the caller. An
+	# empty source leaves the connection to the others as it is.
+	[ -z "$STANDIN_SNI" ] || cat <<CONF
+    map "\$ssl_preread_server_name \$remote_addr" \$standin_caller {
+        "~*^${STANDIN_SNI//./\\.} [0-9]+\.(?<caller>[0-9]+\.[0-9]+\.[0-9]+)\$" 127.\$caller;
+        default "";
+    }
+CONF
+	printf '    server {\n'
 	for l in $LISTEN_ADDRS; do printf '        listen %s;\n' "$l"; done
+	[ -z "$STANDIN_SNI" ] || printf '        proxy_bind $standin_caller;\n'
 	cat <<CONF
         ssl_preread on;
         proxy_pass \$neronet_backend;
@@ -270,6 +301,15 @@ preflight() {
 		fi
 	fi
 
+	if [ -n "$STANDIN_SNI" ]; then
+		split_hp "$STANDIN_BACKEND"
+		if is_for "$H" "$P" "$STANDIN_SNI"; then
+			ok "the stand-in answers on loopback ($STANDIN_BACKEND)"
+		else
+			bad "the stand-in does not answer a TLS handshake for $STANDIN_SNI on $STANDIN_BACKEND: is neronet-gateway-standin running with this name?"
+		fi
+	fi
+
 	if [ -n "$fp_other" ] && [ "$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$OTHER_SNI")" = "$fp_other" ]; then
 		ok "the other service answers on $PUBLIC_ADDR:$PUBLIC_PORT now, with the certificate it shows on loopback"
 	else
@@ -284,6 +324,7 @@ describe() {
 	[ "$NERONET_PROXY_PROTOCOL" = yes ] && via="$NERONET_BACKEND with PROXY protocol"
 	say "apply would:"
 	say "  1. write $ROUTER_CONF (SNI $NERONET_SNI -> $via; everything else -> $OTHER_BACKEND)"
+	[ -z "$STANDIN_SNI" ] || say "     and SNI $STANDIN_SNI -> $STANDIN_BACKEND"
 	say "  2. run ROUTER_KEEP_CMD, then RELEASE_CMD and ROUTER_START_CMD, back to back (443 has no listener in between; the gap is measured)"
 	say "  3. probe $PUBLIC_ADDR:$PUBLIC_PORT with $NERONET_SNI, $OTHER_SNI and an unowned name, up to ${PROBE_DEADLINE}s"
 	say "  4. roll back by itself (ROUTER_STOP_CMD, RESTORE_CMD) if a probe fails by then"
@@ -301,6 +342,10 @@ probes_pass() {
 		local r
 		r=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$RELAY_SNI")
 		[ -n "$r" ] && [ "$r" = "$FP_RELAY" ] || return 1
+	fi
+	# Its certificate may still be the one that says "none yet": the authority can only ask once this swap is done.
+	if [ -n "$STANDIN_SNI" ]; then
+		is_for "$PUBLIC_ADDR" "$PUBLIC_PORT" "$STANDIN_SNI" || return 1
 	fi
 	# An unowned name answers the way the other service answers it on loopback (its certificate, or no
 	# handshake at all), and never with the gateway's certificate.
@@ -402,6 +447,7 @@ apply)
 	printf 'swapped %s\n' "$(date -u +%FT%TZ)" >"$STATE_FILE" 2>/dev/null || true
 	sync
 	say "swapped: $NERONET_SNI and $OTHER_SNI both answer on $PUBLIC_ADDR:$PUBLIC_PORT"
+	[ -z "$STANDIN_SNI" ] || say "swapped: $STANDIN_SNI answers there too"
 	;;
 rollback)
 	if [ "$DRY" = yes ]; then
@@ -413,7 +459,7 @@ rollback)
 	;;
 status)
 	say "state: $(cat "$STATE_FILE" 2>/dev/null || echo 'no swap recorded')"
-	for sni in "$NERONET_SNI" "$OTHER_SNI" "$UNKNOWN_SNI"; do
+	for sni in "$NERONET_SNI" "$OTHER_SNI" ${STANDIN_SNI:+"$STANDIN_SNI"} "$UNKNOWN_SNI"; do
 		fp=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$sni")
 		say "  $PUBLIC_ADDR:$PUBLIC_PORT sni=$sni -> ${fp:-no TLS answer}"
 	done

@@ -147,6 +147,46 @@ so the relay has to listen on UDP 443 itself (nothing else may use it, for examp
 
 `/healthz` on the relay answers 200 only with a valid admission snapshot and 503 otherwise.
 
+## The stand-in (optional, off by default)
+
+The package carries `neronet-standin` as its own unit, `neronet-gateway-standin`, under its own user `neronet-standin`. When the
+server at home is dark it goes on telling the devices about each other, and can block a device or a person. It adds nobody
+([ADR 0097](https://github.com/Mohamed-DN/neronet-proxy/blob/main/docs/adr/0097-survival-mode.md)). It needs the judge
+([its steps](https://github.com/Mohamed-DN/neronet-proxy/blob/main/judge/README.md)).
+
+| | |
+|---|---|
+| Opens | Nothing of its own: it listens on `127.0.0.1:8449` and, for the relay, on `127.0.0.1:8450`. The router hands it the connections for its name. |
+| Certificate | It asks Let's Encrypt itself, over port 443, and renews it. Port 80 is not used. |
+| Limits | 256 MiB / 100 % CPU, low CPU weight, idle IO class. |
+| The host sees | While it sleeps, a sealed box that it cannot open alone. While it stands in, the devices, their addresses and who may reach whom. Never a mesh key or the traffic. |
+| Remove | Switch survival mode off in the console **first**. Then `systemctl disable --now neronet-gateway-standin`, remove `SOVEREIGN_RELAY_STAND_IN_URL` from `relay.env` and restart the relay, remove `STANDIN_SNI` from `swap.conf` and run `neronet-443-swap apply --yes`. |
+
+1. Give this server a name of its own: an A record only (no AAAA: callers over IPv6 could not be told apart), and no proxy of the DNS
+   provider in front. The name stays in the public lists of certificates for ever, so it should say nothing.
+2. Make its key. The command prints the public half, which goes into the console:
+
+   ```sh
+   sudo -u neronet-standin /usr/lib/neronet-gateway/neronet-standin -init -state-dir /var/lib/neronet-gateway-standin
+   ```
+3. Fill in `/etc/neronet-gateway/standin.env`: the judge, the key of home, the name, and your yes to the terms of the authority.
+4. Start it, then share the port. The router tries the name before it keeps the change, so the program has to run first:
+
+   ```sh
+   sudo systemctl start neronet-gateway-standin
+   sudoedit /etc/neronet-gateway/swap.conf    # STANDIN_SNI=the name
+   sudo neronet-443-swap plan
+   sudo neronet-443-swap apply --yes
+   sudo systemctl restart neronet-gateway-standin
+   ```
+
+   The first start could not get a certificate yet, because the port was not shared. The restart asks again at once.
+5. With the relay on this server: `SOVEREIGN_RELAY_STAND_IN_URL=http://127.0.0.1:8450/v1/relay-keys` in
+   `/etc/neronet-gateway/relay.env`, then restart the relay. Its connections stop for a few seconds.
+6. Look: `sudo systemd-run --pipe --wait -p User=neronet-standin -p EnvironmentFile=/etc/neronet-gateway/standin.env -p Environment="NERONET_STANDIN_STATE_DIR=/var/lib/neronet-gateway-standin NERONET_STANDIN_LISTEN_ADDR=127.0.0.1:8449" /usr/lib/neronet-gateway/neronet-standin -check`
+7. After a good test from the console: `sudo systemctl enable neronet-gateway-standin`. Until then a restart of this server leaves
+   survival mode without its stand-in.
+
 ## Web pages over https (optional, off by default)
 
 The package carries `neronet-door` as its own unit under its own user `neronet-door`

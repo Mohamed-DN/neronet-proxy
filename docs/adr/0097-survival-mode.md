@@ -54,6 +54,12 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
     to the authority's terms. A stranger's connection never makes it ask. Under 14 days its `-check` fails and the page here warns. The name
     stays in the public lists of certificates for ever, so it should say nothing.
 
+13. **On a server that shares port 443** the router hands the stand-in's name over like the relay's. One nginx server sends the PROXY
+    line to all its targets or to none, and a second server in between names itself as the caller. So the router connects from an
+    address made of the caller: 203.0.113.7 comes from 127.0.113.7. The stand-in counts attempts and connections by it; callers whose
+    addresses differ only in the first number share a count. All callers over IPv6 come from 127.0.0.1, which has only the limit for all
+    together, so the public name has an IPv4 address only. `-accept-proxy` stays for other routers.
+
 ## What it costs
 
 A message each minute to each of the two, and a box of the size of the maps of all devices. An administrator who was blocked on the

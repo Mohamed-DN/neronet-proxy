@@ -26,6 +26,12 @@ func source(a net.Addr) netip.Prefix {
 	return p
 }
 
+// shared says that many callers may come from here: the router of this computer brings from 127.0.0.1 whom it does not tell
+// apart. The others it brings from an address of their own in 127.0.0.0/8.
+func shared(p netip.Prefix) bool {
+	return p.Addr() == netip.AddrFrom4([4]byte{127, 0, 0, 1}) || p.Addr() == netip.IPv6Loopback()
+}
+
 // allowance is so many at once, refilled over a time.
 type allowance struct {
 	most int
@@ -50,8 +56,8 @@ func (b *bucket) take(a allowance, now time.Time) bool {
 // addressesKept bounds the memory of a limiter. Whoever comes when it is full shares one bucket with the other newcomers.
 const addressesKept = 4096
 
-// limiter counts for each address and for all together. This computer's own addresses have only the limit for all: a
-// router in front of this program brings everybody from there.
+// limiter counts for each address and for all together. A shared address has only the limit for
+// all.
 type limiter struct {
 	each, all allowance
 
@@ -68,7 +74,7 @@ func newLimiter(each, all allowance) *limiter {
 func (l *limiter) take(from netip.Prefix, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if !from.Addr().IsLoopback() {
+	if !shared(from) {
 		b := l.from[from]
 		if b == nil && len(l.from) >= addressesKept {
 			for k, old := range l.from {
@@ -217,7 +223,7 @@ func (c *limitedConn) RemoteAddr() net.Addr { return c.remote }
 func (c *limitedConn) count() bool {
 	l, from := c.listener, source(c.remote)
 	l.mu.Lock()
-	if !from.Addr().IsLoopback() && l.open[from] >= connectionsPerAddress {
+	if !shared(from) && l.open[from] >= connectionsPerAddress {
 		l.mu.Unlock()
 		_ = c.Close()
 		return false
@@ -246,7 +252,7 @@ func (c *limitedConn) Close() error {
 
 // readProxy reads "PROXY TCP4 <from> <to> <port> <port>\r\n", byte by byte since what follows belongs to TLS.
 func (c *limitedConn) readProxy() bool {
-	if !source(c.remote).Addr().IsLoopback() {
+	if !shared(source(c.remote)) {
 		return false
 	}
 	_ = c.Conn.SetReadDeadline(time.Now().Add(proxyHeaderTime))

@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "miniflare": "5.20261208.1",
-    "prettier": "3.3.3"
+    "prettier": "3.3.3",
+    "wrangler": "4.173.1"
   }
 }

@@ -3,9 +3,11 @@ main = "src/worker.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 preview_urls = false
+send_metrics = false
 
 [vars]
 # Public key of home, 64 lower-case hex digits. Only home can set the judge up, so nothing answers without it.
+# A deployment without --var HOME_KEY:... puts this empty one back.
 HOME_KEY = ""
 TELEGRAM_BASE = "https://api.telegram.org"
 

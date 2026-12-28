@@ -5,3 +5,4 @@ u neronet-router - "NeroNet SNI router"     -                        /usr/sbin/n
 u neronet-door   - "NeroNet https door"      -                        /usr/sbin/nologin
 u neronet-entrance - "NeroNet entrance"      -                        /usr/sbin/nologin
 u neronet-relay  - "NeroNet DERP relay"    -                        /usr/sbin/nologin
+u neronet-standin - "NeroNet stand-in"     -                        /usr/sbin/nologin

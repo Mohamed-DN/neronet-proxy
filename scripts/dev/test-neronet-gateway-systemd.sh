@@ -266,6 +266,33 @@ echo "relay /healthz without an admission snapshot: $status"
 case $status in *503*) ;; *) die "the relay is not refusing with no admission snapshot" ;; esac
 systemctl stop neronet-gateway-relay.service
 
+step "the stand-in: not without its key, then under its own user, on loopback, with nobody to ask"
+systemctl start neronet-gateway-standin.service 2>/dev/null || true
+active neronet-gateway-standin.service && die "the stand-in started without a key" || true
+sd=/var/lib/neronet-gateway-standin
+runuser -u neronet-standin -- /usr/lib/neronet-gateway/neronet-standin -init -state-dir $sd || die "the stand-in cannot make its key"
+[ "$(stat -c '%U %a' $sd/standin.key)" = "neronet-standin 600" ] || die "the key of the stand-in: $(stat -c '%U %a' $sd/standin.key)"
+# Any two do as the keys of the judge and of home: neither answers here.
+cat >/etc/neronet-gateway/standin.env <<ENV
+NERONET_STANDIN_JUDGE_URL=https://127.0.0.1:9
+NERONET_STANDIN_JUDGE_KEY=$(openssl rand -hex 32)
+NERONET_STANDIN_HOME_KEY=$(openssl rand -hex 32)
+NERONET_STANDIN_TLS_NAME=standby.example.test
+NERONET_STANDIN_ACME_ACCEPT_TERMS=true
+NERONET_STANDIN_ACME_DIRECTORY=https://127.0.0.1:9/directory
+ENV
+systemctl start neronet-gateway-standin.service
+wait_until 10 "the stand-in listening on loopback 8449 and 8450" sh -c "ss -Hltnp | grep neronet-standin | grep -c '127.0.0.1:84[45]' | grep -qx 2"
+ss -Hltnp | grep neronet-standin | awk '{print $4}' | grep -v '^127.0.0.1:' && die "the stand-in listens beyond loopback" || true
+sp=$(pidof_unit neronet-gateway-standin.service)
+[ "$(stat -c %U /proc/"$sp")" = neronet-standin ] || die "the stand-in does not run as neronet-standin"
+grep -q '^CapBnd:[[:space:]]*0000000000000000' /proc/"$sp"/status || die "the stand-in has a capability bounding set"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/"$sp"/status || die "the stand-in: NoNewPrivileges not applied"
+for other in neronet-gw neronet-relay neronet-router; do
+	runuser -u $other -- ls $sd >/dev/null 2>&1 && die "$other can look into the state of the stand-in" || true
+done
+systemctl stop neronet-gateway-standin.service
+
 step "the door: under its own user, sharing one directory with the node and nothing else"
 dd=/run/neronet-gateway-door
 [ "$(stat -c '%U %G %a' $dd)" = "neronet-door neronet-door 2770" ] || die "the shared directory: $(stat -c '%U %G %a' $dd)"

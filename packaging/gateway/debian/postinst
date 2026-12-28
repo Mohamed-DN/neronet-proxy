@@ -9,7 +9,7 @@ configure)
 		systemd-sysusers /usr/lib/sysusers.d/neronet-gateway.conf || true
 	fi
 	# Without systemd-sysusers (or if it failed) create the same users by hand.
-	for spec in neronet-gw:/var/lib/neronet-gateway neronet-xray:/nonexistent neronet-router:/nonexistent neronet-relay:/nonexistent neronet-door:/nonexistent neronet-entrance:/nonexistent; do
+	for spec in neronet-gw:/var/lib/neronet-gateway neronet-xray:/nonexistent neronet-router:/nonexistent neronet-relay:/nonexistent neronet-door:/nonexistent neronet-entrance:/nonexistent neronet-standin:/nonexistent; do
 		u=${spec%%:*}
 		home=${spec#*:}
 		if ! getent passwd "$u" >/dev/null 2>&1; then
@@ -18,7 +18,9 @@ configure)
 	done
 	chmod 0755 /etc/neronet-gateway
 	install -d -o root -g neronet-relay -m 0750 /etc/neronet-gateway/relay
-	chmod 0600 /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env
+	# Its key is made here before its unit starts for the first time.
+	install -d -o neronet-standin -g neronet-standin -m 0700 /var/lib/neronet-gateway-standin
+	chmod 0600 /etc/neronet-gateway/node.env /etc/neronet-gateway/relay.env /etc/neronet-gateway/standin.env
 	# The queue sizes, now too and not only after a restart; never lowered. In a container this is not allowed.
 	for name in rmem_max wmem_max; do
 		want=$(sed -n "s/^net\.core\.$name = //p" /usr/lib/sysctl.d/10-neronet-gateway.conf)

@@ -19,5 +19,8 @@ PUBLIC_ADDR=192.0.2.10
 RELEASE_CMD="systemctl reload other-service-loopback-only"
 RESTORE_CMD="systemctl reload other-service"
 
+# The stand-in for survival mode (README, "The stand-in"): the one name it answers to.
+#STANDIN_SNI=standby.example.org
+
 # Send a PROXY protocol header to the gateway (set SOVEREIGN_VLESS_ACCEPT_PROXY=true in node.env).
 #NERONET_PROXY_PROTOCOL=yes

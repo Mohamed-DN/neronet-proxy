@@ -24,8 +24,8 @@ A Cloudflare Worker with one Durable Object. It knows who commands the network: 
 
 ## Putting it up
 
-1. Write the public key of home in `HOME_KEY` in `wrangler.toml` (or give it with `--var`). Without it every request gets 503.
-2. `npx wrangler deploy`. The free plan is enough.
+1. `npm ci && npm test`. `wrangler` is pinned with everything else, so `npx` fetches nothing newer.
+2. `npx wrangler deploy --var HOME_KEY:<public key of home>`. The free plan is enough. **Every** later deployment repeats `--var HOME_KEY:...`: without it the judge answers 503 to everybody and survival mode is off. Look afterwards with `neronet-standin -check` on the other machine.
 3. Everything else, the token of the bot too, comes from home in its signed `setup`, and goes again with `off`.
 
 The storage holds the token, the shares of the box keys and the private key. Whoever has the Cloudflare account can give a grant, so it needs two-factor authentication.
