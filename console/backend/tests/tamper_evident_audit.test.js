@@ -12,7 +12,7 @@ const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { createApp } = require('../server');
 const config = require('../config/env');
-const { logAuditEvent } = require('../utils/audit');
+const { logAuditEvent, settleAuditWrites } = require('../utils/audit');
 const { AuditChainService, GENESIS_HASH } = require('../services/AuditChainService');
 const { FORMATS, formatSyslogRFC5424, SiemExporter } = require('../services/SiemExporter');
 
@@ -316,6 +316,9 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
     const { computeEventHash } = require('../services/AuditChainService');
 
     async function freshLedger() {
+      // The requests before this one do not wait for their record: one still being written would take its number from the
+      // old ledger and land in the new one.
+      await settleAuditWrites();
       await pool.query('DELETE FROM audit_checkpoints');
       await pool.query('DELETE FROM audit_siem_destinations');
       await pool.query('DELETE FROM audit_events');
