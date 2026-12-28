@@ -196,6 +196,39 @@ describe('what survival mode closed in a hidden group', () => {
     assert.strictEqual((await log('second')).at(-1).type, 'STAND_IN_HELD_RETURNED');
   });
 
+  it('leaves out what was changed from a hidden device that was closed alone', async () => {
+    const from = { hid: await hidden('desk-hid', 'member'), open: await p.device('desk-open', 'member') };
+    for (const [where, device] of Object.entries(from)) {
+      await logAuditEvent({
+        eventType: 'SERVICE_UPDATED',
+        organizationId: organization,
+        actorUserId: 'member',
+        actorUsername: 'member',
+        targetId: `from-${where}`,
+        targetType: 'service',
+        message: 'changed',
+        ipAddress: device.overlay
+      });
+    }
+    await settleAuditWrites();
+    const waits = async (who) => (await page(who)).held.length;
+    const [boss, second] = [await waits('boss'), await waits('second')];
+    await add('device', from.hid.key, [from.hid.key]);
+    assert.deepStrictEqual(
+      [await waits('boss'), await waits('third'), await waits('second')],
+      [boss, boss, second + 1]
+    );
+    const about = "SELECT h.id FROM stand_in_held h WHERE before ->> 'about' = 'from-hid'";
+    const { id } = await p.one(about);
+    const answer = (who) => p.call(who, 'post', `/stand-in/held/${id}`, { decision: 'leave' });
+    assert.strictEqual((await answer('boss')).status, 404);
+    const before = await log('boss');
+    assert.strictEqual((await answer('second')).status, 200);
+    assert.deepStrictEqual(await log('boss'), before);
+    await add('device', from.open.key, [from.open.key]);
+    assert.deepStrictEqual([await waits('boss'), await waits('third')], [boss + 1, boss + 1]);
+  });
+
   it('lifts a person with their hidden devices, and tells it of the open ones', async () => {
     const entry = await p.one("SELECT id FROM stand_in_entries WHERE subject = 'secret'");
     assert.strictEqual((await lift('boss', entry)).status, 200);
