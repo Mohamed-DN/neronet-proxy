@@ -88,5 +88,15 @@
       "title": "Offline operation",
       "words": "when the server is off lifetime list disconnect offline down seconds time without"
     }
+  },
+  "own": {
+    "emergency": {
+      "title": "Emergency passwords",
+      "words": "multipassword multiple passwords duress coercion panic nuke self-destruct unlock hidden segment secret compartment ghost vault discreet mode"
+    },
+    "deadman": {
+      "title": "Dead man's switch",
+      "words": "dead man switch timer countdown self-destruct"
+    }
   }
 }

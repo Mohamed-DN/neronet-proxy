@@ -3,9 +3,11 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import TopologyRoute from './TopologyRoute';
+import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { ShellProvider } from '../shell';
 import { createQueryClient } from '../../services/queries/client';
 import type { TopologyNode, TopologyLink, Compartment } from '../../services/types';
@@ -91,7 +93,14 @@ function jsonResponse(data: unknown, status = 200) {
   );
 }
 
-function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' = 'light') {
+/** The session, as far as the map asks: whether it has the hidden segments open. */
+function Session({ access, children }: { access: string; children: React.ReactNode }) {
+  const [held, noteAccess] = useState(access);
+  const auth = { user: { id: 'usr-1', username: 'anna', compartment_access: held }, noteAccess };
+  return <AuthContext.Provider value={auth as unknown as AuthValue}>{children}</AuthContext.Provider>;
+}
+
+function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' = 'light', access = 'standard') {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({
     queries: { retry: false, refetchOnWindowFocus: false }
@@ -99,14 +108,16 @@ function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' 
 
   return renderUI(
     <QueryClientProvider client={queryClient}>
-      <ShellProvider>
-        <MemoryRouter initialEntries={initialEntries}>
-          <Routes>
-            <Route path="/topology" element={<TopologyRoute />} />
-            <Route path="/nodes/:id" element={<div data-testid="node-detail-route">Node Detail Page</div>} />
-          </Routes>
-        </MemoryRouter>
-      </ShellProvider>
+      <Session access={access}>
+        <ShellProvider>
+          <MemoryRouter initialEntries={initialEntries}>
+            <Routes>
+              <Route path="/topology" element={<TopologyRoute />} />
+              <Route path="/nodes/:id" element={<div data-testid="node-detail-route">Node Detail Page</div>} />
+            </Routes>
+          </MemoryRouter>
+        </ShellProvider>
+      </Session>
     </QueryClientProvider>,
     { theme }
   );
@@ -678,11 +689,11 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     vi.stubGlobal('fetch', fetchSpy as unknown as typeof fetch);
 
     const user = userEvent.setup();
-    renderTopology();
+    renderTopology(['/topology'], 'light', 'root');
 
     // Initially active
     const lockBtn = await screen.findByRole('button', { name: 'Hide hidden segments' });
-    expect(screen.getAllByText('Hidden segments: visible').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Hidden segments: visible')).length).toBeGreaterThan(0);
 
     // Click lock
     await user.click(lockBtn);

@@ -216,5 +216,6 @@
     "unheardAction": "Attiva gli avvisi",
     "failed": "Operazione non riuscita. Riprova.",
     "unheardTick": "Ho capito che nessuno verrà avvertito prima della scadenza"
-  }
+  },
+  "ownSwitch": "Il tuo Dead man switch"
 }

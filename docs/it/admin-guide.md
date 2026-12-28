@@ -376,6 +376,24 @@ registro, anche sotto blocco legale. Restano le copie di sicurezza, il file dell
 sta sui dispositivi e sui server dei file. Il server è poi come nuovo, e al riavvio **torna valida la prima password scritta
 nel suo file delle impostazioni**: mettetene prima una nuova.
 
+### Il Dead man switch personale
+
+Elimina il tuo account e i tuoi dispositivi se non confermi in tempo di esserci. È spento finché non lo attivi in **Il mio
+account**, **Dead man switch**, con la tua password e un tempo da 7 giorni a un anno; lo disattivi nello stesso posto. Entrambe le
+cose lasciano una riga nel registro ([ADR 0101](../adr/0101-emergency-passwords-and-a-person-s-own-switch-on-a-page.md), in
+inglese).
+
+- **Accedere vale come conferma**, con la tua password, con quella di sblocco o con una passkey, oppure con l'accesso condiviso. Vale anche
+  **Conferma presenza** nella scheda. Una console lasciata aperta e una chiave API no.
+- **La password di coercizione non vale**, anche se la pagina mostra poi una nuova data a chi ti sta accanto. Il tempo continua
+  finché non accedi con la tua password abituale.
+- **Chi ha la tua console aperta vede che è attivo e può rinviarlo.**
+- **Un promemoria** arriva ai tuoi [avvisi](#avvisi-sul-telefono-o-sul-computer) quando resta un quarto del tempo, al massimo
+  7 giorni e almeno 1 giorno prima: «Conferma dell'account richiesta». Solo owner e amministratori possono attivare gli
+  avvisi. La scheda lo dice quando nessun promemoria ti raggiunge: accedi in tempo.
+- Non elimina l'ultimo amministratore di piattaforma, né l'owner di un'organizzazione che altri usano. Il tempo in cui il server
+  è rimasto spento viene restituito.
+
 ### Per cancellare un'organizzazione servono due persone
 
 Un owner o un amministratore lo chiede e un altro approva, ognuno con la propria password. Entrambi devono avere
@@ -389,7 +407,7 @@ una password da un'altra persona, gli altri owner e amministratori che hanno att
 
 La propria password viene chiesta allo stesso modo prima che un owner elimini tutta la sua organizzazione, cosa che un
 blocco legale impedisce, e prima che chiunque elimini il proprio account, subito o con un timer o un controllo di
-presenza. Per fermare un timer non serve mai.
+presenza. Per annullare la cancellazione fissata a una data non serve mai; per spegnere il proprio controllo di presenza sì.
 
 Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
 [Backup e ripristino](backup-restore.md).
@@ -402,25 +420,25 @@ effetto. Se lo volete ancora, impostatelo di nuovo.
 ## Segmenti nascosti
 
 Un segmento nascosto e quello che contiene si vedono solo da chi lo ha aperto con la propria password di sblocco: in **Mappa di
-rete**, **Mostra segmenti nascosti**, poi **Nascondi segmenti nascosti** quando hai finito. Appartiene alle password di sblocco
+rete** o in **Segmenti di rete**, **Mostra segmenti nascosti**, poi **Nascondi segmenti nascosti** quando hai finito. Appartiene alle password di sblocco
 per cui è stato aperto, non all'organizzazione ([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md), in
 inglese). Un'altra persona che amministra la rete, con la sua password, non lo vede. È nascosto nella console, non nella rete e
 non a chi gestisce il server.
 
-**Imposta o cambia la password di sblocco** con `POST /api/auth/setup-passwords`
-`{"current_password":"...","pwd_root":"..."}`; `"remove":["pwd_root"]` la toglie. **Cambiala con i segmenti nascosti aperti,
-altrimenti non li vedrai più**: manda la richiesta con il token che risponde `POST /api/compartments/unlock`
-`{"password":"..."}`, poi riaprili con la password nuova. Una password cambiata da una sessione normale non apre niente. Dove il
-modulo di queste password è spento, come con il profilo `regulated`, questa richiesta non c'è.
+**Imposta, cambia o rimuovi la password di sblocco** in **Il mio account**, **Password di emergenza**. **Cambiala con i segmenti
+nascosti aperti, altrimenti non li vedrai più.** La console torna poi alla vista normale: riaprili con la password nuova. Le altre
+due password della scheda distruggono. La password di coercizione, per proprietari e amministratori, accede normalmente ed elimina
+tutti i segmenti nascosti con i loro dispositivi. La password Nuke elimina il tuo account e i tuoi dispositivi, e la schermata di
+accesso risponde come a una password errata. Nessuna delle due elimina i backup o le copie su altri computer, e il primo uso non si
+può provare. La pagina non dice mai quali sono impostate. Dove il modulo di queste password è spento, come con il profilo
+`regulated`, la scheda non c'è.
 
-**Rendi nascosto un segmento** da una sessione che li ha aperti, con `is_hidden` su `POST /api/compartments` o
-`PUT /api/compartments/{id}`. Da quel momento è aperto a te.
+**Rendi nascosto un segmento** in **Segmenti di rete** mentre quelli nascosti sono aperti. Da quel momento è aperto a te.
 
-**Dallo a un'altra persona.** Deve essere membro dell'organizzazione e avere impostato una password di sblocco. Con il segmento
-aperto, da proprietario o amministratore, manda `POST /api/compartments/{id}/openers` `{"user_id":"..."}`. La risposta è la
-stessa che abbia funzionato o no; la persona vede il segmento la prossima volta che apre quelli nascosti. Se poi cambia la
-password di sblocco da una sessione normale, lo perde. `DELETE /api/compartments/{id}/openers` lo chiude a tutte le password
-tranne la tua.
+**Condividilo con un'altra persona.** Deve essere membro dell'organizzazione e avere impostato una password di sblocco. Con il
+segmento aperto, da proprietario o amministratore, scegli **Condividi**. La risposta è la stessa che abbia funzionato o no; la
+persona vede il segmento la prossima volta che apre quelli nascosti. Se poi cambia la password di sblocco da una sessione normale,
+lo perde. **Revoca condivisione** lo chiude a tutte le password tranne la tua.
 
 **Quando nessuno riesce più ad aprirne uno**, lo ridà chi gestisce il server:
 
@@ -440,7 +458,7 @@ una volta.
 - Con un [elenco firmato dei dispositivi](#un-elenco-dei-dispositivi-che-il-server-non-può-cambiare), firma quello completo del
   server.
 - Una regola può indicare l'indirizzo di un dispositivo nascosto, e chi legge le regole lo legge.
-- La password sotto costrizione per i segmenti nascosti li distrugge **tutti** nell'organizzazione, anche quelli che chi la usa
+- La password di coercizione li distrugge **tutti** nell'organizzazione, anche quelli che chi la usa
   non può aprire.
 
 ## Policy di accesso
@@ -1029,8 +1047,8 @@ nascosti aperti, e solo da quando ha la password di sblocco di oggi. Nessuna ses
 un'esportazione dalla console dice di non essere completa. Le voci e il loro controllo non cambiano.
 
 Le copie inviate a un SIEM lasciano fuori quello che riguarda cose nascoste, tutte le voci sulle password nascoste e i numeri e
-le impronte della catena. Aggiungere,
-modificare o rimuovere una destinazione lascia una riga nel registro, di un indirizzo web con il solo host.
+le impronte della catena. Aggiungere, modificare o rimuovere una destinazione chiede la tua password (`password` nella richiesta)
+e lascia una riga nel registro, di un indirizzo web con il solo host.
 
 Il registro completo, con numeri, impronte e segmenti nascosti, si scrive sul server, una voce per riga in JSON. Accanto viene
 stampato il controllo della catena:

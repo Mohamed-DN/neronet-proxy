@@ -234,8 +234,6 @@ describe('A session is not its owner, and one person is not two', () => {
         assert.equal((await as(token, 'post', path, confirmed(body))).status, 200);
       }
       assert.equal((await as(token, 'post', '/api/nuke/user/cancel-scheduled')).status, 200);
-      const unlocked = await as(token, 'post', '/api/nuke/personal-dms/unlock', { passphrase: dms.passphrase });
-      assert.equal(unlocked.status, 200);
     });
 
     it('asks for it before an administrator goes, with the switch they had set, and not for anybody else', async () => {

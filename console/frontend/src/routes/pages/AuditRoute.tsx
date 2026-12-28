@@ -36,6 +36,7 @@ import {
   Table,
   type TableColumn
 } from '../../ui';
+import { isAboutPassword, OwnPasswordField } from '../../ui/OwnPasswordField';
 
 // The page's own buttons have long names in Italian: on a narrow phone they take two lines instead of being cut.
 const WRAPPING = 'h-auto min-h-10 max-w-full py-2 max-xl:h-auto max-xl:min-h-11';
@@ -93,6 +94,7 @@ export default function AuditRoute() {
   const [siemProto, setSiemProto] = useState('udp');
   const [siemEndpoint, setSiemEndpoint] = useState('');
   const [siemFormat, setSiemFormat] = useState('rfc5424');
+  const [siemPassword, setSiemPassword] = useState('');
   const [siemError, setSiemError] = useState<string | null>(null);
   const [checkpointError, setCheckpointError] = useState<string | null>(null);
   const [siemRemoveTarget, setSiemRemoveTarget] = useState<{ id: string; name: string } | null>(null);
@@ -234,11 +236,14 @@ export default function AuditRoute() {
         name: siemName.trim(),
         protocol: siemProto,
         endpoint: siemEndpoint.trim(),
-        format: siemFormat
+        format: siemFormat,
+        password: siemPassword
       });
       setSiemName('');
       setSiemEndpoint('');
+      setSiemPassword('');
     } catch (err) {
+      if (isAboutPassword(err)) return;
       const unreadable = err instanceof ApiError && err.code === 'unreadable_address';
       setSiemError(unreadable ? t('errors.siemAddress') : changeFailed(t('errors.siem'), err));
     }
@@ -738,6 +743,7 @@ export default function AuditRoute() {
                 />
               </FormField>
             </div>
+            <OwnPasswordField value={siemPassword} onChange={setSiemPassword} optional error={createSiem.error} />
             <Button
               variant="primary"
               onClick={handleAddSiem}
@@ -904,18 +910,25 @@ export default function AuditRoute() {
       )}
       <ConfirmDialog
         open={Boolean(siemRemoveTarget)}
-        onOpenChange={(open) => !open && setSiemRemoveTarget(null)}
+        onOpenChange={(open) => {
+          if (open) return;
+          setSiemRemoveTarget(null);
+          deleteSiem.reset();
+        }}
         title={t('siemModal.removeTitle')}
         description={t('siemModal.removeBody')}
         confirmLabel={t('siemModal.deleteAction')}
         tone="danger"
+        askPassword
+        passwordError={deleteSiem.error}
         busy={deleteSiem.isPending}
-        onConfirm={async () => {
+        onConfirm={async (password) => {
           if (!siemRemoveTarget) return;
           try {
-            await deleteSiem.mutateAsync(siemRemoveTarget.id);
+            await deleteSiem.mutateAsync({ id: siemRemoveTarget.id, password });
             setSiemRemoveTarget(null);
           } catch (err) {
+            if (isAboutPassword(err)) return;
             setSiemRemoveTarget(null);
             setSiemError(because(t('errors.siemRemove'), err));
           }

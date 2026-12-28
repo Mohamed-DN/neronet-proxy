@@ -1,7 +1,5 @@
 import { useState } from 'react';
-import { ALERTS_WHERE_PATH } from '../../paths';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 
 import { formatDateTime } from '../../../i18n/format';
 import { because, refusedSecret } from '../../../services/because';
@@ -22,13 +20,9 @@ import {
   FormField,
   Input,
   OwnPasswordField,
-  Select,
   StatusBadge
 } from '../../../ui';
-import { isAboutPassword } from '../services/Refusal';
-
-const DAY = 86_400;
-const DAYS = [7, 14, 30, 90, 180, 365];
+import { DAY, daysOf, EveryField, Refused, Unheard } from './switchParts';
 
 /** The switch that erases the whole server when nobody confirms in time that they are there (ADR 0081). */
 export function PlatformSwitch() {
@@ -61,14 +55,7 @@ export function PlatformSwitch() {
               <p className="font-medium">{t('switch.deadline', { deadline: at(data.next_deadline_at) })}</p>
               <p className="text-muted">{t('switch.setBy', { name: data.set_by, date: at(data.set_at) })}</p>
             </div>
-            {data.reminder_heard === false && (
-              <p className="border-l-2 border-warning pl-3">
-                {t('switch.unheard')}{' '}
-                <Link to={ALERTS_WHERE_PATH} className="underline underline-offset-4 focus-visible:outline-focus">
-                  {t('switch.unheardAction')}
-                </Link>
-              </p>
-            )}
+            {data.reminder_heard === false && <Unheard link>{t('switch.unheard')}</Unheard>}
             <CheckIn onDone={() => setDone(t('switch.confirmed'))} onTry={() => setDone('')} />
           </>
         )}
@@ -116,16 +103,6 @@ export function PlatformSwitch() {
         <Refused error={off.error} />
       </ConfirmDialog>
     </Card>
-  );
-}
-
-function Refused({ error }: { error: unknown }) {
-  const { t } = useTranslation('nuke');
-  if (!error || isAboutPassword(error)) return null;
-  return (
-    <p role="alert" className="text-body text-danger">
-      {because(t('switch.failed'), error)}
-    </p>
   );
 }
 
@@ -182,7 +159,7 @@ function SetSwitch({
   const set = useSetupOwnerDms();
   const [phrase, setPhrase] = useState('');
   const [again, setAgain] = useState('');
-  const [days, setDays] = useState(String(DAYS.find((count) => count * DAY === now.heartbeat_interval_seconds) ?? 30));
+  const [days, setDays] = useState(daysOf(now.heartbeat_interval_seconds));
   const [webhook, setWebhook] = useState('');
   const [password, setPassword] = useState('');
   // A slip of the finger here would lock the person out of every confirmation.
@@ -224,13 +201,7 @@ function SetSwitch({
         }}
       >
         <p className="text-body text-content">{t('dms.emergencyModal.after')}</p>
-        <FormField label={t('switch.every')}>
-          <Select
-            value={days}
-            onValueChange={setDays}
-            options={DAYS.map((count) => ({ value: String(count), label: t('switch.days', { count }) }))}
-          />
-        </FormField>
+        <EveryField value={days} onChange={setDays} />
         <FormField label={t('switch.passphrase')} note={t('switch.keep')} required>
           <Input type="password" autoComplete="off" value={phrase} onChange={(e) => setPhrase(e.target.value)} />
         </FormField>

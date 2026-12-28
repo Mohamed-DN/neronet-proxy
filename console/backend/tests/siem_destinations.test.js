@@ -23,6 +23,7 @@ describe('SIEM destinations', () => {
   let dbHelper;
   let app;
   let admin;
+  const password = config.ADMIN_PASSWORD;
   let dir;
   let key;
   let cert;
@@ -179,7 +180,7 @@ describe('SIEM destinations', () => {
 
   it('refuses them with 400 when a destination is added or changed', async () => {
     const as = { Authorization: `Bearer ${admin}` };
-    const body = { name: 'c', protocol: 'tls', endpoint: 'collector.example:6514' };
+    const body = { name: 'c', protocol: 'tls', endpoint: 'collector.example:6514', password };
     for (const bad of [{ protocol: 'smtp' }, { format: 'json' }, { format: 'syslog' }]) {
       const res = await request(app)
         .post('/api/audit/siem')
@@ -190,7 +191,10 @@ describe('SIEM destinations', () => {
     const made = await request(app).post('/api/audit/siem').set(as).send(body);
     assert.strictEqual(made.status, 201, JSON.stringify(made.body));
     for (const bad of [{ protocol: 'smtp' }, { format: 'json' }, { protocol: null }]) {
-      const res = await request(app).put(`/api/audit/siem/${made.body.destination.id}`).set(as).send(bad);
+      const res = await request(app)
+        .put(`/api/audit/siem/${made.body.destination.id}`)
+        .set(as)
+        .send({ ...bad, password });
       assert.strictEqual(res.status, 400, JSON.stringify(bad));
     }
   });
@@ -201,7 +205,7 @@ describe('SIEM destinations', () => {
       request(app)
         .post('/api/audit/siem')
         .set(as)
-        .send({ id: `s-${protocol}-${endpoint}`, name: 'a', protocol, endpoint });
+        .send({ id: `s-${protocol}-${endpoint}`, name: 'a', protocol, endpoint, password });
     for (const [protocol, endpoint] of [
       ['udp', 'fd00::5:514'],
       ['tcp', '[collector]:514'],
@@ -219,7 +223,11 @@ describe('SIEM destinations', () => {
     ]) {
       assert.strictEqual((await add(protocol, endpoint)).status, 201, endpoint);
     }
-    const change = (body) => request(app).put('/api/audit/siem/s-tcp-collector.example').set(as).send(body);
+    const change = (body) =>
+      request(app)
+        .put('/api/audit/siem/s-tcp-collector.example')
+        .set(as)
+        .send({ ...body, password });
     assert.strictEqual((await change({ protocol: 'webhook' })).status, 400);
     assert.strictEqual((await change({ name: 'b', enabled: false })).status, 200);
   });

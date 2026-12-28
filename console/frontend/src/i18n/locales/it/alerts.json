@@ -43,6 +43,7 @@
     "administrator": "Nuovo amministratore o nuova password",
     "password": "La tua password è stata modificata da altri",
     "own-device": "Nuovo dispositivo con accesso ai tuoi dispositivi",
+    "confirm": "Conferma richiesta",
     "connected": "Account connesso a NeroID",
     "keys-silent": "NeroID non risponde sui ruoli",
     "other": "Altro avviso",

@@ -95,6 +95,7 @@ const ALERTS = {
     connected: ['Sign-in with NeroID turned on', "If this wasn't you, disconnect NeroID from your account in NeroNet."],
     passkey: ['New passkey added to your account', "If this wasn't you, remove it in NeroNet."],
     commands: ['Telegram commands turned on', "If this wasn't you, turn them off in NeroNet."],
+    confirm: ['Account confirmation required', 'Open NeroNet to confirm.'],
     'keys-silent': [
       'NeroID unreachable',
       'Services stay accessible for a day after its last response, then they are blocked until NeroID responds.'
@@ -178,6 +179,7 @@ const ALERTS = {
     ],
     passkey: ['Nuova passkey aggiunta al tuo account', "Se non l'hai aggiunta tu, rimuovila in NeroNet."],
     commands: ['Comandi di Telegram attivati', 'Se non sei stato tu, disattivali in NeroNet.'],
+    confirm: ["Conferma dell'account richiesta", 'Apri NeroNet per confermare.'],
     'keys-silent': [
       'NeroID non raggiungibile',
       "I servizi restano accessibili per un giorno dall'ultima risposta, poi vengono bloccati finché NeroID non risponde."
@@ -217,6 +219,7 @@ const PAGES = {
   connected: '/me',
   passkey: '/account',
   commands: '/alerts/where',
+  confirm: '/account',
   'keys-silent': '/settings/connection'
 };
 

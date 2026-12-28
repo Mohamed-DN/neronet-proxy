@@ -88,5 +88,15 @@
       "title": "Funzionamento offline",
       "words": "quando il server è spento durata lista scollegamento offline secondi autonomia senza"
     }
+  },
+  "own": {
+    "emergency": {
+      "title": "Password di emergenza",
+      "words": "multipassword password multiple duress coercizione panico panic nuke autodistruzione sblocco segmento nascosto compartimento segreto ghost vault modalità discreta"
+    },
+    "deadman": {
+      "title": "Dead man switch",
+      "words": "dead man switch timer conto alla rovescia autodistruzione"
+    }
   }
 }

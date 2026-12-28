@@ -23,6 +23,7 @@ const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { PROTOCOLS, FORMATS, canReach } = require('../services/SiemExporter');
 const { NONE, sightOf, hiddenNode } = require('../services/HiddenGroups');
 const { logAuditEvent } = require('../utils/audit');
+const { requireOwnPassword } = require('../middleware/ownPassword');
 
 // The compartment a node counts as being in, the same expression AclEngine compiles
 // with: a node enrolled without one is in its organisation's default compartment.
@@ -852,7 +853,15 @@ function noteDestination(req, eventType, { id, name, protocol, endpoint, enabled
   });
 }
 
-router.post('/siem', requireSuperAdmin, async (req, res, next) => {
+// Where the log goes from now on is not changed with a session alone.
+const confirmDestination = requireOwnPassword({
+  field: 'password',
+  eventType: 'SIEM_DESTINATION_REJECTED',
+  what: 'Log destination not changed',
+  freshSignIn: true
+});
+
+router.post('/siem', requireSuperAdmin, confirmDestination, async (req, res, next) => {
   try {
     const { id, name, protocol, endpoint, format = 'rfc5424' } = req.body || {};
     if (!name || !protocol || !endpoint) {
@@ -876,7 +885,7 @@ router.post('/siem', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
-router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
+router.put('/siem/:id', requireSuperAdmin, confirmDestination, async (req, res, next) => {
   try {
     const { name, protocol, endpoint, format, enabled } = req.body || {};
     const problem = siemProblem({ protocol, format });
@@ -911,7 +920,7 @@ router.put('/siem/:id', requireSuperAdmin, async (req, res, next) => {
   }
 });
 
-router.delete('/siem/:id', requireSuperAdmin, async (req, res, next) => {
+router.delete('/siem/:id', requireSuperAdmin, confirmDestination, async (req, res, next) => {
   try {
     const pool = getPgPool();
     const qRes = await pool.query('DELETE FROM audit_siem_destinations WHERE id = $1 RETURNING *', [req.params.id]);

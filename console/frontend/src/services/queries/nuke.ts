@@ -272,3 +272,37 @@ export function useTriggerOwnerWipe() {
     }
   });
 }
+
+/** The dead man's switch of whoever is signed in. */
+export interface OwnSwitch {
+  configured?: boolean;
+  heartbeat_interval_seconds?: number;
+  next_deadline_at?: string;
+  ran_out_without_effect?: boolean;
+  /** Whether a warning before the deadline has a way to reach this person. */
+  reminder_heard?: boolean;
+}
+
+export function useOwnDms(enabled: boolean): UseQueryResult<OwnSwitch, Error> {
+  return useQuery({
+    queryKey: queryKeys.nukeOwnDms,
+    queryFn: ({ signal }) => apiRequest<OwnSwitch>('/nuke/personal-dms/status', { signal }),
+    enabled
+  });
+}
+
+function useOwnDmsChange<TVariables>(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TVariables) =>
+      apiRequest<{ warning?: { code: string } }>(`/nuke/personal-dms/${path}`, { method: 'POST', body }),
+    gcTime: 0,
+    // Also after a lost answer: the server may have done it.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.nukeOwnDms })
+  });
+}
+
+export const useSetOwnDms = () =>
+  useOwnDmsChange<{ current_password: string; heartbeat_interval_seconds: number }>('setup');
+export const useTurnOffOwnDms = () => useOwnDmsChange<{ current_password: string }>('off');
+export const useCheckInOwnDms = () => useOwnDmsChange<void>('heartbeat');

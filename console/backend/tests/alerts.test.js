@@ -892,10 +892,12 @@ describe('alerts', () => {
       assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
       await left(2);
       assert.deepStrictEqual(await told(), []);
-      // A switch of a person says nothing: it is silent on purpose.
-      await pool.query("UPDATE dead_man_switch SET switch_tier = 'personal_user' WHERE id = 'dms-soon'");
+      // A switch of a person says nothing of erasing: its person is only asked to confirm (personal_switch.test.js).
+      await pool.query(
+        "UPDATE dead_man_switch SET switch_tier = 'personal_user', user_id = 'usr-alr-owner' WHERE id = 'dms-soon'"
+      );
       await pool.query('DELETE FROM alerts_told');
-      assert.deepStrictEqual(await told(), []);
+      assert.deepStrictEqual(await told(), ['owner: confirm 1']);
       // Who set it or turned it off hears it too: it may have been somebody else with their password.
       await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-soon'");
       const own = { ipAddress: '127.0.0.1' };

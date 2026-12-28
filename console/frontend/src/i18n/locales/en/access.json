@@ -53,5 +53,38 @@
     "is_an_owner": "For an owner, or somebody who was one until yesterday, this is done on the server, with the command reset-authenticator from the guide.",
     "no_authenticator": "This user has no authenticator app.",
     "belongs_elsewhere": "This user is also in another organization: only a platform administrator can do this."
+  },
+  "emergency": {
+    "title": "Emergency passwords",
+    "set": "Set",
+    "remove": "Remove",
+    "pwd_root": {
+      "name": "Unlock password",
+      "hint": "Shows the hidden segments. Change it with the hidden segments open, or you will not see them again."
+    },
+    "pwd_stealth": {
+      "name": "Duress password",
+      "hint": "Signs you in as usual and deletes every hidden segment with its devices."
+    },
+    "pwd_nuclear": {
+      "name": "Nuke password",
+      "hint": "Deletes your account and your devices; the sign-in page answers as to a wrong password."
+    },
+    "final": "Backups and copies on other computers are not deleted. The first use cannot be tested.",
+    "saved": "Saved.",
+    "removeTitle": "Remove \"{{name}}\"?",
+    "removeRoot": "You will not see the hidden segments again, even with a new password.",
+    "removeBody": "The password stops working.",
+    "different": "Choose one that differs from your current password."
+  },
+  "dms": {
+    "hint": "Each sign-in counts as a check-in.",
+    "deadline": "Next deadline: {{date}}.",
+    "checkIn": "Check in",
+    "loses": "If you don't sign in before the deadline, your account and devices are deleted. Anyone with your console open can see it's on and postpone it. Signing in with the duress password doesn't postpone it, even if the page shows a new date: use your usual password.",
+    "unheard": "You get no alerts, so nothing warns you before the deadline.",
+    "last_administrator": "While you are the only platform administrator, your account is not deleted.",
+    "last_owner": "While you are the only owner of an organization, your account is not deleted.",
+    "refused": "For now your account would not be deleted."
   }
 }

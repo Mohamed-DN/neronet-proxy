@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
 import { because, refusedSecret, changeFailed } from '../../services/because';
@@ -38,6 +38,7 @@ import {
   Tabs
 } from '../../ui';
 import { PageFrame } from '../PageFrame';
+import { ROUTES } from '../paths';
 import { PlatformSwitch } from './nuke/PlatformSwitch';
 import { WithHint } from '../../ui/Hint';
 
@@ -671,6 +672,13 @@ export default function NukeRoute() {
               content: (
                 <div className="flex flex-col gap-6">
                   <PlatformSwitch />
+
+                  <Link
+                    to={ROUTES.account}
+                    className="self-start text-body text-ink underline focus-visible:outline-focus"
+                  >
+                    {t('ownSwitch')}
+                  </Link>
 
                   {/* Emergency Manual Global Purge */}
                   <Card className="border-danger/60 bg-danger-subtle/10">

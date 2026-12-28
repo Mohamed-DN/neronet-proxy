@@ -55,9 +55,25 @@
     "moved_other": "{{count}} devices moved.",
     "connected": "Segments connected.",
     "disconnected": "Connection removed.",
-    "deleted": "Segment deleted."
+    "deleted": "Segment deleted.",
+    "saved": "Saved."
   },
   "failed": "Nothing was changed",
   "empty": "No devices registered yet. Register the first device to create a segment.",
-  "addFirst": "Add device"
+  "addFirst": "Add device",
+  "hidden": {
+    "hide": "Make hidden",
+    "show": "Make visible",
+    "hideTitle": "Make {{name}} hidden?",
+    "hideBody": "The segment and its devices show only with your unlock password.",
+    "showTitle": "Make {{name}} visible?",
+    "showBody": "Every administrator will see the segment and its devices. Past log entries stay hidden.",
+    "share": "Share",
+    "shareTitle": "Share {{name}}",
+    "person": "User",
+    "shared": "If the user has an unlock password, they now see the segment.",
+    "unshare": "Stop sharing",
+    "unshareTitle": "Stop sharing {{name}}?",
+    "unshareBody": "The segment stays visible only with your unlock password."
+  }
 }

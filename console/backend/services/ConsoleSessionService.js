@@ -145,7 +145,11 @@ async function issueSession({ user: verifiedUser, ipAddress }) {
 // MFA consumption and session creation must commit on the same connection.
 // The caller owns the transaction; this function never commits or acquires a pool client.
 // providerSignInId: the sign-in at an identity provider this session begins with (ProviderSessions).
-async function issueSessionWithClient(client, { user: verifiedUser, ipAddress, providerSignInId = null }) {
+// checksIn: whether being in it counts for the person's dead man's switch (PersonalSwitch).
+async function issueSessionWithClient(
+  client,
+  { user: verifiedUser, ipAddress, providerSignInId = null, checksIn = true }
+) {
   const user = await currentUser(client, verifiedUser.id);
   const organization = user.organization_id || 'org-default';
   const root =
@@ -165,7 +169,7 @@ async function issueSessionWithClient(client, { user: verifiedUser, ipAddress, p
   }
   await client.query(
     `INSERT INTO console_sessions(id,user_id,issued_organization_id,expires_at,root_grant_id,root_grant_expires_at,root_organization_id,
-       provider_sign_in_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+       provider_sign_in_id,checks_in) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [
       family.id,
       user.id,
@@ -174,7 +178,8 @@ async function issueSessionWithClient(client, { user: verifiedUser, ipAddress, p
       family.root_grant_id,
       root ? family.expires_at : null,
       root ? organization : null,
-      providerSignInId
+      providerSignInId,
+      checksIn
     ]
   );
   return persistPair(client, user, family, ipAddress, root);

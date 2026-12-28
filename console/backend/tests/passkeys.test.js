@@ -204,6 +204,23 @@ describe('Signing in with a passkey (ADR 0099)', () => {
     assert.equal((await q('SELECT 1 FROM passkeys WHERE user_id = $1', [id])).rowCount, 0);
   });
 
+  it('counts as a check-in of the dead man switch of its person', async () => {
+    const id = await person();
+    const { device } = await add(await signedIn(id));
+    await q(
+      `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at,
+                                    counted_deadline_at)
+       VALUES ('dms-' || $1, $1, 'personal_user', '', 864000, NOW() + INTERVAL '2 days', NOW() + INTERVAL '1 day')`,
+      [id]
+    );
+    assert.equal((await enter(device, { counts: 1 })).res.status, 200);
+    const { rows } = await q(
+      `SELECT next_deadline_at > NOW() + INTERVAL '9 days' AS again, counted_deadline_at FROM dead_man_switch WHERE user_id = $1`,
+      [id]
+    );
+    assert.deepEqual(rows, [{ again: true, counted_deadline_at: null }]);
+  });
+
   it('answers one question once, for whoever asked it, and only the kind it is', async () => {
     const [a, b] = [await person(), await person()];
     const [tokenA, tokenB] = [await signedIn(a), await signedIn(b)];

@@ -55,9 +55,25 @@
     "moved_other": "{{count}} dispositivi spostati.",
     "connected": "Segmenti connessi.",
     "disconnected": "Connessione rimossa.",
-    "deleted": "Segmento eliminato."
+    "deleted": "Segmento eliminato.",
+    "saved": "Salvato."
   },
   "failed": "Non è cambiato nulla",
   "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare il primo segmento.",
-  "addFirst": "Aggiungi dispositivo"
+  "addFirst": "Aggiungi dispositivo",
+  "hidden": {
+    "hide": "Rendi nascosto",
+    "show": "Rendi visibile",
+    "hideTitle": "Rendere nascosto {{name}}?",
+    "hideBody": "Il segmento e i suoi dispositivi si vedono solo con la tua password di sblocco.",
+    "showTitle": "Rendere visibile {{name}}?",
+    "showBody": "Tutti gli amministratori vedranno il segmento e i suoi dispositivi. Le voci passate del registro restano nascoste.",
+    "share": "Condividi",
+    "shareTitle": "Condividi {{name}}",
+    "person": "Utente",
+    "shared": "Se l'utente ha una password di sblocco, ora vede il segmento.",
+    "unshare": "Revoca condivisione",
+    "unshareTitle": "Revocare la condivisione di {{name}}?",
+    "unshareBody": "Il segmento resta visibile solo con la tua password di sblocco."
+  }
 }

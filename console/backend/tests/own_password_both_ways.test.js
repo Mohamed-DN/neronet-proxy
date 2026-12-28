@@ -140,7 +140,8 @@ describe('A route that asks again for the own password answers both ordinary ses
   }
 
   const phrase = { confirmation_text: 'DELETE MY ACCOUNT', disclaimer_accepted: true };
-  const timer = { passphrase: 'a-long-passphrase', heartbeat_interval_seconds: 3600 };
+  const timer = { heartbeat_interval_seconds: 3600 };
+  const destination = { name: 'c', protocol: 'udp', endpoint: '127.0.0.1:9' };
   const platform = { passphrase: 'a-long-passphrase', heartbeat_interval_seconds: 30 * 86_400 };
   const armed = ({ id }) =>
     query(
@@ -209,6 +210,10 @@ describe('A route that asks again for the own password answers both ordinary ses
     ['post', `${shared}/people/no-such/disconnect`, {}],
     ['post', '/api/nuke/user/schedule', { scheduled_deletion_at: FAR }, { status: 200 }],
     ['post', '/api/nuke/personal-dms/setup', timer, { status: 200 }],
+    ['post', '/api/nuke/personal-dms/off', {}, { status: 200 }],
+    ['post', '/api/audit/siem', destination, { field: 'password', status: 201 }],
+    ['put', '/api/audit/siem/no-such', {}, { field: 'password' }],
+    ['delete', '/api/audit/siem/no-such', {}, { field: 'password' }],
     ['post', '/api/nuke/user/self-destruct', phrase, { status: 200, prepare: alone }],
     ['post', '/api/nuke/owner-dms/setup', platform, { field: 'password', status: 200 }],
     ['post', '/api/nuke/owner-dms/off', {}, { field: 'password', status: 200, prepare: armed }],

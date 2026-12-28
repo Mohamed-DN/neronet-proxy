@@ -12,6 +12,7 @@ const { getPgPool } = require('../db/index');
 const Sessions = require('./ConsoleSessionService');
 const Mfa = require('./MfaSessionService');
 const Browser = require('./BrowserContextService');
+const { checkInPersonal } = require('./PersonalSwitch');
 const ProviderSessions = require('./ProviderSessions');
 const { SessionAuthorityError } = require('./SessionAuthority');
 const logger = require('../utils/logger');
@@ -338,6 +339,8 @@ async function signIn({ sealed, response, origin, ipAddress, browser = null }) {
       jwt.decode(session.token).sid,
       key.id
     ]);
+    // The person is there, as with their own password (ADR 0101).
+    await checkInPersonal(client, user.id, true);
     if (admitted) session.browser = await Browser.recordIssuance(client, admitted, session, { select: false });
     return { session, passkey: { id: key.id, name: key.name } };
   });

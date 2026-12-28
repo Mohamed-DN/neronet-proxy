@@ -53,5 +53,38 @@
     "is_an_owner": "Per un proprietario, o per chi lo era fino a ieri, si fa sul server, con il comando reset-authenticator della guida.",
     "no_authenticator": "Questo utente non ha un'app di autenticazione.",
     "belongs_elsewhere": "Questo utente fa parte anche di un'altra organizzazione: può farlo solo un amministratore della piattaforma."
+  },
+  "emergency": {
+    "title": "Password di emergenza",
+    "set": "Imposta",
+    "remove": "Rimuovi",
+    "pwd_root": {
+      "name": "Password di sblocco",
+      "hint": "Apre i segmenti nascosti. Cambiala con i segmenti nascosti aperti, altrimenti non li vedrai più."
+    },
+    "pwd_stealth": {
+      "name": "Password di coercizione",
+      "hint": "Accede normalmente ed elimina tutti i segmenti nascosti con i loro dispositivi."
+    },
+    "pwd_nuclear": {
+      "name": "Password Nuke",
+      "hint": "Elimina il tuo account e i tuoi dispositivi; la schermata di accesso risponde come a una password errata."
+    },
+    "final": "Non elimina i backup né le copie su altri computer. Il primo uso non si può provare.",
+    "saved": "Salvato.",
+    "removeTitle": "Rimuovere «{{name}}»?",
+    "removeRoot": "Non vedrai più i segmenti nascosti, anche con una nuova password.",
+    "removeBody": "La password smette di funzionare.",
+    "different": "Scegline una diversa dalla tua password attuale."
+  },
+  "dms": {
+    "hint": "Ogni accesso vale come conferma.",
+    "deadline": "Prossima scadenza: {{date}}.",
+    "checkIn": "Conferma presenza",
+    "loses": "Se non accedi entro il termine, il tuo account e i tuoi dispositivi vengono eliminati. Chi ha la tua console aperta vede che è attivo e può rinviarlo. L'accesso con la password di coercizione non lo rinvia, anche se la pagina mostra una nuova data: usa la tua password abituale.",
+    "unheard": "Non ricevi avvisi, quindi nessuno ti avverte prima della scadenza.",
+    "last_administrator": "Finché sei l'unico amministratore della piattaforma, l'account non viene eliminato.",
+    "last_owner": "Finché sei l'unico proprietario di un'organizzazione, l'account non viene eliminato.",
+    "refused": "Per ora l'account non verrebbe eliminato."
   }
 }

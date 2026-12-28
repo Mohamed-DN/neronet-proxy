@@ -33,12 +33,19 @@ function Where() {
 function renderMenu({
   role = OWNER,
   theme = 'light' as ThemeName,
-  devices = DEVICES
-}: { role?: unknown; theme?: ThemeName; devices?: MeshNode[] } = {}) {
+  devices = DEVICES,
+  modules
+}: { role?: unknown; theme?: ThemeName; devices?: MeshNode[]; modules?: boolean } = {}) {
   auth.user = role;
   const queryClient = createQueryClient();
   queryClient.setQueryData(queryKeys.nodes, devices);
   queryClient.setQueryData(queryKeys.features, { cloud_pc: false });
+  if (modules !== undefined) {
+    queryClient.setQueryData(
+      [...queryKeys.organization('org-1'), 'modules'],
+      ['nuke', 'deniability'].map((module_id) => ({ module_id, enabled: modules }))
+    );
+  }
   const onAddDevice = vi.fn();
   const view = renderUI(
     <QueryClientProvider client={queryClient}>
@@ -74,6 +81,42 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('combobox')).toHaveFocus();
+  });
+
+  it('finds the two cards of one’s own account by the words people use, where the organisation has them', async () => {
+    const user = userEvent.setup();
+    const role = { ...OWNER, organization_id: 'org-1' };
+    renderMenu({ role, modules: true });
+    await user.keyboard(CTRL_K);
+    const box = within(await screen.findByRole('dialog')).getByRole('combobox');
+    for (const words of ['multipassword', 'duress', 'panic', 'ghost vault', 'discreet mode', 'hidden segment']) {
+      await user.clear(box);
+      await user.type(box, words);
+      expect(screen.getByRole('option', { name: 'Emergency passwords' })).toBeInTheDocument();
+    }
+    for (const words of ['dead man switch', 'timer', 'countdown']) {
+      await user.clear(box);
+      await user.type(box, words);
+      expect(screen.getByRole('option', { name: "Dead man's switch" })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('option', { name: "Dead man's switch" }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/account');
+  });
+
+  it('leads a member to the page they have, and offers neither where they are off', async () => {
+    const user = userEvent.setup();
+    const role = { ...OWNER, org_role: 'member', organization_id: 'org-1' };
+    const off = renderMenu({ role, modules: false });
+    await user.keyboard(CTRL_K);
+    await user.type(within(await screen.findByRole('dialog')).getByRole('combobox'), 'nuke');
+    expect(screen.queryByRole('option', { name: /Emergency|Dead man/ })).toBeNull();
+    off.unmount();
+
+    renderMenu({ role, modules: true });
+    await user.keyboard(CTRL_K);
+    await user.type(within(await screen.findByRole('dialog')).getByRole('combobox'), 'nuke');
+    await user.click(screen.getByRole('option', { name: 'Emergency passwords' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/me');
   });
 
   it('finds the glossary by the words of somebody who needs help', async () => {

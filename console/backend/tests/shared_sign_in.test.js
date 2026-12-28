@@ -246,6 +246,23 @@ describe('the shared sign-in', () => {
       assert.equal((await query("SELECT oidc_sub FROM users WHERE id = 'gina'")).rows[0].oidc_sub, null);
     });
 
+    it('counts as a check-in of the switch of whoever signs in with it', async () => {
+      const sub = person([ADMIN]);
+      await signIn(sub);
+      await query(
+        `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
+                                      last_heartbeat_at, next_deadline_at)
+         SELECT 'dms-sso', id, 'personal_user', '', 864000, NOW() - INTERVAL '5 days', NOW() + INTERVAL '5 days'
+           FROM users WHERE oidc_sub = $1`,
+        [sub]
+      );
+      await signIn(sub);
+      const { rows } = await query(
+        "SELECT next_deadline_at > NOW() + INTERVAL '9 days' AS again FROM dead_man_switch WHERE id = 'dms-sso'"
+      );
+      assert.equal(rows[0].again, true);
+    });
+
     it('stays tied to the provider through the second step', async () => {
       const TotpService = require('../services/TotpService');
       const { CryptoShreddingService } = require('../services/CryptoShreddingService');

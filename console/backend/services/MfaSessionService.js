@@ -8,6 +8,11 @@ const { CryptoShreddingService } = require('./CryptoShreddingService');
 const TotpService = require('./TotpService');
 const MfaPolicy = require('./MfaPolicy');
 const Browser = require('./BrowserContextService');
+const { checkInPersonal } = require('./PersonalSwitch');
+
+// A sign-in with one of these, or at an identity provider, is the person being there and counts as a check-in of their
+// dead man's switch (ADR 0101). The passwords that erase never do.
+const CHECK_IN_PASSWORDS = ['password_hash', 'password_hash_root'];
 
 const organization = (user) => user.organization_id || 'org-default';
 const digest = (token) => crypto.createHash('sha256').update(token).digest('hex');
@@ -107,6 +112,7 @@ async function signIn({
 }) {
   const secret =
     verifiedUser.totp_enabled && providedOtp ? await openSecret(verifiedUser, verifiedUser.totp_secret) : null;
+  const checksIn = Boolean(providerSignInId) || CHECK_IN_PASSWORDS.includes(passwordColumn);
   return Sessions.transaction(async (client) => {
     const user = await lockedUser(client, verifiedUser.id);
     requireSnapshot(user, verifiedUser);
@@ -135,7 +141,7 @@ async function signIn({
         });
         await client.query(
           `INSERT INTO console_mfa_challenges(id,user_id,token_hash,issued_organization_id,
-          issued_auth_epoch,access_tier,expires_at,provider_sign_in_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+          issued_auth_epoch,access_tier,expires_at,provider_sign_in_id,checks_in) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [
             id,
             user.id,
@@ -144,7 +150,8 @@ async function signIn({
             user.console_auth_epoch,
             accessTier === 'root' ? 'root' : 'standard',
             new Date(jwt.decode(token).exp * 1000),
-            providerSignInId
+            providerSignInId,
+            checksIn
           ]
         );
         return { mfa_required: true, mfa_setup_required: !user.totp_enabled, mfa_token: token };
@@ -153,8 +160,11 @@ async function signIn({
     const session = await Sessions.issueSessionWithClient(client, {
       user: { ...user, compartment_access: accessTier },
       ipAddress,
-      providerSignInId
+      providerSignInId,
+      checksIn
     });
+    // In the same transaction: no session opens without it.
+    await checkInPersonal(client, user.id, checksIn);
     if (admitted) session.browser = await Browser.recordIssuance(client, admitted, session, { select: false });
     return session;
   });
@@ -340,8 +350,10 @@ async function complete(caller, { code, recovery_code, ipAddress }, browser = nu
       session = await Sessions.issueSessionWithClient(client, {
         user: { ...sessionUser, compartment_access: proof.access_tier },
         ipAddress,
-        providerSignInId: proof.provider_sign_in_id
+        providerSignInId: proof.provider_sign_in_id,
+        checksIn: proof.checks_in
       });
+      await checkInPersonal(client, user.id, proof.checks_in);
     } else {
       session = await Sessions.changeRootGrantWithClient(client, {
         userId: user.id,

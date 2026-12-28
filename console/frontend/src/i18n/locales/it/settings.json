@@ -14,7 +14,7 @@
   "profileStandardDesc": "Queste funzioni non si possono modificare da questa pagina.",
   "sectionModules": "Funzioni",
   "moduleNames": {
-    "deniability": "Modalità riservata",
+    "deniability": "Password di emergenza",
     "nuke": "Nero Nuke",
     "onion": "Percorsi multi-hop (non ancora attivi)"
   },

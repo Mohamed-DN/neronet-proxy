@@ -366,6 +366,23 @@ What it erases, as does **Erase all data**: every organisation with its people, 
 Backups, the settings file, the logs of the server and what is stored on devices and file servers stay. The server is then
 as new, and at its next start **the first password in its settings file is valid again**: put a new one there first.
 
+### A person's own dead man's switch
+
+It deletes your account and your devices when you do not check in in time. It is off until you turn it on under **My account**,
+**Dead man's switch**, with your own password and a time from 7 days to a year; you turn it off there too. Both leave a line in
+the log ([ADR 0101](../adr/0101-emergency-passwords-and-a-person-s-own-switch-on-a-page.md)).
+
+- **Signing in counts as a check-in**, with your password, your unlock password or a passkey, or through the shared sign-in. So does **Check
+  in** on the card. A console left open and an API key do not.
+- **The duress password does not count**, although the page then shows a new date to whoever stands beside you. The time goes on
+  until you sign in with your usual password.
+- **Whoever has your console open sees that it runs and can check in for you.**
+- **A reminder** comes to your [alerts](#alerts-on-your-phone-or-computer) with a quarter of the time left, at most 7 days and at
+  least 1 day before: "Account confirmation required". Only owners and administrators can turn alerts on. The card
+  says so when no reminder reaches you: sign in in time.
+- It does not delete the last platform administrator, nor the owner of an organisation that other people use. The time in which
+  the server was off is given back.
+
 ### Erasing an organisation takes two people
 
 One owner or administrator asks for it and another approves, each with their own password. Both must have had their
@@ -378,7 +395,8 @@ administrator, or gets a password from another person, the other owners and admi
 [alerts](#alerts-on-your-phone-or-computer) are told: that is the day in which to look into it.
 
 The own password is asked in the same way before an owner deletes their whole organisation, which a legal hold prevents,
-and before anybody deletes their account, now or with a timer or a presence check. Stopping a timer never needs it.
+and before anybody deletes their account, now or with a timer or a presence check. Calling off a deletion set for a date never
+needs it; turning off your own presence check does.
 
 A server that was switched off longer than that erases itself a minute after it starts: see
 [Backup and restore](backup-restore.md) before you start it.
@@ -390,24 +408,24 @@ want it.
 
 ## Hidden segments
 
-A hidden segment and what is in it are shown only to who opened it with their unlock password: on **Network map**, **Show
-hidden segments**, then **Hide hidden segments** when done. It belongs to the unlock passwords it was opened for, not to the
+A hidden segment and what is in it are shown only to who opened it with their unlock password: on **Network map** or
+**Network segments**, **Show hidden segments**, then **Hide hidden segments** when done. It belongs to the unlock passwords it was opened for, not to the
 organisation ([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md)). Somebody else who runs the network, with
 a password of their own, does not see it. It is hidden in the console, not in the network and not from whoever runs the server.
 
-**Set or change your unlock password** with `POST /api/auth/setup-passwords`
-`{"current_password":"...","pwd_root":"..."}`; `"remove":["pwd_root"]` takes it away. **Change it with the hidden groups open,
-or you will not see them again**: send the request with the token that `POST /api/compartments/unlock` `{"password":"..."}`
-answers with, then open them again with the new password. A password changed from an ordinary session opens nothing. Where the
-module for these passwords is off, as with the `regulated` profile, this request is not there.
+**Set, change or remove your unlock password** under **My account**, **Emergency passwords**. **Change it with the hidden segments
+open, or you will not see them again.** The console then goes back to the ordinary view: open them with the new password. The
+other two passwords there destroy. The duress password, for owners and administrators, signs in as usual and deletes every hidden
+segment with its devices. The Nuke password deletes your account and your devices, and the sign-in page answers as to a wrong one.
+Neither deletes backups or copies on other computers, and their first use cannot be tested. The page never says which of them are
+set. Where the module for these passwords is off, as with the `regulated` profile, the card is not there.
 
-**Make a segment hidden** from an opened session, with `is_hidden` on `POST /api/compartments` or
-`PUT /api/compartments/{id}`. It is then open to you.
+**Make a segment hidden** on **Network segments** while the hidden ones are open. It is then open to you.
 
-**Give one to another person.** They are a member of the organisation and have set an unlock password. With the segment open,
-as an owner or administrator, send `POST /api/compartments/{id}/openers` `{"user_id":"..."}`. The answer is the same whether it
-worked or not; the person sees the segment the next time they open the hidden ones. A new unlock password of theirs, set from
-an ordinary session, loses it. `DELETE /api/compartments/{id}/openers` closes it for every password but yours.
+**Share one with another person.** They are a member of the organisation and have set an unlock password. With the segment open,
+as an owner or administrator, choose **Share** on it. The answer is the same whether it worked or not; the person sees the segment
+the next time they open the hidden ones. A new unlock password of theirs, set from an ordinary session, loses it. **Stop sharing**
+closes it for every password but yours.
 
 **When nobody can open one any more**, whoever runs the server gives it back:
 
@@ -999,8 +1017,8 @@ only since they have the unlock password of today. No session is given the numbe
 console says that it is not complete. The entries themselves and their check do not change.
 
 The copies sent to a SIEM leave out what is about hidden things, every entry about hidden passwords, and the numbers and
-fingerprints of the chain. Adding, changing or
-removing a destination leaves a line in the log, of a web address with the host only.
+fingerprints of the chain. Adding, changing or removing a destination asks for your own password (`password` in the request) and
+leaves a line in the log, of a web address with the host only.
 
 The complete log, with numbers, fingerprints and the hidden segments, is written on the server, one entry a line as JSON. The
 check of the chain is printed beside it:

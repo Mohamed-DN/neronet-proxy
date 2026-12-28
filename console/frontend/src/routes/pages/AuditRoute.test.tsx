@@ -460,7 +460,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
   });
 
   it('5. Manages SIEM forwarding targets (add and delete) with zero axe violations', async () => {
-    vi.stubGlobal('fetch', setupFetchMock());
+    const fetchMock = setupFetchMock();
+    vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     const { container } = renderAudit();
 
@@ -481,6 +482,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     const endpointInput = screen.getByLabelText(/Destination address/i);
     await user.type(nameInput, 'Elastic SOC');
     await user.type(endpointInput, '10.20.0.100:5044');
+    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input' }), 'my-own-word');
 
     await user.click(screen.getByTestId('add-siem-submit'));
 
@@ -491,11 +493,42 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     // Delete existing target
     const deleteBtn = screen.getByRole('button', { name: /remove destination corporate splunk collector/i });
     await user.click(deleteBtn);
-    await user.click(await screen.findByRole('button', { name: 'Remove destination' }));
+    await user.type(
+      within(await screen.findByRole('dialog', { name: /remove this/i })).getByLabelText(/your own password/i, {
+        selector: 'input'
+      }),
+      'my-own-word'
+    );
+    await user.click(screen.getByRole('button', { name: 'Remove destination' }));
 
     await waitFor(() => {
       expect(screen.queryByText('Corporate Splunk Collector')).not.toBeInTheDocument();
     });
+    const sent = fetchMock.mock.calls
+      .filter(([url, init]) => String(url).includes('/api/audit/siem') && init?.method && init.method !== 'GET')
+      .map(([, init]) => [init?.method, JSON.parse(String(init?.body)).password]);
+    expect(sent).toEqual([
+      ['POST', 'my-own-word'],
+      ['DELETE', 'my-own-word']
+    ]);
+  });
+
+  it('5b. Keeps the dialog open and says so when the password is wrong', async () => {
+    const answer = setupFetchMock();
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).includes('/api/audit/siem/') && init?.method === 'DELETE'
+        ? Promise.resolve(jsonResponse({ error: 'no', code: 'own_password_wrong' }, 400))
+        : (answer as typeof fetch)(url, init)
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByTestId('siem-button'));
+    await user.click(await screen.findByRole('button', { name: /remove destination corporate splunk collector/i }));
+    const dialog = await screen.findByRole('dialog', { name: /remove this/i });
+    await user.type(within(dialog).getByLabelText(/your own password/i, { selector: 'input' }), 'not-mine');
+    await user.click(screen.getByRole('button', { name: 'Remove destination' }));
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /remove this/i })).toBeInTheDocument();
   });
 
   it('5c. Says how to write an address the server cannot read', async () => {

@@ -106,7 +106,7 @@ export function useCreateSiemDestination() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (dest: Partial<SiemDestination>) => {
+    mutationFn: async (dest: Partial<SiemDestination> & { password: string }) => {
       return apiRequest<{ destination: SiemDestination }>('/audit/siem', {
         method: 'POST',
         body: dest
@@ -125,9 +125,10 @@ export function useDeleteSiemDestination() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, password }: { id: string; password: string }) => {
       return apiRequest<{ success: boolean; deleted: string }>(`/audit/siem/${encodeURIComponent(id)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        body: { password }
       });
     },
     onSuccess: () => {

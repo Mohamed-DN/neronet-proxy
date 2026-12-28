@@ -219,6 +219,21 @@ export function useOrganizationModules(orgId: string | null | undefined): UseQue
   });
 }
 
+/** Whether this organisation has a feature module, so that a page does not learn it from a refused request. */
+export function useModuleOn(organizationId: unknown, moduleId: 'nuke' | 'deniability'): boolean {
+  const modules = useOrganizationModules(organizationId as string | undefined);
+  return Boolean(modules.data?.some((m) => m.module_id === moduleId && m.enabled));
+}
+
+/** Sets or removes emergency passwords. Nothing that was typed stays in the cache. */
+export function useSetHiddenPasswords() {
+  return useMutation({
+    mutationFn: (body: { current_password: string; [field: string]: string | string[] }) =>
+      apiRequest('/auth/setup-passwords', { method: 'POST', body }),
+    gcTime: 0
+  });
+}
+
 /**
  * Change the settings the control plane applies to the organization's nodes.
  */

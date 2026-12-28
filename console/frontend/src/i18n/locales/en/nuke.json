@@ -216,5 +216,6 @@
     "unheardAction": "Turn on alerts",
     "failed": "Couldn't complete the action. Try again.",
     "unheardTick": "I understand that nobody is warned before the deadline"
-  }
+  },
+  "ownSwitch": "Your Dead man's switch"
 }

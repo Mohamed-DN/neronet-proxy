@@ -5,6 +5,8 @@ import { changeFailed } from '../../services/because';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
 import { Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
 
+import HiddenSegmentsToggle, { useHiddenOpen } from '../../components/HiddenSegmentsToggle';
+import HiddenActions from './subnets/HiddenActions';
 import { PageFrame } from '../PageFrame';
 import { PageHeader } from '../../ui/PageHeader';
 import { Badge } from '../../ui/Badge';
@@ -149,6 +151,8 @@ export function SubnetsRoute() {
   // Dialog state: which one is open, and for which sub-network.
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newHidden, setNewHidden] = useState(false);
+  const hiddenOpen = useHiddenOpen();
   const [nameError, setNameError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [addTarget, setAddTarget] = useState<Compartment | null>(null);
@@ -207,6 +211,7 @@ export function SubnetsRoute() {
   const openCreate = () => {
     setNewName('');
     setNameError(null);
+    setNewHidden(false);
     setSelected(new Set());
     setCreateOpen(true);
   };
@@ -219,7 +224,7 @@ export function SubnetsRoute() {
       return;
     }
     try {
-      const created = await createCompartment.mutateAsync(name);
+      const created = await createCompartment.mutateAsync({ name, hidden: hiddenOpen && newHidden });
       if (selected.size > 0) {
         await moveDevices.mutateAsync({ compartmentId: created.id, nodeIds: [...selected] });
       }
@@ -312,6 +317,7 @@ export function SubnetsRoute() {
       <PageHeader
         title={t('title')}
         hint={t('description')}
+        actions={<HiddenSegmentsToggle />}
         primaryAction={
           nodes.length > 0 ? (
             <Button variant="primary" size="sm" icon={Plus} onClick={openCreate}>
@@ -431,6 +437,7 @@ export function SubnetsRoute() {
                           {t('connectTo')}
                         </Button>
                       )}
+                      {hiddenOpen && !isDefault(c) && <HiddenActions segment={c} />}
                       {!isDefault(c) && (
                         <Button variant="danger" size="sm" icon={Trash2} onClick={() => setDeleteTarget(c)}>
                           {t('remove')}
@@ -473,6 +480,9 @@ export function SubnetsRoute() {
               placeholder={t('createDialog.namePlaceholder')}
             />
           </FormField>
+          {hiddenOpen && (
+            <Checkbox label={t('hiddenBadge')} checked={newHidden} onChange={(e) => setNewHidden(e.target.checked)} />
+          )}
           <div className="flex flex-col gap-1.5">
             <span className="text-caption font-medium text-content">{t('createDialog.devicesLabel')}</span>
             <DevicePicker nodes={nodes} selected={selected} onChange={setSelected} compartmentName={compartmentName} />

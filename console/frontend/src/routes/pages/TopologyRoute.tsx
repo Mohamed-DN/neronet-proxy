@@ -1,11 +1,12 @@
 import { Suspense, lazy, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
-import { History, KeyRound, List, Lock, Network, Plus, Route, Search, ShieldAlert } from 'lucide-react';
+import { History, List, Network, Plus, Route, Search, ShieldAlert } from 'lucide-react';
 
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
-import { because, refusedSecret } from '../../services/because';
+import { because } from '../../services/because';
+import HiddenSegmentsToggle, { useHiddenOpen } from '../../components/HiddenSegmentsToggle';
 import { PageFrame } from '../PageFrame';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
 import { PageHeader } from '../../ui/PageHeader';
@@ -14,8 +15,6 @@ import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { CodeText } from '../../ui/CodeText';
-import { Dialog } from '../../ui/Dialog';
-import { FormField } from '../../ui/FormField';
 import { Input } from '../../ui/Input';
 import { Select } from '../../ui/Select';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -35,10 +34,8 @@ import {
   useCompartments,
   useCreateAclRules,
   useDeleteAclRule,
-  useLockGhostVaults,
   useNodes,
-  useTopology,
-  useUnlockGhostVaults
+  useTopology
 } from '../../services/queries';
 import type { AclRule, Compartment, TopologyLink, TopologyNode } from '../../services/types';
 import {
@@ -110,8 +107,6 @@ export function TopologyRoute() {
   const topologyQuery = useTopology();
   const compartmentsQuery = useCompartments();
   const aclRulesQuery = useAclRules();
-  const unlockMutation = useUnlockGhostVaults();
-  const lockMutation = useLockGhostVaults();
   const createRules = useCreateAclRules();
   const deleteRule = useDeleteAclRule();
 
@@ -144,9 +139,6 @@ export function TopologyRoute() {
   const [linkActionError, setLinkActionError] = useState<string | null>(null);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
-  const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
-  const [vaultPassword, setVaultPassword] = useState('');
-  const [unlockError, setUnlockError] = useState<string | null>(null);
 
   const fleet = useNodes().data;
   const inventory = topologyQuery.data;
@@ -172,10 +164,7 @@ export function TopologyRoute() {
   // "Now" is when the data arrived, so ages and states do not tick between refreshes.
   const now = topologyQuery.dataUpdatedAt || 0;
 
-  const isUnlocked = useMemo(
-    () => liveNodes.some((n) => n.is_ghost_vault) || compartments.some((c) => c.is_hidden),
-    [liveNodes, compartments]
-  );
+  const isUnlocked = useHiddenOpen();
 
   // "Modifica la mappa": the same editor as the overview, drawn here as a list of lines and
   // devices next to this page's own map. It works from the transit model of the same inventory.
@@ -563,17 +552,6 @@ export function TopologyRoute() {
   };
   const linkBusy = createRules.isPending || deleteRule.isPending;
 
-  const handleUnlock = async () => {
-    setUnlockError(null);
-    try {
-      await unlockMutation.mutateAsync(vaultPassword);
-      setUnlockDialogOpen(false);
-      setVaultPassword('');
-    } catch (err) {
-      setUnlockError(refusedSecret(err) ? t('vault.unlockFailed') : because('', err));
-    }
-  };
-
   // --- Inspector data ---------------------------------------------------------
   const selectedLinks = selectedNode
     ? links.filter(
@@ -813,30 +791,7 @@ export function TopologyRoute() {
                   )}
                 </>
               )}
-              {isUnlocked ? (
-                <Button
-                  variant="danger"
-                  size="sm"
-                  icon={Lock}
-                  onClick={() => lockMutation.mutate()}
-                  loading={lockMutation.isPending}
-                >
-                  {t('vault.lockAction')}
-                </Button>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={KeyRound}
-                  onClick={() => {
-                    setUnlockError(null);
-                    setVaultPassword('');
-                    setUnlockDialogOpen(true);
-                  }}
-                >
-                  {t('vault.unlockAction')}
-                </Button>
-              )}
+              <HiddenSegmentsToggle />
             </div>
           }
         />
@@ -932,7 +887,7 @@ export function TopologyRoute() {
               {!editor.active && (
                 <div className="mesh-toolbar-group">
                   <span className="mesh-toolbar-label">{t('canvas.groupByLabel')}</span>
-                  <div className="w-40">
+                  <div className="w-56">
                     <Select
                       value={groupBy}
                       onValueChange={(value) => {
@@ -948,7 +903,7 @@ export function TopologyRoute() {
               {!editor.active && lineOptions.length > 2 && (nodes.length > RING_MAX || pickedLine !== null) && (
                 <div className="mesh-toolbar-group">
                   <span className="mesh-toolbar-label">{t('line.label')}</span>
-                  <div className="w-48">
+                  <div className="w-56">
                     <Select
                       value={pickedLine ?? ALL_LINES}
                       onValueChange={setLineKey}
@@ -1148,35 +1103,6 @@ export function TopologyRoute() {
           onConfirm={() => void handleCut()}
           busy={linkBusy}
         />
-
-        <Dialog
-          open={unlockDialogOpen}
-          onOpenChange={(open) => {
-            setUnlockDialogOpen(open);
-            if (!open) setUnlockError(null);
-          }}
-          title={t('vault.dialogTitle')}
-          hint={t('vault.dialogDesc')}
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setUnlockDialogOpen(false)}>
-                {t('vault.cancel')}
-              </Button>
-              <Button variant="primary" onClick={handleUnlock} loading={unlockMutation.isPending}>
-                {t('vault.confirmUnlock')}
-              </Button>
-            </>
-          }
-        >
-          <FormField label={t('vault.passwordLabel')} error={unlockError}>
-            <Input
-              type="password"
-              value={vaultPassword}
-              onChange={(e) => setVaultPassword(e.target.value)}
-              placeholder={t('vault.passwordPlaceholder')}
-            />
-          </FormField>
-        </Dialog>
       </div>
     </PageFrame>
   );

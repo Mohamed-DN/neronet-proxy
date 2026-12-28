@@ -19,7 +19,8 @@
     "passwordPlaceholder": "Enter the unlock password",
     "confirmUnlock": "Show",
     "cancel": "Cancel",
-    "unlockFailed": "Incorrect password. Try again."
+    "unlockFailed": "Incorrect password. Try again.",
+    "where": "This password is set under \"My account\"."
   },
   "view": {
     "canvasMode": "Map",

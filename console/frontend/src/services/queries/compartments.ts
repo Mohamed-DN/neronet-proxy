@@ -46,11 +46,11 @@ export function useCompartmentPeerings(): UseQueryResult<CompartmentPeering[], E
 
 /** A new line: its name, and optionally one of the six colours (otherwise the console picks). */
 export function useCreateCompartment() {
-  return useSubnetMutation(async (input: string | { name: string; lineColour?: LineColour }) => {
-    const { name, lineColour } = typeof input === 'string' ? { name: input, lineColour: undefined } : input;
+  return useSubnetMutation(async (input: string | { name: string; lineColour?: LineColour; hidden?: boolean }) => {
+    const { name, lineColour, hidden } = typeof input === 'string' ? { name: input } : input;
     const res = await apiRequest<{ compartment: Compartment }>('/compartments', {
       method: 'POST',
-      body: { name, ...(lineColour ? { line_colour: lineColour } : {}) }
+      body: { name, ...(lineColour ? { line_colour: lineColour } : {}), ...(hidden ? { is_hidden: true } : {}) }
     });
     return res.compartment;
   });
@@ -83,6 +83,8 @@ export interface UpdateCompartmentInput {
   name?: string;
   line_colour?: LineColour | null;
   sort_order?: number;
+  /** Only a session that has the hidden segments open may send it. */
+  is_hidden?: boolean;
 }
 
 export function useUpdateCompartment() {
@@ -237,21 +239,29 @@ async function changeVault(path: string, kind: 'unlock' | 'lock', body: Record<s
   return res;
 }
 
+/** Reads again what depends on whether the session has the hidden segments open. */
+export function useForgetHidden() {
+  const queryClient = useQueryClient();
+  return () => {
+    for (const queryKey of [
+      queryKeys.statsTopology,
+      queryKeys.statsPast,
+      queryKeys.compartments,
+      queryKeys.nodes,
+      queryKeys.statsOverview
+    ]) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  };
+}
+
 /**
  * Elevate session to root tier to unlock secret Ghost Vaults.
  */
 export function useUnlockGhostVaults() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (password: string) => changeVault('/compartments/unlock', 'unlock', { password }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
-      queryClient.invalidateQueries({ queryKey: queryKeys.statsPast });
-      queryClient.invalidateQueries({ queryKey: queryKeys.compartments });
-      queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
-      queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
-    }
+    onSuccess: useForgetHidden()
   });
 }
 
@@ -259,20 +269,25 @@ export function useUnlockGhostVaults() {
  * Revert session to standard tier to lock Ghost Vaults.
  */
 export function useLockGhostVaults() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: () => changeVault('/compartments/lock', 'lock', {}),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.statsTopology });
-      queryClient.invalidateQueries({ queryKey: queryKeys.statsPast });
-      queryClient.invalidateQueries({ queryKey: queryKeys.compartments });
-      queryClient.invalidateQueries({ queryKey: queryKeys.nodes });
-      queryClient.invalidateQueries({ queryKey: queryKeys.statsOverview });
-    }
+    onSuccess: useForgetHidden()
   });
 }
 
+const openers = (id: string) => `/compartments/${encodeURIComponent(id)}/openers`;
+
+/** The server answers alike whether or not that person has an unlock password. */
+export function useShareSegment() {
+  return useMutation({
+    mutationFn: ({ id, userId }: { id: string; userId: string }) =>
+      apiRequest(openers(id), { method: 'POST', body: { user_id: userId } })
+  });
+}
+
+export function useUnshareSegment() {
+  return useMutation({ mutationFn: (id: string) => apiRequest(openers(id), { method: 'DELETE' }) });
+}
 export interface UpdateTopologyLinkPayload {
   source_node_id: string;
   target_node_id: string;

@@ -44,6 +44,7 @@
     "password": "Your password was changed by someone else",
     "own-device": "New device with access to your devices",
     "connected": "Account connected to NeroID",
+    "confirm": "Confirmation required",
     "keys-silent": "NeroID not responding about roles",
     "other": "Other alert",
     "passkey": "New passkey on your account",

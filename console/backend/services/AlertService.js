@@ -35,6 +35,9 @@ const ERASE_SOON = "LEAST(d.heartbeat_interval_seconds / 4 * INTERVAL '1 second'
 /** The switch that erases soon. While nothing has looked at it for minutes its date may still move: the time off is given back. */
 const ERASING_SOON = `d.switch_tier = 'owner_global' AND d.status = 'active' AND d.next_deadline_at < NOW() + ${ERASE_SOON}
      AND d.updated_at BETWEEN NOW() - INTERVAL '5 minutes' AND NOW() + INTERVAL '5 minutes'`;
+/** How long before a person's own switch runs out they are asked to confirm: a quarter of its time, a day to a week. */
+const CONFIRM_SOON =
+  "GREATEST(LEAST(d.heartbeat_interval_seconds / 4 * INTERVAL '1 second', INTERVAL '7 days'), INTERVAL '1 day')";
 /** What the private half of the identity is sealed for. No organisation has this id. */
 const SEALED_FOR = 'server:push';
 /** An alert still on its way after this long was cut off: the retries of one take less than a minute. */
@@ -231,6 +234,14 @@ const OPEN = `
            || EXTRACT(EPOCH FROM d.last_heartbeat_at)::bigint, 'erase-soon', '${DEFAULT_ORG}', NULL, NULL, TRUE, NULL, NULL
     FROM dead_man_switch d WHERE ${ERASING_SOON}
   UNION ALL
+  -- A person's own switch runs out soon (ADR 0101): once between two check-ins, to that person alone. The words say nothing
+  -- of what it does: an alert shows on a locked screen.
+  SELECT 'confirm:' || md5(u.id) || ':' || (EXTRACT(EPOCH FROM d.last_heartbeat_at) * 1000000)::bigint, 'confirm',
+         COALESCE(u.organization_id, '${DEFAULT_ORG}'), 'confirm-of:' || md5(u.id), u.id, FALSE, NULL, NULL
+    FROM dead_man_switch d JOIN users u ON u.id = d.user_id AND u.status = 'active'
+   WHERE d.switch_tier = 'personal_user' AND d.status = 'active' AND d.next_deadline_at < NOW() + ${CONFIRM_SOON}
+     AND d.updated_at BETWEEN NOW() - INTERVAL '5 minutes' AND NOW() + INTERVAL '5 minutes'
+  UNION ALL
   -- Somebody set it, changed it or turned it off. Also whoever did it is told: it may be another person with their password.
   SELECT 'erase-changed:' || a.id, CASE a.event_type WHEN 'NUKE_SWITCH_OFF' THEN 'erase-off' ELSE 'erase-set' END,
          '${DEFAULT_ORG}', NULL, NULL, TRUE, NULL, NULL
@@ -279,7 +290,7 @@ const OPEN = `
    WHERE c.created_at > NOW() - INTERVAL '${AUTHORITY_HOURS} hours'`;
 
 /** What waits for $1 in OPEN: after a start it takes a while to be known, and is not over because of that. */
-const LATE = "'(silent|keys-silent|server-off|server-away)%'";
+const LATE = "'(silent|keys-silent|server-off|server-away|confirm)%'";
 
 /**
  * Whoever may act on them, now: a browser added by somebody who no longer may hears nothing. The membership says it,
@@ -295,7 +306,7 @@ const RUNS_IT = `(${MAY_HEAR}) OR (u.status = 'active' AND EXISTS (SELECT 1 FROM
   WHERE m.user_id = u.id AND m.organization_id = b.organization_id AND m.role IN ('owner', 'admin')))`;
 
 /** News for the one it is about, and for nobody else. */
-const TO_THEMSELVES = ['password', 'own-device', 'connected', 'passkey', 'commands'];
+const TO_THEMSELVES = ['password', 'own-device', 'connected', 'passkey', 'commands', 'confirm'];
 
 /** Whether somebody is told of it: `user_id` and the organization they hear of, whether they run the platform, and MAY_HEAR. */
 const concerns = (browser, f) => {
@@ -379,6 +390,16 @@ async function platformHears(way = null) {
     `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
       WHERE b.failed_at IS NULL AND ($1::text IS NULL OR b.way = $1) AND u.role = 'super-admin' AND (${RUNS_IT}) LIMIT 1`,
     [way]
+  );
+  return rowCount === 1;
+}
+
+/** Whether what concerns this person alone reaches them, by any way. */
+async function personHears(userId) {
+  const { rowCount } = await getPgPool().query(
+    `SELECT 1 FROM alert_browsers b JOIN users u ON u.id = b.user_id
+      WHERE b.failed_at IS NULL AND b.user_id = $1 AND (${RUNS_IT}) LIMIT 1`,
+    [userId]
   );
   return rowCount === 1;
 }
@@ -679,6 +700,7 @@ module.exports = {
   addBrowser,
   anybodyHears,
   platformHears,
+  personHears,
   erasesSoonAt,
   catchUp,
   keepOneChat,

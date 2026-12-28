@@ -574,6 +574,8 @@ router.get('/me', authenticateToken, async (req, res, next) => {
         email: user.email,
         role: user.role,
         org_role: orgRole,
+        // Whether this session has the hidden segments open: the console chooses by it what to offer.
+        compartment_access: req.user.compartment_access,
         // The settings page asks for this organisation and shows nothing without it.
         organization_id: user.organization_id || 'org-default',
         status: user.status,

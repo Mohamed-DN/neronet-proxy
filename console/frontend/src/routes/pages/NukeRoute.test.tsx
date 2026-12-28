@@ -563,6 +563,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await user.click(await screen.findByRole('tab', { name: /Dead man's switch/i }));
+    expect(screen.getByRole('link', { name: "Your Dead man's switch" })).toHaveAttribute('href', '/account');
     await user.click(screen.getByRole('button', { name: /erase all data/i }));
 
     const dialog = await screen.findByRole('dialog');

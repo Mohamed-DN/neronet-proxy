@@ -35,7 +35,7 @@ describe('Root mount', () => {
     ['get', '/personal-dms/status'],
     ['get', '/state'],
     ['post', '/user/self-destruct'],
-    ['post', '/personal-dms/unlock'],
+    ['post', '/personal-dms/off'],
     ['post', '/owner-dms/trigger']
   ]) {
     it(`does not serve ${method.toUpperCase()} ${route} at the root`, async () => {

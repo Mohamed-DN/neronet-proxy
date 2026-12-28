@@ -5,6 +5,7 @@ import { Search } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useFeatures, useNodes } from '../services/queries';
+import { useModuleOn } from '../services/queries/users';
 import { canSee, effectiveRole, roleTier } from '../services/roles';
 import { nodePath, ROUTES, type RouteId } from '../routes/paths';
 import { FINDABLE, mayHaveCard } from '../routes/pages/settings/cards';
@@ -111,6 +112,8 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
   const featuresQuery = useFeatures();
   const features = useMemo(() => featuresQuery.data ?? { cloud_pc: false }, [featuresQuery.data]);
   const nodes = useNodes();
+  const passwords = useModuleOn(user?.organization_id, 'deniability');
+  const timer = useModuleOn(user?.organization_id, 'nuke');
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -151,6 +154,21 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
             run: () => navigate(path)
           }));
 
+    // The two cards beside one's own sign-in, where the organisation has them.
+    const own: Item[] = (['emergency', 'deadman'] as const)
+      .filter(
+        (card) =>
+          needle !== '' &&
+          (card === 'emergency' ? passwords : timer) &&
+          matches(`${t(`own.${card}.title`)} ${t(`own.${card}.words`)}`)
+      )
+      .map((card) => ({
+        key: `own-${card}`,
+        group: 'settings' as const,
+        label: t(`own.${card}.title`),
+        run: () => navigate(roleTier(role) === 'self' ? ROUTES.me : ROUTES.account)
+      }));
+
     // Devices appear only once the person has typed something; the list is long.
     const devices: Item[] =
       needle === ''
@@ -176,8 +194,8 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
         ? [{ key: 'action-add-device', group: 'actions', label: addLabel, run: () => onAddDevice() }]
         : [];
 
-    return [...pages, ...settings, ...devices, ...actions];
-  }, [needle, role, features, nodes.data, onAddDevice, navigate, t, i18n]);
+    return [...pages, ...own, ...settings, ...devices, ...actions];
+  }, [needle, role, features, passwords, timer, nodes.data, onAddDevice, navigate, t, i18n]);
 
   const current = Math.min(active, Math.max(items.length - 1, 0));
   const optionId = (key: string) => `${listId}-${key}`;

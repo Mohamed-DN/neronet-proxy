@@ -40,6 +40,7 @@ const HELP: Record<string, [string, Help]> = {
   connected: [ROUTES.account, 'look'],
   passkey: [ROUTES.account, 'look'],
   commands: [ALERTS_WHERE_PATH, 'look'],
+  confirm: [ROUTES.account, 'look'],
   'own-device': [ROUTES.me, 'look']
 };
 

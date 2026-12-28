@@ -76,50 +76,6 @@ describe('Limits on the endpoints that verify a secret', () => {
     });
   });
 
-  describe('Personal dead man switch unlock', () => {
-    it('refuses the sixth attempt in the window, correct passphrase included', { timeout: PROBE_TIMEOUT_MS }, () => {
-      const r = probe('dmsUnlock');
-
-      assert.strictEqual(r.setupStatus, 200, 'the probe could not arm a switch to unlock');
-      // Every one of these carries the right passphrase. A limiter that only counts
-      // failures is a limiter an attacker steps around by being right once.
-      assert.deepStrictEqual(r.codes, [200, 200, 200, 200, 200, 429]);
-    });
-
-    it('meters the account rather than the address', { timeout: PROBE_TIMEOUT_MS }, () => {
-      const r = probe('dmsUnlock');
-
-      // Moving to another address must not hand the same account a fresh budget.
-      assert.strictEqual(r.fromAnotherAddress, 429);
-    });
-
-    it('counts the unlock, access and auth paths against one budget', { timeout: PROBE_TIMEOUT_MS }, () => {
-      const r = probe('dmsUnlockAliases');
-
-      // Three routes, one verification. Budgeting them separately would triple the
-      // real limit.
-      assert.deepStrictEqual(r.codes, [200, 200, 200, 200, 200, 429]);
-    });
-
-    it('leaves another account its own budget', { timeout: PROBE_TIMEOUT_MS }, () => {
-      const r = probe('dmsUnlockPerUser');
-
-      assert.strictEqual(r.exhausted[5], 429);
-      // 404: no switch configured for that account. Anything but 429 proves the
-      // second account was not locked out by the first.
-      assert.notStrictEqual(r.otherAccount, 429);
-    });
-
-    it('refuses even when the counters are in-process because Valkey is down', { timeout: PROBE_TIMEOUT_MS }, () => {
-      const r = probe('dmsUnlock');
-
-      // The probe never connects to Valkey, so this run is the cache-outage case.
-      // Losing the cache must cost accuracy across instances, never the control.
-      assert.strictEqual(r.backing, 'in-process');
-      assert.strictEqual(r.codes[5], 429);
-    });
-  });
-
   it(
     'refuses the sixth guess at the own password, on whichever route, and leaves the check-in alone',
     { timeout: PROBE_TIMEOUT_MS },

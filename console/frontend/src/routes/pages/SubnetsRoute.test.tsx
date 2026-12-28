@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SubnetsRoute from './SubnetsRoute';
 import { ShellProvider } from '../shell';
+import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { createQueryClient } from '../../services/queries/client';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import type { Compartment, CompartmentPeering, TopologyNode } from '../../services/types';
@@ -97,16 +98,27 @@ function stubApi() {
   );
 }
 
+/** Who is at the console, and whether their session has the hidden segments open. */
+let session = { org_role: 'owner', compartment_access: 'standard' };
+
 function renderSubnets(theme: 'light' | 'dark' = 'light') {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false } });
   return renderUI(
     <QueryClientProvider client={queryClient}>
-      <ShellProvider>
-        <MemoryRouter>
-          <SubnetsRoute />
-        </MemoryRouter>
-      </ShellProvider>
+      <AuthContext.Provider
+        value={
+          {
+            user: { id: 'usr-1', username: 'anna', organization_id: 'org-default', ...session }
+          } as unknown as AuthValue
+        }
+      >
+        <ShellProvider>
+          <MemoryRouter>
+            <SubnetsRoute />
+          </MemoryRouter>
+        </ShellProvider>
+      </AuthContext.Provider>
     </QueryClientProvider>,
     { theme }
   );
@@ -303,5 +315,151 @@ describe('Network segments: plain language and honest failures', () => {
     await screen.findByRole('heading', { name: 'Guests' });
     await expectNoAxeViolations(container, theme);
     unmount();
+  });
+});
+
+describe('Hidden segments', () => {
+  const HIDDEN = { ...compartment('cmp-vault', 'Vault', 'vault-x'), is_hidden: true };
+  const CONTROLS = /Make hidden|Make visible|^Share$|Stop sharing|Hide hidden segments/;
+
+  function stubOpen() {
+    stubApi();
+    const plain = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (method === 'GET' && url.endsWith('/api/compartments')) {
+          return json({ compartments: [...COMPARTMENTS, HIDDEN] });
+        }
+        if (url.endsWith('/members') && method === 'GET') {
+          return json({
+            members: [
+              { user_id: 'usr-1', username: 'anna' },
+              { user_id: 'usr-2', username: 'berto' }
+            ]
+          });
+        }
+        if (method !== 'GET' && url.includes('/openers')) {
+          calls.push({ method, url, body: init?.body ? JSON.parse(init.body as string) : undefined });
+          return json({ success: true });
+        }
+        if (method === 'PUT') {
+          calls.push({ method, url, body: JSON.parse(init!.body as string) });
+          return json({ compartment: HIDDEN });
+        }
+        return plain(url, init);
+      })
+    );
+  }
+
+  beforeEach(() => {
+    session = { org_role: 'owner', compartment_access: 'root' };
+  });
+  afterEach(() => {
+    session = { org_role: 'owner', compartment_access: 'standard' };
+    vi.restoreAllMocks();
+  });
+
+  it('has the button to show them and no other control of theirs while they are not open', async () => {
+    session = { org_role: 'owner', compartment_access: 'standard' };
+    stubApi();
+    const user = userEvent.setup();
+    renderSubnets();
+    await screen.findByRole('heading', { name: 'Lab' });
+
+    expect(screen.getByRole('button', { name: 'Show hidden segments' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: CONTROLS })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
+    expect(screen.queryByLabelText('Hidden')).toBeNull();
+  });
+
+  it('judges by the session and not by the list: open with nothing hidden still offers to hide', async () => {
+    stubApi();
+    renderSubnets();
+    await screen.findByRole('heading', { name: 'Lab' });
+    expect(screen.getByRole('button', { name: 'Hide hidden segments' })).toBeInTheDocument();
+    expect(within(card('Lab')).getByRole('button', { name: 'Make hidden' })).toBeInTheDocument();
+    expect(within(card('Main segment')).queryByRole('button', { name: CONTROLS })).toBeNull();
+  });
+
+  it('creates a hidden one only when ticked', async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderSubnets();
+    await screen.findByRole('heading', { name: 'Lab' });
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
+    await user.type(screen.getByPlaceholderText('E.g. Lab, Rome office, Guests'), 'Office');
+    await user.click(screen.getByLabelText('Hidden'));
+    await user.click(screen.getByRole('button', { name: 'Create segment' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]!.body).toEqual({ name: 'Office', is_hidden: true });
+  });
+
+  it('hides and shows a segment after a confirmation', async () => {
+    stubOpen();
+    const user = userEvent.setup();
+    const { container } = renderSubnets();
+    await screen.findByRole('heading', { name: 'Vault' });
+    await expectNoAxeViolations(container);
+
+    await user.click(within(card('Vault')).getByRole('button', { name: 'Make visible' }));
+    let dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Every administrator will see the segment and its devices.');
+    expect(dialog).toHaveTextContent('Past log entries stay hidden.');
+    expect(calls).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Make visible' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({ method: 'PUT', body: { is_hidden: false } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(within(card('Lab')).getByRole('button', { name: 'Make hidden' }));
+    dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Make hidden' }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toMatchObject({ body: { is_hidden: true } });
+    expect(calls[1]!.url).toContain('/api/compartments/cmp-lab');
+  });
+
+  it('shares with a person, with the same answer for anybody, and takes it back', async () => {
+    stubOpen();
+    const user = userEvent.setup();
+    renderSubnets();
+    await screen.findByRole('heading', { name: 'Vault' });
+
+    await user.click(within(card('Vault')).getByRole('button', { name: 'Share' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('combobox', { name: /User/ }));
+    expect(screen.queryByRole('option', { name: 'anna' })).toBeNull();
+    await user.click(await screen.findByRole('option', { name: 'berto' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Share' }));
+    expect(await within(dialog).findByRole('status')).toHaveTextContent(
+      'If the user has an unlock password, they now see the segment.'
+    );
+    expect(calls[0]).toMatchObject({ method: 'POST', body: { user_id: 'usr-2' } });
+    expect(calls[0]!.url).toContain('/api/compartments/cmp-vault/openers');
+    await user.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!);
+
+    await user.click(within(card('Vault')).getByRole('button', { name: 'Stop sharing' }));
+    const confirm = screen.getByRole('dialog');
+    expect(confirm).toHaveTextContent('The segment stays visible only with your unlock password.');
+    await user.click(within(confirm).getByRole('button', { name: 'Stop sharing' }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toMatchObject({ method: 'DELETE' });
+  });
+
+  it('leaves sharing to owners and administrators, and changing to whoever may change segments', async () => {
+    stubOpen();
+    session = { org_role: 'network_admin', compartment_access: 'root' };
+    const network = renderSubnets();
+    await screen.findByRole('heading', { name: 'Vault' });
+    expect(within(card('Vault')).getByRole('button', { name: 'Make visible' })).toBeInTheDocument();
+    expect(within(card('Vault')).queryByRole('button', { name: /^Share$|Stop sharing/ })).toBeNull();
+    network.unmount();
+
+    session = { org_role: 'auditor', compartment_access: 'root' };
+    renderSubnets();
+    await screen.findByRole('heading', { name: 'Vault' });
+    expect(within(card('Vault')).queryByRole('button', { name: CONTROLS })).toBeNull();
   });
 });

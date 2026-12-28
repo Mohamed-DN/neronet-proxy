@@ -25,6 +25,8 @@ import SignedInApps from './SignedInApps';
 // Its own piece: most people never connect one.
 const MyAccessCard = lazy(() => import('../components/MyAccessCard'));
 const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
+const EmergencyPasswordsCard = lazy(() => import('../components/EmergencyPasswordsCard'));
+const DeadManCard = lazy(() => import('../components/DeadManCard'));
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
 const OwnDevices = lazy(() => import('./OwnDevices'));
@@ -193,6 +195,8 @@ export default function MeRoute() {
 
       <Suspense fallback={null}>
         <MyAccessCard className="mt-10" />
+        <EmergencyPasswordsCard className="mt-10" />
+        <DeadManCard className="mt-10" />
         <SharedAccountCard className="mt-10" />
       </Suspense>
 

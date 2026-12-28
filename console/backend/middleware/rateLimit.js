@@ -462,11 +462,6 @@ const nodeAddressCeiling = rateLimit({
   keyFn: clientIp
 });
 
-// The personal dead man's switch unlock verifies a passphrase, and the three routes
-// that reach it (unlock, access, auth) are one verification, so they share one
-// budget. Metered per account rather than per address: the passphrase belongs to the
-// account, so an attacker moving between addresses must not get a fresh budget, and
-// nobody else's unlock is affected when this one is exhausted.
 // A signed-in session guesses the hidden password here, so it is metered per account.
 const vaultUnlockLimiter = rateLimit({
   name: 'vault-unlock',
@@ -484,15 +479,6 @@ const alertTrialLimiter = rateLimit({
   windowMs: 10_000,
   message: 'one trial in ten seconds; wait a moment',
   keyFn: (req) => (req.user?.id ? `user:${req.user.id}:${String(req.params.id).slice(0, 80)}` : null)
-});
-
-const dmsUnlockLimiter = rateLimit({
-  name: 'dms-unlock',
-  limit: 5,
-  windowMs: 15 * 60_000,
-  failClosed: true,
-  message: 'too many dead man switch unlock attempts; wait before trying again',
-  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
 });
 
 // These two are metered per session. Metered per account, whoever holds another session of it could use the tries up,
@@ -673,7 +659,6 @@ module.exports = {
   connectWakeLimiter,
   connectTellLimiter,
   connectBotLimiter,
-  dmsUnlockLimiter,
   ownPasswordLimiter,
   ownerCheckInLimiter,
   vaultUnlockLimiter,

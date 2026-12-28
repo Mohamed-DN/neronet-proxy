@@ -94,7 +94,8 @@ describe('hidden groups and the rest', () => {
         name: 'edge',
         protocol: 'webhook',
         endpoint,
-        format: 'json_nd'
+        format: 'json_nd',
+        password: PASSWORD
       });
       assert.equal(made.status, 201, JSON.stringify(made.body));
       await settleAuditWrites();
@@ -116,7 +117,10 @@ describe('hidden groups and the rest', () => {
       const text = got.join('\n');
       assert.match(text, /plain/);
       assert.doesNotMatch(text, /cmp-edge-log|VAULT_UNLOCKED/);
-      assert.equal((await call('usr-edge-platform', 'delete', `/audit/siem/${made.body.destination.id}`)).status, 200);
+      const gone = await call('usr-edge-platform', 'delete', `/audit/siem/${made.body.destination.id}`, {
+        password: PASSWORD
+      });
+      assert.equal(gone.status, 200);
     } finally {
       collector.close();
     }
@@ -178,6 +182,13 @@ describe('hidden groups and the rest', () => {
   });
 
   // Last: it takes every hidden group of the organisation.
+  it('tells a page whether its session has the hidden segments open, also after a reload', async () => {
+    await person('usr-edge-me', 'admin', { opened: true });
+    assert.strictEqual((await call('usr-edge-me', 'get', '/auth/me')).body.user.compartment_access, 'root');
+    await person('usr-edge-me2', 'admin');
+    assert.strictEqual((await call('usr-edge-me2', 'get', '/auth/me')).body.user.compartment_access, 'standard');
+  });
+
   it('erases the devices that stand in a hidden default group without naming it', async () => {
     await device('nod-edge-default', null, 'usr-edge-owner', 40);
     await pool.query('UPDATE compartments SET is_hidden = TRUE WHERE id = $1', [`cmp-${ORG}`]);

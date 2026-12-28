@@ -48,6 +48,8 @@ export interface AuthValue {
   loginWithPasskey: () => Promise<ConsoleUser>;
   completeMfaSignIn: (mfaToken: string, proof: { code: string } | { recovery_code: string }) => Promise<ConsoleUser>;
   logout: () => Promise<void>;
+  /** What the server said of this session after the hidden segments were shown or hidden again. */
+  noteAccess?: (access: string) => void;
   refreshUser: () => Promise<void>;
 }
 
@@ -233,6 +235,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         forget(false);
         setLoading(false);
         await ending;
+      },
+      noteAccess(access) {
+        setUser((current) => current && { ...current, compartment_access: access });
       },
       async refreshUser() {
         const ticket = ++readTicket.current;

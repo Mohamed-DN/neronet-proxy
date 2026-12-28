@@ -236,6 +236,7 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
         .send({
           name: 'x',
           endpoint: '127.0.0.1:1',
+          password: config.ADMIN_PASSWORD,
           ...body
         });
     for (const format of Object.keys(FORMATS)) assert.strictEqual((await add({ protocol: 'tls', format })).status, 201);
@@ -297,7 +298,8 @@ describe('WP-301: Tamper-Evident Audit Log & SIEM Export', () => {
       name: 'Enterprise Splunk SIEM',
       protocol: 'udp',
       endpoint: '10.0.0.50:514',
-      format: 'rfc5424'
+      format: 'rfc5424',
+      password: config.ADMIN_PASSWORD
     });
 
     assert.strictEqual(resSiem.status, 201);

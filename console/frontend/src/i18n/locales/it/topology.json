@@ -19,7 +19,8 @@
     "passwordPlaceholder": "Inserisci la password di sblocco",
     "confirmUnlock": "Mostra",
     "cancel": "Annulla",
-    "unlockFailed": "Password errata. Riprova."
+    "unlockFailed": "Password errata. Riprova.",
+    "where": "Questa password si imposta in «Il mio account»."
   },
   "view": {
     "canvasMode": "Mappa",
