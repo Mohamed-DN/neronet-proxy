@@ -227,6 +227,8 @@ class NodeRepository(
             try {
                 val list = e.listExits()
                 mutable.update { it.copy(exits = list) }
+                // The list also says whether the exit chosen here is still offered.
+                readStatus()
             } catch (ex: NodeException) {
                 fail(NodeError(NodeErrorKind.EXIT, ex.message.orEmpty()))
             }

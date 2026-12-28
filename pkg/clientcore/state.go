@@ -41,20 +41,22 @@ type State struct {
 	Transport           string `json:"transport,omitempty"`
 	TransportUnverified bool   `json:"transport_unverified,omitempty"`
 	// UDPFailedReason is why the app left UDP (a control.UDPFailed* value); empty on UDP.
-	UDPFailedReason string            `json:"udp_failed_reason,omitempty"`
-	Exit            string            `json:"exit,omitempty"`
-	ExitNodeID      string            `json:"exit_node_id,omitempty"`
-	AllowLAN        bool              `json:"allow_lan,omitempty"`
-	ExitStatus      string            `json:"exit_status,omitempty"`
-	NodeID          string            `json:"node_id,omitempty"`
-	Account         string            `json:"account,omitempty"`
-	Overlay         string            `json:"overlay_address,omitempty"`
-	KillSwitch      KillSwitchState   `json:"kill_switch"`
-	KillSwitchMode  KillSwitchMode    `json:"kill_switch_mode,omitempty"`
-	Names           *NamesState       `json:"names,omitempty"`
-	Order           Order             `json:"order"`
-	Skipped         map[Method]string `json:"skipped,omitempty"`
-	Failed          map[Method]string `json:"failed,omitempty"`
+	UDPFailedReason string `json:"udp_failed_reason,omitempty"`
+	Exit            string `json:"exit,omitempty"`
+	ExitNodeID      string `json:"exit_node_id,omitempty"`
+	AllowLAN        bool   `json:"allow_lan,omitempty"`
+	ExitStatus      string `json:"exit_status,omitempty"`
+	// ExitGone: the console offers the exit chosen here no more. The app waits for it until the person chooses.
+	ExitGone       bool              `json:"exit_gone,omitempty"`
+	NodeID         string            `json:"node_id,omitempty"`
+	Account        string            `json:"account,omitempty"`
+	Overlay        string            `json:"overlay_address,omitempty"`
+	KillSwitch     KillSwitchState   `json:"kill_switch"`
+	KillSwitchMode KillSwitchMode    `json:"kill_switch_mode,omitempty"`
+	Names          *NamesState       `json:"names,omitempty"`
+	Order          Order             `json:"order"`
+	Skipped        map[Method]string `json:"skipped,omitempty"`
+	Failed         map[Method]string `json:"failed,omitempty"`
 }
 
 // Hub keeps the latest State and fans changes out. A slow watcher never blocks the core: it

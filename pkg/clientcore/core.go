@@ -249,7 +249,7 @@ func New(cfg Config) (*Core, error) {
 			initial.Overlay = e.OverlayIPv4
 			initial.Account = e.Account
 			if x, ok := loadExit(cfg.Store); ok {
-				initial.Exit, initial.ExitNodeID, initial.AllowLAN = x.Name, x.NodeID, x.AllowLAN
+				initial.Exit, initial.ExitNodeID, initial.AllowLAN, initial.ExitGone = x.Name, x.NodeID, x.AllowLAN, x.Gone
 			}
 		}
 	}
@@ -754,7 +754,7 @@ func (c *Core) forget(msg string) error {
 		s.Failure = ""
 		s.Message = msg
 		s.NodeID, s.Overlay, s.Method, s.UserCode, s.VerifyPath, s.Account = "", "", "", "", "", ""
-		s.Exit, s.ExitNodeID, s.AllowLAN = "", "", false
+		s.Exit, s.ExitNodeID, s.AllowLAN, s.ExitGone = "", "", false, false
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()

@@ -45,6 +45,7 @@ class GoNodeEngine(
             account = s.account,
             exit = s.exit,
             exitStatus = s.exitStatus,
+            exitGone = s.exitGone,
         )
     }
 

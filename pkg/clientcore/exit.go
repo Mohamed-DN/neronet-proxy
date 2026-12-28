@@ -33,6 +33,8 @@ type ExitList struct {
 	Exits     []ExitInfo `json:"exits"`
 	Selected  *ExitInfo  `json:"selected"`
 	AllowLAN  bool       `json:"allow_lan"`
+
+	gone bool // Selected is the choice kept here, of an exit the console offers no more
 }
 
 // ExitChoice is a change to ask the console for. SetExit false leaves the exit alone (to change AllowLAN
@@ -83,6 +85,7 @@ type storedExit struct {
 	NodeID   string `json:"node_id"`
 	Name     string `json:"name"`
 	AllowLAN bool   `json:"allow_lan"`
+	Gone     bool   `json:"gone,omitempty"` // the console offered it no more when it was last asked
 }
 
 const aliasExit = "exit-choice"
@@ -112,10 +115,12 @@ func loadExit(ks keystore.KeyStore) (storedExit, bool) {
 func (c *Core) applyExit(l *ExitList) {
 	st := storedExit{AllowLAN: l.AllowLAN}
 	if l.Selected != nil {
-		st.NodeID, st.Name = l.Selected.NodeID, l.Selected.Name
+		st.NodeID, st.Name, st.Gone = l.Selected.NodeID, l.Selected.Name, l.gone
 	}
 	c.saveExit(st)
-	c.hub.Update(func(s *State) { s.Exit, s.ExitNodeID, s.AllowLAN = st.Name, st.NodeID, st.AllowLAN })
+	c.hub.Update(func(s *State) {
+		s.Exit, s.ExitNodeID, s.AllowLAN, s.ExitGone = st.Name, st.NodeID, st.AllowLAN, st.Gone
+	})
 	// A tunnel that is up follows at once, and without coming down.
 	if sw, ok := c.cfg.Tunnel.(ExitSwitcher); ok && c.hub.Get().Phase == PhaseConnected {
 		if err := sw.SetExit(context.Background(), st.NodeID, st.AllowLAN); err != nil {
@@ -145,12 +150,40 @@ func (c *Core) ListExits(ctx context.Context) (*ExitList, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ec.Exits(ctx, tok)
+	l, err := ec.Exits(ctx, tok)
+	if err != nil {
+		return nil, err
+	}
+	if st := c.hub.Get(); st.ExitNodeID != "" && st.ExitGone != c.isLost(l) {
+		st.ExitGone = !st.ExitGone
+		c.saveExit(storedExit{NodeID: st.ExitNodeID, Name: st.Exit, AllowLAN: st.AllowLAN, Gone: st.ExitGone})
+		c.hub.Update(func(s *State) { s.ExitGone = st.ExitGone })
+	}
+	return l, nil
 }
 
 // ChooseExit chooses the exit by name (or node id), or clears it with "". The console decides whether this
-// person may; a refusal changes nothing here. A console that offers no exits leaves the choice local.
+// person may; a refusal changes nothing here. Only an exit that is gone can always be cleared, also by who may not
+// choose and with the console out of reach: the device would have no internet until sign-out. A console that offers
+// no exits leaves the choice local.
 func (c *Core) ChooseExit(ctx context.Context, name string) error {
+	err := c.chooseExit(ctx, name)
+	if err == nil || name != "" || !c.exitIsGone(ctx) {
+		return err
+	}
+	c.applyExit(&ExitList{AllowLAN: c.hub.Get().AllowLAN})
+	return nil
+}
+
+// exitIsGone asks the console whether it still offers the exit chosen here. Without an answer what was last known
+// counts, or a tunnel that is up on a netmap without the exit.
+func (c *Core) exitIsGone(ctx context.Context) bool {
+	_, err := c.ListExits(ctx)
+	st := c.hub.Get()
+	return st.ExitNodeID != "" && (st.ExitGone || err != nil && st.Phase == PhaseConnected && c.tunnelExitStatus() == ExitWaiting)
+}
+
+func (c *Core) chooseExit(ctx context.Context, name string) error {
 	ec, tok, err := c.exitConsole()
 	if errors.Is(err, errNoExitConsole) {
 		return c.SetExit(name)
@@ -204,13 +237,19 @@ func (c *Core) SetAllowLAN(ctx context.Context, allow bool) error {
 // tunnel then waits for it, and nothing leaves the open way until the person chooses. An exit that is still offered and no
 // longer the choice was taken back on purpose.
 func (c *Core) withLostExit(l *ExitList) *ExitList {
-	st := c.hub.Get()
-	if l.Selected != nil || st.ExitNodeID == "" || slices.ContainsFunc(l.Exits, func(e ExitInfo) bool { return e.NodeID == st.ExitNodeID }) {
+	if !c.isLost(l) {
 		return l
 	}
+	st := c.hub.Get()
 	kept := *l
-	kept.Selected = &ExitInfo{NodeID: st.ExitNodeID, Name: st.Exit}
+	kept.Selected, kept.gone = &ExitInfo{NodeID: st.ExitNodeID, Name: st.Exit}, true
 	return &kept
+}
+
+// isLost says whether the exit chosen here is one that the console neither offers nor has as the choice.
+func (c *Core) isLost(l *ExitList) bool {
+	id := c.hub.Get().ExitNodeID
+	return id != "" && l.Selected == nil && !slices.ContainsFunc(l.Exits, func(e ExitInfo) bool { return e.NodeID == id })
 }
 
 // syncExit follows the console before a connection: a person who lost the right to the exit, or an

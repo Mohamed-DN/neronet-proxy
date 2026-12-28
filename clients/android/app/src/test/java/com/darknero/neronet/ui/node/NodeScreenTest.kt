@@ -86,6 +86,22 @@ class NodeScreenTest {
     }
 
     @Test
+    fun anExitThatIsGoneCanBeClearedAlsoByWhoMayNotChoose() {
+        val status = ready.copy(exit = "Home exit", exitGone = true)
+        rule.setContent { NodeScreen(NodeUiState(status = status, exits = NodeExits(false, emptyList())), actions()) }
+        rule.onNodeWithText("Home exit (not reachable)").assertExists()
+        rule.onNodeWithText("None: only the NeroNet network").performClick()
+        assertEquals(listOf("exit:"), log)
+    }
+
+    @Test
+    fun anExitThatIsGoneCanBeClearedWithoutTheConsole() {
+        rule.setContent { NodeScreen(NodeUiState(status = ready.copy(exit = "Home exit", exitGone = true)), actions()) }
+        rule.onNodeWithText("None: only the NeroNet network").performClick()
+        assertEquals(listOf("exit:"), log)
+    }
+
+    @Test
     fun anAdministratorWhoForbidsExitsIsSaidSo() {
         rule.setContent { NodeScreen(NodeUiState(status = ready, exits = NodeExits(false, emptyList())), actions()) }
         rule.onNodeWithText("Your administrator does not let you choose an exit.").assertExists()

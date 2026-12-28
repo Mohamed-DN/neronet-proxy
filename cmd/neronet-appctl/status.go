@@ -37,7 +37,7 @@ func statusText(s *clientcore.State) string {
 		fmt.Fprintf(&b, "device:     %s (%s)\n", s.NodeID, s.Overlay)
 	}
 	if s.Exit != "" {
-		fmt.Fprintf(&b, "exit:       %s (%s)\n", s.Exit, exitText(s.ExitStatus))
+		fmt.Fprintf(&b, "exit:       %s (%s)\n", s.Exit, exitText(s))
 	}
 	fmt.Fprintf(&b, "killswitch: %s\n", killSwitchText(s.KillSwitch))
 	if s.Message != "" {
@@ -62,8 +62,11 @@ func sortedMethods(m map[clientcore.Method]string) []clientcore.Method {
 }
 
 // exitText says what the exit's state means; "active" is only that the exit is in the netmap.
-func exitText(status string) string {
-	switch status {
+func exitText(s *clientcore.State) string {
+	if s.ExitGone {
+		return "gone: it is offered no more; nothing leaves until another exit, or none, is chosen"
+	}
+	switch s.ExitStatus {
 	case clientcore.ExitAnswering:
 		return "answering: it completed a WireGuard handshake recently"
 	case clientcore.ExitNotAnswering:
@@ -73,7 +76,7 @@ func exitText(status string) string {
 	case clientcore.ExitWaiting:
 		return "waiting: not in the netmap yet"
 	}
-	return status
+	return s.ExitStatus
 }
 
 // udpReasonText is the reason UDP was left, in words.

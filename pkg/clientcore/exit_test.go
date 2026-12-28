@@ -206,3 +206,62 @@ func TestConnectKeepsTheLocalChoiceWhenTheConsoleCannotBeReached(t *testing.T) {
 		t.Errorf("an exit that was chosen was dropped because the console was out of reach: %+v", tun.lastReq)
 	}
 }
+
+// An exit that is gone can always be cleared; one that is there only by who may choose.
+func TestAnExitThatIsGoneCanAlwaysBeCleared(t *testing.T) {
+	refused := &ConsoleError{Status: 403, Code: "exit_not_permitted"}
+	away := errors.New("console unreachable")
+	for name, tc := range map[string]struct {
+		gone, seen  bool // the exit left the console's list; the app asked for the list since
+		status      string
+		refuse, err error
+		cleared     bool
+	}{
+		"refused, gone":                          {gone: true, refuse: refused, cleared: true},
+		"refused, there":                         {refuse: refused},
+		"refused, there, not in the netmap":      {refuse: refused, status: ExitWaiting},
+		"no console, known to be gone":           {gone: true, seen: true, refuse: away, err: away, cleared: true},
+		"no console, not in the netmap":          {refuse: away, err: away, status: ExitWaiting, cleared: true},
+		"no console, in the netmap":              {refuse: away, err: away, status: ExitAnswering},
+		"no console, in the netmap, not on line": {refuse: away, err: away, status: ExitNotAnswering},
+	} {
+		t.Run(name, func(t *testing.T) {
+			con := exitFixture()
+			tun := &reportingTunnel{fakeTunnel: &fakeTunnel{}, status: tc.status}
+			core, _ := signedInWith(t, con, tun)
+			if err := core.ChooseExit(context.Background(), "milano"); err != nil {
+				t.Fatal(err)
+			}
+			if err := core.Connect(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			con.mu.Lock()
+			if tc.gone {
+				con.state.Selected, con.state.Exits = nil, con.state.Exits[1:]
+			}
+			con.mu.Unlock()
+			if tc.seen {
+				if _, err := core.ListExits(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				if st := core.State(); !st.ExitGone || st.ExitNodeID == "" {
+					t.Fatalf("the state is %+v", st)
+				}
+			}
+			con.mu.Lock()
+			con.refuse, con.listErr = tc.refuse, tc.err
+			con.mu.Unlock()
+			err := core.ChooseExit(context.Background(), "")
+			if st := core.State(); (err == nil) != tc.cleared || (st.ExitNodeID == "") != tc.cleared || tc.cleared && st.ExitGone {
+				t.Errorf("error %v, the state is %+v", err, st)
+			}
+		})
+	}
+}
+
+type reportingTunnel struct {
+	*fakeTunnel
+	status string
+}
+
+func (e *reportingTunnel) ExitStatus() string { return e.status }

@@ -32,6 +32,8 @@ data class NodeStatus(
     val account: String = "",
     val exit: String = "",
     val exitStatus: String = "",
+    /** The exit chosen is not there any more. The app waits for it, and it can always be cleared. */
+    val exitGone: Boolean = false,
 ) {
     val connected: Boolean get() = phase == NodePhase.CONNECTED
     val signedIn: Boolean get() = nodeId.isNotEmpty() && phase != NodePhase.SIGNED_OUT
