@@ -46,6 +46,8 @@ type AdmissionCache struct {
 	stretched       bool          // the list has outlived its ordinary life
 	invalidated     bool
 	onInvalidate    func()
+
+	standIn standIn // names devices while home is silent; optional
 }
 
 // moment is one instant by two clocks: steady cannot be turned back, wall goes on while the machine sleeps.
@@ -82,7 +84,11 @@ func (c *AdmissionCache) LogTo(logf func(format string, args ...any)) { c.logf =
 func (c *AdmissionCache) Allows(k [32]byte) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.live(c.now()) && c.keys[k]
+	now := c.now()
+	if c.live(now) {
+		return c.keys[k] && !c.standIn.closed[k]
+	}
+	return c.named(now) && c.standIn.allows(k)
 }
 
 // Valid reports whether the cache holds an unexpired snapshot, i.e. whether the relay
@@ -90,7 +96,8 @@ func (c *AdmissionCache) Allows(k [32]byte) bool {
 func (c *AdmissionCache) Valid() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return !c.invalidated && c.live(c.now())
+	now := c.now()
+	return !c.invalidated && c.live(now) || c.named(now)
 }
 
 // live reports whether the list still counts. Call it with the lock held.
@@ -107,7 +114,11 @@ func (c *AdmissionCache) Refresh(ctx context.Context) error {
 	err := c.refresh(ctx)
 	c.mu.Lock()
 	c.silent = errors.Is(err, errSilence)
+	silent := c.silent
 	c.mu.Unlock()
+	if c.standIn.client != nil {
+		c.askStandIn(ctx, silent)
+	}
 	return err
 }
 
@@ -171,6 +182,7 @@ func (c *AdmissionCache) refresh(ctx context.Context) error {
 			break
 		}
 	}
+	revoked = c.standIn.homeAnswered(keys) || revoked
 	old := time.Duration(0)
 	if c.stretched {
 		old = now.since(c.received)
@@ -210,6 +222,7 @@ func (c *AdmissionCache) refused() {
 	c.keys = map[[32]byte]bool{}
 	c.lifetime, c.silence = 0, 0
 	c.stretched = false
+	had = c.standIn.homeRefused() || had
 	c.mu.Unlock()
 	if had && c.onInvalidate != nil {
 		c.onInvalidate()
@@ -225,6 +238,9 @@ func (c *AdmissionCache) Expire() {
 	if stretched {
 		c.stretched = true
 	}
+	alone := !c.live(now) && c.named(now)
+	lost := expired && !(alone && c.standIn.covers(c.keys)) || c.standIn.inUse && !alone
+	c.standIn.inUse = alone
 	if expired {
 		c.invalidated = true
 		c.keys = map[[32]byte]bool{}
@@ -234,7 +250,7 @@ func (c *AdmissionCache) Expire() {
 	if stretched {
 		c.logf("the control plane is silent: the devices on the last list may go on for %s", left.Round(time.Second))
 	}
-	if expired && c.onInvalidate != nil {
+	if lost && c.onInvalidate != nil {
 		c.onInvalidate()
 	}
 }
