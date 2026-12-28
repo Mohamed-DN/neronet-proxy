@@ -128,6 +128,14 @@ describe('survival mode', () => {
     expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull();
   });
 
+  it('says that the chat for the questions is gone, and how to use another', async () => {
+    show({ ...ready, telegram: false });
+    expect(await screen.findByText(/^The chat that gets the questions is no longer connected/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeVisible();
+    expect(screen.queryByText(/^Connect your chat to Oracle bot first/)).toBeNull();
+  });
+
   it.each<[string, Partial<StandIn>]>([
     ['Setting up', { phase: null, box: { ready: false, sent_at: null } }],
     ['Not ready', { judge: { ...ready.judge!, trouble: 'silent' } }],

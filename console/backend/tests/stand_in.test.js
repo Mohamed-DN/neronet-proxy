@@ -456,6 +456,30 @@ describe('survival mode at home', () => {
       assert.strictEqual((await p.call('boss', 'get', '/stand-in')).body.codes.left, 10, 'in place of the first');
     });
 
+    it('makes no codes when the mode is switched off meanwhile', async () => {
+      const { rows: before } = await p.pool.query('SELECT sha256 FROM stand_in_codes ORDER BY 1');
+      const other = await p.pool.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('UPDATE stand_in SET on_since = NULL');
+        const answer = p.call('boss', 'post', '/stand-in/codes', p.own()).then((r) => r);
+        const waits = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        const until = Date.now() + 5000;
+        while (!(await other.query(waits)).rowCount) {
+          assert.ok(Date.now() < until, 'the codes do not wait for the row');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        await other.query('COMMIT');
+        const res = await answer;
+        assert.deepStrictEqual([res.status, res.body.code], [409, 'not_on']);
+      } finally {
+        other.release();
+        await p.pool.query('UPDATE stand_in SET on_since = NOW()');
+      }
+      const { rows: after } = await p.pool.query('SELECT sha256 FROM stand_in_codes ORDER BY 1');
+      assert.deepStrictEqual(after, before);
+    });
+
     it('falls silent for a drill, and speaks again at its end', async () => {
       const res = await p.call('boss', 'post', '/stand-in/drill', p.own());
       assert.strictEqual(res.status, 200, res.text);

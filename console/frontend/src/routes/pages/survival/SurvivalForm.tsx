@@ -89,7 +89,8 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      {view.telegram === false && (
+      {/* While the mode is on this speaks of the chat of whoever switched it on, and saving takes one's own. */}
+      {!view.on && view.telegram === false && (
         <p role="alert" className="border-l-2 border-warning pl-3">
           {t('noChat')} <Way to={ALERTS_WHERE_PATH}>{t('toChannels')}</Way>
         </p>

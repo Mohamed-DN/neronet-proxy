@@ -46,6 +46,7 @@
   "save": "Save",
   "cancel": "Cancel",
   "noChat": "Connect your chat to Oracle bot first.",
+  "chatGone": "The chat that gets the questions is no longer connected to Oracle bot. To use yours, connect it, then press Edit and Save.",
   "toChannels": "Notification channels",
   "noApp": "Turn on two-factor authentication first.",
   "toAccount": "My account",

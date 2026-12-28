@@ -192,7 +192,7 @@ function On({
       {endTest.isError && <Refusal>{because(t('failed'), endTest.error)}</Refusal>}
       {view.telegram === false && (
         <p role="alert" className="border-l-2 border-warning pl-3">
-          {t('noChat')} <Way to={ALERTS_WHERE_PATH}>{t('toChannels')}</Way>
+          {t('chatGone')} <Way to={ALERTS_WHERE_PATH}>{t('toChannels')}</Way>
         </p>
       )}
     </>

@@ -340,16 +340,23 @@ const newCode = () => {
 const hashOfCode = (code) => Envelope.sha256(code.toLowerCase().replace(/[^0-9a-z]/g, ''));
 
 /** New codes for the caller, in place of those before. They are shown once and only their hashes stay. */
-async function makeCodes(actor, { proof, ipAddress }) {
-  const row = await State.read();
+/** The codes go to a stand-in that is ready to hear of them, or to nobody. */
+function refuseCodes(row) {
   if (!row?.on_since) throw refuse(409, 'not_on', 'Survival mode is off');
   // The stand-in would not hear of them, and the old ones would be gone here.
   refuseWhileAway(row);
   if (row.drill_until || ['question', 'survival', 'return', 'closing'].includes(row.phase)) {
     throw refuse(409, 'stand_in_commands', 'New codes are made while this server is in command and no drill runs');
   }
+}
+
+async function makeCodes(actor, { proof, ipAddress }) {
+  refuseCodes(await State.read());
   const codes = Array.from({ length: CODES }, newCode);
   await withProof(actor, proof, async (client) => {
+    // Again, because switching off deletes the codes of all, and could have come in between.
+    await client.query('SELECT 1 FROM stand_in FOR UPDATE');
+    refuseCodes(await State.read(client));
     await client.query('DELETE FROM stand_in_codes WHERE user_id = $1', [actor.id]);
     await client.query('INSERT INTO stand_in_codes (sha256, user_id) SELECT UNNEST($1::text[]), $2', [
       codes.map(hashOfCode),
