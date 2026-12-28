@@ -537,6 +537,23 @@ describe('the bot of the server', () => {
       assert.deepEqual(await woken(), []);
     });
 
+    it('is over when the person stops running the organisation, also where no trigger saw it', async () => {
+      await link('admin');
+      await allowed('admin');
+      const { message, yes } = await question(CHATS.admin);
+      await pool.query('ALTER TABLE memberships DISABLE TRIGGER bot_commands_member');
+      try {
+        await pool.query("UPDATE memberships SET role = 'member' WHERE user_id = 'usr-cmd-admin'");
+      } finally {
+        await pool.query('ALTER TABLE memberships ENABLE TRIGGER bot_commands_member');
+      }
+      assert.equal(await count('bot_orders'), 1);
+      press(CHATS.admin, message, yes);
+      assert.match(edited(await reads())[0], /scaduta/);
+      assert.deepEqual(await woken(), []);
+      assert.deepEqual(await events('TELEGRAM_WAKE'), []);
+    });
+
     it('is told to the device only while somebody still waits for it', async () => {
       const { message, yes } = await question();
       press(CHATS.boss, message, yes);
@@ -570,6 +587,11 @@ describe('the bot of the server', () => {
       }
       assert.deepEqual(said[0], said[1]);
       assert.equal(said[0].length, 1);
+      await allowed('boss');
+      press(CHATS.boss, messages, 'w:svc-cmd-Desk');
+      const all = await reads();
+      assert.match(edited(all)[0], /^Comando non consentito/, 'there, and not ticked');
+      assert.ok(!all.some((one) => one.reply_markup));
     });
 
     it('asks no more than six times in ten minutes', async () => {
@@ -701,6 +723,37 @@ describe('the bot of the server', () => {
       const { rows } = await pool.query('SELECT 1 FROM bot_queue');
       assert.equal(rows.length, 0, 'the code is passed on to nobody');
       assert.equal((await events('TELEGRAM_SENDER_CONNECTED')).length, 1);
+    });
+
+    it('is the first one that came with the code, and none that is in use here', async () => {
+      const { code } = await began();
+      bot(code);
+      bot(code, { from: { ...SENDER, id: 7300000099 }, chat: { id: 7300000099, type: 'private' } });
+      await rested();
+      const came = await ok('boss', 'get', `/bots/${id}/telegram/sender`);
+      assert.equal(came.number, String(SENDER.id));
+      const at = `/bots/${id}/telegram/sender/confirm`;
+      for (const [use, undo] of [
+        [
+          `UPDATE telegram_bot SET bot_id = ${SENDER.id}`,
+          `UPDATE telegram_bot SET bot_id = ${Number(HOME.split(':')[0])}`
+        ],
+        [
+          `INSERT INTO watch_bot SELECT (jsonb_populate_record(NULL::watch_bot, to_jsonb(t) || '{"bot_id": ${SENDER.id}}')).*
+             FROM telegram_bot t`,
+          'DELETE FROM watch_bot'
+        ],
+        [
+          `INSERT INTO bots SELECT (jsonb_populate_record(b, '{"id": "bot-own", "bot_id": ${SENDER.id}, "token": "x",
+             "username": "kuma_bot"}')).* FROM bots b`,
+          "DELETE FROM bots WHERE id = 'bot-own'"
+        ]
+      ]) {
+        await pool.query(use);
+        assert.equal((await call('boss', 'post', at)).body.code, 'telegram_same_bot', use);
+        await pool.query(undo);
+      }
+      assert.equal((await ok('boss', 'post', at)).sender_name, 'Kuma_bot');
     });
 
     it('is heard like a program with a key: name first, marked, without addresses, each message once', async () => {
