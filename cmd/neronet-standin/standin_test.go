@@ -28,7 +28,7 @@ func TestNotAWordWithoutAGrant(t *testing.T) {
 			t.Fatalf("%s: a device gets %d", when, status)
 		}
 		w := b.browser()
-		if status := w.do("GET", "/", nil); status != 404 || !strings.Contains(w.page, "Qui non c") || strings.Contains(w.page, "form") {
+		if status := w.do("GET", "/", nil); status != 404 || !strings.Contains(w.page, "Pagina non trovata") || strings.Contains(w.page, "form") {
 			t.Fatalf("%s: the page says %d %s", when, status, w.page)
 		}
 		if w.signIn(code(1)) != 404 {

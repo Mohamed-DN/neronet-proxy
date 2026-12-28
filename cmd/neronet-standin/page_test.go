@@ -43,7 +43,7 @@ func TestTheNetworkGrantOpensNoPage(t *testing.T) {
 func TestThePageCanOnlyBlock(t *testing.T) {
 	b := openPage(t)
 	w := b.browser()
-	if w.do("GET", "/", nil) != 200 || !strings.Contains(w.page, "Codice monouso") || strings.Contains(w.page, "Device") || strings.Contains(w.page, "Ada") {
+	if w.do("GET", "/", nil) != 200 || !strings.Contains(w.page, "Codice di blocco") || strings.Contains(w.page, "Device") || strings.Contains(w.page, "Ada") {
 		t.Fatal(w.page)
 	}
 	if w.signIn(" "+strings.ToUpper("0000-0000-0000-0000-0000 0001")+"\n") != http.StatusSeeOther || w.do("GET", "/", nil) != 200 {
@@ -81,7 +81,7 @@ func TestThePageCanOnlyBlock(t *testing.T) {
 	}
 	english := b.browser()
 	english.language = "de, en-GB;q=0.8, it;q=0.2"
-	if english.do("GET", "/", nil); !strings.Contains(english.page, "One-time code") {
+	if english.do("GET", "/", nil); !strings.Contains(english.page, "Blocking code") {
 		t.Fatal(english.page)
 	}
 }

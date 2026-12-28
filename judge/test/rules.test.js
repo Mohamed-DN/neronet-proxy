@@ -894,7 +894,7 @@ test('texts: the same keys in both languages, no link, no dash as punctuation, a
   }
   assert.match(
     textOf('it', 'question', params, T0),
-    /corrente a casa\?[^]*3 minuti fa[^]*modalità sopravvivenza[^]*5 minuti/
+    /alimentazione[^]*3 minuti fa[^]*modalità sopravvivenza[^]*5 minuti/
   );
-  assert.match(textOf('en', 'question', params, T0), /power at home\?[^]*3 minutes ago[^]*survival mode[^]*5 minutes/);
+  assert.match(textOf('en', 'question', params, T0), /its power[^]*3 minutes ago[^]*survival mode[^]*5 minutes/);
 });

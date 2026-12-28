@@ -52,34 +52,34 @@ type words struct {
 }
 
 var italian = &words{
-	Lang: "it", Title: "Modalità sopravvivenza", Nothing: "Qui non c'è niente.",
-	SignIn: "Accedi", Code: "Codice monouso", CodeHint: "Uno dei codici creati in NeroNet per la modalità sopravvivenza. Ogni codice vale una volta.", SignOut: "Esci",
-	Lead:    "Casa non è raggiungibile. Qui si può solo bloccare: per sbloccare o aggiungere serve casa.",
+	Lang: "it", Title: "Modalità sopravvivenza", Nothing: "Pagina non trovata.",
+	SignIn: "Accedi", Code: "Codice di blocco", CodeHint: "Uno dei codici generati in NeroNet, in Modalità sopravvivenza. Ogni codice vale una volta.", SignOut: "Esci",
+	Lead:    "Il server principale non risponde. Qui puoi solo bloccare: per sbloccare o aggiungere serve il server principale.",
 	Devices: "Dispositivi", Users: "Utenti", NoDevices: "Nessun dispositivo", NoUsers: "Nessun utente", NoUser: "Nessun utente", You: "Il tuo account",
 	Block: "Blocca", Blocked: "Bloccato", Cancel: "Annulla", Done: "Blocco attivo. I dispositivi in rete lo ricevono entro pochi minuti.",
-	DeviceEffect: "Il dispositivo esce dalla rete.", UserEffect: "L'utente viene disconnesso e non può più accedere.", UserDevices: "Escono dalla rete anche:", OnlyHome: "Si sblocca solo da casa.",
+	DeviceEffect: "Il dispositivo esce dalla rete.", UserEffect: "L'utente viene disconnesso e non può più accedere.", UserDevices: "Escono dalla rete anche:", OnlyHome: "Si sblocca solo dal server principale.",
 	WrongCode: "Accesso non riuscito. Controlla il codice o usane un altro: ogni codice vale una volta.", TooMany: "Troppi tentativi. Riprova tra 15 minuti.",
 	SessionOver: "Sessione scaduta. Accedi con un altro codice.", NotDone: "Impossibile completare l'operazione. Riprova.", Foreign: "Richiesta rifiutata. Apri la pagina e riprova.",
 	question: func(name string) string { return "Bloccare «" + name + "»?" },
 	session:  func(m int) string { return "Sessione: ancora " + count(m, "minuto", "minuti") + "." },
 	age: func(m int) string {
-		return "Dati di casa: " + ago(m, "minuto", "minuti", "ora", "ore", "giorno", "giorni") + " fa."
+		return "Dati del server principale: " + ago(m, "minuto", "minuti", "ora", "ore", "giorno", "giorni") + " fa."
 	},
 }
 
 var english = &words{
-	Lang: "en", Title: "Survival mode", Nothing: "There's nothing here.",
-	SignIn: "Sign in", Code: "One-time code", CodeHint: "One of the codes made in NeroNet for survival mode. Each code works once.", SignOut: "Sign out",
-	Lead:    "Home can't be reached. You can only block here. To unblock or add something, you need home.",
+	Lang: "en", Title: "Survival mode", Nothing: "Page not found.",
+	SignIn: "Sign in", Code: "Blocking code", CodeHint: "One of the codes generated in NeroNet, under Survival mode. Each code works once.", SignOut: "Sign out",
+	Lead:    "The primary server isn't responding. You can only block here. To unblock or add something, you need the primary server.",
 	Devices: "Devices", Users: "Users", NoDevices: "No devices", NoUsers: "No users", NoUser: "No user", You: "Your account",
 	Block: "Block", Blocked: "Blocked", Cancel: "Cancel", Done: "The block is active. Devices on the network receive it within a few minutes.",
-	DeviceEffect: "The device leaves the network.", UserEffect: "The user is signed out and can't sign in again.", UserDevices: "These leave the network too:", OnlyHome: "Only home can unblock.",
+	DeviceEffect: "The device leaves the network.", UserEffect: "The user is signed out and can't sign in again.", UserDevices: "These leave the network too:", OnlyHome: "Can be unblocked only on the primary server.",
 	WrongCode: "Couldn't sign in. Check the code or use another one. Each code works once.", TooMany: "Too many attempts. Try again in 15 minutes.",
 	SessionOver: "Your session has ended. Sign in with another code.", NotDone: "Couldn't finish. Try again.", Foreign: "Request refused. Open the page and try again.",
 	question: func(name string) string { return "Block \"" + name + "\"?" },
 	session:  func(m int) string { return "Session: " + count(m, "minute", "minutes") + " left." },
 	age: func(m int) string {
-		return "Data from home: " + ago(m, "minute", "minutes", "hour", "hours", "day", "days") + " ago."
+		return "Data from the primary server: " + ago(m, "minute", "minutes", "hour", "hours", "day", "days") + " ago."
 	},
 }
 

@@ -229,7 +229,7 @@ test('the whole flow over HTTP: dark home, question, tap, survival, second box, 
   assert.match(hook.secret_token, /^[0-9a-f]{32}$/);
 
   await bench.minutes(5);
-  const question = await bench.arrived('sendMessage', /power at home/);
+  const question = await bench.arrived('sendMessage', /With no reply, survival/);
   assert.equal(question.chat_id, '42');
   assert.match(question.text, /3 minutes ago/);
 
@@ -247,7 +247,7 @@ test('the whole flow over HTTP: dark home, question, tap, survival, second box, 
   });
   assert.deepEqual([network.share_network, network.share_people], ['c'.repeat(64), null]);
 
-  await bench.press(bench.button('I have to block something'));
+  await bench.press(bench.button('Block devices or users'));
   const people = await bench.watch({ last: 1 });
   assert.equal(openGrant(people.grant, key).kind, 'people');
   assert.equal(people.share_people, 'd'.repeat(64));
@@ -264,7 +264,7 @@ test('the whole flow over HTTP: dark home, question, tap, survival, second box, 
   const end = await bench.hello(read);
   assert.deepEqual([end.phase, end.commands, end.number, end.unread], ['home', true, 3, null]);
   assert.equal(openGrant(end.grant, key).kind, 'home');
-  await bench.arrived('sendMessage', /Home has taken back control/);
+  await bench.arrived('sendMessage', /primary server has taken back control/);
 });
 
 test('refused: a counter seen before, a wrong signature, another type, another sender, a stranger', async (t) => {
@@ -316,7 +316,7 @@ test('Telegram: a wrong secret is refused, an old button and a press from somebo
   await bench.setup();
   await bench.until(() => bench.telegram.of('setWebhook').length);
   await bench.minutes(5);
-  await bench.arrived('sendMessage', /power at home/);
+  await bench.arrived('sendMessage', /With no reply, survival/);
   const now = bench.button('Turn on now');
 
   assert.equal((await bench.press(now, { secret: 'wrong' })).status, 401);
@@ -326,7 +326,7 @@ test('Telegram: a wrong secret is refused, an old button and a press from somebo
   assert.equal(bench.telegram.of('answerCallbackQuery').length, 0);
 
   assert.equal((await bench.hello()).phase, 'home');
-  const edit = await bench.arrived('editMessageText', /can be reached again/);
+  const edit = await bench.arrived('editMessageText', /is responding again/);
   assert.deepEqual(edit.reply_markup, { inline_keyboard: [] });
   await bench.press(now);
   await bench.until(() => bench.telegram.of('answerCallbackQuery').length);
@@ -338,7 +338,7 @@ test('a tap and a hello at the same time: one of the two orders, never both', as
   const bench = await Bench.open(t);
   await bench.setup();
   await bench.minutes(5);
-  await bench.arrived('sendMessage', /power at home/);
+  await bench.arrived('sendMessage', /With no reply, survival/);
   const id = bench.button('Turn on now');
   await Promise.all([bench.press(id), bench.hello(), bench.press(id)]);
   const { phase, number } = await bench.watch();
@@ -375,7 +375,7 @@ test('a restart keeps state, key and counters, and the alarm goes on', async (t)
   await bench.setup();
   await bench.until(() => bench.telegram.of('setWebhook').length);
   await bench.minutes(5);
-  await bench.arrived('sendMessage', /power at home/);
+  await bench.arrived('sendMessage', /With no reply, survival/);
   await bench.press(bench.button('Turn on now'));
   assert.equal((await bench.watch()).number, 2);
 
@@ -443,7 +443,7 @@ test('off: the webhook goes, then the token and the alarm; nothing is asked, and
   assert.equal((await bench.setup()).status, 200);
   assert.ok(await (await bench.call('/test/alarm')).json());
   await bench.minutes(5);
-  await bench.arrived('sendMessage', /power at home/);
+  await bench.arrived('sendMessage', /With no reply, survival/);
 });
 
 test('a quiet minute writes three rows, one for each event', async (t) => {

@@ -23,62 +23,62 @@ const inMinutes = {
 const it = {
   since: (at, now) => (at ? ago.it(now - at) : 'mai'),
   question: ({ copy, left }) =>
-    `Casa non raggiungibile da almeno 5 minuti, né da Oracle né da qui. C'è corrente a casa?\n` +
-    `Ultimo backup su Oracle: ${copy}.\n` +
+    `Il server principale non risponde da almeno 5 minuti. Controlla alimentazione e connessione Internet.\n` +
+    `Ultimo backup sul server di riserva: ${copy}.\n` +
     `Senza risposta, la modalità sopravvivenza si attiva ${inMinutes.it(left)}.`,
   survival: ({ copy, kind, why, quiet }) =>
     [
-      why === 'home_lost' && 'Casa è di nuovo non raggiungibile.',
-      why === 'stay' && 'Oracle resta attivo. Nuova domanda tra 24 ore.',
-      'Modalità sopravvivenza attiva. Oracle mantiene la rete. Nessuna aggiunta possibile fino al ritorno di casa.',
-      kind === 'people' && 'Il blocco di dispositivi e utenti da Oracle è attivo.',
-      `Ultimo backup su Oracle: ${copy}.`,
+      why === 'home_lost' && 'Il server principale non risponde di nuovo.',
+      why === 'stay' && 'Il server di riserva resta attivo. Prossima richiesta tra 24 ore.',
+      'Modalità sopravvivenza attiva. Il server di riserva mantiene la rete. Non si può aggiungere nulla finché non torna il server principale.',
+      kind === 'people' && 'Puoi bloccare dispositivi e utenti dalla pagina del server di riserva.',
+      `Ultimo backup sul server di riserva: ${copy}.`,
       quiet && 'Per nuovi pulsanti: /stato'
     ]
       .filter(Boolean)
       .join('\n'),
   unread: ({ quiet }) =>
     [
-      'Casa è raggiungibile da 30 minuti, ma non riesce a leggere la lista dei blocchi fatti su Oracle.',
-      "Oracle resta attivo. Disattivando la modalità sopravvivenza, casa riprende il controllo entro circa un'ora.",
+      "Il server principale risponde da 30 minuti, ma non riesce a leggere l'elenco dei blocchi.",
+      "Il server di riserva resta attivo. Se disattivi la modalità sopravvivenza, il server principale riprende il controllo entro circa un'ora.",
       quiet && 'Per nuovi pulsanti: /stato'
     ]
       .filter(Boolean)
       .join('\n'),
-  return: ({ left }) => `Casa è di nuovo raggiungibile. Riprende il controllo ${inMinutes.it(left)}.`,
+  return: ({ left }) => `Il server principale risponde di nuovo. Riprende il controllo ${inMinutes.it(left)}.`,
 
   started: () => 'Modalità sopravvivenza attivata.',
-  home_again: () => 'Casa è di nuovo raggiungibile. Modalità sopravvivenza non attivata.',
-  withdrawn: () => 'Domanda annullata: la situazione di Oracle è cambiata.',
+  home_again: () => 'Il server principale risponde di nuovo. Modalità sopravvivenza non attivata.',
+  withdrawn: () => 'Richiesta annullata: lo stato del server di riserva è cambiato.',
   declined: () =>
-    'Modalità sopravvivenza non attivata. Nessuna nuova domanda fino al ritorno di casa. Per riceverla: /sopravvivenza',
-  home_seen: () => 'Casa è di nuovo raggiungibile.',
-  returning: () => 'Il controllo torna a casa.',
+    'Modalità sopravvivenza non attivata. Nessuna nuova richiesta finché non torna il server principale. Per riceverla: /sopravvivenza',
+  home_seen: () => 'Il server principale risponde di nuovo.',
+  returning: () => 'Il server principale sta riprendendo il controllo.',
   stopping: () => 'Disattivazione della modalità sopravvivenza in corso.',
   ended: () => 'Modalità sopravvivenza terminata.',
   superseded: () => 'Messaggio non più valido.',
 
-  home: () => 'Casa ha ripreso il controllo. Modalità sopravvivenza terminata.',
+  home: () => 'Il server principale ha ripreso il controllo. Modalità sopravvivenza terminata.',
   home_unread: () =>
-    'Casa ha ripreso il controllo, ma non ha ancora letto tutti i blocchi fatti su Oracle. Verranno applicati appena Oracle risponde.',
+    'Il server principale ha ripreso il controllo, ma non ha ancora letto tutti i blocchi. Verranno applicati appena il server di riserva risponde.',
   nobody: () =>
-    'Modalità sopravvivenza disattivata. Casa non è raggiungibile e Oracle non la sostituisce. Per riattivarla: /sopravvivenza',
-  home_back: () => 'Casa è di nuovo raggiungibile.',
+    'Modalità sopravvivenza disattivata. Il server principale non risponde e il server di riserva non lo sostituisce. Per riattivarla: /sopravvivenza',
+  home_back: () => 'Il server principale risponde di nuovo.',
   away: () =>
-    "Casa non raggiungibile da almeno 5 minuti. Anche Oracle non risponde: impossibile attivare la modalità sopravvivenza. C'è corrente a casa?",
+    'Il server principale non risponde da almeno 5 minuti, e nemmeno il server di riserva. Impossibile attivare la modalità sopravvivenza. Controlla alimentazione e connessione Internet.',
   unready: () =>
-    "Casa non raggiungibile da almeno 5 minuti. Oracle non ha un backup utilizzabile: impossibile attivare la modalità sopravvivenza. C'è corrente a casa?",
+    'Il server principale non risponde da almeno 5 minuti. Il server di riserva non ha un backup utilizzabile: impossibile attivare la modalità sopravvivenza. Controlla alimentazione e connessione Internet.',
   hears: () =>
-    'Casa non raggiungibile da qui da almeno 5 minuti, ma Oracle segnala di raggiungerla. Modalità sopravvivenza non attivata.',
-  standin_lost: () => 'Oracle non risponde da 5 minuti. Modalità sopravvivenza sospesa finché non torna.',
+    'Il server principale non risponde al server di controllo da almeno 5 minuti, ma risponde al server di riserva. Modalità sopravvivenza non attivata.',
+  standin_lost: () => 'Il server di riserva non risponde da 5 minuti. Modalità sopravvivenza sospesa finché non torna.',
   status: ({ phase, home, standin, copy, declined, unread }) =>
     [
-      phase === 'closing' ? 'Ritorno del controllo a casa in corso.' : 'Modalità sopravvivenza non attiva.',
-      `Casa: ultimo contatto ${home}.`,
-      `Oracle: ultimo contatto ${standin}.`,
-      `Ultimo backup su Oracle: ${copy}.`,
-      declined && 'Domanda disattivata fino al ritorno di casa. Per riceverla: /sopravvivenza',
-      unread && 'Casa non ha ancora letto tutti i blocchi fatti su Oracle.'
+      phase === 'closing' ? 'Il server principale sta riprendendo il controllo.' : 'Modalità sopravvivenza non attiva.',
+      `Server principale: ultimo contatto ${home}.`,
+      `Server di riserva: ultimo contatto ${standin}.`,
+      `Ultimo backup sul server di riserva: ${copy}.`,
+      declined && 'Richieste sospese finché non torna il server principale. Per riceverle: /sopravvivenza',
+      unread && 'Il server principale non ha ancora letto tutti i blocchi.'
     ]
       .filter(Boolean)
       .join('\n'),
@@ -88,72 +88,72 @@ const it = {
   buttons: {
     now: 'Attiva ora',
     no: 'Non attivare',
-    people: 'Devo bloccare qualcosa',
+    people: 'Blocca dispositivi o utenti',
     stop: 'Disattiva',
-    back: 'Torna a casa ora',
-    stay: 'Resta su Oracle'
+    back: 'Ripristina server principale',
+    stay: 'Mantieni server di riserva'
   }
 };
 
 const en = {
   since: (at, now) => (at ? ago.en(now - at) : 'never'),
   question: ({ copy, left }) =>
-    `Home can't be reached for at least 5 minutes, neither from Oracle nor from here. Is there power at home?\n` +
-    `Last backup on Oracle: ${copy}.\n` +
-    `Without an answer, survival mode turns on ${inMinutes.en(left)}.`,
+    `The primary server hasn't responded for at least 5 minutes. Check its power and internet connection.\n` +
+    `Last backup on the standby server: ${copy}.\n` +
+    `With no reply, survival mode turns on ${inMinutes.en(left)}.`,
   survival: ({ copy, kind, why, quiet }) =>
     [
-      why === 'home_lost' && "Home can't be reached again.",
-      why === 'stay' && 'Oracle stays active. You will be asked again in 24 hours.',
-      'Survival mode is on. Oracle keeps the network running. Nothing can be added until home is back.',
-      kind === 'people' && 'Blocking devices and users from Oracle is on.',
-      `Last backup on Oracle: ${copy}.`,
+      why === 'home_lost' && 'The primary server has stopped responding again.',
+      why === 'stay' && "The standby server stays active. You'll be asked again in 24 hours.",
+      'Survival mode is on. The standby server keeps the network running. Nothing can be added until the primary server is back.',
+      kind === 'people' && "You can block devices and users on the standby server's page.",
+      `Last backup on the standby server: ${copy}.`,
       quiet && 'For new buttons: /status'
     ]
       .filter(Boolean)
       .join('\n'),
   unread: ({ quiet }) =>
     [
-      "Home has been reachable for 30 minutes, but can't read the list of blocks made on Oracle.",
-      'Oracle stays active. If you turn off survival mode, home takes back control within about an hour.',
+      "The primary server has been responding for 30 minutes but can't read the list of blocks.",
+      'The standby server stays active. If you turn off survival mode, the primary server takes back control within about an hour.',
       quiet && 'For new buttons: /status'
     ]
       .filter(Boolean)
       .join('\n'),
-  return: ({ left }) => `Home can be reached again. It takes back control ${inMinutes.en(left)}.`,
+  return: ({ left }) => `The primary server is responding again. It takes back control ${inMinutes.en(left)}.`,
 
   started: () => 'Survival mode turned on.',
-  home_again: () => 'Home can be reached again. Survival mode was not turned on.',
-  withdrawn: () => 'Question withdrawn: the situation of Oracle has changed.',
+  home_again: () => 'The primary server is responding again. Survival mode was not turned on.',
+  withdrawn: () => 'Request canceled: the state of the standby server has changed.',
   declined: () =>
-    'Survival mode was not turned on. You will not be asked again until home is back. To be asked: /survival',
-  home_seen: () => 'Home can be reached again.',
-  returning: () => 'Control is going back to home.',
+    "Survival mode was not turned on. You won't be asked again until the primary server is back. To be asked: /survival",
+  home_seen: () => 'The primary server is responding again.',
+  returning: () => 'The primary server is taking back control.',
   stopping: () => 'Turning off survival mode.',
   ended: () => 'Survival mode has ended.',
   superseded: () => 'This message is no longer valid.',
 
-  home: () => 'Home has taken back control. Survival mode has ended.',
+  home: () => 'The primary server has taken back control. Survival mode has ended.',
   home_unread: () =>
-    "Home has taken back control, but hasn't read all blocks made on Oracle yet. They will be applied as soon as Oracle answers.",
+    "The primary server has taken back control but hasn't read all blocks yet. They will be applied as soon as the standby server responds.",
   nobody: () =>
-    "Survival mode is off. Home can't be reached and Oracle does not stand in. To turn it on again: /survival",
-  home_back: () => 'Home can be reached again.',
+    "Survival mode is off. The primary server isn't responding and the standby server isn't replacing it. To turn it on again: /survival",
+  home_back: () => 'The primary server is responding again.',
   away: () =>
-    "Home can't be reached for at least 5 minutes. Oracle doesn't answer either, so survival mode can't be turned on. Is there power at home?",
+    "The primary server hasn't responded for at least 5 minutes, and neither has the standby server. Survival mode can't be turned on. Check power and internet connection.",
   unready: () =>
-    "Home can't be reached for at least 5 minutes. Oracle has no usable backup, so survival mode can't be turned on. Is there power at home?",
+    "The primary server hasn't responded for at least 5 minutes. The standby server has no usable backup, so survival mode can't be turned on. Check power and internet connection.",
   hears: () =>
-    "Home can't be reached from here for at least 5 minutes, but Oracle reports that it can reach it. Survival mode was not turned on.",
-  standin_lost: () => "Oracle hasn't answered for 5 minutes. Survival mode is paused until it is back.",
+    "The primary server hasn't responded to the witness server for at least 5 minutes, but it responds to the standby server. Survival mode was not turned on.",
+  standin_lost: () => "The standby server hasn't responded for 5 minutes. Survival mode is paused until it's back.",
   status: ({ phase, home, standin, copy, declined, unread }) =>
     [
-      phase === 'closing' ? 'Control is going back to home.' : 'Survival mode is off.',
-      `Home: last contact ${home}.`,
-      `Oracle: last contact ${standin}.`,
-      `Last backup on Oracle: ${copy}.`,
-      declined && 'You will not be asked again until home is back. To be asked: /survival',
-      unread && "Home hasn't read all blocks made on Oracle yet."
+      phase === 'closing' ? 'The primary server is taking back control.' : 'Survival mode is off.',
+      `Primary server: last contact ${home}.`,
+      `Standby server: last contact ${standin}.`,
+      `Last backup on the standby server: ${copy}.`,
+      declined && 'Requests are paused until the primary server is back. To be asked: /survival',
+      unread && "The primary server hasn't read all blocks yet."
     ]
       .filter(Boolean)
       .join('\n'),
@@ -163,10 +163,10 @@ const en = {
   buttons: {
     now: 'Turn on now',
     no: "Don't turn on",
-    people: 'I have to block something',
+    people: 'Block devices or users',
     stop: 'Turn off',
-    back: 'Back to home now',
-    stay: 'Stay on Oracle'
+    back: 'Switch back to primary',
+    stay: 'Stay on standby'
   }
 };
 
