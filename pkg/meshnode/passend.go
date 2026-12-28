@@ -12,6 +12,7 @@ import (
 
 	"github.com/sovereign/proxy/v4/pkg/acl"
 	"github.com/sovereign/proxy/v4/pkg/control"
+	"github.com/sovereign/proxy/v4/pkg/standin"
 )
 
 // The ends in a document, the node's side: of a pass (ADR 0090), which is a peer, and of a rule that lets somebody in. The
@@ -32,7 +33,10 @@ const knownTimeGap = 10 * time.Minute
 // clock starts in the past.
 type passClock struct {
 	doc *control.NetmapResponse
-	// ends are the different ends in the document, in their order. One that cannot be read is the first.
+	// later and state are what narrows the document while a stand-in stands in (standin.go), nil otherwise.
+	later *control.NetmapResponse
+	state *standin.NodeState
+	// ends are the different ends in all of them, in their order. One that cannot be read is the first.
 	ends []time.Time
 	// at is when the node took the document in, and asleep how long the computer had slept by then.
 	at     time.Time
@@ -44,13 +48,19 @@ type passClock struct {
 	noted time.Time
 }
 
-// passClockFor is the clock for a document. The one in force is kept: applied again, it is no newer. Callers hold applyMu.
-func (m *netmapManager) passClockFor(doc *control.NetmapResponse) passClock {
-	if m.passes.doc == doc {
-		return m.passes
+// passClockFor is the clock for a document and the one that narrows it, if any. The one in force is kept: applied again, it
+// is no newer. Callers hold applyMu.
+func (m *netmapManager) passClockFor(doc, later *control.NetmapResponse) passClock {
+	state := m.standIn.notes.State
+	if m.passes.doc == doc && m.passes.later == later {
+		c := m.passes
+		if c.state != state {
+			c.state, c.ends = state, endsOf(doc, later, stateRules(state))
+		}
+		return c
 	}
 	now := time.Now()
-	c := passClock{doc: doc, ends: endsOf(doc), at: now, noted: now, asleep: m.timeAsleep()}
+	c := passClock{doc: doc, later: later, state: state, ends: endsOf(doc, later, stateRules(state)), at: now, noted: now, asleep: m.timeAsleep()}
 	if m.stored != nil && m.stored.Netmap == doc {
 		c.confirmed = time.Unix(max(m.stored.ConfirmedAtUnix, m.stored.KnownAtUnix), 0)
 	}
@@ -59,14 +69,16 @@ func (m *netmapManager) passClockFor(doc *control.NetmapResponse) passClock {
 
 // passTime is this computer's clock, unless that is behind what the control plane's was when it made the document, with
 // the time gone by since. Only a clock found wrong this way is set aside for the confirmation, which was made with a
-// clock of our own too: one that had been ahead must not end a pass now that it is right.
+// clock of our own too: one that had been ahead must not end a pass now that it is right. A time that the judge of a
+// stand-in vouched for counts always.
 func (m *netmapManager) passTime(c passClock) time.Time {
-	now := time.Now()
-	if m.wall != nil { // a test
-		now = m.wall()
-	}
+	now := m.standInTime()
 	since := time.Since(c.at) + m.timeAsleep() - c.asleep
-	told := time.Unix(c.doc.GeneratedAtUnix, 0).Add(since)
+	told := time.Unix(c.doc.GeneratedAtUnix, 0)
+	if c.later != nil {
+		told = latest(told, time.Unix(c.later.GeneratedAtUnix, 0))
+	}
+	told = told.Add(since)
 	if !now.Before(told) {
 		return now
 	}
@@ -93,8 +105,18 @@ func ruleEnd(r acl.CompiledFilterRule) string {
 }
 
 // endsOf lists what withoutEnded looks at.
-func endsOf(doc *control.NetmapResponse) []time.Time {
+func endsOf(docs ...*control.NetmapResponse) []time.Time {
 	var ends []time.Time
+	for _, doc := range docs {
+		if doc != nil {
+			ends = appendEnds(ends, doc)
+		}
+	}
+	slices.SortFunc(ends, time.Time.Compare)
+	return slices.CompactFunc(ends, time.Time.Equal)
+}
+
+func appendEnds(ends []time.Time, doc *control.NetmapResponse) []time.Time {
 	add := func(raw string) {
 		if raw != "" {
 			ends = append(ends, endOf(raw))
@@ -132,8 +154,7 @@ func endsOf(doc *control.NetmapResponse) []time.Time {
 			add(g.Until)
 		}
 	}
-	slices.SortFunc(ends, time.Time.Compare)
-	return slices.CompactFunc(ends, time.Time.Equal)
+	return ends
 }
 
 // ended is how many ends have come, and how long it is until the next one. For one document the number says which.
@@ -146,11 +167,7 @@ func (c passClock) ended(now time.Time) (come int, next time.Duration) {
 }
 
 // withoutEnded is the document as if what has ended had never been in it.
-func (c passClock) withoutEnded(now time.Time) *control.NetmapResponse {
-	doc := c.doc
-	if come, _ := c.ended(now); come == 0 {
-		return doc
-	}
+func withoutEnded(doc *control.NetmapResponse, now time.Time) *control.NetmapResponse {
 	gone := map[string]bool{}
 	var addresses []net.IP
 	for _, p := range doc.Peers {
@@ -220,7 +237,7 @@ func (m *netmapManager) EnforceEnds() time.Duration {
 	m.entrance.settle()
 	ended, next := m.passes.ended(now)
 	if ended != m.ended {
-		if err := m.install(m.membership.admit(m.passes.withoutEnded(now)), m.revokedKeys()); err != nil {
+		if err := m.install(m.judged(m.passes, now), m.revokedKeys()); err != nil {
 			log.Printf("[SOVEREIGN-NODE] Could not take away what has ended, retrying at the next check: %v", err)
 			return next
 		}

@@ -30,6 +30,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/posture"
+	"github.com/sovereign/proxy/v4/pkg/standin"
 	"github.com/sovereign/proxy/v4/pkg/transport"
 	"golang.zx2c4.com/wireguard/tun"
 )
@@ -558,7 +559,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 	if mode != dataplane.ModeOff {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability,
-			PassEndCapability, RuleEndCapability)
+			PassEndCapability, RuleEndCapability, standin.Capability)
 		if p.PortMapping && !p.NoEndpoints && !p.PublicEndpoint.Addr().IsValid() {
 			declared.Capabilities = append(declared.Capabilities, RouterPortCapability)
 		}

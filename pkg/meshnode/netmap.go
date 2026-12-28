@@ -61,14 +61,24 @@ type persistedNetmap struct {
 	KnownAtUnix int64 `json:"known_at_unix,omitempty"`
 	// Revoked are the keys withdrawn since the document came, with the version that withdrew them.
 	Revoked map[string]uint64 `json:"revoked,omitempty"`
+	// Later is the newest document of the control plane that came while a stand-in stood in: it narrows Netmap until then,
+	// and takes its place afterwards (standin.go).
+	Later *control.NetmapResponse `json:"later,omitempty"`
+	// vouched is when the control plane last said the same through a stand-in. It is kept in the notes.
+	vouched time.Time
 }
 
-// trueAt is the last time the document is known to have been true. A clock that was ahead when it was stored would keep
+// trueAt is the last time the document is known to have been true.
+func (p *persistedNetmap) trueAt(now time.Time) time.Time {
+	return latest(p.toldAt(now), earliest(p.vouched, now))
+}
+
+// toldAt is the last time the control plane itself said so. A clock that was ahead when it was stored would keep
 // it fresh until that time comes round again, so no time counts that has not come yet.
 //
 // A confirmation further ahead than the bound was made under a wrong clock and says nothing. A smaller lead counts: a
 // machine without a hardware clock starts a little in the past.
-func (p *persistedNetmap) trueAt(now time.Time) time.Time {
+func (p *persistedNetmap) toldAt(now time.Time) time.Time {
 	at := documentTime(p.Netmap, earliest(time.Unix(p.FetchedAtUnix, 0), now))
 	confirmed := time.Unix(p.ConfirmedAtUnix, 0)
 	if confirmed.Sub(now) > p.bound() {
@@ -177,6 +187,11 @@ type netmapManager struct {
 
 	// membership checks every document against the owner's signed device list; nil when the node obeys none.
 	membership *membershipGuard
+
+	// standIn is what this node knows of the server that may stand in for the control plane (standin.go). Guarded by
+	// applyMu. self is this node's own key, in hexadecimal.
+	standIn standInState
+	self    string
 
 	// pin is the node's own restriction of the peers' paths (transportpin.go); nil means none.
 	pin *transportPin
@@ -460,6 +475,7 @@ func newNetmapManager(
 		mux:           mux,
 		revoked:       make(map[string]uint64),
 		whois:         newWhoisState(),
+		self:          hex.EncodeToString(selfPubKey[:]),
 	}
 }
 
@@ -596,13 +612,32 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	m.applyMu.Lock()
 	defer m.applyMu.Unlock()
 
+	before := m.standIn.notes
+	m.hearHome(netmap)
+	doc, later := netmap, (*control.NetmapResponse)(nil)
+	if m.standInRuns() && m.stored != nil && m.stored.Netmap != netmap {
+		doc, later = m.stored.Netmap, netmap
+	}
+	if err := m.put(doc, later, fetchedAt); err != nil {
+		m.standIn.notes = before
+		return err
+	}
+	m.Confirm(documentTime(netmap, fetchedAt))
+	if m.standIn.unreadable {
+		m.standIn.unreadable, m.standIn.unsaved = false, true
+	}
+	m.saveStandIn()
+	return nil
+}
+
+// put brings a document in force, narrowed by a later one if there is one, and stores both. Callers hold applyMu.
+func (m *netmapManager) put(received, later *control.NetmapResponse, fetchedAt time.Time) error {
 	// From here on there is only the document the owner's list allows, without what has ended. The one that
 	// arrived is what is stored, so that a newer list and a later look at the clock can judge it again.
-	received := netmap
-	passes := m.passClockFor(received)
+	passes := m.passClockFor(received, later)
 	now := m.passTime(passes)
 	ended, _ := passes.ended(now)
-	netmap = m.membership.admit(passes.withoutEnded(now))
+	netmap := m.judged(passes, now)
 
 	listed := make(map[string]bool, len(netmap.RevokedKeys))
 	for _, key := range netmap.RevokedKeys {
@@ -615,7 +650,8 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	// any more, and its list of revoked keys is the whole list.
 	wentBack := netmap.Version < m.version
 	for k, learnedAt := range m.revoked {
-		if (wentBack || netmap.Version >= learnedAt) && !listed[k] {
+		// While a stand-in stands in, nothing that was closed is opened.
+		if later == nil && (wentBack || netmap.Version >= learnedAt) && !listed[k] {
 			continue
 		}
 		revoked[k] = learnedAt
@@ -636,16 +672,38 @@ func (m *netmapManager) Apply(netmap *control.NetmapResponse, fetchedAt time.Tim
 	}
 	m.passes, m.ended = passes, ended
 	m.judgeLinks(m.passTime(passes))
-	m.Confirm(documentTime(netmap, fetchedAt))
+	at := documentTime(netmap, fetchedAt)
 
-	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked}
+	next := persistedNetmap{FetchedAtUnix: fetchedAt.Unix(), Netmap: received, Revoked: revoked, Later: later}
 	if m.stored != nil && m.stored.Netmap == received {
-		// The one that was just read from the disk.
-		next.ConfirmedAtUnix, next.KnownAtUnix = m.stored.ConfirmedAtUnix, m.stored.KnownAtUnix
+		// The one that was just read from the disk, or the one before with a later one beside it.
+		next.ConfirmedAtUnix, next.KnownAtUnix, next.vouched = m.stored.ConfirmedAtUnix, m.stored.KnownAtUnix, m.stored.vouched
+		if later != nil {
+			next.FetchedAtUnix, next.ConfirmedAtUnix = m.stored.FetchedAtUnix, max(next.ConfirmedAtUnix, at.Unix())
+		}
 	}
 	m.persist(next)
 
 	return nil
+}
+
+// judged is the document that these rules leave: without what has ended, what the owner's list does not have, and what a
+// later document or a stand-in took away. Callers hold applyMu.
+func (m *netmapManager) judged(c passClock, now time.Time) *control.NetmapResponse {
+	doc, later, state := c.doc, c.later, c.state
+	if come, _ := c.ended(now); come > 0 {
+		doc = withoutEnded(doc, now)
+		if later != nil {
+			later = withoutEnded(later, now)
+		}
+		if state != nil {
+			state = stateWithoutEnded(state, now)
+		}
+	}
+	if later != nil {
+		doc = narrowed(doc, later)
+	}
+	return m.narrowedByStandIn(m.membership.admit(doc), state)
 }
 
 // install puts a document in force that has been judged. Callers hold applyMu.
@@ -971,6 +1029,7 @@ func (m *netmapManager) WatchStaleness(ctx context.Context, interval time.Durati
 		case <-ctx.Done():
 			return
 		case now := <-timer.C:
+			m.tendStandIn(ctx)
 			m.EnforceStaleness(now)
 			timer.Reset(wait())
 		}
@@ -995,6 +1054,9 @@ func readPersistedNetmap(path string) (*persistedNetmap, error) {
 	if stored.Netmap == nil {
 		return nil, fmt.Errorf("stored netmap at %s carries no document", path)
 	}
+	if notes, err := readStandInNotes(standInPathFor(path)); err == nil && notes.VouchedAt > 0 {
+		stored.vouched = time.Unix(notes.VouchedAt, 0)
+	}
 	return &stored, nil
 }
 
@@ -1013,31 +1075,60 @@ func (m *netmapManager) LoadPersisted(now time.Time) (bool, error) {
 		return false, err
 	}
 
+	m.applyMu.Lock()
+	defer m.applyMu.Unlock()
+	// What a stand-in took away may be all that keeps a lost device out. Without it nothing stored is safe.
+	if err := m.loadStandIn(); err != nil {
+		return false, err
+	}
+	if stored.Later != nil && !m.standInRuns() {
+		stored = stored.settled()
+		m.hearHome(stored.Netmap)
+		defer m.saveStandIn()
+	}
+	if m.standIn.notes.LatestAt > 0 {
+		now = latest(now, m.standInTime())
+	}
+
 	at := stored.trueAt(now)
 	age := now.Sub(at)
 	if !stored.fresh(now) {
+		if stored.Netmap.StandIn != nil {
+			m.adopt(stored) // a stand-in may still vouch for it
+		}
 		log.Printf("[SOVEREIGN-NODE] Stored netmap is %s old, past its %ds bound: staying at default deny",
 			age.Round(time.Second), stored.Netmap.MaxStalenessSeconds)
 		return false, nil
 	}
 
-	m.applyMu.Lock()
-	m.stored = stored
-	m.applyMu.Unlock()
-	m.mu.Lock()
-	for key, learnedAt := range stored.Revoked {
-		// It came after this document, also where both carry the same version: only a later one may withdraw it.
-		m.revoked[key] = max(learnedAt, stored.Netmap.Version+1)
-	}
-	m.mu.Unlock()
-	if err := m.Apply(stored.Netmap, earliest(time.Unix(stored.FetchedAtUnix, 0), now)); err != nil {
+	m.adopt(stored)
+	if err := m.put(stored.Netmap, stored.Later, earliest(time.Unix(stored.FetchedAtUnix, 0), now)); err != nil {
 		return false, err
 	}
-	m.Confirm(at)
+	if m.standIn.notes.LatestAt > 0 {
+		m.confirmAge(age)
+	} else {
+		m.Confirm(at)
+	}
 
 	log.Printf("[SOVEREIGN-NODE] Loaded the stored netmap from %s (version %d, age %s)",
 		m.path, stored.Netmap.Version, age.Round(time.Second))
 	return true, nil
+}
+
+// adopt takes a stored document as the one held, without applying it. Callers hold applyMu.
+func (m *netmapManager) adopt(stored *persistedNetmap) {
+	m.stored = stored
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	version := stored.Netmap.Version
+	if stored.Later != nil {
+		version = max(version, stored.Later.Version)
+	}
+	for key, learnedAt := range stored.Revoked {
+		// It came after this document, also where both carry the same version: only a later one may withdraw it.
+		m.revoked[key] = max(learnedAt, version+1)
+	}
 }
 
 // persist writes the document with mode 0600, next to the identity key. Callers hold applyMu.

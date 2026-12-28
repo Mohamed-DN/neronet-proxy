@@ -361,6 +361,12 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
 	manager.SetPSKManager(pskManager)
 
+	if fetched != nil {
+		// The document is new, what a stand-in took away is not in it.
+		if err := manager.resumeStandIn(stored); err != nil {
+			log.Printf("[SOVEREIGN-NODE] What a stand-in took away is not known any more: %v", err)
+		}
+	}
 	switch {
 	case fetched != nil:
 		if applyErr := manager.Apply(fetched, time.Now()); applyErr != nil {
