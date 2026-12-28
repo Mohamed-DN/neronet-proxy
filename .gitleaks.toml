@@ -120,3 +120,8 @@ condition = "AND"
 targetRules = ["generic-api-key"]
 paths = ['''^pkg/release/roots\.json$''']
 regexes = ['''^T9ITXHE31gkgaYuf1BG0qzZTG4OelXGhlF9Ck\+ZR9F0=$''']
+
+[[allowlists]]
+description = "Test vectors of survival mode: signatures, sealed boxes and shares made by the test itself from the seeds 01 01 .., 02 02 .. and 03 03 .., which are printed at the top of the file. Used nowhere else."
+targetRules = ["generic-api-key"]
+paths = ['''^pkg/standin/testdata/vectors\.json$''']
