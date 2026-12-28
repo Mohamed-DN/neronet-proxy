@@ -46,6 +46,9 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
 A message each minute to each of the two, and a box of the size of the maps of all devices. An administrator who was blocked on the
 stand-in by mistake, and is the last one, comes back in with the command on the server.
 
+When the line is back, home hears within a minute who was blocked meanwhile. Until then such a person can use a console session that is
+still open, and `/wake` in Telegram. The block ends both.
+
 ## Limits
 
 - A device closes for good only the keys that it knew. After a restore the server at home reads the list again, which closes the rest.

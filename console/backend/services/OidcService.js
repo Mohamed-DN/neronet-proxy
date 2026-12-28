@@ -33,6 +33,7 @@ const AccountEmail = require('./AccountEmail');
 const AccountName = require('./AccountName');
 const Protocol = require('./OidcProtocol');
 const ProviderGroups = require('./ProviderGroups');
+const { additionsWait } = require('./StandInState');
 const { shown } = require('../utils/products');
 
 const { OidcError } = Protocol;
@@ -458,6 +459,10 @@ async function hasOwnAccounts(client, organizationId) {
 
 /** Makes the account of somebody who comes for the first time. isNew: they have said that they have none here. */
 async function provision(client, { config, claims, organizationId, mappedRole, isNew }) {
+  // As for whatever adds somebody (middleware/standIn.js), where the path does not tell that this one is new.
+  if (additionsWait()) {
+    throw new OidcError('What the stand-in closed is not read yet. Until then nobody can be added', 'stand_in_waits');
+  }
   // The deletion of an account outranks the provider too, until an administrator says otherwise.
   const removed = await client.query('SELECT 1 FROM removed_sign_ins WHERE oidc_idp_id = $1 AND sub_hash = $2', [
     config.id,

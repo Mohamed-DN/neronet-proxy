@@ -10,6 +10,7 @@
     "no_access": "NeroID recognizes you, but you don't have a role in NeroNet yet. Ask whoever runs NeroID for one, then try again.",
     "address_taken": "There's already an account here with your e-mail address. Sign in as usual, with your password, and connect NeroID on the My devices page.",
     "deleted": "Your NeroNet account was deleted. If you think that is a mistake, ask an administrator.",
+    "stand_in_waits": "The server is in survival mode: no new accounts can be created for now. Try again in a few minutes.",
     "suspended": "Your NeroNet account is blocked. Ask an administrator to unblock it.",
     "removed": "Your account is no longer connected to NeroID. Sign in with your password, or ask an administrator.",
     "new_key": "NeroID has a new key that NeroNet doesn't know, so for safety nobody can sign in from there. Tell whoever runs the server: they have to check it.",

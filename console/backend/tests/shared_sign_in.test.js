@@ -901,6 +901,42 @@ describe('the shared sign-in', () => {
     });
   });
 
+  it('adds nobody while a stand-in commands and its list is not read (ADR 0097)', async () => {
+    const State = require('../services/StandInState');
+    const waits = 'stand_in_waits';
+    const known = person([MEMBER]);
+    assert.equal((await signIn(known)).status, 200);
+    await account('waiting', { orgRole: 'member' });
+    const { token } = (await localSignIn('waiting')).body;
+    const group = (name) => call('put', `${BASE}/groups/no-such-group`, boss.body.token, { name });
+    const register = () =>
+      call('post', '/api/auth/register', null, { username: 'comes-late', password: 'Correct horse battery 1' });
+    await query(
+      `INSERT INTO stand_in (home_key, secrets, on_since, running_number, running_until)
+       VALUES (REPEAT('0', 64), 'x', NOW(), 2, NOW() + INTERVAL '1 hour')`
+    );
+    await State.read();
+    const accounts = await count('users');
+    const [late, mine] = [person([MEMBER]), person([MEMBER])];
+    try {
+      assert.equal((await signIn(late)).body.code, waits, 'somebody new');
+      assert.equal((await signIn(late, {}, {})).body.code, waits, 'before they are asked whether they are new');
+      assert.equal((await register()).body.code, waits);
+      assert.equal((await connect(token, mine)).body.code, waits);
+      assert.equal((await group('nero_family')).body.code, waits);
+      assert.notEqual((await group(null)).body.code, waits, 'what closes never waits');
+      assert.equal((await signIn(known)).status, 200, 'who is here already comes in');
+      assert.equal(await count('users'), accounts);
+      assert.equal(await roleOf(mine), undefined);
+    } finally {
+      await query('DELETE FROM stand_in');
+      await State.read();
+    }
+    assert.equal((await signIn(late)).status, 200);
+    assert.equal((await register()).status, 201);
+    assert.notEqual((await group('nero_family')).body.code, waits);
+  });
+
   it('gives the roles back when the connection is removed', async () => {
     if (!(await call('get', BASE)).body.enabled) await setting({ enabled: true });
     const role = async (id) =>

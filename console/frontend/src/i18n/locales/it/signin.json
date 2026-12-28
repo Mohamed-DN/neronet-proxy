@@ -10,6 +10,7 @@
     "no_access": "NeroID ti riconosce, ma non hai ancora un ruolo in NeroNet. Chiedilo a chi gestisce NeroID, poi riprova.",
     "address_taken": "Qui c'è già un account con il tuo indirizzo e-mail. Accedi come sempre, con la password, e connetti NeroID dalla pagina I miei dispositivi.",
     "deleted": "Il tuo account in NeroNet è stato eliminato. Se pensi che sia un errore, chiedi a un amministratore.",
+    "stand_in_waits": "Il server è in modalità sopravvivenza: per ora non si possono creare nuovi account. Riprova tra qualche minuto.",
     "suspended": "Il tuo account in NeroNet è bloccato. Chiedi a un amministratore di sbloccarlo.",
     "removed": "La connessione tra il tuo account e NeroID è stata rimossa. Accedi con la password, o chiedi a un amministratore.",
     "new_key": "NeroID ha una nuova chiave che NeroNet non conosce, quindi per sicurezza nessuno può accedere da lì. Avvisa chi gestisce il server: deve controllarla.",

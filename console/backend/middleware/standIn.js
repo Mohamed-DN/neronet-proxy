@@ -17,6 +17,7 @@ function whileAsking(req, res, next) {
 /** What lets somebody in or gives somebody more: a device, a person, a right, a way in. What closes is never on it. */
 const ADDS = [
   ['POST', /^\/api\/users$/],
+  ['POST', /^\/api\/auth\/register$/],
   ['PUT', /^\/api\/users\/[^/]+$/, (body) => body.status === 'active'],
   ['POST', /^\/api\/organizations$/],
   ['POST', /^\/api\/organizations\/[^/]+\/members$/],
@@ -32,6 +33,8 @@ const ADDS = [
   ['POST', /^\/api\/passes$/],
   ['POST', /^\/api\/links$/],
   ['POST', /^\/api\/passkeys$/],
+  ['POST', /^\/api\/shared-sign-in\/account\/connect\/finish$/],
+  ['PUT', /^\/api\/shared-sign-in\/groups\/[^/]+$/, (body) => body.name !== null && body.name !== undefined],
   ['PUT', /^\/api\/bots\/commands$/],
   ['POST', /^\/api\/bots\/[^/]+\/telegram\/sender\/confirm$/],
   ['POST', /^\/api\/connect-keys$/],
