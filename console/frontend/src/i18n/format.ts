@@ -107,6 +107,10 @@ export function formatDateTime(
   });
 }
 
+/** The time alone, for something that is over today. */
+export const formatTime = (locale: string, value: When): string | null =>
+  value ? dateFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)) : null;
+
 export function formatDate(locale: string, value: When, now: Date = new Date()): string | null {
   return dayOf(locale, value, now, {});
 }

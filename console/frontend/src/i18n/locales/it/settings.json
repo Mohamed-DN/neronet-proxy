@@ -160,7 +160,7 @@
     "error": {
       "telegram_token_refused": "Token non valido. Chiedine uno a BotFather con /token e inseriscilo qui.",
       "telegram_bot_in_use": "Un altro programma legge i messaggi di questo bot. Interrompilo per un momento, o crea un bot solo per NeroNet.",
-      "telegram_stand_in_reads": "Il giudice della modalità sopravvivenza legge i messaggi di questo bot. Disattiva la modalità, completa l’operazione e riattivala.",
+      "telegram_stand_in_reads": "Il server di controllo della modalità sopravvivenza legge i messaggi di questo bot. Disattiva la modalità, completa l’operazione e riattivala.",
       "telegram_no_answer": "Impossibile raggiungere Telegram. Controlla la connessione a Internet del server e riprova.",
       "telegram_same_bot": "Questo bot è già usato dal server. Il dispositivo esterno richiede un bot diverso."
     },

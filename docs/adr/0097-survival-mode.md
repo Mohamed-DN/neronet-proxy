@@ -55,6 +55,5 @@ still open, and `/wake` in Telegram. The block ends both.
 
 ## Not done
 
-- No page in the console yet, only the routes under `/api/stand-in`.
 - Profile devices know no stand-in: they go on through their gateway.
 - Tried with a judge and a stand-in of the tests, not yet with the real ones.

@@ -62,6 +62,7 @@ describe('survival mode at home', () => {
       const res = await p.call('boss', 'get', '/stand-in');
       assert.strictEqual(res.status, 200, res.text);
       assert.strictEqual(res.body.on, false);
+      assert.strictEqual(typeof res.body.telegram, 'boolean');
       for (const [method, path] of [
         ['get', ''],
         ['put', ''],
@@ -447,6 +448,8 @@ describe('survival mode at home', () => {
       await StandIn.tick();
       await StandIn.look();
       assert.deepStrictEqual(s().out, []);
+      const codes = await p.call('boss', 'post', '/stand-in/codes', p.own());
+      assert.deepStrictEqual([codes.status, codes.body.code], [409, 'stand_in_commands']);
       assert.strictEqual((await p.call('boss', 'delete', '/stand-in/drill')).status, 200);
       assert.ok(s().out.length > 0);
       assert.strictEqual((await p.row()).drill_until, null);
@@ -510,11 +513,12 @@ describe('survival mode at home', () => {
         grant: s().grant(2, 'network')
       };
       await StandIn.tick();
-      for (const [method, body] of [
+      for (const [method, body, path = ''] of [
         ['delete', p.own()],
-        ['put', { ...p.settings(), ...p.own() }]
+        ['put', { ...p.settings(), ...p.own() }],
+        ['post', p.own(), '/codes']
       ]) {
-        const res = await p.call('boss', method, '/stand-in', body);
+        const res = await p.call('boss', method, `/stand-in${path}`, body);
         assert.deepStrictEqual([res.status, res.body.code], [409, 'stand_in_commands']);
       }
     });

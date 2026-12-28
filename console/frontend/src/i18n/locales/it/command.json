@@ -87,6 +87,10 @@
     "alone": {
       "title": "Funzionamento offline",
       "words": "quando il server è spento durata lista scollegamento offline secondi autonomia senza"
+    },
+    "survival": {
+      "title": "Modalità sopravvivenza",
+      "words": "oracle giudice failover emergenza riserva controllo cloudflare corrente casa spento sopravvivenza standby"
     }
   },
   "own": {

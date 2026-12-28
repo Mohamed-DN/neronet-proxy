@@ -87,6 +87,10 @@
     "alone": {
       "title": "Offline operation",
       "words": "when the server is off lifetime list disconnect offline down seconds time without"
+    },
+    "survival": {
+      "title": "Survival mode",
+      "words": "oracle judge failover emergency standby witness cloudflare power outage backup server"
     }
   },
   "own": {

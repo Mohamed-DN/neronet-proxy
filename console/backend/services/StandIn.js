@@ -342,6 +342,11 @@ const hashOfCode = (code) => Envelope.sha256(code.toLowerCase().replace(/[^0-9a-
 async function makeCodes(actor, { proof, ipAddress }) {
   const row = await State.read();
   if (!row?.on_since) throw refuse(409, 'not_on', 'Survival mode is off');
+  // The stand-in would not hear of them, and the old ones would be gone here.
+  refuseWhileAway(row);
+  if (row.drill_until || ['question', 'survival', 'return', 'closing'].includes(row.phase)) {
+    throw refuse(409, 'stand_in_commands', 'New codes are made while this server is in command and no drill runs');
+  }
   const codes = Array.from({ length: CODES }, newCode);
   await withProof(actor, proof, async (client) => {
     await client.query('DELETE FROM stand_in_codes WHERE user_id = $1', [actor.id]);
@@ -388,7 +393,7 @@ const known = (key) => key && { key, print: Envelope.printOf(key) };
 /** For the page. Nothing in it opens anything. */
 async function view(actor) {
   const row = await State.read();
-  if (!row) return { on: false, prepared: false };
+  if (!row) return { on: false, prepared: false, telegram: Boolean(await telegramOf(actor.id)) };
   const pool = getPgPool();
   const sight = sightOf(actor);
   const seen = nodeVisibility(sight, {}, 1);

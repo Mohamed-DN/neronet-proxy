@@ -8,7 +8,7 @@
   },
   "limits": {
     "entryGzip": 193773,
-    "totalJsGzip": 580000,
+    "totalJsGzip": 585000,
     "maxChunkGzip": 120000,
     "portalFirstLoadGzip": 201158
   },

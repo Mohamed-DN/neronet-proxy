@@ -160,7 +160,7 @@
     "error": {
       "telegram_token_refused": "Invalid token. Get one from BotFather with /token and enter it here.",
       "telegram_bot_in_use": "Another program reads the messages of this bot. Pause it for a moment, or create a bot just for NeroNet.",
-      "telegram_stand_in_reads": "The judge of survival mode reads the messages of this bot. Turn the mode off, finish here, then turn it on again.",
+      "telegram_stand_in_reads": "The witness server of survival mode reads the messages of this bot. Turn the mode off, finish here, then turn it on again.",
       "telegram_no_answer": "Couldn't reach Telegram. Check the server's internet connection and try again.",
       "telegram_same_bot": "The server already uses this bot. The external device needs a different one."
     },

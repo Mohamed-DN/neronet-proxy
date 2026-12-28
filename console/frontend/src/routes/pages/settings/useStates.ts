@@ -9,6 +9,7 @@ import { useDeviceList } from '../../../services/queries/deviceList';
 import { useProfileGateways } from '../../../services/queries/devices';
 import { useNameFilter } from '../../../services/queries/nameFilter';
 import { useSharedConnection } from '../../../services/queries/sharedSignIn';
+import { standInState, useStandIn } from '../../../services/queries/standIn';
 import { useHybridDevices } from '../../../services/queries/users';
 import { effectiveRole } from '../../../services/roles';
 import type { Organization } from '../../../services/types';
@@ -23,7 +24,7 @@ export interface SettingState {
 
 /** How every entry of the settings is set now, in a word or two. One that is not known is left out, never guessed. */
 export function useStates(organization: Organization): Partial<Record<SettingsCard, SettingState | undefined>> {
-  const { t, i18n } = useTranslation(['settings', 'connection']);
+  const { t, i18n } = useTranslation(['settings', 'connection', 'survival']);
   const superAdmin = effectiveRole(useAuth().user) === 'super-admin';
   const { id } = organization;
   const signed = useDeviceList(id, true).data;
@@ -35,6 +36,7 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
   const own = useOwnDevices().data?.mode;
   const neroid = useSharedConnection(superAdmin).data;
   const keys = useConnectKeys(true).data;
+  const standIn = useStandIn(superAdmin).data;
 
   const plain = (text: string | null | undefined) => (text ? { text } : undefined);
   const warn = (text: string) => ({ text, warn: true });
@@ -48,6 +50,7 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
   const ailing = (['failed', 'silent', 'refused'] as const).find((state) =>
     filtering?.some((device) => device.state === state)
   );
+  const survival = standIn && standInState(standIn);
   const live = keys?.filter((key) => !key.ended_at).length;
 
   return {
@@ -94,6 +97,10 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
           : onOff(neroid.enabled)),
     programs: keys && { text: live ? t('state.live', { count: live }) : t('state.noKeys') },
     alone: plain(formatDuration(i18n.language, organization.max_netmap_staleness_seconds, 'long')),
+    survival: survival && {
+      text: t(`survival:state.${survival}`),
+      warn: ['notReady', 'question', 'active', 'returning'].includes(survival)
+    },
     level: { text: t(organization.profile === 'regulated' ? 'profileRegulated' : 'profileStandard') }
   };
 }

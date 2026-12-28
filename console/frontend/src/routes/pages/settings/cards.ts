@@ -11,7 +11,7 @@ export const SETTINGS_FOLDERS = {
   ways: ['gateway', 'methods', 'order', 'quantum'],
   sites: ['filter', 'ending'],
   people: ['connection', 'own', 'programs'],
-  server: ['alone', 'level']
+  server: ['alone', 'survival', 'level']
 } as const;
 
 export type SettingsFolder = keyof typeof SETTINGS_FOLDERS;
@@ -46,4 +46,4 @@ export const FINDABLE: readonly (readonly [Findable, string])[] = [
 
 /** The rest is there for whoever may open the page. */
 export const mayHaveCard = (card: Findable, role: ConsoleRole | null): boolean =>
-  role === 'super-admin' || card !== 'connection';
+  role === 'super-admin' || (card !== 'connection' && card !== 'survival');

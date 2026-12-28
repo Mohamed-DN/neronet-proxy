@@ -175,6 +175,7 @@ function render({
       }
       if (url === '/api/organizations/org-a/modules' && modulesFail) return json({ error: 'boom' }, 500);
       if (url === '/api/organizations/org-a/modules') return json({ modules: [{ module_id: 'nuke', enabled: false }] });
+      if (url === '/api/stand-in') return json({ on: false, prepared: false });
       if (url === '/api/nodes') return json({ nodes });
       return json({});
     }) as unknown as typeof fetch
@@ -218,6 +219,7 @@ describe('SettingsRoute', () => {
     );
     expect(await screen.findByRole('link', { name: 'Offline operation 5 minutes' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Security profile Strict' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Survival mode Off' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'DNS filtering Gateway required' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Connection protocols 1 active' })).toBeInTheDocument();
     expect(screen.getAllByRole('list').map((list) => list.getAttribute('aria-labelledby'))).toHaveLength(
@@ -294,7 +296,8 @@ describe('SettingsRoute', () => {
     ['/settings#nothing', '/settings'],
     ['/settings/nothing', '/settings'],
     // Only for whoever runs the platform.
-    ['/settings/connection', '/settings']
+    ['/settings/connection', '/settings'],
+    ['/settings/survival', '/settings']
   ])('leads %s to %s', async (path, to) => {
     render({ role: 'admin', path });
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(new RegExp(`^${to}$`)));

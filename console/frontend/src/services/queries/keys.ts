@@ -41,6 +41,7 @@ export const queryKeys = {
   connectKeys: ['connect-keys'] as const,
   storage: ['storage'] as const,
   serverWatch: ['server-watch'] as const,
+  standIn: ['stand-in'] as const,
   compartments: ['compartments'] as const,
   // Under the compartments prefix, so invalidating compartments refreshes it too.
   compartmentPeerings: ['compartments', 'peerings'] as const,

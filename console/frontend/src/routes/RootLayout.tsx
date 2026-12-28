@@ -8,6 +8,7 @@ import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
 import { getConnectionState, subscribeToConnection } from '../services/connection';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
+import { effectiveRole } from '../services/roles';
 import { Skeleton, SkipLink, cn, useLayoutSize } from '../ui';
 import products from '../products.json';
 import { usePageTitle } from './pageTitle';
@@ -18,6 +19,7 @@ import { useShell } from './shell';
  * page needs, so it loads when it is first opened rather than with the shell.
  */
 const AddDeviceDialog = lazy(() => import('../devices/AddDeviceDialog'));
+const StandInNote = lazy(() => import('../components/StandInNote'));
 const PasswordNote = lazy(() => import('../components/PasswordNote'));
 
 /**
@@ -111,6 +113,11 @@ export function RootLayout() {
         )}
       >
         <ConnectionStatus className="mb-6" />
+        {effectiveRole(user) === 'super-admin' && (
+          <Suspense fallback={null}>
+            <StandInNote className="mb-6" />
+          </Suspense>
+        )}
         {Boolean(user?.password_set_by_other_at) && (
           <Suspense fallback={null}>
             <PasswordNote className="mb-6" />

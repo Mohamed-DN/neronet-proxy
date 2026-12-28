@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useParams } from 'react-router';
 
@@ -25,6 +25,9 @@ import { SignedListCard } from './SignedListCard';
 import { folderOf, isCard, mayHaveCard, movedPath, type SettingsCard } from './settings/cards';
 import { AllSettings, SettingsOverview, SettingsTree } from './settings/SettingsTree';
 
+/** Most never open it. */
+const SurvivalCard = lazy(() => import('./survival/SurvivalCard'));
+
 type CardOf = (props: { org: Organization; user: ConsoleUser | null }) => React.ReactNode;
 
 const CARD: Record<SettingsCard, CardOf> = {
@@ -40,6 +43,11 @@ const CARD: Record<SettingsCard, CardOf> = {
   connection: ({ org }) => <SharedConnectionCard orgId={org.id} />,
   programs: ({ user }) => <ProgramsCard user={user} />,
   alone: ({ org }) => <AloneCard organization={org} />,
+  survival: ({ user }) => (
+    <Suspense fallback={<Skeleton lines={6} />}>
+      <SurvivalCard user={user} />
+    </Suspense>
+  ),
   level: ({ org }) => <LevelCard organization={org} />
 };
 
