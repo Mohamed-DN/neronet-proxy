@@ -438,7 +438,7 @@ func TestCallersOfARouterAreCountedApart(t *testing.T) {
 		}
 		return n
 	}
-	for from, want := range map[string]int{"127.0.113.7:1": 2, "127.0.113.8:1": 2, "203.0.113.9:1": 2, "127.0.0.1:1": 5, "[::1]:1": 5} {
+	for from, want := range map[string]int{"127.0.113.7:1": 2, "127.0.113.8:1": 2, "127.0.0.2:1": 2, "203.0.113.9:1": 2, "127.0.0.1:1": 5, "[::1]:1": 5} {
 		if got := take(from); got != want {
 			t.Errorf("%s: %d of 5 attempts, not %d", from, got, want)
 		}

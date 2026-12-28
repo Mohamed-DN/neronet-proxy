@@ -162,7 +162,7 @@ server at home is dark it goes on telling the devices about each other, and can 
 | The host sees | While it sleeps, a sealed box that it cannot open alone. While it stands in, the devices, their addresses and who may reach whom. Never a mesh key or the traffic. |
 | Remove | Switch survival mode off in the console **first**. Then `systemctl disable --now neronet-gateway-standin`, remove `SOVEREIGN_RELAY_STAND_IN_URL` from `relay.env` and restart the relay, remove `STANDIN_SNI` from `swap.conf` and run `neronet-443-swap apply --yes`. |
 
-1. Give this server a name of its own: an A record only (no AAAA: callers over IPv6 could not be told apart), and no proxy of the DNS
+1. Give this server a name of its own: an A record only (no AAAA: callers over IPv6 share the limits of one address), and no proxy of the DNS
    provider in front. The name stays in the public lists of certificates for ever, so it should say nothing.
 2. Make its key. The command prints the public half, which goes into the console:
 

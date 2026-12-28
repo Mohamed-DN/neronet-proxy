@@ -35,7 +35,7 @@
 #   RELAY_BACKEND         the relay on loopback, default 127.0.0.1:8447
 #   STANDIN_SNI           optional: the name of the stand-in for survival mode (neronet-gateway-standin); routed to
 #                         STANDIN_BACKEND. It counts attempts for each caller, so the caller 203.0.113.7 comes from
-#                         127.0.113.7 there; all callers over IPv6 together come from 127.0.0.1
+#                         127.0.113.7 there; all callers over IPv6 together come from 127.0.0.2
 #   STANDIN_BACKEND       the stand-in on loopback, default 127.0.0.1:8449
 #   PUBLIC_PORT           default 443
 #   NERONET_PROXY_PROTOCOL  yes: send a PROXY header to the gateway only   default no
@@ -196,9 +196,12 @@ CONF
     }
 CONF
 	# One "proxy_protocol on" would be for every service, and a second server in between would name itself as the caller. An
-	# empty source leaves the connection to the others as it is.
+	# empty source leaves the connection to the others as it is. Nobody comes from 127.0.0.1, which the stand-in does not
+	# limit by itself.
 	[ -z "$STANDIN_SNI" ] || cat <<CONF
     map "\$ssl_preread_server_name \$remote_addr" \$standin_caller {
+        "~*^${STANDIN_SNI//./\\.} [0-9]+\.0\.0\.1\$" 127.0.0.2;
+        "~*^${STANDIN_SNI//./\\.} .*:" 127.0.0.2;
         "~*^${STANDIN_SNI//./\\.} [0-9]+\.(?<caller>[0-9]+\.[0-9]+\.[0-9]+)\$" 127.\$caller;
         default "";
     }

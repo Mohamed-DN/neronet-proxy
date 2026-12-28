@@ -339,7 +339,6 @@ const newCode = () => {
 /** As the stand-in counts them, however they were typed. */
 const hashOfCode = (code) => Envelope.sha256(code.toLowerCase().replace(/[^0-9a-z]/g, ''));
 
-/** New codes for the caller, in place of those before. They are shown once and only their hashes stay. */
 /** The codes go to a stand-in that is ready to hear of them, or to nobody. */
 function refuseCodes(row) {
   if (!row?.on_since) throw refuse(409, 'not_on', 'Survival mode is off');
@@ -350,6 +349,7 @@ function refuseCodes(row) {
   }
 }
 
+/** New codes for the caller, in place of those before. They are shown once and only their hashes stay. */
 async function makeCodes(actor, { proof, ipAddress }) {
   refuseCodes(await State.read());
   const codes = Array.from({ length: CODES }, newCode);

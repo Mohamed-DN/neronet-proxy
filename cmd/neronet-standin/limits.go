@@ -26,8 +26,8 @@ func source(a net.Addr) netip.Prefix {
 	return p
 }
 
-// shared says that many callers may come from here: the router of this computer brings from 127.0.0.1 whom it does not tell
-// apart. The others it brings from an address of their own in 127.0.0.0/8.
+// shared says that many callers may come from here: a router on this computer that does not tell them apart brings them all
+// from 127.0.0.1. neronet-443-swap brings each from another address in 127.0.0.0/8, and nobody from this one.
 func shared(p netip.Prefix) bool {
 	return p.Addr() == netip.AddrFrom4([4]byte{127, 0, 0, 1}) || p.Addr() == netip.IPv6Loopback()
 }

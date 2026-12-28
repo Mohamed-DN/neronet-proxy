@@ -19,9 +19,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -152,6 +154,46 @@ func relayTo(c net.Conn, to string) {
 	_, _ = bufio.NewReader(b).WriteTo(c)
 }
 
+// callersSeen runs a second router with the file of the first. A PROXY line gives it callers this computer cannot make.
+func callersSeen(t *testing.T, dir, conf string, standIn *site, want map[string]string) {
+	t.Helper()
+	const at = "127.0.0.1:8451"
+	conf = regexp.MustCompile(`(?m)^        listen .*$`).ReplaceAllString(conf, "        listen "+at+" proxy_protocol;\n        set_real_ip_from 127.0.0.1;")
+	conf = strings.Replace(conf, "/router.pid", "/callers.pid", 1)
+	file := filepath.Join(dir, "callers.conf")
+	if err := os.WriteFile(file, []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("nginx", "-c", file, "-g", "daemon off;")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Process.Signal(syscall.SIGTERM); _ = cmd.Wait() }()
+	for caller, source := range want {
+		var c net.Conn
+		var err error
+		for range 100 {
+			if c, err = net.Dial("tcp", at); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		family, to := "TCP4", "192.0.2.1"
+		if strings.Contains(caller, ":") {
+			family, to = "TCP6", "2001:db8::1"
+		}
+		_, _ = fmt.Fprintf(c, "PROXY %s %s %s 1234 443\r\n", family, caller, to)
+		err = tls.Client(c, &tls.Config{ServerName: standInName, InsecureSkipVerify: true}).Handshake() //nolint:gosec // a probe of a test rig
+		_ = c.Close()
+		if seen, _ := standIn.last(); err != nil || seen != source {
+			t.Errorf("%s comes from %s, not %s (%v)", caller, seen, source, err)
+		}
+	}
+}
+
 // The stand-in for survival mode has a name of its own on the shared port (ADR 0097).
 func TestTheStandInHasItsOwnNameOnPort443(t *testing.T) {
 	script := need(t, "SWAP_SCRIPT")
@@ -265,6 +307,9 @@ stream {
 		if caller, _ := other.last(); caller != "127.0.0.1" {
 			t.Errorf("the other service sees its callers come from %s now", caller)
 		}
+		callersSeen(t, dir, string(mustRead(t, router)), standIn, map[string]string{
+			"203.0.113.7": "127.0.113.7", "203.0.113.8": "127.0.113.8", "9.0.0.1": "127.0.0.2", "2001:db8::7": "127.0.0.2", "::1": "127.0.0.2",
+		})
 		// The authority's question for a certificate goes by the name as well.
 		c, err := tls.Dial("tcp", public+":443", &tls.Config{ServerName: standInName, NextProtos: []string{"acme-tls/1"}, InsecureSkipVerify: true}) //nolint:gosec // a probe of a test rig
 		if err != nil {
