@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { reportServerAnswered, reportTransportFailure, resetConnectionState } from '../services/connection';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import PortalLayout from './PortalLayout';
 
@@ -39,9 +40,22 @@ function renderLayout(path = '/me', theme: 'light' | 'dark' = 'light') {
 
 afterEach(() => {
   auth.logout.mockClear();
+  resetConnectionState();
 });
 
 describe('PortalLayout', () => {
+  it('says that the server does not answer, until it does', () => {
+    auth.user = MEMBER;
+    renderLayout();
+    expect(screen.queryByText("The server isn't responding")).toBeNull();
+
+    act(() => reportTransportFailure('timeout'));
+    expect(screen.getByText("The server isn't responding")).toBeInTheDocument();
+
+    act(() => reportServerAnswered(200));
+    expect(screen.queryByText("The server isn't responding")).toBeNull();
+  });
+
   it('makes the wordmark a link home and offers the two places a member can go', () => {
     auth.user = MEMBER;
     renderLayout('/drop');

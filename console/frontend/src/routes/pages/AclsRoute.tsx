@@ -422,12 +422,18 @@ export default function AclsRoute() {
     return all.filter((c) => canManageAcls || c.id !== 'actions');
   }, [t, canManageAcls, nodes, groups, organizationId]);
 
-  if (isLoading && !aclData) {
-    return <Skeleton className="h-[400px] w-full rounded-plate" />;
-  }
-
-  if (error && !aclData) {
-    return <ErrorState error={error} onRetry={() => refetch()} />;
+  // Without the list the page still says which one it is, while it waits and when nothing came.
+  if ((isLoading || error) && !aclData) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('title')} hint={t('description')} />
+        {error ? (
+          <ErrorState error={error} onRetry={() => refetch()} />
+        ) : (
+          <Skeleton className="h-[400px] w-full rounded-plate" />
+        )}
+      </div>
+    );
   }
 
   // The server's ACCEPT, DROP and ALL, in the words of the list of rules.

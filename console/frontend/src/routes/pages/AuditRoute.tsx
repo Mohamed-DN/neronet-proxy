@@ -354,12 +354,18 @@ export default function AuditRoute() {
     return numbered ? all : all.filter((column) => column.id !== 'sequence' && column.id !== 'chain_hash');
   }, [t, what, nameOf, numbered, i18n]);
 
-  if (isLoading && events.length === 0) {
-    return <Skeleton className="h-[400px] w-full rounded-plate" />;
-  }
-
-  if (error && events.length === 0) {
-    return <ErrorState error={error} onRetry={() => refetch()} />;
+  // Without the list the page still says which one it is, while it waits and when nothing came.
+  if ((isLoading || error) && events.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('title')} hint={`${t('description')} ${t('hiddenKept')}`} />
+        {error ? (
+          <ErrorState error={error} onRetry={() => refetch()} />
+        ) : (
+          <Skeleton className="h-[400px] w-full rounded-plate" />
+        )}
+      </div>
+    );
   }
 
   const severityOptions: SelectOption[] = [

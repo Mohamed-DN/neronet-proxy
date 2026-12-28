@@ -895,4 +895,22 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(dialog).not.toHaveTextContent(/ACCEPT|DROP|\bALL\b/);
     mockCompiledPolicy.outbound_rules = before;
   });
+
+  it('Keeps its title while the server does not answer, and when it answers with an error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined))
+    );
+    const { unmount } = renderAcls();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Access rules');
+    unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'down' }, 500))
+    );
+    renderAcls();
+    expect((await screen.findAllByRole('button', { name: 'Try again' })).length).toBe(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Access rules');
+  });
 });

@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
+import ConnectionStatus from '../components/ConnectionStatus';
 import { dropWorks, useDropConfig } from '../drop/config';
 import { usePageTitle } from '../routes/pageTitle';
 import { PORTAL_PRIVACY_PATH, PORTAL_SHEET_PATH, ROUTES } from '../routes/paths';
@@ -126,6 +127,7 @@ export default function PortalLayout() {
         </div>
       </header>
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[640px] px-4 pb-8 pt-8">
+        <ConnectionStatus className="mb-6 print:hidden" />
         {Boolean(user?.password_set_by_other_at) && (
           <Suspense fallback={null}>
             <PasswordNote className="mb-6 print:hidden" />

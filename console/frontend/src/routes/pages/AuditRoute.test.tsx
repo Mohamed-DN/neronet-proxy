@@ -764,4 +764,22 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     expect(card).toHaveTextContent("Reason: An entry is signed with a key this server doesn't have");
     expect(within(card).getByText('UNKNOWN_KEY').closest('details')).toHaveTextContent('Details');
   });
+
+  it('Keeps its title while the server does not answer, and when it answers with an error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined))
+    );
+    const { unmount } = renderAudit();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Audit log');
+    unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'down' }, 500))
+    );
+    renderAudit();
+    expect((await screen.findAllByRole('button', { name: 'Try again' })).length).toBe(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Audit log');
+  });
 });
