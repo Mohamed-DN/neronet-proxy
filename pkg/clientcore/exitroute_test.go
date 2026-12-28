@@ -219,6 +219,38 @@ func TestMeshTunnelReportsWhetherTheExitIsInTheNetmap(t *testing.T) {
 	}
 }
 
+// The node takes the exit out of its netmap, or all of it: the routes stay, with the kill switch and without.
+func TestAnExitThatLeavesTheNetmapKeepsTheRoutes(t *testing.T) {
+	for _, mode := range []KillSwitchMode{KillSwitchModeAuto, KillSwitchModeOff} {
+		node := &fakeNode{}
+		node.ready.Store(true)
+		sw, rr := &fakeSwitch{}, &recordedRunner{}
+		tun, got := exitTunnel(t, node, sw, rr)
+		if err := tun.ks.SetMode(mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := tun.Up(context.Background(), UpRequest{Method: MethodWireGuard, Key: testKey(), ExitNodeID: "pk_aaaaaaaaaaaaaaaa"}); err != nil {
+			t.Fatal(err)
+		}
+		got.OnNames(fullTunnelNetmap())
+		armed := sw.armed
+		if armed != (mode != KillSwitchModeOff) {
+			t.Fatalf("%s: armed %v", mode, armed)
+		}
+		rr.calls = nil
+		got.OnNames(testNetmap())
+		got.OnNames(nil, nil)
+		for _, c := range rr.calls {
+			if strings.Contains(c, "rule del") || strings.Contains(c, "flush") || strings.Contains(c, "revert") {
+				t.Errorf("%s: %q opened the direct way", mode, c)
+			}
+		}
+		if sw.armed != armed || node.stopped.Load() != 0 || tun.ExitStatus() != ExitWaiting {
+			t.Errorf("%s: armed %v, stopped %d, %q", mode, sw.armed, node.stopped.Load(), tun.ExitStatus())
+		}
+	}
+}
+
 func TestChangingTheExitOfAConnectedTunnelNeverTakesTheRoutesDown(t *testing.T) {
 	node := &fakeNode{}
 	node.ready.Store(true)

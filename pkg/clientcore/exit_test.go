@@ -167,6 +167,32 @@ func TestConnectFollowsTheConsoleWhenItNoLongerAllowsTheExit(t *testing.T) {
 	}
 }
 
+// An exit that is blocked or gone at the console leaves no way out, not the open one, until the person chooses.
+func TestAnExitThatIsGoneAtTheConsoleDoesNotOpenTheWay(t *testing.T) {
+	con := exitFixture()
+	tun := &fakeTunnel{}
+	core, _ := signedInWith(t, con, tun)
+	_ = core.ChooseExit(context.Background(), "milano")
+	con.mu.Lock()
+	con.state.Selected, con.state.Exits = nil, con.state.Exits[1:]
+	con.mu.Unlock()
+	if err := core.SetAllowLAN(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if st := core.State(); tun.lastReq.ExitNodeID != "pk_aaaaaaaaaaaaaaaa" || !tun.lastReq.AllowLAN || st.Exit != "milano" {
+		t.Errorf("the tunnel was asked for %+v, the state is %+v", tun.lastReq, st)
+	}
+	if err := core.ChooseExit(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if st := core.State(); st.ExitNodeID != "" {
+		t.Errorf("the person chose none and still has %q", st.ExitNodeID)
+	}
+}
+
 func TestConnectKeepsTheLocalChoiceWhenTheConsoleCannotBeReached(t *testing.T) {
 	con := exitFixture()
 	tun := &fakeTunnel{}

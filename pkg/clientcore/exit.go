@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/keystore"
@@ -195,8 +196,21 @@ func (c *Core) SetAllowLAN(ctx context.Context, allow bool) error {
 	if err != nil {
 		return err
 	}
-	c.applyExit(l)
+	c.applyExit(c.withLostExit(l))
 	return nil
+}
+
+// withLostExit keeps the exit chosen here where the console offers it no more, because it is gone or blocked there: the
+// tunnel then waits for it, and nothing leaves the open way until the person chooses. An exit that is still offered and no
+// longer the choice was taken back on purpose.
+func (c *Core) withLostExit(l *ExitList) *ExitList {
+	st := c.hub.Get()
+	if l.Selected != nil || st.ExitNodeID == "" || slices.ContainsFunc(l.Exits, func(e ExitInfo) bool { return e.NodeID == st.ExitNodeID }) {
+		return l
+	}
+	kept := *l
+	kept.Selected = &ExitInfo{NodeID: st.ExitNodeID, Name: st.Exit}
+	return &kept
 }
 
 // syncExit follows the console before a connection: a person who lost the right to the exit, or an
@@ -212,5 +226,5 @@ func (c *Core) syncExit(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	c.applyExit(l)
+	c.applyExit(c.withLostExit(l))
 }
