@@ -25,12 +25,14 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
    it closes nothing. While it is not read to its end nobody can be added, and command does not come back by itself. A list counts only for a number that the
    judge gave, also an empty one.
 6. **What a blocked person made here meanwhile waits**: devices, people, roles, rules, access. An administrator of the platform says yes
-   to each. What cannot be stopped is listed. A person lifts what was closed, by its number; nothing lifts itself.
+   to each. What cannot be stopped is listed. A person lifts what was closed, entry by entry; nothing lifts itself.
 7. **After a restore** the list is read again from its start, and the higher number counts.
 
 8. **Hidden groups.** The page of the stand-in shows no device in a hidden group. Whoever switches survival mode on is told so, in the
    same sentence for everybody: such a device cannot be blocked alone there, only with its person. Its key goes along with the person,
    without a name. A device learns of the list only the keys that it knows from its own map.
+   Here the page and the log leave out what has to do with a device in a group that is hidden from the reader, without a count, a
+   place in the list or a word that would show it. So the log has one entry for the person and one for each device.
 9. **An end** that this server would act on by itself, of a key, a pass or an app sign-in, is in the box for each peer and each rule.
    The devices act on it. A key that is renewed by use has no end there.
 
@@ -38,6 +40,10 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
 
 A message each minute to each of the two, and a box of the size of the maps of all devices. An administrator who was blocked on the
 stand-in by mistake, and is the last one, comes back in with the command on the server.
+
+## Limits
+
+- A device closes for good only the keys that it knew. After a restore the server at home reads the list again, which closes the rest.
 
 ## Not done
 

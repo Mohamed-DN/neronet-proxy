@@ -43,7 +43,7 @@ const PERMISSION_MATRIX = [
   { method: 'POST', path: '/api/stand-in/drill', roles: ['super-admin'], rule: 'platform' },
   { method: 'DELETE', path: '/api/stand-in/drill', roles: ['super-admin'], rule: 'platform' },
   { method: 'POST', path: '/api/stand-in/held/:id', roles: ['super-admin'], rule: 'platform' },
-  { method: 'POST', path: '/api/stand-in/closed/:number/:n/lift', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/stand-in/closed/:id/lift', roles: ['super-admin'], rule: 'platform' },
   {
     method: 'POST',
     path: '/api/auth/logout',

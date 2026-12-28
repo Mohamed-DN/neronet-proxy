@@ -10,7 +10,9 @@ const Calls = require('./StandInCalls');
 const { CAPABILITY } = require('./StandInBox');
 const EnrollmentService = require('./EnrollmentService');
 const Envelope = require('./StandInEnvelope');
+const { nodeVisibility } = require('./FleetVisibility');
 const Held = require('./StandInHeld');
+const { sightOf } = require('./HiddenGroups');
 const List = require('./StandInList');
 const MfaSessionService = require('./MfaSessionService');
 const State = require('./StandInState');
@@ -384,14 +386,17 @@ async function stopDrill(actor, ipAddress) {
 const known = (key) => key && { key, print: Envelope.printOf(key) };
 
 /** For the page. Nothing in it opens anything. */
-async function view(actor, seesHidden) {
+async function view(actor) {
   const row = await State.read();
   if (!row) return { on: false, prepared: false };
   const pool = getPgPool();
+  const sight = sightOf(actor);
+  const seen = nodeVisibility(sight, {}, 1);
   const { rows: devices } = await pool.query(
-    `SELECT COUNT(*)::int AS all, (COUNT(*) FILTER (WHERE $1 = ANY(node_capabilities)))::int AS able FROM nodes
-      WHERE device_kind <> 'profile' AND NOT is_quarantined AND admission_hold IS NULL`,
-    [CAPABILITY]
+    `SELECT COUNT(*)::int AS all, (COUNT(*) FILTER (WHERE $1 = ANY(n.node_capabilities)))::int AS able
+       FROM nodes n ${seen.join}
+      WHERE n.device_kind <> 'profile' AND NOT n.is_quarantined AND n.admission_hold IS NULL AND ${seen.where}`,
+    [CAPABILITY, ...seen.params]
   );
   const { rows: codes } = await pool.query(
     'SELECT COUNT(*)::int AS left, MIN(created_at) AS made_at FROM stand_in_codes WHERE user_id = $1',
@@ -425,15 +430,15 @@ async function view(actor, seesHidden) {
     list: {
       missing: State.listMissing(row),
       trouble: row.list_trouble,
-      read: row.read_number === null ? null : { number: row.read_number, up_to: row.read_up_to }
+      read: row.read_number === null ? null : { number: row.read_number, whole: row.read_whole }
     },
     box: { ready: Boolean(row.settings_hash), sent_at: row.box_at },
     drill_until: row.drill_until,
     telegram: Boolean(await telegramOf(row.chosen_by ?? actor.id)),
     codes: codes[0],
     devices: devices[0],
-    closed: await List.view(seesHidden),
-    held: await Held.view(seesHidden)
+    closed: await List.view(sight),
+    held: await Held.view(sight)
   };
 }
 

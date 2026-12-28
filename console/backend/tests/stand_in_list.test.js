@@ -32,7 +32,10 @@ describe('the list of the stand-in', () => {
   const node = (id) => p.one('SELECT * FROM nodes WHERE id = $1', [id]);
   const blocked = async (id) => (await node(id)).is_quarantined;
   const statusOf = async (id) => (await p.one('SELECT status FROM users WHERE id = $1', [id])).status;
-  const lift = (n, which = number, who = 'boss') => p.call(who, 'post', `/stand-in/closed/${which}/${n}/lift`);
+  const lift = async (n, which = number, who = 'boss') => {
+    const entry = await p.one('SELECT id FROM stand_in_entries WHERE number = $1 AND n = $2', [which, n]);
+    return p.call(who, 'post', `/stand-in/closed/${entry?.id ?? crypto.randomUUID()}/lift`);
+  };
   const page = async () => (await p.call('boss', 'get', '/stand-in')).body;
   const answer = (id, decision) => p.call('boss', 'post', `/stand-in/held/${id}`, { decision });
   const lastRead = () => s().judge.asked.at(-1).read;
@@ -95,11 +98,8 @@ describe('the list of the stand-in', () => {
     assert.strictEqual(keys.rowCount, 1);
     assert.deepStrictEqual(lastRead(), { number: 2, up_to: 2 });
     assert.deepStrictEqual(
-      (await page()).closed.map((c) => [c.n, c.devices]),
-      [
-        [2, ['tablet-1']],
-        [1, ['phone-1']]
-      ]
+      (await page()).closed.map((c) => c.devices),
+      [['tablet-1'], ['phone-1']]
     );
   });
 

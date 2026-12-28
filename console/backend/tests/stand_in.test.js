@@ -24,6 +24,10 @@ const SHORT = { patienceMs: 700, pauseMs: 50 };
 describe('survival mode at home', () => {
   let p, laptop, nas, old;
   const s = () => p.survival;
+  const lift = async () => {
+    const { id } = await p.one('SELECT id FROM stand_in_entries WHERE number = 2 AND n = 1');
+    assert.strictEqual((await p.call('boss', 'post', `/stand-in/closed/${id}/lift`)).status, 200);
+  };
   const mapOf = (id) => NetmapService.buildNetmap(id);
   const payloadOf = (envelope) => JSON.parse(Buffer.from(envelope.payload, 'base64').toString());
 
@@ -67,7 +71,7 @@ describe('survival mode at home', () => {
         ['post', '/drill'],
         ['delete', '/drill'],
         ['post', `/held/${crypto.randomUUID()}`],
-        ['post', '/closed/1/1/lift']
+        ['post', `/closed/${crypto.randomUUID()}/lift`]
       ]) {
         for (const who of ['keeper', 'member']) {
           const answer = await p.call(who, method, `/stand-in${path}`, p.own(who));
@@ -750,7 +754,7 @@ describe('survival mode at home', () => {
       const last = s().judge.asked.at(-1);
       assert.deepStrictEqual([last.event, last.read], ['hello', { number: 2, up_to: 1 }]);
       assert.strictEqual((await p.call('boss', 'get', '/stand-in')).body.additions_wait, false);
-      await p.call('boss', 'post', '/stand-in/closed/2/1/lift');
+      await lift();
       assert.strictEqual((await p.one("SELECT is_quarantined FROM nodes WHERE id = 'laptop'")).is_quarantined, false);
     });
 
@@ -778,7 +782,7 @@ describe('survival mode at home', () => {
       const took = await start({ patienceMs: 20_000 });
       assert.ok(took < 5000, `${took} ms`);
       assert.strictEqual((await p.one("SELECT is_quarantined FROM nodes WHERE id = 'nas'")).is_quarantined, true);
-      await p.call('boss', 'post', '/stand-in/closed/2/1/lift');
+      await lift();
     });
 
     it('works at once when the judge is silent and the stand-in does not stand in', async () => {

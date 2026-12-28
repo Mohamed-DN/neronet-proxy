@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS stand_in (
 
 -- What the stand-in closed, and what was done about it here.
 CREATE TABLE IF NOT EXISTS stand_in_entries (
+    -- For the page, where `n` would show that something was left out.
+    id UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
     number BIGINT NOT NULL,
     n BIGINT NOT NULL,
     kind VARCHAR(16) NOT NULL CHECK (kind IN ('device', 'person')),
@@ -60,7 +62,7 @@ CREATE TABLE IF NOT EXISTS stand_in_entries (
     keys TEXT[] NOT NULL DEFAULT '{}',
     closed_at TIMESTAMPTZ NOT NULL,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    -- The devices blocked by it, the keys that no device has here, and whether an account was blocked.
+    -- The devices of its keys, the keys that no device has here, and whether an account was blocked.
     node_ids TEXT[] NOT NULL DEFAULT '{}',
     unknown_keys TEXT[] NOT NULL DEFAULT '{}',
     blocked_account BOOLEAN NOT NULL DEFAULT FALSE,

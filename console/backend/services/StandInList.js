@@ -4,6 +4,8 @@
  */
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
+const { aboutHidden } = require('./AuditNames');
+const { sightOf } = require('./HiddenGroups');
 const Envelope = require('./StandInEnvelope');
 const EnrollmentService = require('./EnrollmentService');
 const RevocationEngine = require('./RevocationEngine');
@@ -48,7 +50,10 @@ function readable({ last, entries, complete }) {
   return { good, trouble: whole ? null : 'cut_short' };
 }
 
-/** Blocks the device with this key as an administrator would. A key that is not known here must not come in later either. */
+/**
+ * Blocks the device with this key as an administrator would. A key that is not known here must not come in later either.
+ * `nodes` are the devices it belongs to, also one that was removed.
+ */
 async function closeKey(client, afterCommit, key) {
   const { rows } = await client.query(
     `SELECT id FROM nodes WHERE public_key = ANY($1::text[])
@@ -60,20 +65,23 @@ async function closeKey(client, afterCommit, key) {
       `INSERT INTO removed_node_keys (public_key_hex, node_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
       [key, `pk_${key.slice(0, 16)}`]
     );
-    return { unknown: rowCount > 0 };
+    if (rowCount > 0) return { nodes: [], unknown: true };
+    const { rows: removed } = await client.query(
+      "SELECT node_id FROM removed_node_keys WHERE public_key_hex = $1 AND node_id NOT LIKE 'pk\\_%'",
+      [key]
+    );
+    return { nodes: removed.map((r) => r.node_id), unknown: false };
   }
-  const blocked = [];
   for (const { id } of rows) {
-    const { rowCount } = await client.query(
+    await client.query(
       `UPDATE nodes SET is_quarantined = TRUE, is_healthy = FALSE, quarantine_reason = $2, updated_at = NOW()
         WHERE id = $1 AND (NOT is_quarantined OR quarantine_reason IS NULL OR quarantine_reason = ANY($3::text[]))`,
       [id, BLOCKED, NOT_A_JUDGEMENT]
     );
-    if (rowCount > 0) blocked.push(id);
     await RevocationEngine.revokeNodeKeys([id], { reason: `quarantine: ${BLOCKED}`, client });
     afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
   }
-  return { blocked };
+  return { nodes: rows.map((r) => r.id), unknown: false };
 }
 
 /** Whether the account was blocked by this. One who was blocked before stays as they are. */
@@ -97,6 +105,16 @@ async function closePerson(client, afterCommit, userId) {
     userId
   ]);
   return true;
+}
+
+/**
+ * What the log says of an entry: the person, and each device on its own, so that whoever may not know of one of them misses
+ * that one alone. No count and no place in the list, where a gap would show it.
+ */
+function told({ kind, subject }, nodes) {
+  const device = (id) => ({ says: `device ${id}`, target: { targetId: id, targetType: 'node' } });
+  if (kind === 'device') return (nodes.length > 0 ? nodes : [subject]).map(device);
+  return [{ says: `person ${subject}`, target: { targetId: subject, targetType: 'user' } }, ...nodes.map(device)];
 }
 
 /**
@@ -143,10 +161,10 @@ async function apply(envelope, grant = null, asked = null) {
       for (const entry of news) {
         const from = new Date(Math.min(since?.getTime() ?? Infinity, entry.at * 1000));
         const held = await StandInHeld.find(client, entry, from);
-        const result = { blocked: [], unknown: [], account: false };
+        const result = { nodes: new Set(), unknown: [], account: false };
         for (const key of entry.keys) {
-          const { blocked = [], unknown } = await closeKey(client, afterCommit, key);
-          result.blocked.push(...blocked);
+          const { nodes, unknown } = await closeKey(client, afterCommit, key);
+          for (const id of nodes) result.nodes.add(id);
           if (unknown) result.unknown.push(key);
         }
         if (entry.kind === 'person') result.account = await closePerson(client, afterCommit, entry.subject);
@@ -160,21 +178,22 @@ async function apply(envelope, grant = null, asked = null) {
             entry.subject,
             entry.keys,
             entry.at,
-            result.blocked,
+            [...result.nodes],
             result.unknown,
             result.account
           ]
         );
-        const waiting = await StandInHeld.hold(client, afterCommit, { number: list.number, n: entry.n }, held);
-        audits.push({
-          eventType: 'STAND_IN_CLOSED',
-          severity: 'warn',
-          actorUsername: BY.username,
-          targetId: entry.kind === 'person' ? entry.subject : (result.blocked[0] ?? entry.subject),
-          targetType: entry.kind === 'person' ? 'user' : 'node',
-          message: `Closed in survival mode and now here: ${entry.kind} ${entry.subject}, ${waiting} things made meanwhile wait`,
-          metadata: { number: list.number, n: entry.n, devices: result.blocked, held: waiting }
-        });
+        await StandInHeld.hold(client, afterCommit, { number: list.number, n: entry.n }, held);
+        for (const about of told(entry, [...result.nodes])) {
+          audits.push({
+            eventType: 'STAND_IN_CLOSED',
+            severity: 'warn',
+            actorUsername: BY.username,
+            message: `Closed in survival mode and now here: ${about.says}`,
+            metadata: { number: list.number },
+            ...about.target
+          });
+        }
       }
       const upTo = good.length;
       if (list.number < (row.read_number ?? 0)) {
@@ -219,21 +238,16 @@ async function lifted() {
   return rows.map((r) => ({ number: Number(r.number), n: Number(r.n) }));
 }
 
-/** Takes back one entry, by its number. What another entry closed as well stays closed. */
-async function lift(number, n, actor, ipAddress) {
-  const audit = await EnrollmentService.transaction(async (client, afterCommit) => {
-    const { rows } = await client.query('SELECT * FROM stand_in_entries WHERE number = $1 AND n = $2 FOR UPDATE', [
-      number,
-      n
-    ]);
+/** Takes back one entry. What another entry closed as well stays closed. One about a hidden device is there only for who may know. */
+async function lift(id, actor, ipAddress) {
+  const audits = await EnrollmentService.transaction(async (client, afterCommit) => {
+    const { rows } = await client.query('SELECT * FROM stand_in_entries WHERE id = $1 FOR UPDATE', [id]);
     const entry = rows[0];
-    if (!entry) throw refuse(404, 'no_such_entry', 'There is no such entry');
+    if (!entry || isHidden(entry, await aboutHidden(client, sightOf(actor)))) {
+      throw refuse(404, 'no_such_entry', 'There is no such entry');
+    }
     if (entry.lifted_at) throw refuse(409, 'already_lifted', 'This was already lifted');
-    await client.query('UPDATE stand_in_entries SET lifted_at = NOW(), lifted_by = $3 WHERE number = $1 AND n = $2', [
-      number,
-      n,
-      actor.id
-    ]);
+    await client.query('UPDATE stand_in_entries SET lifted_at = NOW(), lifted_by = $2 WHERE id = $1', [id, actor.id]);
     const { rows: others } = await client.query(
       'SELECT kind, subject, keys FROM stand_in_entries WHERE lifted_at IS NULL'
     );
@@ -275,19 +289,24 @@ async function lift(number, n, actor, ipAddress) {
       }
     }
     await AclEngine.bumpEpoch('acl', client);
-    return recordAuditEvent(client, {
-      eventType: 'STAND_IN_LIFTED',
-      severity: 'warn',
-      actorUserId: actor.id,
-      actorUsername: actor.username,
-      targetId: devices[0]?.id ?? entry.subject,
-      targetType: entry.kind === 'person' ? 'user' : 'node',
-      message: `${actor.username} lifted what survival mode closed: ${entry.kind} ${entry.subject}`,
-      metadata: { number, n },
-      ipAddress
-    });
+    const written = [];
+    for (const about of told(entry, entry.kind === 'person' ? devices.map((d) => d.id) : entry.node_ids)) {
+      written.push(
+        await recordAuditEvent(client, {
+          eventType: 'STAND_IN_LIFTED',
+          severity: 'warn',
+          actorUserId: actor.id,
+          actorUsername: actor.username,
+          message: `${actor.username} lifted what survival mode closed: ${about.says}`,
+          metadata: { number: Number(entry.number) },
+          ipAddress,
+          ...about.target
+        })
+      );
+    }
+    return written;
   });
-  forwardAuditEvent(audit);
+  audits.forEach(forwardAuditEvent);
 }
 
 /** The devices that have one of these keys, or had one before they changed it. */
@@ -300,19 +319,31 @@ async function ofKeys(client, keys) {
   return rows.map((r) => r.id);
 }
 
-/** For the page: what was closed, newest first, with the names of today. Hidden devices only for who has opened them. */
-async function view(seesHidden) {
-  const { rows } = await getPgPool().query(
-    `SELECT e.number::int, e.n::int, e.kind, e.closed_at, e.applied_at, e.lifted_at, u.username AS person,
-            ARRAY(SELECT COALESCE(n.name, n.id) FROM nodes n
-                    LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
-                   WHERE n.id = ANY(e.node_ids) AND ($1 OR COALESCE(c.is_hidden, FALSE) = FALSE) ORDER BY 1) AS devices,
+/** Whether an entry is about a device alone that is hidden from the reader for whom `untold` answers. */
+const isHidden = ({ kind, node_ids }, untold) => kind === 'device' && untold({ message: '' }, node_ids);
+
+/**
+ * For the page: what was closed, newest first, with the names of today. Nothing says that a hidden device was left out, so
+ * there is no place in the list, and no name or count of one beside its person.
+ */
+async function view(sight) {
+  const pool = getPgPool();
+  const { rows } = await pool.query(
+    `SELECT e.id, e.number::int, e.kind, e.closed_at, e.applied_at, e.lifted_at, u.username AS person, e.node_ids,
             CARDINALITY(e.unknown_keys) AS unknown
        FROM stand_in_entries e LEFT JOIN users u ON e.kind = 'person' AND u.id = e.subject
-      ORDER BY e.number DESC, e.n DESC LIMIT 500`,
-    [seesHidden]
+      ORDER BY e.number DESC, e.n DESC`
   );
-  return rows;
+  const untold = await aboutHidden(pool, sight);
+  const shown = rows.filter((entry) => !isHidden(entry, untold)).slice(0, 500);
+  const { rows: nodes } = await pool.query('SELECT id, COALESCE(name, id) AS name FROM nodes WHERE id = ANY($1)', [
+    shown.flatMap((entry) => entry.node_ids).filter((id) => !untold({ target_id: id, message: '' }))
+  ]);
+  const names = new Map(nodes.map(({ id, name }) => [id, name]));
+  return shown.map(({ node_ids, ...entry }) => ({
+    ...entry,
+    devices: node_ids.flatMap((id) => names.get(id) ?? []).sort()
+  }));
 }
 
-module.exports = { BLOCKED, BY, apply, readable, lift, lifted, view };
+module.exports = { BLOCKED, BY, apply, readable, lift, lifted, isHidden, view };

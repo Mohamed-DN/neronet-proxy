@@ -28,10 +28,10 @@ const byCaller = (req) => ({
   proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
   ipAddress: req.ip
 });
-const seesHidden = (req) => (req.user.compartment_access || req.user.access_tier) === 'root';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const show = async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(await StandIn.view(req.user, seesHidden(req)));
+  res.json(await StandIn.view(req.user));
 };
 
 router.get('/', route(show));
@@ -92,7 +92,7 @@ router.post(
   '/held/:id',
   route(async (req, res) => {
     const { decision } = req.body || {};
-    if (!['yes', 'leave'].includes(decision) || !/^[0-9a-f-]{36}$/.test(req.params.id)) {
+    if (!['yes', 'leave'].includes(decision) || !UUID.test(req.params.id)) {
       return res.status(400).json({ error: 'decision is yes or leave', code: 'invalid_request' });
     }
     await StandIn.decide(req.params.id, decision, req.user, req.ip);
@@ -101,11 +101,10 @@ router.post(
 );
 
 router.post(
-  '/closed/:number/:n/lift',
+  '/closed/:id/lift',
   route(async (req, res) => {
-    const [number, n] = [req.params.number, req.params.n].map((text) => (/^\d{1,15}$/.test(text) ? Number(text) : 0));
-    if (!number || !n) return res.status(400).json({ error: 'which entry?', code: 'invalid_request' });
-    await StandIn.lift(number, n, req.user, req.ip);
+    if (!UUID.test(req.params.id)) return res.status(400).json({ error: 'which entry?', code: 'invalid_request' });
+    await StandIn.lift(req.params.id, req.user, req.ip);
     await show(req, res);
   })
 );

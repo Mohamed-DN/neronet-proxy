@@ -1844,7 +1844,8 @@ paths:
         "200":
           description: >-
             on, prepared; home, stand_in and judge, each with key and print, the last two with heard_at and trouble; number,
-            phase, back_at, additions_wait, list (missing, trouble, read), box, drill_until, telegram, codes, devices, closed, held
+            phase, back_at, additions_wait, list (missing, trouble, read), box, drill_until, telegram, codes, devices, closed, held. Nothing hidden from the caller
+            is named or counted, and nothing says that it was left out
     put:
       summary: Switch it on, or change with whom. The caller's own chat with the bot from outside is told
       requestBody:
@@ -1952,17 +1953,16 @@ paths:
         "409":
           description: "`already_decided`, `cannot_come_back`, `person_blocked`"
 
-  /stand-in/closed/{number}/{n}/lift:
+  /stand-in/closed/{id}/lift:
     post:
       summary: Lift one thing that the stand-in closed
       parameters:
-        - { name: number, in: path, required: true, schema: { type: integer } }
-        - { name: n, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200":
           description: As GET
         "404":
-          description: "`no_such_entry`"
+          description: "`no_such_entry`, also for one about a device that is hidden from the caller"
         "409":
           description: "`already_lifted`"
 

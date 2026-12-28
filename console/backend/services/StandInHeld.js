@@ -5,6 +5,8 @@
  */
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
+const { aboutHidden } = require('./AuditNames');
+const { sightOf } = require('./HiddenGroups');
 const DeviceAdmission = require('./DeviceAdmission');
 const EnrollmentService = require('./EnrollmentService');
 const { forwardAuditEvent, recordAuditEvent } = require('../utils/audit');
@@ -21,9 +23,9 @@ const DEVICE_EVENTS = [
 /** What makes an account, lets one in again, or gives somebody else its way in. */
 const PERSON_EVENTS = ['USER_CREATE', 'ORG_MEMBER_ADD', 'ACCOUNT_UNBLOCK', 'USER_PASSWORD_CHANGE', 'AUTH_MFA_RESET'];
 const ROLE_EVENT = 'ORG_MEMBER_ROLE_CHANGE';
-/** Reading, signing in, and what is held by itself. */
+/** Reading, signing in, what is held by itself, and what only its own person is told. */
 const NOTHING_NEW =
-  /^(AUTH_(?!PASSKEY_ADDED)|APP_TOKEN|VAULT_|USER_REVOKE|NODE_QUARANTINE|NODE_REVOKE|NODE_REJECT|STAND_IN_|INVITATION_|LINK_|CONNECT_KEY_|.*_(REJECTED|DENIED|REFUSED|ENDED|TAKEN_BACK)$)/;
+  /^(AUTH_(?!PASSKEY_ADDED)|APP_TOKEN|VAULT_|USER_REVOKE|DURESS_|NODE_QUARANTINE|NODE_REVOKE|NODE_REJECT|STAND_IN_|INVITATION_|LINK_|CONNECT_KEY_|.*_(REJECTED|DENIED|REFUSED|ENDED|TAKEN_BACK)$)/;
 const MOST_CHANGES = 200;
 const MOST_ROUNDS = 20;
 
@@ -264,12 +266,29 @@ async function hold(client, afterCommit, { number, n }, things) {
   return waiting;
 }
 
+/** One of them with the entry it belongs to and, for a change, what the log has of it. */
+const WITH_ITS_SOURCE = `
+  SELECT h.*, e.kind AS entry_kind, e.node_ids, e.subject, a.message AS said, a.metadata_json AS details
+    FROM stand_in_held h JOIN stand_in_entries e ON e.number = h.number AND e.n = h.n
+    LEFT JOIN audit_events a ON h.kind = 'change' AND a.id::text = h.target_id`;
+
+/** What it is about besides itself: by this the log is read too. */
+const refersTo = ({ before, details, entry_kind, node_ids }) => ({
+  before,
+  details,
+  ...(entry_kind === 'device' && { from: node_ids })
+});
+
+const isHidden = (thing, untold) => untold({ target_id: thing.target_id, message: thing.said ?? '' }, refersTo(thing));
+
 /** The answer of an administrator to one of them: 'yes' gives it back, 'leave' leaves it as it is, for good. */
 async function decide(id, decision, actor, ipAddress) {
   const audit = await EnrollmentService.transaction(async (client) => {
-    const { rows } = await client.query('SELECT * FROM stand_in_held WHERE id = $1 FOR UPDATE', [id]);
+    const { rows } = await client.query(`${WITH_ITS_SOURCE} WHERE h.id = $1 FOR UPDATE OF h`, [id]);
     const thing = rows[0];
-    if (!thing) throw refuse(404, 'not_held', 'There is no such thing');
+    if (!thing || isHidden(thing, await aboutHidden(client, sightOf(actor)))) {
+      throw refuse(404, 'not_held', 'There is no such thing');
+    }
     if (thing.decision) throw refuse(409, 'already_decided', 'This was already decided');
     if (thing.stopped && thing.kind === 'device') {
       await settleDevice(client, thing, decision, actor);
@@ -298,7 +317,7 @@ async function decide(id, decision, actor, ipAddress) {
       targetId: thing.kind === 'change' ? thing.before?.about : thing.target_id,
       targetType: { device: 'node', person: 'user' }[thing.kind] ?? thing.kind,
       message: `${actor.username} ${yes ? 'agreed to' : 'did not agree to'} what was made during survival mode: ${thing.kind} ${thing.name || thing.target_id}`,
-      metadata: { number: Number(thing.number), n: Number(thing.n) },
+      metadata: { number: Number(thing.number), ...refersTo(thing) },
       ipAddress
     });
   });
@@ -312,22 +331,21 @@ async function settleDevice(client, thing, decision, actor) {
   await DeviceAdmission.settle(client, rows[0], decision === 'yes' ? 'approve' : 'reject', actor);
 }
 
-/** For the page. A device in a hidden sub-network only for who has opened them. */
-async function view(seesHidden) {
-  const { rows } = await getPgPool().query(
-    `SELECT h.id, h.number::int, h.n::int, h.kind, h.name, h.organization_id, h.stopped, h.made_at, h.held_at, u.username AS because_of
-       FROM stand_in_held h
-       JOIN stand_in_entries e ON e.number = h.number AND e.n = h.n
-       LEFT JOIN users u ON e.kind = 'person' AND u.id = e.subject
-      WHERE h.decision IS NULL
-        AND ($1 OR NOT EXISTS (
-          SELECT 1 FROM nodes n
-            JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
-           WHERE c.is_hidden AND n.id IN (h.target_id, h.before ->> 'about')))
-      ORDER BY h.made_at DESC NULLS LAST, h.id LIMIT 500`,
-    [seesHidden]
+/** For the page. What has to do with something hidden from this sight is left out, and nothing says so. */
+async function view(sight) {
+  const pool = getPgPool();
+  const { rows } = await pool.query(
+    `SELECT t.*, u.username AS because_of FROM (${WITH_ITS_SOURCE} WHERE h.decision IS NULL) t
+       LEFT JOIN users u ON t.entry_kind = 'person' AND u.id = t.subject
+      ORDER BY t.made_at DESC NULLS LAST, t.id`
   );
-  return rows;
+  const untold = await aboutHidden(pool, sight);
+  return rows
+    .filter((thing) => !isHidden(thing, untold))
+    .slice(0, 500)
+    .map(({ id, number, kind, name, organization_id, stopped, made_at, held_at, because_of }) => {
+      return { id, number: Number(number), kind, name, organization_id, stopped, made_at, held_at, because_of };
+    });
 }
 
 module.exports = { find, hold, decide, view };
