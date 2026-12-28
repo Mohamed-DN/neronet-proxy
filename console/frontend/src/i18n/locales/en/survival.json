@@ -25,6 +25,7 @@
     "silent": "No response",
     "refuses": "Key not accepted",
     "answers_wrong": "Invalid response",
+    "certificate_ends": "Certificate about to expire",
     "nobody_to_write_to": "No connected chat"
   },
   "never": "No contact",

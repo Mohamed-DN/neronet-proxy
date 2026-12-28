@@ -242,6 +242,21 @@ describe('survival mode at home', () => {
       assert.strictEqual((await p.row()).stand_in_trouble, null);
     });
 
+    it('says in time that the certificate of the stand-in is not renewed', async () => {
+      const trouble = async (days) => {
+        const ends = days === undefined ? undefined : Math.floor(Date.now() / 1000) + days * 86_400;
+        s().standIn.state = { ...s().standIn.state, certificate_ends: ends };
+        // The box that goes out afterwards does not hide it.
+        await StandIn.tick();
+        await require('../services/StandInCalls').sendBox();
+        return (await p.row()).stand_in_trouble;
+      };
+      assert.strictEqual(await trouble(15), null);
+      assert.strictEqual(await trouble(13), 'certificate_ends');
+      // One that does not tell, because it is older, is no trouble.
+      assert.strictEqual(await trouble(undefined), null);
+    });
+
     it('gives a judge that lost everything the settings again, with new halves and a new box', async () => {
       const [before, boxes] = [s().judge.settings, s().standIn.boxes.length];
       Object.assign(s().judge.state, { lost: true, phase: 'lost' });

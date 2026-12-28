@@ -25,6 +25,7 @@
     "silent": "Nessuna risposta",
     "refuses": "Chiave non accettata",
     "answers_wrong": "Risposta non valida",
+    "certificate_ends": "Certificato in scadenza",
     "nobody_to_write_to": "Nessuna chat connessa"
   },
   "never": "Nessun contatto",

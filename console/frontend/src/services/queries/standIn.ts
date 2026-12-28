@@ -4,7 +4,7 @@ import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
 
 type Phase = 'home' | 'question' | 'survival' | 'return' | 'closing' | 'lost';
-export type Trouble = 'silent' | 'refuses' | 'answers_wrong' | 'nobody_to_write_to';
+export type Trouble = 'silent' | 'refuses' | 'answers_wrong' | 'nobody_to_write_to' | 'certificate_ends';
 
 interface Key {
   key: string;

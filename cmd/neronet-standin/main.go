@@ -17,6 +17,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -27,6 +28,8 @@ import (
 	"runtime/debug"
 	"syscall"
 	"time"
+
+	"golang.org/x/crypto/acme"
 
 	"github.com/sovereign/proxy/v4/pkg/config"
 	"github.com/sovereign/proxy/v4/pkg/standin"
@@ -43,8 +46,12 @@ type settings struct {
 	HomeKey     string
 	CAFile      string
 	AcceptProxy bool
-	Every       time.Duration
-	Logf        func(string, ...any)
+	// TLSName, instead of the two files, asks a public authority for the certificate (acme.go).
+	TLSName       string
+	AcceptTerms   bool
+	ACMEDirectory string
+	Every         time.Duration
+	Logf          func(string, ...any)
 }
 
 const logName = "[NERONET-STANDIN] "
@@ -56,6 +63,9 @@ func main() {
 	flag.StringVar(&cfg.RelayAddr, "relay-listen-addr", envOr("NERONET_STANDIN_RELAY_LISTEN_ADDR", "127.0.0.1:8450"), "where the relay on this same computer asks for the devices, a loopback address; \"off\" for none")
 	flag.StringVar(&cfg.CertFile, "tls-cert", os.Getenv("NERONET_STANDIN_TLS_CERT"), "TLS certificate (PEM), read again when it was renewed")
 	flag.StringVar(&cfg.KeyFile, "tls-key", os.Getenv("NERONET_STANDIN_TLS_KEY"), "TLS private key (PEM)")
+	flag.StringVar(&cfg.TLSName, "tls-name", os.Getenv("NERONET_STANDIN_TLS_NAME"), "instead of the files: the public name of this computer. The program asks a public authority for its certificate and renews it; the name stays in public lists for ever")
+	flag.BoolVar(&cfg.AcceptTerms, "acme-accept-terms", os.Getenv("NERONET_STANDIN_ACME_ACCEPT_TERMS") == "true", "with -tls-name: you agree to the terms of that authority")
+	flag.StringVar(&cfg.ACMEDirectory, "acme-directory", os.Getenv("NERONET_STANDIN_ACME_DIRECTORY"), "with -tls-name: address of the authority; Let's Encrypt when empty")
 	flag.StringVar(&cfg.StateDir, "state-dir", envOr("NERONET_STANDIN_STATE_DIR", "/var/lib/neronet-standin"), "folder for the key, the sealed boxes and what was closed, for this program only")
 	flag.StringVar(&cfg.JudgeURL, "judge-url", os.Getenv("NERONET_STANDIN_JUDGE_URL"), "address of the judge, https://name")
 	flag.StringVar(&cfg.JudgeKey, "judge-key", os.Getenv("NERONET_STANDIN_JUDGE_KEY"), "public key of the judge (64 hex digits)")
@@ -144,7 +154,7 @@ func run(ctx context.Context, cfg settings, ready func(public, relay net.Addr)) 
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(cfg.checkKeys(standin.PublicKey(key)), cfg.checkAddresses()); err != nil {
+	if err := errors.Join(cfg.checkKeys(standin.PublicKey(key)), cfg.checkAddresses(), cfg.checkTLS()); err != nil {
 		return err
 	}
 	s, err := newServer(key, cfg.HomeKey, cfg.JudgeKey, newStore(cfg.StateDir), thisMoment, cfg.Logf)
@@ -155,17 +165,31 @@ func run(ctx context.Context, cfg settings, ready func(public, relay net.Addr)) 
 	if err != nil {
 		return err
 	}
-	cert := &certificate{certFile: cfg.CertFile, keyFile: cfg.KeyFile, logf: cfg.Logf}
-	if _, err := cert.get(nil); err != nil {
-		return fmt.Errorf("the TLS certificate: %w", err)
+	var cert interface {
+		get(*tls.ClientHelloInfo) (*tls.Certificate, error)
+		ends() time.Time
 	}
+	protocols := []string{"http/1.1"}
+	fromFiles := &certificate{certFile: cfg.CertFile, keyFile: cfg.KeyFile, logf: cfg.Logf}
+	asked, err := newIssued(cfg)
+	if err != nil {
+		return err
+	}
+	if cfg.TLSName != "" {
+		cert, protocols = asked, append(protocols, acme.ALPNProto)
+	} else if _, err := fromFiles.get(nil); err != nil {
+		return fmt.Errorf("the TLS certificate: %w", err)
+	} else {
+		cert = fromFiles
+	}
+	s.certificateEnds = cert.ends
 
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return err
 	}
 	public := httpServer(newAPI(s).handler())
-	public.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: cert.get, NextProtos: []string{"http/1.1"}}
+	public.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: cert.get, NextProtos: protocols}
 	served := make(chan error, 2)
 	go func() { served <- public.ServeTLS(limitListener(ln, cfg.AcceptProxy), "", "") }()
 	defer func() { _ = public.Close() }()
@@ -183,6 +207,9 @@ func run(ctx context.Context, cfg settings, ready func(public, relay net.Addr)) 
 	}
 
 	watching, cancel := context.WithCancel(ctx)
+	if cfg.TLSName != "" {
+		go asked.keep(watching) // the authority asks on the port that is open now
+	}
 	done := make(chan struct{})
 	go func() { defer close(done); w.run(watching, cfg.Every) }()
 	defer func() { cancel(); <-done }()
@@ -236,7 +263,7 @@ func checkAll(out io.Writer, cfg settings, now time.Time) bool {
 	say("keys of judge and home", cfg.checkKeys(own), "there")
 	say("addresses", cfg.checkAddresses(), cfg.ListenAddr+", relay "+cfg.RelayAddr)
 
-	fine, err := checkCertificate(cfg.CertFile, cfg.KeyFile, now)
+	fine, err := checkCertificate(cfg, now)
 	say("TLS certificate", err, fine)
 	say("folder", checkFolder(cfg.StateDir), cfg.StateDir)
 
@@ -250,11 +277,19 @@ func checkAll(out io.Writer, cfg settings, now time.Time) bool {
 	return all
 }
 
-func checkCertificate(certFile, keyFile string, now time.Time) (string, error) {
-	if certFile == "" || keyFile == "" {
-		return "", errors.New("no files are named (-tls-cert, -tls-key)")
+func checkCertificate(cfg settings, now time.Time) (string, error) {
+	if err := cfg.checkTLS(); err != nil {
+		return "", err
+	}
+	certFile, keyFile := cfg.CertFile, cfg.KeyFile
+	if cfg.TLSName != "" {
+		certFile = acmeCache(acmeFolder(cfg.StateDir)).path(cfg.TLSName)
+		keyFile = certFile
 	}
 	pair, _, err := readPair(certFile, keyFile)
+	if cfg.TLSName != "" && errors.Is(err, fs.ErrNotExist) {
+		return "", errors.New("there is none yet: the running program asks for it, its log says why it did not get one")
+	}
 	if err != nil {
 		return "", err
 	}
@@ -263,15 +298,18 @@ func checkCertificate(certFile, keyFile string, now time.Time) (string, error) {
 		return "", err
 	}
 	day := leaf.NotAfter.UTC().Format("2006-01-02")
+	left := leaf.NotAfter.Sub(now)
 	switch {
+	case cfg.TLSName != "" && leaf.VerifyHostname(cfg.TLSName) != nil:
+		return "", errors.New("it is for another name")
 	case now.After(leaf.NotAfter):
 		return "", fmt.Errorf("it ended on %s", day)
 	case now.Before(leaf.NotBefore):
 		return "", errors.New("it is not valid yet, or the clock of this computer is wrong")
-	case leaf.NotAfter.Sub(now) < 7*24*time.Hour:
+	case left < certificateLeft:
 		return "", fmt.Errorf("it ends on %s and was not renewed", day)
 	}
-	return "good until " + day, nil
+	return fmt.Sprintf("good until %s, %d days", day, int(left.Hours()/24)), nil
 }
 
 func checkFolder(dir string) error {

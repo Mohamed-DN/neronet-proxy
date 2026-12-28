@@ -94,6 +94,12 @@ func (c *certificate) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return c.held, nil
 }
 
+func (c *certificate) ends() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return endOf(c.held)
+}
+
 func readPair(certFile, keyFile string) (*tls.Certificate, [32]byte, error) {
 	cert, err := os.ReadFile(certFile)
 	if err != nil {

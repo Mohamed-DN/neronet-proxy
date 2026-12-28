@@ -192,6 +192,8 @@ type listAnswer struct {
 	Grant      *standin.Envelope `json:"grant"`
 	// Numbers are those of all lists that are here.
 	Numbers []uint64 `json:"numbers"`
+	// CertificateEnds lets home say in time that the TLS certificate here is not renewed.
+	CertificateEnds int64 `json:"certificate_ends,omitempty"`
 }
 
 // giveList is POST /v1/list.
@@ -224,6 +226,11 @@ func (a *api) giveList(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "list")
 		return
+	}
+	if a.certificateEnds != nil {
+		if at := a.certificateEnds(); !at.IsZero() {
+			out.CertificateEnds = at.Unix()
+		}
 	}
 	answer(w, http.StatusOK, out)
 }

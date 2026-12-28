@@ -36,6 +36,17 @@ async function ask(base, method, path, envelope, timeoutMs = TIMEOUT_MS) {
   return { status: res.status, body: body !== null && typeof body === 'object' ? body : {} };
 }
 
+/** As the stand-in's own -check: less than this means that its renewal has failed for weeks. */
+const CERTIFICATE_LEFT_MS = 14 * 86_400_000;
+let certificateEnds = null;
+
+/** The stand-in answered. The one thing that can still be wrong is its certificate, which has to last until home is dark. */
+const answered = () => ({
+  stand_in_heard_at: new Date(),
+  stand_in_trouble:
+    certificateEnds !== null && certificateEnds - Date.now() < CERTIFICATE_LEFT_MS ? 'certificate_ends' : null
+});
+
 /** What is wrong with one of the two, for the page. A word, because the reason of a failed request can hold an address. */
 const isChallenge = (value) => typeof value === 'string' && /^[0-9a-f]{32,64}$/.test(value);
 const troubleOf = (status) => (status === 401 || status === 403 ? 'refuses' : 'answers_wrong');
@@ -188,7 +199,8 @@ async function readList(timeoutMs, number, again = true) {
     logger.warn(`[STAND-IN] its list does not count: ${err.message}`);
     return { standingIn: body.standing_in === true, stopped: body.stopped === true, list: null };
   }
-  await State.change({ stand_in_heard_at: new Date(), stand_in_trouble: null });
+  certificateEnds = Number.isSafeInteger(body.certificate_ends) ? body.certificate_ends * 1000 : null;
+  await State.change(answered());
   return { standingIn: body.standing_in === true, stopped: body.stopped === true, list };
 }
 
@@ -297,7 +309,7 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
   }
   sentDigest = digest;
   sentAt = Date.now();
-  await State.change({ box_at: new Date(), stand_in_heard_at: new Date(), stand_in_trouble: null });
+  await State.change({ box_at: new Date(), ...answered() });
   if (renewedAfter) {
     await getPgPool().query('DELETE FROM stand_in_erasures WHERE id <= $1', [renewedAfter]);
     renewedAfter = null;
@@ -401,5 +413,6 @@ module.exports = {
     fetch = replacement;
     sentDigest = null;
     sentAt = 0;
+    certificateEnds = null;
   }
 };

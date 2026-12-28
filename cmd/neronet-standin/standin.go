@@ -22,11 +22,12 @@ const (
 
 // server is the stand-in. Without a grant it holds its keys, the sealed boxes and what it closed, and nothing opened.
 type server struct {
-	key         ed25519.PrivateKey
-	home, judge string // public keys
-	store       *store
-	now         func() moment
-	logf        func(string, ...any)
+	certificateEnds func() time.Time // of the TLS certificate, set once at the start
+	key             ed25519.PrivateKey
+	home, judge     string // public keys
+	store           *store
+	now             func() moment
+	logf            func(string, ...any)
 
 	// putting is held while a box is written; mu is taken inside it, never the other way round.
 	putting sync.Mutex

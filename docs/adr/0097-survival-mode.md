@@ -49,6 +49,11 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
     false addresses for it, and can use up its messages. It opens no console and no tunnel. Switching the mode off and on again
     makes all credentials anew.
 
+12. **The stand-in asks for its certificate itself** and renews it, also while it sleeps: the day home is dark is too late. The
+    authority proves the one name it was given on the TLS port (TLS-ALPN-01), so nothing listens on port 80. Whoever runs it says yes
+    to the authority's terms. A stranger's connection never makes it ask. Under 14 days its `-check` fails and the page here warns. The name
+    stays in the public lists of certificates for ever, so it should say nothing.
+
 ## What it costs
 
 A message each minute to each of the two, and a box of the size of the maps of all devices. An administrator who was blocked on the

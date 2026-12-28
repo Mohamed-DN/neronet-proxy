@@ -32,7 +32,7 @@ func writeCertificate(t testing.TB, cfg settings, serial int64, end time.Time) *
 	t.Helper()
 	key := must(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
 	tpl := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "stand-in"}, NotBefore: end.Add(-90 * 24 * time.Hour), NotAfter: end,
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, DNSNames: []string{publicName}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
 	der := must(x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key))
 	for path, block := range map[string]*pem.Block{cfg.CertFile: {Type: "CERTIFICATE", Bytes: der}, cfg.KeyFile: {Type: "PRIVATE KEY", Bytes: must(x509.MarshalPKCS8PrivateKey(key))}} {
 		if err := os.WriteFile(path, pem.EncodeToMemory(block), 0o600); err != nil {
