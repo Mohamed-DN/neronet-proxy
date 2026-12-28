@@ -122,7 +122,7 @@ func TestWindowSaysWhenThePortIsNotOpen(t *testing.T) {
 		states <- desk.State{Connected: true, Ask: []string{"Anna"}}
 	}
 	time.Sleep(200 * time.Millisecond)
-	if got := said(); !strings.Contains(got, "could not be opened") || strings.Contains(got, "can be seen through") {
+	if got := said(); !strings.Contains(got, "couldn't be opened") || strings.Contains(got, "Screen sharing is on") {
 		t.Errorf("%q", got)
 	}
 }
