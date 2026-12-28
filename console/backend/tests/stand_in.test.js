@@ -477,6 +477,15 @@ describe('survival mode at home', () => {
       assert.deepStrictEqual(s().out, []);
     });
 
+    it('tells of the chat that is written to while it is on, and of the own one of whoever looks while it is off', async () => {
+      const told = async (who) => (await p.call(who, 'get', '/stand-in')).body.telegram;
+      // Whoever switched it on has lost their chat since, and boss has one.
+      await p.pool.query("UPDATE stand_in SET chosen_by = 'second'");
+      assert.deepStrictEqual([await told('boss'), await told('second')], [false, false]);
+      assert.strictEqual((await p.call('boss', 'delete', '/stand-in', p.own())).status, 200);
+      assert.deepStrictEqual([await told('boss'), await told('second')], [true, false]);
+    });
+
     it('leaves a judge that knows no "off" with halves that open nothing', async () => {
       const box = s().standIn.boxes.at(-1);
       s().judge.knowsOff = false;

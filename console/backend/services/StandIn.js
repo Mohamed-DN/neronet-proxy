@@ -439,7 +439,8 @@ async function view(actor) {
     },
     box: { ready: Boolean(row.settings_hash), sent_at: row.box_at },
     drill_until: row.drill_until,
-    telegram: Boolean(await telegramOf(row.chosen_by ?? actor.id)),
+    // Off, it is the own chat that switching on asks for.
+    telegram: Boolean(await telegramOf((row.on_since && row.chosen_by) || actor.id)),
     codes: codes[0],
     devices: devices[0],
     closed: await List.view(sight),
