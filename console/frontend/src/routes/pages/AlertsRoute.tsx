@@ -39,6 +39,7 @@ const HELP: Record<string, [string, Help]> = {
   password: [ROUTES.account, 'look'],
   connected: [ROUTES.account, 'look'],
   passkey: [ROUTES.account, 'look'],
+  commands: [ALERTS_WHERE_PATH, 'look'],
   'own-device': [ROUTES.me, 'look']
 };
 

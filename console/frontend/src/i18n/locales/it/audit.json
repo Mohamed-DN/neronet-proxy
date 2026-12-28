@@ -307,6 +307,11 @@
     "AUTH_PASSKEY_ADD_REJECTED": "Aggiunta di una passkey rifiutata",
     "AUTH_PASSKEY_COPIED": "Accesso rifiutato: la passkey potrebbe essere stata copiata",
     "TELEGRAM_CHAT_LINKED": "Chat di Telegram connessa",
-    "TELEGRAM_CHAT_UNLINKED": "Chat di Telegram disconnessa"
+    "TELEGRAM_CHAT_UNLINKED": "Chat di Telegram disconnessa",
+    "TELEGRAM_COMMANDS_ALLOWED": "Comandi di Telegram attivati",
+    "TELEGRAM_COMMANDS_ENDED": "Comandi di Telegram disattivati",
+    "TELEGRAM_WAKE": "Computer acceso da Telegram",
+    "TELEGRAM_SENDER_CONNECTED": "Bot di Telegram connesso",
+    "TELEGRAM_SENDER_REMOVED": "Bot di Telegram disconnesso"
   }
 }

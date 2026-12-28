@@ -136,6 +136,8 @@ export interface ProgramBot {
   /** Null for programs that write through the bot of the server. */
   username: string | null;
   through_home: boolean;
+  /** The bot that writes there as well, by the name it was connected with (ADR 0103). */
+  sender_name?: string | null;
   /** Whether addresses in what they say are passed on. */
   links: boolean;
   refused: boolean;
@@ -201,7 +203,9 @@ export const useMaking = (at: string, url: string | undefined) =>
   useQuery({
     queryKey: [...queryKeys.telegramLink, url],
     queryFn: ({ signal }) =>
-      apiRequest<{ state: 'none' | 'waiting' | 'came'; username?: string; trouble?: string }>(at, { signal }),
+      apiRequest<{ state: 'none' | 'waiting' | 'came'; username?: string; number?: string; trouble?: string }>(at, {
+        signal
+      }),
     enabled: Boolean(url),
     refetchInterval: ({ state: { data } }) => (!data || data.state === 'waiting' ? 2000 : false),
     refetchIntervalInBackground: true
@@ -260,3 +264,36 @@ export const useDropChat = () =>
 /** A test through a bot of programs. */
 export const useTryBot = () =>
   useAlertMutation((of: BotOf) => apiRequest<{ outcome: 'sent' | 'failed' }>(`${of}/telegram/try`, { method: 'POST' }));
+
+/** What the caller may ask the first bot for, and what can be ticked (ADR 0103). */
+export interface BotCommands {
+  mine: { may: string[]; wake: string[]; expires_at: string } | null;
+  computers: Array<{ id: string; name: string }>;
+  /** Who else has commands, for whoever runs the platform. */
+  others?: string[];
+}
+
+export const useBotCommands = () =>
+  useQuery({
+    queryKey: [...queryKeys.alerts, 'commands'],
+    queryFn: ({ signal }) => apiRequest<BotCommands>('/bots/commands', { signal })
+  });
+
+/** Allows them for the caller, or ends them: the own ones with '', those of everybody with '/everybody'. */
+export const useChangeCommands = () =>
+  useAlertMutation((what: { set: object } | { end: '' | '/everybody' }) =>
+    'set' in what
+      ? apiRequest('/bots/commands', { method: 'PUT', body: what.set })
+      : apiRequest(`/bots/commands${what.end}`, { method: 'DELETE' })
+  );
+
+/** The code that another bot has to send to the first one. */
+export const useStartSender = (at: string) =>
+  useMutation({
+    mutationFn: (body: { username: string; current_password: string; totp_code?: string }) =>
+      apiRequest<{ code: string; to: string }>(at, { method: 'POST', body })
+  });
+
+/** What it writes is passed over from now on. */
+export const useDropSender = () =>
+  useAlertMutation((of: BotOf) => apiRequest(`${of}/telegram/sender`, { method: 'DELETE' }));

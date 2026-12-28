@@ -307,6 +307,11 @@
     "AUTH_PASSKEY_ADD_REJECTED": "Passkey addition rejected",
     "AUTH_PASSKEY_COPIED": "Sign-in rejected: the passkey may have been copied",
     "TELEGRAM_CHAT_LINKED": "Telegram chat connected",
-    "TELEGRAM_CHAT_UNLINKED": "Telegram chat disconnected"
+    "TELEGRAM_CHAT_UNLINKED": "Telegram chat disconnected",
+    "TELEGRAM_COMMANDS_ALLOWED": "Telegram commands turned on",
+    "TELEGRAM_COMMANDS_ENDED": "Telegram commands turned off",
+    "TELEGRAM_WAKE": "Computer woken from Telegram",
+    "TELEGRAM_SENDER_CONNECTED": "Telegram bot connected",
+    "TELEGRAM_SENDER_REMOVED": "Telegram bot disconnected"
   }
 }

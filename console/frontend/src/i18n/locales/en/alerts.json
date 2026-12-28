@@ -46,7 +46,8 @@
     "connected": "Account connected to NeroID",
     "keys-silent": "NeroID not responding about roles",
     "other": "Other alert",
-    "passkey": "New passkey on your account"
+    "passkey": "New passkey on your account",
+    "commands": "Telegram commands turned on for your account"
   },
   "whereTitle": "Notification channels",
   "bots": {
@@ -114,5 +115,34 @@
     "key": "Create API key",
     "links": "Allow links",
     "linksHint": "Otherwise every web address in the messages becomes \"[link]\", so whoever steals the API key can't send you dangerous links."
+  },
+  "commands": {
+    "open": "Commands",
+    "title": "Commands for {{name}}",
+    "about": "Anyone who uses this chat can send the commands. Turn on two-step verification in Telegram, and don’t let another bot manage {{name}}. Sending /disable turns off everyone’s commands.",
+    "may": "From your chat you can",
+    "can": {
+      "status": "See the network status",
+      "devices": "See the devices",
+      "alerts": "See the active alerts",
+      "wake": "Wake {{name}}"
+    },
+    "off": "Turn off",
+    "offAll": "Turn off for everyone",
+    "others": "Also on for: {{names}}.",
+    "until": "On until {{date}}"
+  },
+  "sender": {
+    "open": "Connect existing bot",
+    "drop": "Disconnect @{{name}}",
+    "title": "Connect a bot to {{name}}",
+    "next": "Continue",
+    "username": "Bot username",
+    "hint": "The one that ends with “bot”. Messages it sends to the server’s bot arrive in your chat. Its token isn’t needed.",
+    "wrong": "Enter the username of a bot, for example @my_bot.",
+    "mode": "Open BotFather in Telegram and turn on “Bot-to-Bot Communication Mode” for {{from}} and for {{to}}.",
+    "send": "Have {{from}} send {{to}} a message with this code, within 10 minutes:",
+    "waiting": "Waiting for the message…",
+    "came": "Message received. Is this your bot?"
   }
 }

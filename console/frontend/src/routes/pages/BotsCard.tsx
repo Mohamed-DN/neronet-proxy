@@ -8,6 +8,7 @@ import {
   useAlerts,
   useDoubleAlerts,
   useDropChat,
+  useDropSender,
   useJoinBot,
   useProgramBots,
   useRemoveBot,
@@ -38,10 +39,11 @@ import {
   useToast
 } from '../../ui';
 import { AddDialog, BotDialog, LinkDialog, MakeDialog, NameField } from './botDialogs';
+import { CommandsDialog, SenderDialog } from './commandDialogs';
 import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
 
 type State = 'none' | 'refused' | 'unlinked' | 'failed' | 'on';
-type Open = 'add' | 'make' | 'token' | 'link' | 'name' | 'remove';
+type Open = 'add' | 'make' | 'token' | 'link' | 'name' | 'remove' | 'commands' | 'sender';
 
 interface Bot {
   of: BotOf;
@@ -54,6 +56,8 @@ interface Bot {
   /** And whether they write through the first bot, called so, and may pass addresses on. */
   through?: string;
   links?: boolean;
+  /** Another bot that writes there too. */
+  sender?: string;
 }
 
 /**
@@ -66,22 +70,30 @@ function BotRow({
   onTry,
   onOpen,
   onUnlink,
+  onDropSender,
   manage,
-  link
+  link,
+  commands
 }: {
   bot: Bot;
   busy: boolean;
   onTry: () => void;
   onOpen: (what: Open) => void;
   onUnlink: () => void;
+  onDropSender: () => void;
   manage: boolean;
   link: boolean;
+  /** Whether the person may ask it for something. */
+  commands: boolean;
 }) {
   const { t } = useTranslation('alerts');
   const { name, state } = bot;
   const linked = state === 'on' || state === 'failed';
   const about = (what: string) => ({ 'aria-label': `${what}: ${name}` });
   const items: Array<[string, () => void]> = [
+    ...(bot.kind === 'home' && linked && commands
+      ? ([[t('commands.open'), () => onOpen('commands')]] as Array<[string, () => void]>)
+      : []),
     ...(manage
       ? ([[t(bot.kind === 'programs' ? 'bots.edit' : 'bots.rename'), () => onOpen('name')]] as Array<
           [string, () => void]
@@ -89,6 +101,13 @@ function BotRow({
       : []),
     ...(manage && state !== 'refused' && !bot.through
       ? ([[t('bots.replace'), () => onOpen('token')]] as Array<[string, () => void]>)
+      : []),
+    ...(manage && bot.through
+      ? ([
+          bot.sender
+            ? [t('sender.drop', { name: bot.sender }), onDropSender]
+            : [t('sender.open'), () => onOpen('sender')]
+        ] as Array<[string, () => void]>)
       : []),
     ...(linked ? ([[t('bots.unlink'), onUnlink]] as Array<[string, () => void]>) : []),
     ...(manage ? ([[t('bots.remove'), () => onOpen('remove')]] as Array<[string, () => void]>) : [])
@@ -100,8 +119,9 @@ function BotRow({
         <>
           <span className="block">{t(`bots.of.${bot.kind}`)}</span>
           {bot.username && <span className="block">{`@${bot.username}`}</span>}
+          {bot.sender && <span className="block">{`@${bot.sender}`}</span>}
           {bot.through && <span className="block">{t('bots.through', { name: bot.through })}</span>}
-          {bot.keys === 0 && link && (
+          {bot.keys === 0 && !bot.sender && link && (
             <Link
               to="/settings/programs"
               className="block font-medium text-content underline underline-offset-4 focus-visible:outline-focus"
@@ -263,6 +283,7 @@ function Bots({
   const turnOff = useTurnOffAlerts();
   const drop = useDropChat();
   const join = useJoinBot();
+  const dropSender = useDropSender();
   const trial = useTryAlert();
   const tryBot = useTryBot();
   const tryOutside = useChangeServerWatch('POST');
@@ -301,6 +322,7 @@ function Bots({
         keys: bot.keys,
         through: bot.through_home ? home.name : undefined,
         links: bot.links,
+        sender: bot.sender_name ?? undefined,
         state: stateOf(bot, bot.linked, bot.failed)
       })
     )
@@ -309,7 +331,7 @@ function Bots({
   const remove = useRemoveBot(open?.of ?? '/alerts');
 
   const clear = () => {
-    [turnOff, drop, join, trial, tryBot, tryOutside, remove].forEach((each) => each.reset());
+    [turnOff, drop, join, dropSender, trial, tryBot, tryOutside, remove].forEach((each) => each.reset());
     setLinked(undefined);
     setTried(null);
   };
@@ -327,7 +349,7 @@ function Bots({
       : trial.isError || tryBot.isError
         ? 'failed'
         : (trial.data?.outcome ?? tryBot.data?.outcome ?? join.data?.outcome ?? linked);
-  const failure = turnOff.error ?? drop.error ?? join.error;
+  const failure = turnOff.error ?? drop.error ?? join.error ?? dropSender.error;
 
   // From the first bot, once Telegram knows who is asking. Until then with a token, as the first one itself.
   const canMake = Boolean(data.bot && !data.bot.refused && chat);
@@ -386,6 +408,10 @@ function Bots({
           onClose={close}
         />
       );
+    } else if (open.what === 'commands') {
+      dialog = <CommandsDialog name={chosen.name} codes={codes} onClose={close} />;
+    } else if (open.what === 'sender') {
+      dialog = <SenderDialog of={chosen.of} name={chosen.name} codes={codes} onClose={close} />;
     } else if (open.what === 'name') dialog = <NameDialog bot={chosen} onClose={close} />;
     else if (open.what === 'remove' && chosen.kind === 'programs') {
       dialog = <RemoveDialog bot={chosen} codes={codes} onClose={close} />;
@@ -425,6 +451,7 @@ function Bots({
               bot={bot}
               manage={bot.kind === 'programs' ? Boolean(programs?.may_manage) : mayManage}
               link={bot.kind !== 'programs' || Boolean(programs?.may_link)}
+              commands={Boolean(programs?.may_link)}
               busy={
                 bot.kind === 'home'
                   ? trial.isPending
@@ -443,6 +470,10 @@ function Bots({
                 if (bot.kind === 'watch') tryOutside.mutate();
                 else if (bot.kind === 'programs') tryBot.mutate(bot.of);
                 else if (chat) trial.mutate(chat.id);
+              }}
+              onDropSender={() => {
+                clear();
+                dropSender.mutate(bot.of);
               }}
               onUnlink={() => {
                 clear();

@@ -498,6 +498,94 @@ describe('the bots of Telegram', () => {
       expect(dialog).not.toHaveTextContent(/revoke/);
     });
 
+    it('connect one that is there already, with a code that it sends', async () => {
+      const through = { ...news, name: 'Monitoring', username: null, through_home: true, links: false, keys: 0 };
+      const answers: Answers = {
+        'GET /alerts': alerts({ ...bot, name: 'Casa bot' }, [chat]),
+        'GET /bots': list([through]),
+        'POST /bots/bot-1/telegram/sender': { status: 400, error: 'x', code: 'invalid_bot_name' }
+      };
+      const { sent } = show(answers);
+      await more('Connect existing bot', 'Monitoring');
+      const dialog = await screen.findByRole('dialog', { name: 'Connect a bot to Monitoring' });
+      await userEvent.type(within(dialog).getByRole('textbox', { name: /^Bot username/ }), '@kuma_bot');
+      await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      const next = within(dialog).getByRole('button', { name: 'Continue' });
+      await userEvent.click(next);
+      expect(await within(dialog).findByText(/^Enter the username of a bot/)).toBeVisible();
+      answers['POST /bots/bot-1/telegram/sender'] = { status: 409, error: 'x', code: 'telegram_same_bot' };
+      await userEvent.click(next);
+      expect(await within(dialog).findByText(/already/)).toBeVisible();
+      answers['POST /bots/bot-1/telegram/sender'] = { code: 'nnb_abc', to: 'home_alerts_bot' };
+      answers['GET /bots/bot-1/telegram/sender'] = { state: 'waiting' };
+      await userEvent.click(next);
+      expect(await screen.findByText('nnb_abc')).toBeVisible();
+      expect(screen.getByText(/^Have @kuma_bot send @home_alerts_bot/)).toBeVisible();
+      await expectNoAxeViolations(screen.getByRole('dialog'));
+      answers['GET /bots/bot-1/telegram/sender'] = { state: 'came', username: 'kuma_bot', number: '42' };
+      expect(await screen.findByText('@kuma_bot (42)', {}, { timeout: 4000 })).toBeVisible();
+      answers['GET /bots'] = list([{ ...through, sender_name: 'kuma_bot' }]);
+      await userEvent.click(screen.getByRole('button', { name: 'Yes, connect' }));
+      expect(await screen.findByText('@kuma_bot')).toBeVisible();
+      expect(sent.slice(-2)).toEqual([
+        'POST /bots/bot-1/telegram/sender {"username":"@kuma_bot","current_password":"secret","totp_code":"123456"}',
+        'POST /bots/bot-1/telegram/sender/confirm {"replace":false}'
+      ]);
+      answers['GET /bots'] = list([through]);
+      await more('Disconnect @kuma_bot', 'Monitoring');
+      await waitFor(() => expect(screen.queryByText('@kuma_bot')).toBeNull());
+      expect(sent.at(-1)).toBe('DELETE /bots/bot-1/telegram/sender');
+    });
+
+    it('take commands from whoever allows them for themselves', async () => {
+      const computers = [{ id: 'svc-1', name: 'Study' }];
+      const answers: Answers = {
+        'GET /alerts': alerts({ ...bot, name: 'Casa bot' }, [chat]),
+        'GET /bots': list([]),
+        'GET /bots/commands': { linked: true, mine: null, computers, others: ['bruno'] },
+        'PUT /bots/commands': { status: 502, error: 'x', code: 'telegram_no_answer' }
+      };
+      const { sent } = show(answers);
+      await more('Commands');
+      const dialog = await screen.findByRole('dialog', { name: 'Commands for Casa bot' });
+      expect(within(dialog).getByText(/Turn on two-step verification in Telegram/)).toBeVisible();
+      expect(within(dialog).queryByRole('button', { name: 'Turn off' })).toBeNull();
+      const save = within(dialog).getByRole('button', { name: 'Save' });
+      await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
+      await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
+      expect(save).toBeDisabled();
+      for (const name of ['See the network status', 'Wake Study']) {
+        await userEvent.click(within(dialog).getByRole('checkbox', { name }));
+      }
+      await expectNoAxeViolations(dialog);
+      await userEvent.click(save);
+      expect(await within(dialog).findByText(/^Couldn't save\. /)).toBeVisible();
+      answers['PUT /bots/commands'] = {};
+      answers['GET /bots/commands'] = {
+        linked: true,
+        mine: { may: ['status'], wake: ['svc-1'], expires_at: '2027-03-28T10:00:00Z' },
+        computers,
+        others: ['bruno']
+      };
+      await userEvent.click(save);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(sent.at(-1)).toBe(
+        'PUT /bots/commands {"may":["status"],"wake":["svc-1"],"days":90,"current_password":"secret","totp_code":"123456"}'
+      );
+      await more('Commands');
+      expect(await screen.findByText(/^On until .*2027/)).toBeVisible();
+      expect(screen.getByRole('checkbox', { name: 'Wake Study' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'See the devices' })).not.toBeChecked();
+      await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+      await waitFor(() => expect(sent.at(-1)).toBe('DELETE /bots/commands'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await more('Commands');
+      expect(await screen.findByText(/^Also on for: bruno/)).toBeVisible();
+      await userEvent.click(screen.getByRole('button', { name: 'Turn off for everyone' }));
+      await waitFor(() => expect(sent.at(-1)).toBe('DELETE /bots/commands/everybody'));
+    });
+
     it('are not spoken of by an older server', async () => {
       show({ 'GET /alerts': alerts(bot, [chat]), 'GET /bots': { status: 404, error: 'x' } });
       expect(await screen.findByText('Connected')).toBeVisible();
