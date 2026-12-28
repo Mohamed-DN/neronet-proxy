@@ -968,7 +968,7 @@ themselves, and nothing can be changed in NeroNet from Telegram.
 
 - Whoever uses your Telegram account can send them. Turn on two-step verification in Telegram.
 - Let no other bot manage this one: it could fetch the token.
-- If another program reads the same bot, the commands end after two minutes and you are told.
+- If another program reads the same bot, the commands end after two minutes and you are told. A trial copy of this server is such a program, too: give it no way to `api.telegram.org`.
 - After a backup is restored, commands and connected bots have to be allowed again.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page

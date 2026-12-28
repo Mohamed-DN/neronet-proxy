@@ -47,7 +47,7 @@ describe('the bot of the server', () => {
     const [, token, method] = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url);
     const body = JSON.parse(options.body);
     const say = (result) => new Response(JSON.stringify({ ok: true, result }));
-    const code = instead[method]?.(body) ?? (token === HOME ? null : 401);
+    const code = (await instead[method]?.(body)) ?? (token === HOME ? null : 401);
     if (code) return new Response(JSON.stringify({ ok: false, error_code: code }), { status: code });
     asked.push({ method, ...body });
     if (method === 'getMe') return say({ id: Number(token.split(':')[0]), username: 'home_bot' });
@@ -275,6 +275,23 @@ describe('the bot of the server', () => {
         rows.filter((one) => one.kind === 'commands').map((one) => one.about),
         [people.boss.id]
       );
+    });
+
+    it('asks for that code to connect a bot too, and takes it once', async () => {
+      await link('boss');
+      const { id } = await ok('boss', 'post', '/bots/through-home', { name: 'Monitoring' });
+      const setup = await ok('boss', 'post', '/auth/mfa/setup', own);
+      const code = (n) => TotpService.generateTotp(setup.secret, { time: Date.now() + n * 30_000 });
+      await ok('boss', 'post', '/auth/mfa/verify', { code: code(0) });
+      as.boss = await issueConsoleTestToken(people.boss);
+      const start = (more) =>
+        call('boss', 'post', `/bots/${id}/telegram/sender`, { username: '@kuma_bot', ...own, ...more });
+      assert.equal((await start()).body.code, 'second_factor_required');
+      assert.equal(await count('bot_senders_waiting'), 0);
+      const fresh = { totp_code: code(1) };
+      const res = await start(fresh);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal((await start(fresh)).body.code, 'second_factor_invalid');
     });
 
     it('ends with the chat, the bot, the role and the account, and does not come back', async () => {
@@ -627,15 +644,16 @@ describe('the bot of the server', () => {
       await link('boss');
       await allowed('boss');
       writes(CHATS.boss, '/alerts');
-      instead.sendMessage = () => {
-        pool.query("UPDATE telegram_bot SET reading_until = NOW() + INTERVAL '30 seconds'");
+      instead.sendMessage = async () => {
+        await pool.query("UPDATE telegram_bot SET reading_until = NOW() + INTERVAL '30 seconds'");
         return null;
       };
       writes(CHATS.boss, '/alerts');
       const before = (await pool.query('SELECT next_update FROM telegram_bot')).rows[0].next_update;
-      await reads();
+      const said = await reads();
       const { rows } = await pool.query('SELECT next_update FROM telegram_bot');
       assert.equal(rows[0].next_update, before, 'who lost the row does not move its place');
+      assert.equal(said.filter((one) => one.method === 'sendMessage').length, 1, 'and leaves the rest to the other');
     });
 
     it('ends the commands when another program reads the bot too', async (t) => {

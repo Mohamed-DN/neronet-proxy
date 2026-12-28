@@ -999,7 +999,7 @@ sé, e da Telegram non si può cambiare niente in NeroNet.
 
 - Chi usa il tuo account Telegram può inviarli. Attiva la verifica in due passaggi in Telegram.
 - Non far gestire questo bot da un altro bot: potrebbe prenderne il token.
-- Se un altro programma legge lo stesso bot, dopo due minuti i comandi si disattivano e vieni avvisato.
+- Se un altro programma legge lo stesso bot, dopo due minuti i comandi si disattivano e vieni avvisato. Vale anche per una copia di prova di questo server: non farle raggiungere `api.telegram.org`.
 - Dopo il ripristino di un backup i comandi e i bot connessi vanno consentiti di nuovo.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
