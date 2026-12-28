@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '../../i18n';
@@ -36,7 +37,9 @@ function show(answers: Answers, { mayManage = true } = {}) {
   );
   const view = renderUI(
     <QueryClientProvider client={createQueryClient()}>
-      <BotsCard mayManage={mayManage} codes />
+      <MemoryRouter>
+        <BotsCard mayManage={mayManage} codes />
+      </MemoryRouter>
     </QueryClientProvider>
   );
   return { ...view, sent };
@@ -339,7 +342,7 @@ describe('the bots of Telegram', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Send test notification: Kuma bot' }));
       expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent/);
       await more('Disconnect chat', 'Kuma bot');
-      await more('Rename', 'Kuma bot');
+      await more('Edit', 'Kuma bot');
       let dialog = await screen.findByRole('dialog');
       await userEvent.type(within(dialog).getByRole('textbox'), ' 2');
       answers['PUT /bots/bot-1/telegram/name'] = { status: 400, error: 'x', code: 'invalid_name' };
@@ -364,7 +367,7 @@ describe('the bots of Telegram', () => {
       await expectNoAxeViolations(dialog);
       answers['DELETE /bots/bot-1/telegram'] = { status: 400, error: 'x', code: 'second_factor_invalid' };
       await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
-      expect(await within(dialog).findByText(/^The code is not right/)).toBeVisible();
+      expect(await within(dialog).findByText(/^That code isn't right/)).toBeVisible();
       answers['DELETE /bots/bot-1/telegram'] = { removed: 'bot-1', ended_keys: ['Home', 'Kuma'] };
       answers['GET /bots'] = list([]);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
@@ -437,6 +440,7 @@ describe('the bots of Telegram', () => {
       };
       const { sent } = show(answers);
       await userEvent.click(await screen.findByRole('button', { name: 'Add bot' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Create separate bot' }));
       const dialog = await screen.findByRole('dialog', { name: 'Add bot' });
       expect(dialog).not.toHaveTextContent(/receives the token/);
       await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Kuma bot');
@@ -447,8 +451,51 @@ describe('the bots of Telegram', () => {
       expect(await screen.findByRole('dialog', { name: 'Connect your chat' })).toBeInTheDocument();
       expect(sent.slice(0, 2)).toEqual([
         'POST /bots/make {"name":"Kuma bot","current_password":"secret","totp_code":"123456"}',
-        'POST /bots/make/confirm'
+        'POST /bots/make/confirm {"replace":false}'
       ]);
+    });
+
+    it('write through the first bot, under a name of their own', async () => {
+      const through = { ...news, name: 'Monitoring', username: null, through_home: true, links: false, keys: 0 };
+      const answers: Answers = {
+        'GET /alerts': alerts({ ...bot, name: 'Casa bot' }, [chat]),
+        'GET /bots': list([]),
+        'POST /bots/through-home': { status: 409, error: 'x', code: 'too_many_bots' },
+        'PUT /bots/bot-1/telegram/name': { renamed_there: true }
+      };
+      const { sent, container } = show(answers);
+      await userEvent.click(await screen.findByRole('button', { name: 'Add bot' }));
+      let dialog = await screen.findByRole('dialog', { name: 'Add bot' });
+      await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), ' Monitoring ');
+      await expectNoAxeViolations(dialog);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+      expect(await within(dialog).findByText('There are 20 bots already.')).toBeVisible();
+      answers['POST /bots/through-home'] = { status: 201, id: 'bot-1' };
+      answers['GET /bots'] = list([{ ...through, linked: false }]);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+      expect(await screen.findByText('Through Casa bot')).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Create API key' })).toHaveAttribute('href', '/settings/programs');
+      expect(container).not.toHaveTextContent('@null');
+      answers['PUT /bots/bot-1/telegram/chat'] = { status: 409, error: 'x', code: 'telegram_link_first' };
+      const connect = await screen.findByRole('button', { name: 'Connect chat: Monitoring' });
+      await userEvent.click(connect);
+      expect(await screen.findByText("Connect your chat to the server's bot first.")).toBeVisible();
+      answers['PUT /bots/bot-1/telegram/chat'] = { outcome: 'sent' };
+      answers['GET /bots'] = list([{ ...through, keys: 1 }]);
+      await userEvent.click(connect);
+      expect(await screen.findByRole('status')).toHaveTextContent(/^Notification sent/);
+      expect(screen.queryByRole('link', { name: 'Create API key' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'More actions for Monitoring' }));
+      expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      dialog = await screen.findByRole('dialog', { name: 'Edit' });
+      await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Allow links/ }));
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(sent.at(-1)).toBe('PUT /bots/bot-1/telegram/name {"name":"Monitoring","links":true}'));
+      await more('Remove', 'Monitoring');
+      dialog = await screen.findByRole('dialog', { name: 'Remove Monitoring?' });
+      expect(dialog).toHaveTextContent('1 API key ends with it.');
+      expect(dialog).not.toHaveTextContent(/revoke/);
     });
 
     it('are not spoken of by an older server', async () => {

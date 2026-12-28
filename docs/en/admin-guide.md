@@ -916,10 +916,12 @@ needs **Bot Management Mode**, once, in the settings that @BotFather opens for i
 try it. **Double alert** has the second bot say too that there is an alert, without saying which. If the device is stolen, sold or no longer
 yours, write `/revoke` to @BotFather and choose that bot, and the old token is worth nothing.
 
-**Bots for other programs.** On the same page, **Add bot** makes a bot that carries only what your programs send: made
-from the server's bot when that one is connected, otherwise with a token. Owners and administrators then connect their
-own chat to it, and give the program a key under **Settings > API keys**. Telegram can read what the programs
-send. Removing the bot ends its keys; the page says how many first.
+**Other programs.** On the same page, **Add bot** gives a name under which your programs write through the server's bot, in a
+topic of their own ([ADR 0102](../adr/0102-bots-for-other-programs.md)). For topics, turn them on for that bot in @BotFather; without them the messages stand in the chat with that
+name first. Then create an API key with **Send notifications** and put it into the program. Other owners and administrators
+press **Connect chat** to receive them too. **Create separate bot** makes a bot of its own instead, with a chat of its own. Web addresses
+in the messages are left out unless you allow them under **Edit**. Telegram can read what the programs send. Removing a bot
+ends its keys; the page says how many first.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and

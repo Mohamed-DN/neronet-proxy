@@ -602,6 +602,7 @@ const connectWakeLimiter = rateLimit({
 });
 
 // What a program tells goes to people's phones (ADR 0102): so much for a key, and for all keys of one bot.
+// The bot of the server is one bot for all that write through it, counted for each organisation.
 const connectTellLimiter = rateLimit({
   name: 'connect-tell',
   limit: 30,
@@ -617,7 +618,10 @@ const connectBotLimiter = rateLimit({
   windowMs: 60 * 60_000,
   failClosed: true,
   message: 'too many messages for this bot',
-  keyFn: (req) => (req.connectKey?.tell_bot_id ? `bot:${req.connectKey.tell_bot_id}` : null)
+  keyFn: ({ connectKey: key }) => {
+    if (!key?.tell_bot_id) return null;
+    return key.tells_through_home ? `home:${key.organization_id}` : `bot:${key.tell_bot_id}`;
+  }
 });
 
 /**

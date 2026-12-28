@@ -60,6 +60,16 @@ router.get(
   route(async (req, res) => res.json(await Bots.overview(orgOf(req), req.user)))
 );
 
+// Programs that write through the bot of the server.
+router.post(
+  '/through-home',
+  requireSuperAdmin,
+  named,
+  route(async (req, res) =>
+    res.status(201).json(await Bots.createThroughHome(orgOf(req), req.botName, req.user, req.ip))
+  )
+);
+
 router.post(
   '/',
   requireSuperAdmin,
@@ -134,9 +144,11 @@ router.put(
   requireSuperAdmin,
   named,
   route(async (req, res) => {
-    const of = await Bots.placeOf(orgOf(req), req.params.id);
-    const there = await TelegramBot.rename(req.botName, orgOf(req), req.user, req.ip, of);
-    res.json({ ...(await Bots.one(orgOf(req), req.user.id, of.id)), renamed_there: there });
+    const { links } = req.body;
+    if (links !== undefined && typeof links !== 'boolean') {
+      return res.status(400).json({ error: 'links is true or false', code: 'invalid_request' });
+    }
+    res.json(await Bots.change(orgOf(req), req.params.id, { name: req.botName, links }, req.user, req.ip));
   })
 );
 
@@ -170,6 +182,14 @@ router.post(
   '/:id/telegram/link/confirm',
   route(async (req, res) => {
     res.json({ outcome: await Bots.linkChat(orgOf(req), req.params.id, req.user, req.ip) });
+  })
+);
+
+// For programs that write through the bot of the server: into the chat that the caller linked with it.
+router.put(
+  '/:id/telegram/chat',
+  route(async (req, res) => {
+    res.json({ outcome: await Bots.join(orgOf(req), req.params.id, req.user, req.ip) });
   })
 );
 

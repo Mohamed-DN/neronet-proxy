@@ -54,7 +54,15 @@ function read(body) {
   return said;
 }
 
-/** The first line is ours and names the key, which somebody chose who runs the organisation. */
+/** Names that no page on the internet has, and files: a name alone, without the beginning of an address and without a path. */
+const NO_SITE =
+  /^[\p{L}\p{N}_.-]+\.(?:local|localhost|lan|internal|arpa|test|invalid|log|txt|json|ya?ml|conf|cfg|ini|gz|tar|tgz|bak|iso|img|sql|db|js|php|html?|service|timer|socket|mount)(?::\d+)?$/iu;
+/** An address, also one written without its beginning: this chat is the one that people trust, and a key can be stolen. */
+const ADDRESS =
+  /[\p{L}\p{N}+.-]+:\/\/\S*|(?:mailto|tg|tel):\S+|(?:[\p{L}\p{N}_-]+[.\u3002\uff0e\uff61])+[\p{L}][\p{L}\p{N}-]+(?::\d+)?(?:[/?#]\S*)?|\d+(?:\.\d+){3}(?::\d+)?[/?#]\S*/giu;
+const withoutLinks = (text) => text.replace(ADDRESS, (found) => (NO_SITE.test(found) ? found : '[link]'));
+
+/** The first line is ours. It names what writes and the key, both chosen by somebody who runs the organisation or the platform. */
 const compose = (name, { title, text }) =>
   [name, ...[...(title ? [title] : []), ...text.split('\n')].map((line) => (MARK + line).trimEnd())].join('\n');
 
@@ -62,8 +70,14 @@ const compose = (name, { title, text }) =>
  * Keeps a message for whoever is linked now. Answers nothing about who that is, also when it is nobody. The key is asked for again in
  * the transaction.
  */
-async function take(key, said) {
-  const body = await CryptoShreddingService.sealForOrg(key.organization_id, compose(key.name, said));
+async function take(key, { title, text }) {
+  const bot = (
+    await getPgPool().query('SELECT name, links, token IS NULL AS home FROM bots WHERE id = $1', [key.tell_bot_id])
+  ).rows[0];
+  if (!bot) throw refuse(401, 'key_refused', 'this key does not work');
+  const name = bot.home && bot.name !== key.name ? `${bot.name} · ${key.name}` : key.name;
+  const said = bot.links ? { title, text } : { title: withoutLinks(title), text: withoutLinks(text) };
+  const body = await CryptoShreddingService.sealForOrg(key.organization_id, compose(name, said));
   await transaction(async (client) => {
     // One at a time, so that the count is right.
     await client.query("SELECT pg_advisory_xact_lock(hashtext('bot-queue'))");
@@ -89,43 +103,72 @@ async function take(key, said) {
 /**
  * The oldest message of each chat whose time has come. Its next time is moved on before it is sent: another server passes over it,
  * and after a stop in between it is sent then. A later one of the same chat waits, or "down" would be read after "up". A time
- * further ahead than any pause is from a clock that was wrong.
+ * further ahead than any pause is from a clock that was wrong. All that goes through the bot of the server is one chat for a person.
  */
 const CLAIM = `
-  WITH due AS (
+  WITH home AS (SELECT id FROM bots WHERE token IS NULL), due AS (
     SELECT q.id FROM bot_queue q
      WHERE q.next_at NOT BETWEEN NOW() AND NOW() + INTERVAL '1 hour'
-       AND NOT EXISTS (SELECT 1 FROM bot_queue o WHERE o.bot = q.bot AND o.user_id = q.user_id AND o.id < q.id)
+       AND NOT EXISTS (SELECT 1 FROM bot_queue o
+             WHERE o.user_id = q.user_id AND o.id < q.id
+               AND (o.bot = q.bot OR (o.bot IN (SELECT id FROM home) AND q.bot IN (SELECT id FROM home))))
      ORDER BY q.next_at LIMIT ${AT_ONCE} FOR UPDATE SKIP LOCKED)
   UPDATE bot_queue q SET next_at = NOW() + ${PAUSE}, tries = tries + 1 FROM due WHERE q.id = due.id
   RETURNING q.id, q.bot, q.user_id, q.body`;
+
+/**
+ * One text through the bot of the server, into the chat that this person linked with it, or 'gone' without one. That the person hears
+ * these programs is kept: it holds again with their next chat.
+ */
+async function sayAtHome(bot, userId, body, more) {
+  const { rows } = await getPgPool().query(
+    `SELECT a.id, a.language, b.name, CASE WHEN c.topic_in = a.id THEN c.topic END AS topic
+       FROM bot_chats c JOIN bots b ON b.id = c.bot JOIN alert_browsers a ON a.user_id = c.user_id AND a.way = 'telegram'
+      WHERE c.bot = $1 AND c.user_id = $2`,
+    [bot, userId]
+  );
+  if (!rows[0]) return 'gone';
+  const { id, language, name, topic } = rows[0];
+  const keep = (at) =>
+    getPgPool().query('UPDATE bot_chats SET topic = $3, topic_in = $4 WHERE bot = $1 AND user_id = $2', [
+      bot,
+      userId,
+      at,
+      id
+    ]);
+  const chat = await TelegramBot.numberOf(userId);
+  return TelegramBot.sayInTopic(chat, body, language, more, { name, topic: topic && Number(topic), keep });
+}
 
 /** One message to one chat, if its person still runs the organisation. */
 async function send({ id, bot, user_id: userId, body: sealed }) {
   const pool = getPgPool();
   const { rows } = await pool.query(
-    `SELECT b.organization_id, c.chat, c.language, runs_organisation(c.user_id, b.organization_id) AS runs
+    `SELECT b.organization_id, b.token IS NULL AS home, c.chat, c.language, runs_organisation(c.user_id, b.organization_id) AS runs
        FROM bot_chats c JOIN bots b ON b.id = c.bot WHERE c.bot = $1 AND c.user_id = $2`,
     [bot, userId]
   );
   if (!rows[0]) return;
-  const { organization_id: organizationId, chat, language, runs } = rows[0];
+  const { organization_id: organizationId, home, chat, language, runs } = rows[0];
   const forget = () => pool.query('DELETE FROM bot_chats WHERE bot = $1 AND user_id = $2', [bot, userId]);
   if (!runs) return void (await forget());
   const body = await CryptoShreddingService.openForOrg(organizationId, sealed);
   const start = body.indexOf('\n') + 1;
-  const outcome = await TelegramBot.say(
-    TelegramBot.programs(bot, organizationId),
-    Number(await CryptoShreddingService.openForOrg(organizationId, chat)),
-    body,
-    language,
-    {
-      link_preview_options: { is_disabled: true },
-      // Ours, not from the text: inside it Telegram makes no address, name or command that can be tapped.
-      entities: [{ type: 'code', offset: start, length: body.length - start }]
-    }
-  );
-  if (outcome === 'gone') return void (await forget());
+  const more = {
+    link_preview_options: { is_disabled: true },
+    // Ours, not from the text: inside it Telegram makes no address, name or command that can be tapped.
+    entities: [{ type: 'code', offset: start, length: body.length - start }]
+  };
+  const outcome = home
+    ? await sayAtHome(bot, userId, body, more)
+    : await TelegramBot.say(
+        TelegramBot.programs(bot, organizationId),
+        Number(await CryptoShreddingService.openForOrg(organizationId, chat)),
+        body,
+        language,
+        more
+      );
+  if (outcome === 'gone' && !home) return void (await forget());
   if (outcome === 'unfit') logger.warn(`[BOTS] Telegram does not take message ${id} of ${bot}, it was dropped`);
   if (outcome !== 'failed') await pool.query('DELETE FROM bot_queue WHERE id = $1', [id]);
   await heard(bot, userId, outcome === 'sent');
@@ -174,4 +217,4 @@ function startSweeper() {
   timer.unref();
 }
 
-module.exports = { read, take, heard, sweep, startSweeper };
+module.exports = { read, take, heard, sayAtHome, sweep, startSweeper };

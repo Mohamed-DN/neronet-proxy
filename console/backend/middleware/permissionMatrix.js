@@ -60,6 +60,7 @@ const PERMISSION_MATRIX = [
   // Bots for other programs (ADR 0102): the bot is the platform's, a chat is somebody's own
   { method: 'GET', path: '/api/bots', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
   { method: 'POST', path: '/api/bots', roles: ['super-admin'], rule: 'platform' },
+  { method: 'POST', path: '/api/bots/through-home', roles: ['super-admin'], rule: 'platform' },
   { method: 'POST', path: '/api/bots/make', roles: ['super-admin'], rule: 'platform' },
   { method: 'POST', path: '/api/bots/make/confirm', roles: ['super-admin'], rule: 'platform' },
   { method: 'PUT', path: '/api/bots/:id/telegram', roles: ['super-admin'], rule: 'platform' },
@@ -72,6 +73,7 @@ const PERMISSION_MATRIX = [
     roles: ['super-admin', 'owner', 'admin'],
     rule: 'org'
   },
+  { method: 'PUT', path: '/api/bots/:id/telegram/chat', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
   { method: 'DELETE', path: '/api/bots/:id/telegram/chat', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
   { method: 'POST', path: '/api/bots/:id/telegram/try', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
 

@@ -31,6 +31,7 @@ async function find(key) {
   if (typeof key !== 'string' || !FORM.test(key)) return null;
   const { rows } = await getPgPool().query(
     `SELECT k.id, k.name, k.organization_id, k.can, k.wake_service_id, k.tell_bot_id,
+            EXISTS (SELECT 1 FROM bots b WHERE b.id = k.tell_bot_id AND b.token IS NULL) AS tells_through_home,
             k.last_used_on IS DISTINCT FROM CURRENT_DATE AS first_today
        FROM connect_keys k WHERE k.key_hash = $1 AND ${WORKS} AND runs_organisation(k.created_by, k.organization_id)`,
     [hashOf(key)]

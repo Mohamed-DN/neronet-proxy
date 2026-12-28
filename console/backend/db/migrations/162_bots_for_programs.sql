@@ -6,15 +6,19 @@ CREATE TABLE IF NOT EXISTS bots (
     organization_id VARCHAR(64) NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     -- What a bot is for. A closed list, and it never changes: a bot that tells must not grow into one that acts.
     kind VARCHAR(16) NOT NULL CONSTRAINT bots_kind_check CHECK (kind IN ('programs')),
-    -- From here to next_update as in telegram_bot. The number is the one at Telegram.
-    bot_id BIGINT NOT NULL UNIQUE,
-    username VARCHAR(64) NOT NULL,
-    token TEXT NOT NULL,
+    -- From here to next_update as in telegram_bot. The number is the one at Telegram. All three are missing for programs that
+    -- write through the bot of the server, under this name.
+    bot_id BIGINT UNIQUE,
+    username VARCHAR(64),
+    token TEXT,
     name VARCHAR(64) NOT NULL,
+    -- Whether addresses in what its programs say are passed on.
+    links BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     refused_at TIMESTAMPTZ,
     reading_until TIMESTAMPTZ,
-    next_update BIGINT NOT NULL DEFAULT 0
+    next_update BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT bots_whole_check CHECK (num_nulls(bot_id, username, token) IN (0, 3))
 );
 CREATE INDEX IF NOT EXISTS bots_organization ON bots (organization_id);
 
@@ -30,8 +34,12 @@ CREATE TRIGGER bots_kind BEFORE UPDATE ON bots
 CREATE TABLE IF NOT EXISTS bot_chats (
     bot VARCHAR(64) NOT NULL REFERENCES bots(id) ON DELETE CASCADE,
     user_id VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    chat TEXT NOT NULL,
+    -- Missing for programs that write through the bot of the server: then it is the chat that the person linked with that one.
+    chat TEXT,
     language VARCHAR(2) NOT NULL CHECK (language IN ('en', 'it')),
+    -- There, the topic of these programs, and the row of alert_browsers whose chat has it.
+    topic BIGINT,
+    topic_in VARCHAR(64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     -- Set while the last message did not get through.
     failed_at TIMESTAMPTZ,

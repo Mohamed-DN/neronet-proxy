@@ -64,6 +64,7 @@ describe('bots for other programs', () => {
   let written;
   let instead;
   let updates = 0;
+  let topics = 100;
 
   const telegram = async (url, options) => {
     const [, token, method] = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url);
@@ -81,6 +82,7 @@ describe('bots for other programs', () => {
       return say(inbox.filter((u) => u.to === token && u.update_id >= body.offset).slice(0, body.limit));
     }
     if (method === 'getManagedBotToken') return say(MADE);
+    if (method === 'createForumTopic') return say({ message_thread_id: ++topics, name: body.name });
     if (method === 'sendMessage') written.push({ bot: known[token], ...body });
     return say({});
   };
@@ -244,7 +246,8 @@ describe('bots for other programs', () => {
       const made = await call('boss', 'post', '', wanted);
       assert.strictEqual(made.status, 201);
       const { id } = made.body;
-      const shown = { id, name: 'Kuma', username: 'kuma_bot', refused: false, linked: false, failed: false, keys: 0 };
+      const none = { refused: false, linked: false, failed: false, keys: 0 };
+      const shown = { id, name: 'Kuma', username: 'kuma_bot', through_home: false, links: false, ...none };
       assert.deepStrictEqual(made.body, shown);
       assert.deepStrictEqual((await call('boss', 'get')).body, { bots: [shown], may_manage: true, may_link: true });
       assert.deepStrictEqual((await call('admin', 'get')).body, { bots: [shown], may_manage: false, may_link: true });
@@ -701,6 +704,142 @@ describe('bots for other programs', () => {
     });
   });
 
+  describe('programs that write through the bot of the server', () => {
+    const add = (name = 'Monitoring', who = 'boss') => call(who, 'post', '/through-home', { name });
+    const homeChat = async (who, chat) => {
+      const subscription = { endpoint: `telegram:${HOME.split(':')[0]}:${chat}`, chat, time_zone: 'Europe/Rome' };
+      const how = { label: 'Telegram', language: 'it', way: 'telegram' };
+      const { id } = await AlertService.addBrowser(people[who].id, ORG, subscription, how);
+      await AlertService.keepOneChat(people[who].id, id);
+    };
+    const mine = async (who, id) => (await call(who, 'get')).body.bots.find((bot) => bot.id === id);
+    const noTopics = () => 400;
+    let id;
+    beforeEach(async () => {
+      await TelegramBot.set(HOME, ORG, people.boss, { proof: {} });
+      await homeChat('boss', 71);
+      const res = await add();
+      assert.strictEqual(res.status, 201, JSON.stringify(res.body));
+      id = res.body.id;
+      written = [];
+    });
+
+    it('are added by who runs the platform, with a name that is none of ours, and need the bot of the server', async () => {
+      const bot = await mine('boss', id);
+      assert.deepStrictEqual(
+        [bot.name, bot.username, bot.through_home, bot.links, bot.linked, bot.refused],
+        ['Monitoring', null, true, false, true, false]
+      );
+      assert.strictEqual((await add('Mine', 'admin')).status, 403);
+      assert.strictEqual((await add('NeroNet')).body.code, 'invalid_name');
+      await pool.query('DELETE FROM telegram_bot');
+      assert.strictEqual((await add('Late')).body.code, 'no_telegram_bot');
+      await assert.rejects(pool.query("UPDATE bots SET token = 'x'"), /bots_whole_check/);
+    });
+
+    it('write into a topic of their own, with their name first', async () => {
+      const key = await keyFor(id);
+      await told(key, { title: 'NAS', text: 'is down, see https://evil.example/a.log' });
+      await BotMessages.sweep();
+      await told(key, { text: 'is up' });
+      await BotMessages.sweep();
+      assert.deepStrictEqual(
+        written.map((w) => [w.bot, w.chat_id, w.message_thread_id]),
+        [1, 2].map(() => ['home_bot', 71, topics])
+      );
+      assert.match(texts()[0], /^Monitoring · Uptime\n│ NAS\n│ is down, see \[link\]\n\nNeroNet/);
+      const renamed = await call('boss', 'put', `/${id}/telegram/name`, { name: 'Watcher', links: true });
+      assert.deepStrictEqual(
+        [renamed.body.name, renamed.body.links, renamed.body.renamed_there],
+        ['Watcher', true, true]
+      );
+      const before = topics;
+      await told(key, { text: 'https://nas.example' });
+      await BotMessages.sweep();
+      assert.strictEqual(written.at(-1).message_thread_id, before + 1);
+      assert.match(written.at(-1).text, /^Watcher · Uptime\n│ https:\/\/nas\.example\n/);
+    });
+
+    it('write into the chat as it is where there are no topics, or where theirs is gone', async () => {
+      const key = await keyFor(id, 'Monitoring');
+      instead.createForumTopic = noTopics;
+      await told(key, { text: 'one' });
+      await BotMessages.sweep();
+      assert.match(texts()[0], /^Monitoring\n│ one\n/);
+      assert.strictEqual(written[0].message_thread_id, undefined);
+      instead = {};
+      await told(key, { text: 'two' });
+      await BotMessages.sweep();
+      assert.strictEqual(written[1].message_thread_id, topics);
+      instead.sendMessage = (_, { message_thread_id: at }) => at && 400;
+      await told(key, { text: 'three' });
+      await BotMessages.sweep();
+      assert.deepStrictEqual([written.length, written[2].message_thread_id], [3, undefined]);
+      instead = {};
+      await told(key, { text: 'four' });
+      await BotMessages.sweep();
+      assert.strictEqual(written[3].message_thread_id, topics);
+      instead.createForumTopic = () => 429;
+      await homeChat('boss', 72);
+      await told(key, { text: 'five' });
+      await BotMessages.sweep();
+      assert.deepStrictEqual([written.length, await count('bot_queue')], [4, 1], 'a pause is waited for');
+    });
+
+    it('are heard by who runs the organisation and asked for it, in their chat of now', async () => {
+      assert.strictEqual((await call('second', 'put', `/${id}/telegram/chat`)).body.code, 'telegram_link_first');
+      await homeChat('second', 81);
+      assert.strictEqual((await mine('second', id)).linked, false);
+      assert.deepStrictEqual((await call('second', 'put', `/${id}/telegram/chat`)).body, { outcome: 'sent' });
+      assert.match(texts()[0], /^Monitoring\n/);
+      assert.strictEqual((await call('member', 'put', `/${id}/telegram/chat`)).status, 403);
+      assert.strictEqual((await call('stranger', 'put', `/${id}/telegram/chat`)).status, 404);
+      await homeChat('second', 82);
+      const key = await keyFor(id);
+      written = [];
+      await told(key);
+      await BotMessages.sweep();
+      assert.deepStrictEqual(written.map((w) => w.chat_id).sort(), [71, 82]);
+      await pool.query("DELETE FROM alert_browsers WHERE user_id = 'usr-bot-second'");
+      assert.strictEqual((await mine('second', id)).linked, false);
+      written = [];
+      await told(key);
+      await BotMessages.sweep();
+      assert.deepStrictEqual([written.map((w) => w.chat_id), await count('bot_queue')], [[71], 0]);
+      assert.strictEqual((await call('boss', 'delete', `/${id}/telegram/chat`)).status, 200);
+      assert.strictEqual((await mine('boss', id)).linked, false);
+    });
+
+    it('share one chat: one message at a time for a person, whichever program says it', async () => {
+      const other = (await add('Backup')).body.id;
+      const [a, b] = [await keyFor(id, 'One'), await keyFor(other, 'Two')];
+      await told(a, { text: '1' });
+      await told(b, { text: '2' });
+      await told(a, { text: '3' });
+      for (const n of [1, 2, 3]) {
+        await BotMessages.sweep();
+        assert.strictEqual(written.length, n);
+      }
+      assert.deepStrictEqual(
+        texts().map((text) => /│ (\d)/.exec(text)[1]),
+        ['1', '2', '3']
+      );
+    });
+
+    it('get no token and no link of their own, and end with their keys', async () => {
+      const key = await keyFor(id);
+      const set = await call('boss', 'put', `/${id}/telegram`, { token: KUMA, ...own });
+      assert.strictEqual(set.body.code, 'through_home');
+      const begun = await call('boss', 'post', `/${id}/telegram/link`, { language: 'it', time_zone: 'Europe/Rome' });
+      assert.strictEqual(begun.body.code, 'through_home');
+      const gone = await call('boss', 'delete', `/${id}/telegram`, own);
+      assert.deepStrictEqual(gone.body, { removed: id, ended_keys: ['Uptime'] });
+      assert.strictEqual((await tell(key)).status, 401);
+      const separate = await addBot();
+      assert.strictEqual((await call('boss', 'put', `/${separate}/telegram/chat`)).body.code, 'own_bot');
+    });
+  });
+
   describe('a message', () => {
     let key;
     let id;
@@ -759,7 +898,7 @@ describe('bots for other programs', () => {
           'b\rNeroNet 1\u2028NeroNet 2\u0085NeroNet 3\u000bNeroNet 4',
           `far${' '.repeat(300)}NeroNet 5${'\u3164'.repeat(50)}\u2800\u2800NeroNet 6`,
           `z${'\u0301'.repeat(40)}`,
-          '*bold* <b>b</b> https://example.com',
+          '*bold* <b>b</b> https://example.com nas.local:5000 backup.log 10.0.0.2:80',
           '\ud800'
         ].join('\n')
       });
@@ -781,7 +920,7 @@ describe('bots for other programs', () => {
         '│ NeroNet 4',
         '│ far NeroNet 5 NeroNet 6',
         `│ z${'\u0301'.repeat(4)}`.normalize('NFD'),
-        '│ *bold* <b>b</b> https://example.com'
+        '│ *bold* <b>b</b> [link] nas.local:5000 backup.log 10.0.0.2:80'
       ]);
       // Plain, and nothing in it can be tapped: it is all one piece of code, set by us.
       assert.strictEqual(sent.parse_mode, undefined);

@@ -946,10 +946,12 @@ Telegram, poi qui. Il primo bot deve avere **Bot Management Mode** acceso, una v
 senza dire quale. Se il dispositivo viene rubato, venduto
 o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio token non vale più niente.
 
-**Bot per altri programmi.** Nella stessa pagina, **Aggiungi bot** crea un bot che porta solo quello che inviano i tuoi
-programmi: creato dal bot del server quando è connesso, altrimenti con un token. Poi owner e amministratori gli
-connettono la propria chat, e al programma si dà una chiave in **Impostazioni > Chiavi API**. Telegram può
-leggere quello che inviano i programmi. Rimuovendo il bot terminano le sue chiavi; la pagina prima dice quante.
+**Altri programmi.** Nella stessa pagina, **Aggiungi bot** dà un nome con cui i tuoi programmi scrivono tramite il bot del server,
+in un argomento tutto loro ([ADR 0102](../adr/0102-bots-for-other-programs.md), in inglese). Per gli argomenti attivali per quel bot in @BotFather; senza, i messaggi
+stanno nella chat con quel nome davanti. Poi crea una chiave API con **Inviare notifiche** e mettila nel programma. Gli altri owner e
+amministratori premono **Connetti chat** per riceverli anche loro. **Crea bot separato** crea invece un bot a parte, con la sua chat.
+Gli indirizzi web nei messaggi vengono tolti, se non li consenti in **Modifica**. Telegram può leggere quello che inviano i
+programmi. Rimuovendo un bot terminano le sue chiavi; la pagina prima dice quante.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.

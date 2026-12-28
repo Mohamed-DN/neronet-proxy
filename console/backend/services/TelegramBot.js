@@ -219,7 +219,7 @@ const tooMany = () => refuse(409, 'too_many_bots', `at most ${MOST_BOTS} bots in
 /** With a name it is one more bot, without one another token for a bot that is there: its keys stay. */
 async function placeForPrograms(client, { id, username, sealed, name }, of) {
   if (name) {
-    if ((await countFor(client, of.organizationId)) >= MOST_BOTS) throw tooMany();
+    await mustHaveRoom(client, of.organizationId);
     await client.query(
       `INSERT INTO bots (id, organization_id, kind, bot_id, username, token, name) VALUES ($1, $2, 'programs', $3, $4, $5, $6)`,
       [of.id, of.organizationId, id, username, sealed, name]
@@ -237,6 +237,10 @@ async function placeForPrograms(client, { id, username, sealed, name }, of) {
   // Another bot cannot write into the chats of the first. For the same one, what waited for a token that works goes out now.
   if (rows[0].bot_id !== id) await client.query('DELETE FROM bot_chats WHERE bot = $1', [of.id]);
   else await client.query('UPDATE bot_queue SET next_at = NOW(), tries = 0 WHERE bot = $1', [of.id]);
+}
+
+async function mustHaveRoom(db, organizationId) {
+  if ((await countFor(db, organizationId)) >= MOST_BOTS) throw tooMany();
 }
 
 const countFor = async (db, organizationId) =>
@@ -313,7 +317,7 @@ async function startMaking(name, actor, { proof }, of = WATCH) {
   const bot = await row();
   if (!bot) throw refuse(404, 'no_telegram_bot', 'there is no bot');
   if (!(await numberOf(actor.id))) throw refuse(409, 'telegram_link_first', 'your own Telegram is not linked yet');
-  if (of.id && (await countFor(getPgPool(), of.organizationId)) >= MOST_BOTS) throw tooMany();
+  if (of.id) await mustHaveRoom(getPgPool(), of.organizationId);
   const bound = of.id ? ['organization_id', of.organizationId] : ['watch_chosen_at', await writingWatch(getPgPool())];
   const { result, refused } = await Telegram.call(await openToken(bot.token), 'getMe', {}, fetch);
   if (refused === 401) throw refuse(400, 'telegram_token_refused', 'Telegram does not know the token of the bot');
@@ -607,7 +611,7 @@ async function tell(subscription, alert, language) {
   return outcome === 'refused' ? 'failed' : outcome;
 }
 
-/** One text through a bot for programs to one of its chats, and what became of it. */
+/** One text through a bot to one of its chats, and what became of it. */
 async function say(of, chat, text, language, more) {
   const bot = await row(of);
   if (!bot) return 'gone';
@@ -617,9 +621,33 @@ async function say(of, chat, text, language, more) {
   return outcome === 'refused' ? 'failed' : outcome;
 }
 
+/**
+ * One text to a chat of the bot of the server, in the topic called `name`: { outcome, topic }. `keep` writes a new topic down before
+ * anything is sent there. Where the person or the bot has no topics it goes into the chat as it is.
+ */
+async function sayInTopic(chat, text, language, more, { name, topic, keep }) {
+  const bot = await row();
+  if (!bot) return 'failed';
+  let place = topic;
+  if (!place) {
+    const made = await Telegram.call(await openToken(bot.token), 'createForumTopic', { chat_id: chat, name }, fetch);
+    // No answer, or a pause: later, or the first messages would stand elsewhere than the next.
+    if (made.refused === 0 || made.refused === 429) return 'failed';
+    place = made.result?.message_thread_id ?? null;
+    if (place) await keep(place);
+  }
+  const outcome = await say(SERVER, chat, text, language, { ...more, ...(place && { message_thread_id: place }) });
+  if (outcome !== 'unfit' || !place) return outcome;
+  // The topic is gone, or it is the text: without a topic it shows which.
+  const plain = await say(SERVER, chat, text, language, more);
+  if (plain === 'sent') await keep(null);
+  return plain;
+}
+
 /** Seals the tokens of the bots for programs with the new key of the server: some are not used for months. */
 async function sealAgain() {
-  for (const bot of (await getPgPool().query('SELECT id, organization_id, token FROM bots')).rows) {
+  for (const bot of (await getPgPool().query('SELECT id, organization_id, token FROM bots WHERE token IS NOT NULL'))
+    .rows) {
     try {
       await openToken(bot.token, programs(bot.id, bot.organization_id));
     } catch (err) {
@@ -677,6 +705,9 @@ module.exports = {
   dropLink,
   tell,
   say,
+  sayInTopic,
+  numberOf,
+  mustHaveRoom,
   sealAgain,
   hint,
   /** For tests: what takes the place of Telegram. */

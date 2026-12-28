@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { Ellipsis } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { because } from '../../services/because';
 import {
   useAlerts,
   useDoubleAlerts,
   useDropChat,
+  useJoinBot,
   useProgramBots,
   useRemoveBot,
   useRenameBot,
@@ -22,6 +24,7 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
   ConfirmDialog,
   Disclosure,
   MENU_CONTENT,
@@ -34,11 +37,11 @@ import {
   isAboutPassword,
   useToast
 } from '../../ui';
-import { BotDialog, LinkDialog, MakeDialog, NameField } from './botDialogs';
+import { AddDialog, BotDialog, LinkDialog, MakeDialog, NameField } from './botDialogs';
 import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
 
 type State = 'none' | 'refused' | 'unlinked' | 'failed' | 'on';
-type Open = 'make' | 'token' | 'link' | 'name' | 'remove';
+type Open = 'add' | 'make' | 'token' | 'link' | 'name' | 'remove';
 
 interface Bot {
   of: BotOf;
@@ -48,6 +51,9 @@ interface Bot {
   state: State;
   /** Of a bot for programs: the API keys that end with it. */
   keys?: number;
+  /** And whether they write through the first bot, called so, and may pass addresses on. */
+  through?: string;
+  links?: boolean;
 }
 
 /**
@@ -76,8 +82,12 @@ function BotRow({
   const linked = state === 'on' || state === 'failed';
   const about = (what: string) => ({ 'aria-label': `${what}: ${name}` });
   const items: Array<[string, () => void]> = [
-    ...(manage ? ([[t('bots.rename'), () => onOpen('name')]] as Array<[string, () => void]>) : []),
-    ...(manage && state !== 'refused'
+    ...(manage
+      ? ([[t(bot.kind === 'programs' ? 'bots.edit' : 'bots.rename'), () => onOpen('name')]] as Array<
+          [string, () => void]
+        >)
+      : []),
+    ...(manage && state !== 'refused' && !bot.through
       ? ([[t('bots.replace'), () => onOpen('token')]] as Array<[string, () => void]>)
       : []),
     ...(linked ? ([[t('bots.unlink'), onUnlink]] as Array<[string, () => void]>) : []),
@@ -90,6 +100,15 @@ function BotRow({
         <>
           <span className="block">{t(`bots.of.${bot.kind}`)}</span>
           {bot.username && <span className="block">{`@${bot.username}`}</span>}
+          {bot.through && <span className="block">{t('bots.through', { name: bot.through })}</span>}
+          {bot.keys === 0 && link && (
+            <Link
+              to="/settings/programs"
+              className="block font-medium text-content underline underline-offset-4 focus-visible:outline-focus"
+            >
+              {t('bots.key')}
+            </Link>
+          )}
         </>
       }
       status={
@@ -113,7 +132,13 @@ function BotRow({
             </Button>
           )}
           {state === 'unlinked' && link && (
-            <Button variant="primary" size="sm" onClick={() => onOpen('link')} {...about(t('bots.link'))}>
+            <Button
+              variant="primary"
+              size="sm"
+              loading={busy}
+              onClick={() => onOpen('link')}
+              {...about(t('bots.link'))}
+            >
               {t('bots.link')}
             </Button>
           )}
@@ -148,17 +173,21 @@ function NameDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const { notify } = useToast();
   const rename = useRenameBot(bot.of);
   const [name, setName] = useState(bot.name);
+  const [links, setLinks] = useState(bot.links === true);
   const reason = codeOf(rename.error);
   const submit = () =>
-    rename.mutate(name.trim(), {
-      onSuccess: ({ renamed_there: there }) => {
-        if (!there) notify(t('bots.nameHere'), { tone: 'info' });
-        onClose();
+    rename.mutate(
+      { name: name.trim(), ...(bot.kind === 'programs' && { links }) },
+      {
+        onSuccess: ({ renamed_there: there }) => {
+          if (!there) notify(t('bots.nameHere'), { tone: 'info' });
+          onClose();
+        }
       }
-    });
+    );
   return (
     <FormDialog
-      title={t('bots.rename')}
+      title={t(bot.kind === 'programs' ? 'bots.edit' : 'bots.rename')}
       action={t('bots.save')}
       busy={rename.isPending}
       ready={Boolean(name.trim())}
@@ -166,6 +195,14 @@ function NameDialog({ bot, onClose }: { bot: Bot; onClose: () => void }) {
       onClose={onClose}
     >
       <NameField value={name} program={bot.kind === 'programs'} error={reason} onChange={setName} />
+      {bot.kind === 'programs' && (
+        <Checkbox
+          label={t('bots.links')}
+          hint={t('bots.linksHint')}
+          checked={links}
+          onChange={(e) => setLinks(e.target.checked)}
+        />
+      )}
       {rename.isError && reason !== 'invalid_name' && <Refusal>{because(t('bots.failed'), rename.error)}</Refusal>}
     </FormDialog>
   );
@@ -186,7 +223,10 @@ function RemoveDialog({ bot, codes, onClose }: { bot: Bot; codes: boolean; onClo
       onSubmit={() => remove.mutate(proof.sent, { onSuccess: onClose })}
       onClose={onClose}
     >
-      <p>{`${t('bots.removeKeys', { count: bot.keys })} ${t('bots.revoke', { name: bot.username })}`}</p>
+      <p>
+        {t('bots.removeKeys', { count: bot.keys })}
+        {!bot.through && ` ${t('bots.revoke', { name: bot.username })}`}
+      </p>
       {proof.fields}
       {remove.isError && !proof.told && <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>}
     </FormDialog>
@@ -222,6 +262,7 @@ function Bots({
   const { t } = useTranslation(['alerts', 'settings']);
   const turnOff = useTurnOffAlerts();
   const drop = useDropChat();
+  const join = useJoinBot();
   const trial = useTryAlert();
   const tryBot = useTryBot();
   const tryOutside = useChangeServerWatch('POST');
@@ -256,8 +297,10 @@ function Bots({
         of: `/bots/${bot.id}`,
         kind: 'programs',
         name: bot.name,
-        username: bot.username,
+        username: bot.username ?? undefined,
         keys: bot.keys,
+        through: bot.through_home ? home.name : undefined,
+        links: bot.links,
         state: stateOf(bot, bot.linked, bot.failed)
       })
     )
@@ -266,7 +309,7 @@ function Bots({
   const remove = useRemoveBot(open?.of ?? '/alerts');
 
   const clear = () => {
-    [turnOff, drop, trial, tryBot, tryOutside, remove].forEach((each) => each.reset());
+    [turnOff, drop, join, trial, tryBot, tryOutside, remove].forEach((each) => each.reset());
     setLinked(undefined);
     setTried(null);
   };
@@ -283,15 +326,17 @@ function Bots({
           : undefined
       : trial.isError || tryBot.isError
         ? 'failed'
-        : (trial.data?.outcome ?? tryBot.data?.outcome ?? linked);
-  const failure = turnOff.error ?? drop.error;
+        : (trial.data?.outcome ?? tryBot.data?.outcome ?? join.data?.outcome ?? linked);
+  const failure = turnOff.error ?? drop.error ?? join.error;
 
   // From the first bot, once Telegram knows who is asking. Until then with a token, as the first one itself.
   const canMake = Boolean(data.bot && !data.bot.refused && chat);
   const added = (id?: string) => setOpen(id && programs?.may_link ? { what: 'link', of: `/bots/${id}` } : null);
 
   let dialog: ReactNode = null;
-  if (open && !open.of) {
+  if (open?.what === 'add') {
+    dialog = <AddDialog home={home.name} onOwn={() => setOpen({ what: 'make' })} onClose={close} />;
+  } else if (open && !open.of) {
     dialog =
       open.what === 'make' && canMake ? (
         <MakeDialog
@@ -364,7 +409,7 @@ function Bots({
               size="sm"
               onClick={() => {
                 clear();
-                setOpen({ what: 'make' });
+                setOpen({ what: data.bot && !data.bot.refused ? 'add' : 'make' });
               }}
             >
               {t('bots.new')}
@@ -384,12 +429,13 @@ function Bots({
                 bot.kind === 'home'
                   ? trial.isPending
                   : bot.kind === 'programs'
-                    ? tryBot.isPending && tryBot.variables === bot.of
+                    ? (tryBot.isPending && tryBot.variables === bot.of) || (join.isPending && join.variables === bot.of)
                     : tryOutside.isPending || (tried === bot.of && Boolean(outsideTrial?.waiting))
               }
               onOpen={(what) => {
                 clear();
-                setOpen({ what, of: bot.of });
+                if (what === 'link' && bot.through) join.mutate(bot.of);
+                else setOpen({ what, of: bot.of });
               }}
               onTry={() => {
                 clear();
@@ -406,7 +452,11 @@ function Bots({
             />
           ))}
         </RowList>
-        {failure && <Refusal>{because(t('bots.failed'), failure)}</Refusal>}
+        {failure && (
+          <Refusal>
+            {codeOf(failure) === 'telegram_link_first' ? t('bots.linkFirst') : because(t('bots.failed'), failure)}
+          </Refusal>
+        )}
         {outcome === 'sent' ? (
           <p role="status">{t('settings:telegram.trialSent')}</p>
         ) : (

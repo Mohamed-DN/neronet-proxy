@@ -133,7 +133,11 @@ export type BotOf = '/alerts' | '/server-watch' | `/bots/${string}`;
 export interface ProgramBot {
   id: string;
   name: string;
-  username: string;
+  /** Null for programs that write through the bot of the server. */
+  username: string | null;
+  through_home: boolean;
+  /** Whether addresses in what they say are passed on. */
+  links: boolean;
   refused: boolean;
   /** These two are about who asks. */
   linked: boolean;
@@ -163,10 +167,20 @@ export const useRemoveBot = (of: BotOf) =>
     apiRequest(`${of}/telegram`, { method: 'DELETE', body })
   );
 
+/** Programs that write through the bot of the server, under a name of their own. */
+export const useAddThroughHome = () =>
+  useAlertMutation((name: string) => apiRequest('/bots/through-home', { method: 'POST', body: { name } }));
+
+/** Hears them in the own chat with that bot. */
+export const useJoinBot = () =>
+  useAlertMutation((of: BotOf) =>
+    apiRequest<{ outcome: 'sent' | 'failed' | 'gone' }>(`${of}/telegram/chat`, { method: 'PUT' })
+  );
+
 /** Another name, here and in Telegram. `renamed_there` is false when Telegram did not take it. */
 export const useRenameBot = (of: BotOf) =>
-  useAlertMutation((name: string) =>
-    apiRequest<{ renamed_there: boolean }>(`${of}/telegram/name`, { method: 'PUT', body: { name } })
+  useAlertMutation((body: { name: string; links?: boolean }) =>
+    apiRequest<{ renamed_there: boolean }>(`${of}/telegram/name`, { method: 'PUT', body })
   );
 
 /** Each alert of the server through both bots. */

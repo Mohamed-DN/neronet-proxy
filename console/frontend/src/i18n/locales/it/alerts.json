@@ -105,6 +105,14 @@
     "tooMany": "Ci sono già 20 bot.",
     "removeKeys_one": "Con il bot termina {{count}} chiave API.",
     "removeKeys_other": "Con il bot terminano {{count}} chiavi API.",
-    "revoke": "Per annullare il token di @{{name}} apri BotFather in Telegram e invia /revoke."
+    "revoke": "Per annullare il token di @{{name}} apri BotFather in Telegram e invia /revoke.",
+    "edit": "Modifica",
+    "addNow": "Aggiungi",
+    "own": "Crea bot separato",
+    "through": "Tramite {{name}}",
+    "throughHint": "I messaggi arrivano nella chat di {{name}}, in un argomento con questo nome.",
+    "key": "Crea chiave API",
+    "links": "Consenti link",
+    "linksHint": "Altrimenti ogni indirizzo web nei messaggi diventa «[link]». Così chi ruba la chiave API non può inviarti link pericolosi."
   }
 }

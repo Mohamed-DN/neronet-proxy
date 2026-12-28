@@ -1554,6 +1554,27 @@ paths:
         "502":
           description: "`telegram_no_answer`"
 
+  /bots/through-home:
+    post:
+      summary: Add programs that write through the server's own bot, under a name and in a topic of their own
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64, description: Not the name of one of our products }
+      responses:
+        "201":
+          description: As a bot. Whoever adds it hears it, once their chat is linked with the server's bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "404":
+          description: "`no_telegram_bot`: the server has none"
+        "409":
+          description: "`too_many_bots`"
+
   /bots/make:
     post:
       summary: Begin to make one more bot in Telegram, from the server's own bot, as /server-watch/telegram/make does
@@ -1619,7 +1640,7 @@ paths:
         "404":
           description: "`no_telegram_bot`, also for one of another organisation. So for every path below /bots/{id}"
         "409":
-          description: "As POST /bots, and `telegram_other_bot` with `bots` (now, next) without `replace`"
+          description: "As POST /bots, `through_home` for one without a token, and `telegram_other_bot` with `bots` (now, next) without `replace`"
     delete:
       summary: Remove the bot, its chats and what waits for them, and end its keys
       requestBody:
@@ -1649,6 +1670,7 @@ paths:
               required: [name]
               properties:
                 name: { type: string, maxLength: 64, description: Not the name of one of our products }
+                links: { type: boolean, description: Whether addresses in what its programs say are passed on }
       responses:
         "200":
           description: "The bot, with `renamed_there`: whether Telegram took the name too"
@@ -1695,6 +1717,15 @@ paths:
 
   /bots/{id}/telegram/chat:
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: Hear programs that write through the server's own bot, in the chat linked with it. It gets a trial at once
+      responses:
+        "200":
+          description: "`outcome`: `sent`, `failed` or `gone`"
+        "403":
+          description: "`not_a_member`: only who runs the organisation"
+        "409":
+          description: "`telegram_link_first`: no chat is linked with the server's bot. `own_bot`: this bot has chats of its own"
     delete:
       summary: Unlink the caller's own chat from the bot
       responses:
@@ -2004,11 +2035,13 @@ components:
   schemas:
     ProgramBot:
       type: object
-      required: [id, name, username, refused, linked, failed, keys]
+      required: [id, name, username, through_home, links, refused, linked, failed, keys]
       properties:
         id: { type: string }
         name: { type: string }
-        username: { type: string }
+        username: { type: string, nullable: true, description: "Null with `through_home`" }
+        through_home: { type: boolean, description: "Its programs write through the server's own bot, in a topic of their own" }
+        links: { type: boolean, description: Whether addresses in what they say are passed on. Otherwise they are replaced }
         refused: { type: boolean, description: Telegram no longer takes its token }
         linked: { type: boolean, description: Whether the chat of who asks is linked }
         failed: { type: boolean, description: Whether the last message to that chat did not arrive }

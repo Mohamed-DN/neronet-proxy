@@ -5,6 +5,7 @@ import { QrCode } from '../../devices/QrCode';
 import type { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import {
+  useAddThroughHome,
   useAnswerLink,
   useMaking,
   useSetBot,
@@ -24,11 +25,13 @@ const TROUBLES = ['telegram_token_refused', 'telegram_same_bot', 'telegram_bot_i
 export function NameField({
   value,
   program,
+  hint,
   error,
   onChange
 }: {
   value: string;
   program: boolean;
+  hint?: string;
   error: string;
   onChange: (name: string) => void;
 }) {
@@ -36,7 +39,7 @@ export function NameField({
   return (
     <FormField
       label={t('bots.name')}
-      hint={t('bots.nameHint')}
+      hint={hint ?? t('bots.nameHint')}
       error={error === 'invalid_name' ? t(program ? 'bots.programName' : 'bots.nameWrong') : null}
       required
     >
@@ -173,6 +176,30 @@ export function BotDialog({
                 ? t(`telegram.error.${trouble}`)
                 : because(t('failed'), save.error)}
         </Refusal>
+      )}
+    </FormDialog>
+  );
+}
+
+/** Programs that write through the first bot, `home`. `onOwn` goes on with a bot of their own instead. */
+export function AddDialog({ home, onOwn, onClose }: { home: string; onOwn: () => void; onClose: () => void }) {
+  const { t } = useTranslation('alerts');
+  const add = useAddThroughHome();
+  const [name, setName] = useState('');
+  const reason = codeOf(add.error);
+  return (
+    <FormDialog
+      title={t('bots.new')}
+      action={t('bots.addNow')}
+      busy={add.isPending}
+      ready={Boolean(name.trim())}
+      other={{ label: t('bots.own'), act: onOwn }}
+      onSubmit={() => add.mutate(name.trim(), { onSuccess: onClose })}
+      onClose={onClose}
+    >
+      <NameField value={name} program hint={t('bots.throughHint', { name: home })} error={reason} onChange={setName} />
+      {add.isError && reason !== 'invalid_name' && (
+        <Refusal>{reason === 'too_many_bots' ? t('bots.tooMany') : because(t('bots.failed'), add.error)}</Refusal>
       )}
     </FormDialog>
   );

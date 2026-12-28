@@ -18,6 +18,11 @@ can post JSON can use this.
 1. **As many bots as people like, each for one organisation.** The two of today, of the server and of the device outside, stay in their
    tables and work as before. The code that sets, names, makes and links a bot works on a place, and a row of `bots` is one more place.
    One bot of Telegram is in one place only. At most 20 for an organisation.
+   **Programs may write through the bot of the server instead**, which is what the page offers first: people want to talk to one bot and
+   not to ten. Such a row of `bots` has a name and no token. Its messages go into the chat that the person linked with the server's bot,
+   in a topic called by that name, with the name first in every message: a topic is no proof of who writes. The topic is made with the
+   first message. Where Telegram has none, or it was deleted, the message stands in the chat as it is. Who adds the programs hears them; others
+   who run the organisation ask for it with one button. That is kept when somebody links another chat with the server's bot.
 2. **A bot has a kind that never changes**, from a closed list in the database: only `programs` now. A bot that tells can so never grow
    into one that acts, and one that acts will be decided about on its own.
 3. **Who runs the platform** makes, replaces, names and removes a bot; all but the name asks for the own password and code, also removing.
@@ -33,13 +38,17 @@ can post JSON can use this.
    of spaces becomes one, and no more than one empty line stands in a row. Below it is the usual sentence about passwords. Keys that tell and bots cannot be
    called NeroNet, NeroFS or NeroID, also with letters of other alphabets that look the same.
 7. **The text is plain.** No formatting is read from it and no preview is made. We mark it as one piece of code, because Telegram makes
-   no address in there that can be tapped, and a program may pass on the words of strangers.
+   no address in there that can be tapped, and a program may pass on the words of strangers. **Addresses are replaced by "[link]"** unless who
+   runs the platform allows them for that bot: a stolen key could otherwise send "sign in again here" into the chat that people trust. Names of
+   a home network (`nas.local`) and of files stay.
 8. **Taken means written down**, sealed with the key of the organisation, a row for each chat. A row is deleted once Telegram has it, or
    after a day. Until then it is tried again after half a minute, then after twice as long each time, at most a quarter of an hour. A chat reads in
    the order in which things were said: "down" never comes after "up". A text that Telegram will never take is dropped at once, or it would hold up the rest.
-9. **Limits**: 30 messages an hour with a key, 120 through a bot, 200 waiting for a bot and 1,000 in all. What is over is answered with
+9. **Limits**: 30 messages an hour with a key, 120 through a bot (all that one organisation sends through the server's bot counts as one), 200 waiting for a bot and 1,000 in all. What is over is answered with
    429 and `Retry-After`.
-10. **NeroNet's own alerts never wait behind this.** They have another loop and another bot, and Telegram's pauses are kept for each bot and chat.
+10. **NeroNet's own alerts never wait behind this.** They have another loop, and Telegram's pauses are kept for each bot and chat.
+    Through the server's bot they share the chat, so for one person only one message of all those programs is on its way at a time, a second
+    apart, far from where Telegram asks for a pause.
     While a program's bot gets no answer, no connection to the database is held.
 11. **Tokens, keys and texts are in no log, answer or audit event.** What the reader of the JSON says of a broken request is not passed on either: it quotes it.
     The audit trail holds the bots, the keys and the chats that come and go, not the messages.

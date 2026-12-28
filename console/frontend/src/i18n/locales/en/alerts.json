@@ -105,6 +105,14 @@
     "tooMany": "There are 20 bots already.",
     "removeKeys_one": "{{count}} API key ends with it.",
     "removeKeys_other": "{{count}} API keys end with it.",
-    "revoke": "To cancel the token of @{{name}}, open BotFather in Telegram and send /revoke."
+    "revoke": "To cancel the token of @{{name}}, open BotFather in Telegram and send /revoke.",
+    "edit": "Edit",
+    "addNow": "Add",
+    "own": "Create separate bot",
+    "through": "Through {{name}}",
+    "throughHint": "Messages arrive in the chat with {{name}}, in a topic with this name.",
+    "key": "Create API key",
+    "links": "Allow links",
+    "linksHint": "Otherwise every web address in the messages becomes \"[link]\", so whoever steals the API key can't send you dangerous links."
   }
 }

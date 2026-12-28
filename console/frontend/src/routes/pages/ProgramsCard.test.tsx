@@ -148,9 +148,9 @@ describe('ProgramsCard', () => {
   });
 
   const opened = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(await screen.findByRole('button', { name: 'New access' }));
+    await user.click(await screen.findByRole('button', { name: 'Create API key' }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/Name of the program/), 'Kuma');
+    await user.type(within(dialog).getByLabelText(/Program name/), 'Kuma');
     return dialog;
   };
 
@@ -165,8 +165,8 @@ describe('ProgramsCard', () => {
     });
     show();
     const dialog = await opened(user);
-    const make = within(dialog).getByRole('button', { name: 'New access' });
-    const devices = within(dialog).getByRole('checkbox', { name: /names of the devices/ });
+    const make = within(dialog).getByRole('button', { name: 'Create API key' });
+    const devices = within(dialog).getByRole('checkbox', { name: /^Read devices/ });
     await user.click(devices);
     const tell = await within(dialog).findByRole('checkbox', { name: 'Send notifications' });
     await user.click(tell);
@@ -198,7 +198,7 @@ describe('ProgramsCard', () => {
     const dialog = await opened(user);
     await user.click(await within(dialog).findByRole('checkbox', { name: 'Send notifications' }));
     expect(within(dialog).queryByRole('combobox', { name: /^Bot/ })).toBeNull();
-    await user.click(within(dialog).getByRole('button', { name: 'New access' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create API key' }));
     expect(await within(dialog).findByText(/^Choose a name without NeroNet/)).toBeVisible();
     expect(JSON.parse(String(sent(fetch, 'POST')[0]?.[1]?.body))).toMatchObject({ bot_id: 'bot-1' });
   });
@@ -213,14 +213,14 @@ describe('ProgramsCard', () => {
       'href',
       '/alerts/where'
     );
-    expect(within(dialog).getByRole('button', { name: 'New access' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Create API key' })).toBeDisabled();
   });
 
   it('offers no sending key with an older server, and names the bot of one in the list', async () => {
     const user = userEvent.setup();
     const fetch = answer({ keys: [key({ can: ['tell'], wakes: null, bot: 'Kuma bot' })] });
     show();
-    expect(await screen.findByText(/notifications through Kuma bot · until/)).toBeInTheDocument();
+    expect(await screen.findByText(/notifications through Kuma bot · expires on/)).toBeInTheDocument();
     const dialog = await opened(user);
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith('/bots'))).toBe(true));
     expect(within(dialog).queryByRole('checkbox', { name: 'Send notifications' })).toBeNull();
