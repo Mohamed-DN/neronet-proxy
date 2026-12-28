@@ -334,6 +334,50 @@ stream {
 		shows(oldSNI, other.fp)
 	})
 
+	t.Run("on a port that is shared already, a failure leaves the names of before", func(t *testing.T) {
+		relay := newSite(t, "127.0.0.1:8447", relayName)
+		defer relay.Close()
+		restart := "\nRELAY_SNI=" + relayName + fmt.Sprintf(`
+ROUTER_START_CMD="if [ -f %[1]s/router.pid ]; then kill -TERM \$(cat %[1]s/router.pid); while [ -f %[1]s/router.pid ]; do sleep 0.01; done; fi; nginx -c %[2]s >/dev/null 2>&1"`, dir, router)
+		write(restart)
+		if _, code := rig.run("apply", "--yes"); code != 0 {
+			t.Fatalf("exit %d", code)
+		}
+		before := string(mustRead(t, router))
+		all := func() {
+			t.Helper()
+			shows(oldSNI, other.fp)
+			shows(neroSNI, nero.fp)
+			shows(relayName, relay.fp)
+		}
+		all()
+		failing := func(name, more string) {
+			t.Helper()
+			standIn := newSite(t, standInAt, standInName)
+			defer standIn.Close()
+			away := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { _ = standIn.Close() }))
+			defer away.Close()
+			write(restart + "\nSTANDIN_SNI=" + standInName + "\n" + strings.ReplaceAll(more, "AWAY", "curl -fsS "+away.URL))
+			if out, code := rig.run("apply", "--yes"); code == 0 || has() || !routerRunning(dir) || string(mustRead(t, router)) != before {
+				t.Fatalf("%s: exit %d, the port is with the other service: %v\n%s", name, code, has(), out)
+			}
+			all()
+		}
+		failing("the stand-in goes away", `RELEASE_CMD="AWAY"`)
+		failing("the port cannot be freed", `RELEASE_CMD=false`)
+		failing("the router cannot be kept", `ROUTER_KEEP_CMD=false`)
+		// The router does not come back at all: then the port is for the other service.
+		standIn := newSite(t, standInAt, standInName)
+		defer standIn.Close()
+		write(restart + "\nSTANDIN_SNI=" + standInName + fmt.Sprintf(`
+ROUTER_START_CMD="kill -TERM \$(cat %[1]s/router.pid); while [ -f %[1]s/router.pid ]; do sleep 0.01; done; false"
+ROUTER_STOP_CMD=true`, dir))
+		if _, code := rig.run("apply", "--yes"); code != 2 || !has() || routerRunning(dir) {
+			t.Fatalf("exit %d", code)
+		}
+		shows(oldSNI, other.fp)
+	})
+
 	t.Run("the real one, before it has a certificate", func(t *testing.T) {
 		program := filepath.Join(dir, "neronet-standin")
 		if out, err := exec.Command("go", "build", "-o", program, "../../cmd/neronet-standin").CombinedOutput(); err != nil {

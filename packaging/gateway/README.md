@@ -66,7 +66,7 @@ sudo install -m 0600 /usr/share/doc/neronet-gateway/examples/swap.conf /etc/nero
 sudoedit /etc/neronet-gateway/swap.conf
 sudo neronet-443-swap plan
 sudo neronet-443-swap apply          # dry run
-sudo neronet-443-swap apply --yes    # does it; rolls back by itself if a probe fails
+sudo neronet-443-swap apply --yes    # does it; goes back by itself to what was there if a probe fails
 sudo neronet-443-swap status
 sudo neronet-443-swap rollback       # the way back, at any time
 ```
@@ -179,6 +179,9 @@ server at home is dark it goes on telling the devices about each other, and can 
    sudo neronet-443-swap apply --yes
    sudo systemctl restart neronet-gateway-standin
    ```
+
+   When this fails the router goes on as before, without the new name. Do not use `rollback` to take the stand-in out: it gives the
+   whole port to the other service. Remove `STANDIN_SNI` and run `apply --yes`.
 
    The first start could not get a certificate yet, because the port was not shared. The restart asks again at once.
 5. With the relay on this server: `SOVEREIGN_RELAY_STAND_IN_URL=http://127.0.0.1:8450/v1/relay-keys` in

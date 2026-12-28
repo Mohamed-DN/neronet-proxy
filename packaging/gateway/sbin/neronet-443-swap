@@ -20,7 +20,9 @@
 # (2) ROUTER_KEEP_CMD, then RELEASE_CMD and ROUTER_START_CMD, back to back; the time 443 had no listener is
 # measured and printed. (3) probe 443 on the public address with both names and with a name
 # nobody owns; every answer must come from the backend it should. If a probe still fails at
-# PROBE_DEADLINE seconds, the swap is rolled back by itself and the exit status is 2.
+# PROBE_DEADLINE seconds, the swap is rolled back by itself and the exit status is 2. A router that
+# shared 443 already before this apply gets its configuration of before back and goes on; only when the
+# other service does not answer through it either is 443 given back to that service.
 #
 # Configuration: /etc/neronet-gateway/swap.conf (or --conf FILE), a shell file of KEY=value:
 #   NERONET_SNI           the name the gateway answers to (REALITY serverName)           required
@@ -330,7 +332,11 @@ describe() {
 	[ -z "$STANDIN_SNI" ] || say "     and SNI $STANDIN_SNI -> $STANDIN_BACKEND"
 	say "  2. run ROUTER_KEEP_CMD, then RELEASE_CMD and ROUTER_START_CMD, back to back (443 has no listener in between; the gap is measured)"
 	say "  3. probe $PUBLIC_ADDR:$PUBLIC_PORT with $NERONET_SNI, $OTHER_SNI and an unowned name, up to ${PROBE_DEADLINE}s"
-	say "  4. roll back by itself (ROUTER_STOP_CMD, RESTORE_CMD) if a probe fails by then"
+	if router_runs; then
+		say "  4. go back by itself to the router's configuration of now if a probe fails by then"
+	else
+		say "  4. roll back by itself (ROUTER_STOP_CMD, RESTORE_CMD) if a probe fails by then"
+	fi
 }
 
 # probes_pass: both names and an unowned name reach the right backend through the router.
@@ -360,6 +366,49 @@ probes_pass() {
 run_cmd() {
 	say "  running $1"
 	bash -c "$2"
+}
+
+# router_runs: the router shares 443 already.
+router_runs() {
+	local pid=""
+	[ -s "$ROUTER_CONF" ] || return 1
+	read -r pid 2>/dev/null <"$ROUTER_PID" || [ -n "$pid" ] || return 1
+	kill -0 "$pid" 2>/dev/null
+}
+
+# write_conf text: on the disk before it takes the name, or a power cut leaves the router an empty file.
+write_conf() {
+	printf '%s\n' "$1" >"$ROUTER_CONF.new" && sync && mv "$ROUTER_CONF.new" "$ROUTER_CONF"
+}
+
+# undo: after a swap that failed. BEFORE is the configuration of a router that ran already.
+undo() {
+	local deadline name
+	if [ -n "$BEFORE" ]; then
+		say "going back to the router's configuration of before:"
+		if write_conf "$BEFORE" && sync && run_cmd ROUTER_START_CMD "$ROUTER_START_CMD"; then
+			deadline=$(($(date +%s) + PROBE_DEADLINE))
+			until [ "$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$OTHER_SNI")" = "$FP_OTHER" ]; do
+				[ "$(date +%s)" -lt "$deadline" ] || break
+				sleep 0.2
+			done
+			# Only the other service gains from having the port alone, so only its silence is a reason to give it back.
+			if [ "$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$OTHER_SNI")" = "$FP_OTHER" ]; then
+				for name in "$OTHER_SNI" "$NERONET_SNI" ${RELAY_SNI:+"$RELAY_SNI"}; do
+					if [ -n "$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$name")" ]; then
+						say "  $name answers on $PUBLIC_ADDR:$PUBLIC_PORT as before"
+					else
+						say "  $name does NOT answer on $PUBLIC_ADDR:$PUBLIC_PORT: look at its service"
+					fi
+				done
+				printf 'swapped, a later apply failed and was undone %s\n' "$(date -u +%FT%TZ)" >"$STATE_FILE" 2>/dev/null || true
+				sync
+				return 0
+			fi
+		fi
+		say "  $OTHER_SNI does not answer through the router of before either"
+	fi
+	do_rollback
 }
 
 do_rollback() {
@@ -411,11 +460,13 @@ apply)
 		exit 0
 	fi
 	mkdir -p "$(dirname "$ROUTER_CONF")" || die "cannot create the router directory"
-	render_conf >"$ROUTER_CONF.new" || die "cannot write $ROUTER_CONF"
-	mv "$ROUTER_CONF.new" "$ROUTER_CONF" || die "cannot write $ROUTER_CONF"
+	BEFORE=""
+	if router_runs; then BEFORE=$(cat "$ROUTER_CONF"); fi
+	write_conf "$(render_conf)" || die "cannot write $ROUTER_CONF"
 	say "swapping:"
 	# From RELEASE_CMD on, nobody but the router would take 443 at the next boot.
 	if [ -n "$ROUTER_KEEP_CMD" ] && ! run_cmd ROUTER_KEEP_CMD "$ROUTER_KEEP_CMD"; then
+		[ -z "$BEFORE" ] || write_conf "$BEFORE" || say "  cannot put $ROUTER_CONF back: the router would start with the new one"
 		say "apply: ROUTER_KEEP_CMD failed, $PUBLIC_PORT was not touched"
 		exit 1
 	fi
@@ -423,12 +474,12 @@ apply)
 	t_release=$(now_ms)
 	if ! run_cmd RELEASE_CMD "$RELEASE_CMD"; then
 		say "  RELEASE_CMD failed"
-		do_rollback
+		undo
 		exit 2
 	fi
 	if ! run_cmd ROUTER_START_CMD "$ROUTER_START_CMD"; then
 		say "  ROUTER_START_CMD failed"
-		do_rollback
+		undo
 		exit 2
 	fi
 	# The gap is measured from the outside address: the first moment it accepts a TCP
@@ -441,8 +492,8 @@ apply)
 	deadline=$(($(date +%s) + PROBE_DEADLINE))
 	until probes_pass; do
 		if [ "$(date +%s)" -ge "$deadline" ]; then
-			say "  a probe still fails after ${PROBE_DEADLINE}s: rolling back"
-			do_rollback
+			say "  a probe still fails after ${PROBE_DEADLINE}s"
+			undo
 			exit 2
 		fi
 		sleep 0.3
