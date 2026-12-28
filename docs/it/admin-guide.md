@@ -927,7 +927,7 @@ amministratore collega lì la sua chat: apre il bot con il codice, tocca Avvia, 
 - Telegram può leggere questi avvisi e vede quando arrivano; quelli del browser per strada non li legge nessuno. Non contengono nomi né indirizzi.
 - Chi ha il token può scrivere come il tuo bot. Se è finito in altre mani, scrivi `/token` a @BotFather e collega quello nuovo: le
   chat restano collegate.
-- Il bot non prende ordini e non chiede mai una password.
+- Il bot non chiede mai una password. Risponde ai comandi solo dopo che li hai consentiti (più sotto).
 - Un altro programma può usare lo stesso bot per scrivere. Non deve leggere quello che gli arriva nel momento in cui colleghi una chat.
 
 Un server senza corrente non può avvisarti. In **Avvisi > Canali di notifica** lo può fare un tuo
@@ -952,6 +952,21 @@ stanno nella chat con quel nome davanti. Poi crea una chiave API con **Inviare n
 amministratori premono **Connetti chat** per riceverli anche loro. **Crea bot separato** crea invece un bot a parte, con la sua chat.
 Gli indirizzi web nei messaggi vengono tolti, se non li consenti in **Modifica**. Telegram può leggere quello che inviano i
 programmi. Rimuovendo un bot terminano le sue chiavi; la pagina prima dice quante.
+
+**Un bot che hai già.** Alcuni programmi sanno inviare solo con un token di Telegram. Aggiungi un nome come sopra, scegli **Connetti bot esistente** nel suo menu
+e inserisci il nome utente di quel bot. In @BotFather attiva **Bot-to-Bot Communication Mode** per tutti e due i bot, fai inviare dal tuo bot il codice che vedi
+al bot del server e conferma. Poi imposta nel programma `@nome_utente_del_bot_del_server` al posto della tua chat. I messaggi arrivano dove arrivano quelli con una chiave API, e il
+token resta nel programma ([ADR 0103](../adr/0103-commands-and-other-bots-through-the-first-one.md), in inglese).
+
+**Comandi.** Quando la tua chat è connessa, scegli **Comandi** nel menu del bot del server, spunta quello che vuoi e per quanto tempo, e conferma con la tua
+password. In Telegram `/status`, `/devices` e `/alerts` mostrano come sta la rete, `/wake` accende un computer che hai spuntato e prima chiede conferma, `/help` elenca
+quello che puoi fare. `/disable` disattiva subito i comandi di tutti; lo può inviare chiunque abbia la chat connessa. Nessuno ha comandi finché non li consente per
+sé, e da Telegram non si può cambiare niente in NeroNet.
+
+- Chi usa il tuo account Telegram può inviarli. Attiva la verifica in due passaggi in Telegram.
+- Non far gestire questo bot da un altro bot: potrebbe prenderne il token.
+- Se un altro programma legge lo stesso bot, dopo due minuti i comandi si disattivano e vieni avvisato.
+- Dopo il ripristino di un backup i comandi e i bot connessi vanno consentiti di nuovo.
 
 Chi ha una password scelta da un'altra persona, per un account nuovo o in seguito, trova una nota in
 ogni pagina dopo l'accesso, e lì sceglie la sua. Fino ad allora quella password la conoscono in due.

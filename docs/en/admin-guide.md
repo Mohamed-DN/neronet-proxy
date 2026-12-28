@@ -899,7 +899,7 @@ yours.
 - Telegram can read these alerts and see when they come; in the browser it cannot be read on the way. They carry no names and no addresses.
 - Whoever has the token can write as your bot. If it got out, write `/token` to @BotFather and connect the new one: the
   chats stay linked.
-- The bot takes no orders, and it never asks for a password.
+- The bot never asks for a password. It answers commands only after you allowed them (below).
 - Another program may use the same bot to send. It must not read what is written to it at the moment you link a chat.
 
 A server without power cannot tell you. **Alerts > Notification channels** lets one of your devices do it that
@@ -922,6 +922,21 @@ name first. Then create an API key with **Send notifications** and put it into t
 press **Connect chat** to receive them too. **Create separate bot** makes a bot of its own instead, with a chat of its own. Web addresses
 in the messages are left out unless you allow them under **Edit**. Telegram can read what the programs send. Removing a bot
 ends its keys; the page says how many first.
+
+**A bot you have already.** Some programs can only send with a token of Telegram. Add a name as above, choose **Connect existing bot** in its menu
+and enter the username of that bot. Turn on **Bot-to-Bot Communication Mode** for both bots in @BotFather, let your bot send the code that you see to
+the server's bot, and confirm. Then set the program to write to `@username_of_the_server_bot` in place of your chat. Its messages come to the same place as those with an API key, and its
+token never leaves the program ([ADR 0103](../adr/0103-commands-and-other-bots-through-the-first-one.md)).
+
+**Commands.** Once your chat is linked, choose **Commands** in the menu of the server's bot, tick what you want and for how long, and confirm with your
+password. In Telegram `/status`, `/devices` and `/alerts` show how the network is, `/wake` wakes a computer you ticked and asks first, `/help` lists what you
+may do. `/disable` ends the commands of everybody at once; every person linked with the bot can send it. Nobody has commands until they allow them for
+themselves, and nothing can be changed in NeroNet from Telegram.
+
+- Whoever uses your Telegram account can send them. Turn on two-step verification in Telegram.
+- Let no other bot manage this one: it could fetch the token.
+- If another program reads the same bot, the commands end after two minutes and you are told.
+- After a backup is restored, commands and connected bots have to be allowed again.
 
 Somebody whose password another person chose, for a new account or later, sees a note on every page
 after signing in, and chooses their own there. Until then two people know that password. Owners and

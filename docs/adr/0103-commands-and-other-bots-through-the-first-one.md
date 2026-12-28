@@ -28,7 +28,7 @@ Telegram proves an account. It proves neither a phone nor a person, and it can r
    A press by somebody else changes nothing. The order goes to the device beside the computer as a wake with a key does (ADR 0084).
 6. **`/disable` is for everybody who is linked** and ends the commands of all. It only takes away. The others are told in their chats, and it is in the audit
    trail. It is never too late and never too often. Alerts go on.
-7. **Late is not done.** What was written while the server did not read is answered with "send it again", once a minute at most.
+7. **Late is not done.** What was written while no server read for two minutes is answered with "send it again", once a minute at most.
 8. **Another bot is connected with a code, not with its token.** The person enters its username and lets it send the code to the first bot,
    anywhere in a message, within ten minutes. The page shows name and number for a last yes. From there only the number counts. Its messages go the way of those
    of a program with a key, with the same frame, limits and queue (ADR 0102), and may never be a command. Nothing answers a bot, so two of them
@@ -47,7 +47,7 @@ Telegram proves an account. It proves neither a phone nor a person, and it can r
    counts by its number, a button by its code. A question to read is answered twice.
 3. *Who am I?* Questions have random ids, bots and chats the numbers of Telegram.
 4. *A file?* None.
-5. *Which clock?* The one of the database. What is late counts by the time Telegram gives a message.
+5. *Which clock?* The one of the database. What is late counts by how long no server read, and not by the time in a message.
 6. *Two versions?* Migration 164 only adds. A release before this one does not read by itself; what is written meanwhile gets no answer, and is late afterwards.
 
 ## After a restore
