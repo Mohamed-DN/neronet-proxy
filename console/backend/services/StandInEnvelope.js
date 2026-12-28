@@ -110,10 +110,10 @@ const credentialOf = (secretHex, nodeId) =>
 
 const sha256 = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
-/** So that a person can compare two keys. */
+/** So that a person can compare two keys: the text that the other computer shows (KeyFingerprint in pkg/control/types.go). */
 const printOf = (key) =>
   key &&
-  crypto.createHash('sha256').update(Buffer.from(key, 'hex')).digest('hex').slice(0, 24).match(/.{4}/g).join(' ');
+  crypto.createHash('sha256').update(Buffer.from(key, 'hex')).digest('hex').slice(0, 32).match(/.{4}/g).join('-');
 
 module.exports = {
   PARTS,

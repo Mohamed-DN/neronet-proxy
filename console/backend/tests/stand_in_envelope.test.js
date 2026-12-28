@@ -13,6 +13,12 @@ describe('what is signed and sealed in survival mode', () => {
     assert.ok(Envelope.isKey(publicKey));
   });
 
+  it('shows a key as the other computer does', () => {
+    const key = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, '0')).join('');
+    // The vector of TestKeyFingerprint in pkg/control.
+    assert.strictEqual(Envelope.printOf(key), '630d-cd29-66c4-3366-9112-5448-bbb2-5b4f');
+  });
+
   it('signs and opens each envelope to the same bytes', () => {
     for (const { name, type, signer, payload, envelope } of vectors.envelopes) {
       const { seed, public: key } = vectors.keys[signer];
