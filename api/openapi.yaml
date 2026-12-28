@@ -1363,7 +1363,8 @@ paths:
           description: "`telegram_token_refused`"
         "409":
           description: >-
-            `telegram_same_bot` for the bot of the server, `telegram_other_bot` without `replace`, `telegram_bot_in_use`, `watch_cannot_write` without a device
+            `telegram_same_bot` for the bot of the server, `telegram_other_bot` without `replace`, `telegram_bot_in_use`, `telegram_stand_in_reads` for the bot
+            that the judge of survival mode reads, `watch_cannot_write` without a device
             that is up to date
     delete:
       summary: Forget the bot and the chats linked with it. Asks for the caller's own password

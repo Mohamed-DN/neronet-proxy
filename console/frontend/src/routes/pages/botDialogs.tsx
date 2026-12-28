@@ -19,7 +19,13 @@ import { Button, Dialog, FormField, Input, useLayoutSize } from '../../ui';
 import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
 
 const BOT_FATHER = 'https://t.me/BotFather';
-const TROUBLES = ['telegram_token_refused', 'telegram_same_bot', 'telegram_bot_in_use', 'telegram_no_answer'];
+const TROUBLES = [
+  'telegram_token_refused',
+  'telegram_same_bot',
+  'telegram_bot_in_use',
+  'telegram_stand_in_reads',
+  'telegram_no_answer'
+];
 
 /** `program` for a bot of programs, whose names have one more rule. */
 export function NameField({

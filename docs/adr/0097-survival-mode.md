@@ -36,6 +36,11 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
 9. **An end** that this server would act on by itself, of a key, a pass or an app sign-in, is in the box for each peer and each rule.
    The devices act on it. A key that is renewed by use has no end there.
 
+10. **One reader for each bot.** The bot of this server is read by this server alone: neither the stand-in nor the judge ever has its
+    token. The bot of the outside watch is read by the judge alone while survival mode is on, so a chat is linked with it before, or
+    while it is off. While somebody else commands and the list is not read, this server leaves what is written to its bot at Telegram:
+    it may be of somebody who was blocked there.
+
 ## What it costs
 
 A message each minute to each of the two, and a box of the size of the maps of all devices. An administrator who was blocked on the

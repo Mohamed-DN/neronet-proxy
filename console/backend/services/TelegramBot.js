@@ -8,6 +8,7 @@ const { getPgPool, isPostgres } = require('../db/index');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const EnrollmentService = require('./EnrollmentService');
 const MfaSessionService = require('./MfaSessionService');
+const { additionsWait } = require('./StandInState');
 const Telegram = require('./Telegram');
 const logger = require('../utils/logger');
 const { forwardAuditEvent, logAuditEvent, recordAuditEvent } = require('../utils/audit');
@@ -108,6 +109,15 @@ async function view() {
   return bot && { username: bot.username, name: bot.name, refused: Boolean(bot.refused_at) };
 }
 
+/** Why a bot cannot be read here: the judge of survival mode has the one of the watch for itself (ADR 0097), or another program does. */
+async function whoReads(botId) {
+  const { rowCount } = await getPgPool().query(
+    'SELECT 1 FROM watch_bot, stand_in WHERE watch_bot.bot_id = $1 AND (stand_in.on_since IS NOT NULL OR stand_in.ending)',
+    [botId]
+  );
+  return rowCount > 0 ? 'telegram_stand_in_reads' : 'telegram_bot_in_use';
+}
+
 /** Which bot a token belongs to, once Telegram knows it and nobody else reads it. */
 async function whose(token) {
   const me = await Telegram.call(token, 'getMe', {}, fetch);
@@ -119,7 +129,7 @@ async function whose(token) {
   }
   // Another program gets what is written to this bot: a link would never arrive here.
   const hook = await Telegram.call(token, 'getWebhookInfo', {}, fetch);
-  if (hook.result?.url) throw refuse(409, 'telegram_bot_in_use', 'another program reads this bot');
+  if (hook.result?.url) throw refuse(409, await whoReads(id), 'another program reads this bot');
   return { id: String(id), username, token };
 }
 
@@ -513,8 +523,12 @@ async function heard(bot, token, { message, managed_bot: made, callback_query: p
  * Reads what was written to the bot, for up to `waits` seconds until something is: { busy } while another one reads, { trouble } with
  * what stands in the way, or {}. Whoever reads has the row for 40 seconds, longer than Telegram may take, and asks for it again
  * before each part of the work. The place moves on after the work, so a stop loses nothing.
+ *
+ * While somebody else commands and what was closed there is not known here (ADR 0097), what is written to the bot of the server waits
+ * at Telegram: it may be of somebody who was blocked.
  */
 async function read(of, waits = 0) {
+  if (of === SERVER && additionsWait()) return { busy: true };
   const pool = getPgPool();
   const { rows } = await pool.query(
     // After a quiet week Telegram goes on from any number, also a lower one, so where it was counts for a day only. Telegram
@@ -554,7 +568,12 @@ async function read(of, waits = 0) {
       if (!Array.isArray(result)) {
         if (refused === 401) await takes(bot, false, of);
         return {
-          trouble: { 401: 'telegram_token_refused', 409: 'telegram_bot_in_use' }[refused] ?? 'telegram_no_answer'
+          trouble:
+            refused === 409
+              ? await whoReads(bot.bot_id)
+              : refused === 401
+                ? 'telegram_token_refused'
+                : 'telegram_no_answer'
         };
       }
       for (const update of result) {
