@@ -13,6 +13,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/posture"
 	"github.com/sovereign/proxy/v4/pkg/routes"
+	"github.com/sovereign/proxy/v4/pkg/standin"
 )
 
 // GenerateNodeID formats static public key into hex Node ID
@@ -1110,6 +1111,40 @@ type NetmapResponse struct {
 	// MembershipList is the owner's signed list of devices (ADR 0047), byte for byte as it was uploaded, for a node
 	// that announces MembershipCapability. The control plane stores it and cannot make one.
 	MembershipList string `json:"membership_list,omitempty"`
+
+	// StandIn is the server that may stand in while this one is dark, for a node that announces standin.Capability.
+	StandIn *StandIn `json:"stand_in,omitempty"`
+}
+
+// StandIn is what a node has to know beforehand of the server that may stand in, and of the judge that lets it. The keys
+// are Ed25519, in lower-case hexadecimal.
+type StandIn struct {
+	URL       string `json:"url"`
+	ServerKey string `json:"server_key" jsonschema:"pattern=^[0-9a-f]{64}$"`
+	JudgeKey  string `json:"judge_key" jsonschema:"pattern=^[0-9a-f]{64}$"`
+	HomeKey   string `json:"home_key" jsonschema:"pattern=^[0-9a-f]{64}$"`
+	// Credential counts at the stand-in alone. The node never shows it the one this server gave.
+	Credential string `json:"credential" jsonschema:"pattern=^nso1_[0-9a-f]{64}$"`
+	// Grant is the newest one the judge gave this server.
+	Grant *standin.Envelope `json:"grant,omitempty" jsonschema:"nullable"`
+	// Read is how far this server has read the list of what the stand-in took away.
+	Read *StandInRead `json:"read,omitempty" jsonschema:"nullable"`
+	// Lifted are entries, of any list that was read, that somebody has lifted here.
+	Lifted []StandInEntry `json:"lifted,omitempty"`
+	// BackupDays is how old the oldest backup is that this server could be loaded from.
+	BackupDays int `json:"backup_days" jsonschema:"minimum=0"`
+}
+
+// StandInEntry names one entry of a list: its numbers begin again in each.
+type StandInEntry struct {
+	Number uint64 `json:"number"`
+	N      uint64 `json:"n"`
+}
+
+// StandInRead names a list by the number of its grant, and the last entry read.
+type StandInRead struct {
+	Number uint64 `json:"number"`
+	UpTo   uint64 `json:"up_to"`
 }
 
 // MembershipCapability is announced by a node that checks its peers against the owner's signed list.

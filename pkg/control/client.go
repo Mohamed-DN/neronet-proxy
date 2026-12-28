@@ -75,6 +75,8 @@ type Client struct {
 	// urlErr is why serverURL may not be used, nil when it may. Every request returns
 	// it before anything is sent (url.go).
 	urlErr error
+	// insecure is AllowInsecureURL.
+	insecure bool
 
 	// enrolToken is the fleet-wide enrolment token. It authorises enrolling a key
 	// and listing exit bridges; it does not identify a node, and the control plane

@@ -292,6 +292,22 @@
         "port"
       ]
     },
+    "Envelope": {
+      "properties": {
+        "payload": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "payload",
+        "signature"
+      ]
+    },
     "ExitClient": {
       "properties": {
         "node_id": {
@@ -1031,6 +1047,101 @@
         "devices"
       ]
     },
+    "StandIn": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "server_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "judge_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "home_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "credential": {
+          "type": "string",
+          "pattern": "^nso1_[0-9a-f]{64}$"
+        },
+        "grant": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Envelope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StandInRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lifted": {
+          "items": {
+            "$ref": "#/$defs/StandInEntry"
+          },
+          "type": "array"
+        },
+        "backup_days": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url",
+        "server_key",
+        "judge_key",
+        "home_key",
+        "credential",
+        "backup_days"
+      ]
+    },
+    "StandInEntry": {
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "n": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "number",
+        "n"
+      ]
+    },
+    "StandInRead": {
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "up_to": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "number",
+        "up_to"
+      ]
+    },
     "VlessConfig": {
       "properties": {
         "listen_port": {
@@ -1139,6 +1250,9 @@
     },
     "membership_list": {
       "type": "string"
+    },
+    "stand_in": {
+      "$ref": "#/$defs/StandIn"
     }
   },
   "additionalProperties": false,
