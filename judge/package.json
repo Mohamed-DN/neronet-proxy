@@ -1,0 +1,17 @@
+{
+  "name": "neronet-judge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Decides whether home or the stand-in commands: a Cloudflare Worker with one Durable Object",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "miniflare": "5.20261208.1",
+    "prettier": "3.3.3"
+  }
+}

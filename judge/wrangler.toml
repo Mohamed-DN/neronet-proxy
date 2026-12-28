@@ -1,0 +1,21 @@
+name = "neronet-judge"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+# Public key of home, 64 lower-case hex digits. Only home can set the judge up, so nothing answers without it.
+HOME_KEY = ""
+TELEGRAM_BASE = "https://api.telegram.org"
+
+[[durable_objects.bindings]]
+name = "JUDGE"
+class_name = "Judge"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Judge"]
+
+[observability]
+enabled = false
