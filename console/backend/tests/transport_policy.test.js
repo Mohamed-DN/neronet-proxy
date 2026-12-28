@@ -684,6 +684,51 @@ describe('Transport policy authority', () => {
       }
     });
 
+    it('is silent to a relay only while the database is away, and answers every other failure with 500', async (t) => {
+      const { Pool } = require('pg');
+      const { getPgPool } = require('../db/index');
+      const failureOf = async (work) => {
+        try {
+          await work();
+        } catch (err) {
+          return err;
+        }
+        throw new Error('it did not fail');
+      };
+      const nowhere = new Pool({ host: '127.0.0.1', port: 1, connectionTimeoutMillis: 2000 });
+      const client = await getPgPool().connect();
+      client.on('error', () => {});
+      const stopped = await failureOf(() => client.query('SELECT pg_terminate_backend(pg_backend_pid())'));
+      const gone = await failureOf(() => client.query('SELECT 1'));
+      client.release(true);
+      const cases = [
+        ['nobody listens', await failureOf(() => nowhere.query('SELECT 1')), 503],
+        ['it is stopping', stopped, 503],
+        ['the connection ended', gone, 503],
+        ['it is starting', Object.assign(new Error('the database system is starting up'), { code: '57P03' }), 503],
+        ['a table is missing', await failureOf(() => getPgPool().query('SELECT 1 FROM no_such_table')), 500],
+        ['all connections are taken', new Error('timeout exceeded when trying to connect'), 500],
+        ['a mistake of ours', new TypeError('x is not a function'), 500]
+      ];
+      for (const [what, err, status] of cases) {
+        for (const where of ['authenticateRelay', 'admissionSnapshot']) {
+          const mocks = [
+            t.mock.method(TransportPolicyService, 'authenticateRelay', async () => {
+              if (where === 'authenticateRelay') throw err;
+              return 'relay-x';
+            }),
+            t.mock.method(TransportPolicyService, 'admissionSnapshot', async () => {
+              throw err;
+            })
+          ];
+          const res = await admission(app, 'whatever');
+          mocks.forEach((mock) => mock.mock.restore());
+          assert.strictEqual(res.status, status, `${what}: ${res.status} (${err.code} ${err.message})`);
+        }
+      }
+      await nowhere.end();
+    });
+
     it('lists exactly the node keys allowed to use DERP', async () => {
       await setOrgPolicy('org-default', ['derp']);
       const res = await admission(app, relayCredentials['relay-a']);

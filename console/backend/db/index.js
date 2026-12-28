@@ -57,6 +57,25 @@ function getDatabase() {
   return getPgPool();
 }
 
+/** Whether this error says that the database cannot be reached or is not up yet, and nothing about what it was asked. */
+function databaseIsAway(err) {
+  // 57P01 to 57P03: it is stopping, or starting up. 08: the connection failed.
+  return (
+    [
+      'EAI_AGAIN',
+      'ENOTFOUND',
+      'ECONNREFUSED',
+      'ECONNRESET',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'ETIMEDOUT',
+      'EPIPE'
+    ].includes(err?.code) ||
+    /^(57P0[123]|08\w{3})$/.test(err?.code ?? '') ||
+    /^Connection terminated/.test(err?.message ?? '')
+  );
+}
+
 /**
  * Waits until the database answers, for the programs that the installer runs. While containers come and go, an engine can
  * leave names unanswered for most of a minute (Podman 4.9 did, 45 seconds once), and the installer takes a failure for the end of what
@@ -143,6 +162,7 @@ module.exports = {
   getDatabase,
   closeDatabase,
   databaseAnswers,
+  databaseIsAway,
   closeSqlite,
   query,
   transaction,

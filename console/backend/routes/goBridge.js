@@ -24,7 +24,7 @@
 const net = require('net');
 const express = require('express');
 
-const { getPgPool } = require('../db/index');
+const { getPgPool, databaseIsAway } = require('../db/index');
 const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
@@ -646,6 +646,8 @@ router.post('/relay/admission', async (req, res) => {
     return res.json(snapshot);
   } catch (err) {
     logger.error(`[GO-BRIDGE] Relay admission failed: ${err.message}`);
+    // To a relay 503 is silence: it goes on with the list it has for an hour (ADR 0096). Nothing else may look like it.
+    if (databaseIsAway(err)) return res.status(503).json({ error: 'the database does not answer yet' });
     return res.status(500).json({ error: 'admission snapshot unavailable' });
   }
 });
