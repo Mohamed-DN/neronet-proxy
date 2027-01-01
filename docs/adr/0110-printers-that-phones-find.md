@@ -17,7 +17,7 @@ Phones have a second way: they ask the resolver of their network for printers un
 - **The gateway's resolver answers that question** under the ending of the network, for `_ipp._tcp` and what AirPrint asks for.
 - **Each asker hears only of the printers it may open**, by the same rule as for the name of a service
   ([ADR 0062](0062-names-for-services.md)). To the others the question has the answer of a name that does not exist.
-- **The printer is asked what it can do**, over IPP, by the node that leads to it: when it is opened and every hour; one that is off is looked for every minute. No multicast,
+- **The printer is asked what it can do**, over IPP, by the node that leads to it: when it is opened and every hour; one that is off is looked for every minute, and what answers without being a printer is asked every hour too. Of an answer only a few short texts are kept. No multicast,
   so it works from a container too. What it said is kept while it sleeps, and never wakes it.
 - **Only a service on port 631** is asked, and only one that says it takes what an iPhone sends without a driver (`image/urf`) is told of.
 - **Nothing of the home goes along**: no address, no page of the printer, no serial number beyond the identifier that AirPrint needs.

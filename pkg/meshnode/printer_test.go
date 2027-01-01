@@ -93,6 +93,44 @@ func TestWhatIsNoPrinterForAPhoneIsNone(t *testing.T) {
 	}
 }
 
+// What means harm must not keep this node busy, or make it keep much.
+func TestAPrinterThatSaysFarTooMuchCostsNothing(t *testing.T) {
+	flood := []string{"document-format-supported", "image/urf", "urf-supported", "V1.4"}
+	for range 3 {
+		flood = append(flood, "", strings.Repeat("\u00e8", 65_535/2))
+	}
+	for range 5_000 {
+		flood = append(flood, "", "W8")
+	}
+	raw := ippAnswer(flood...)
+	began := time.Now()
+	txt, err := askPrinter(t.Context(), inTheStudy, printerAt(t, "/ipp/print", raw))
+	if took := time.Since(began); err != nil || took > time.Second {
+		t.Errorf("%d texts after %v, %v", len(txt), took, err)
+	}
+	a, err := readIPP(raw)
+	if kept := len(strings.Join(a["urf-supported"], "")); err != nil || len(a["urf-supported"]) != maxPrinterValues || kept > 4*maxPrinterValue {
+		t.Errorf("%d values, %d bytes, %v", len(a["urf-supported"]), kept, err)
+	}
+	if got := plainText(strings.Repeat("\u00e8", 70) + "x"); got != strings.Repeat("\u00e8", 50) {
+		t.Errorf("cut to %q", got)
+	}
+	if got := plainText("a" + strings.Repeat("\u00e8", 70)); got != "a"+strings.Repeat("\u00e8", 49) {
+		t.Errorf("cut to %q", got)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Much", strings.Repeat("x", 100<<10))
+		_, _ = w.Write(ippAnswer(laser...))
+	}))
+	t.Cleanup(srv.Close)
+	if txt, err := askPrinter(t.Context(), inTheStudy, func(ctx context.Context) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}); err == nil {
+		t.Errorf("headers of 100 KB: %q", txt)
+	}
+}
+
 func FuzzReadIPP(f *testing.F) {
 	f.Add(ippAnswer(laser...))
 	f.Fuzz(func(t *testing.T, raw []byte) {
@@ -139,5 +177,39 @@ func TestAPrinterIsKnownWhileItIsOpen(t *testing.T) {
 	l.keep(nil)
 	if l.printer(631) != nil {
 		t.Error("still known without the service")
+	}
+}
+
+// What answers and is no printer is left alone for as long as a printer, and one that only starts is not.
+func TestANoIsRememberedAndTroubleIsNot(t *testing.T) {
+	var asked atomic.Int32
+	var status atomic.Int32
+	trouble := ippAnswer(laser...)
+	trouble[2] = 5
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		switch status.Load() {
+		case 0x0500:
+			_, _ = w.Write(trouble)
+		default:
+			w.WriteHeader(int(status.Load()))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	for _, c := range []struct{ status, asked int32 }{{http.StatusNotFound, 2}, {http.StatusServiceUnavailable, 4}, {0x0500, 4}} {
+		l := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, netip.MustParseAddr("127.0.0.1"),
+			func(string, string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }, func(netip.Addr, uint16) bool { return true })
+		l.dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+		}
+		l.open[inTheStudy] = &lanShare{}
+		status.Store(c.status)
+		asked.Store(0)
+		for range 2 {
+			l.lookAtPrinter(t.Context(), inTheStudy)
+		}
+		if asked.Load() != c.asked || l.printer(631) != nil {
+			t.Errorf("%d: asked %d times, %q", c.status, asked.Load(), l.printer(631))
+		}
 	}
 }
