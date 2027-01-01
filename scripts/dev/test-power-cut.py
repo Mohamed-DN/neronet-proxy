@@ -40,8 +40,8 @@ from power_disk import Disk  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 DATABASE, VALKEY, CONTROL, SOCKS, TUNNEL = 25432, 26379, 28081, 28100, 28200
 NODES, GUESTS = 2, 6
-# That the first administrator is new is told, and is true.
-ALARMS = "SELECT subject FROM alerts_told WHERE subject NOT LIKE 'administrator:%'"
+# That the first administrator is new is told, and is true. So is that the timer of main(), one hour long, runs out soon.
+ALARMS = "SELECT subject FROM alerts_told WHERE subject NOT LIKE 'administrator:%' AND subject NOT LIKE 'confirm:%'"
 failures = []
 
 
@@ -430,6 +430,8 @@ def main(options, folder):
         check('nobody is alarmed after hours without power', not alerts, alerts)
         left = server.sql("SELECT round(extract(epoch FROM next_deadline_at - NOW()))::int FROM dead_man_switch WHERE status = 'active'")
         check('a timer got back the hours without power', left and int(left[0][0]) > 0, left)
+        told = server.sql("SELECT count(*) FROM alerts_told WHERE subject LIKE 'confirm:%'")
+        check('that it runs out soon is told once, whatever was cut', told == [['1']], told)
         server.sign_in()
         report = server.api('GET', '/audit/verify')['verification']
         check('the audit log holds together', report.get('valid') is True, report)
