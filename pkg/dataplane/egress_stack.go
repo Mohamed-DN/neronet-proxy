@@ -49,6 +49,7 @@ type egressStack struct {
 	// a source address has an exit, and which kind. See meshdns.go.
 	mesh       atomic.Pointer[MeshDNS]
 	meshSlots  chan struct{}
+	meshWaits  chan struct{} // answers that are ready and not yet due
 	exitClient func(netip.Addr) (EgressVia, bool)
 	// visibility returns, for a source device, the filter for the mesh names it may learn.
 	visibility func(src netip.Addr) dns.Visible
@@ -114,6 +115,7 @@ func newEgressStack(mtu int, dnsUpstream netip.AddrPort, out func([]byte) bool) 
 		ep:        ep,
 		out:       out,
 		meshSlots: make(chan struct{}, meshDNSMaxInFlight),
+		meshWaits: make(chan struct{}, meshDNSMaxWaiting),
 		dial:      (&net.Dialer{Timeout: egressDialTimeout}).DialContext,
 	}
 	e.dnsUpstream.Store(&dnsUpstream)
