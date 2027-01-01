@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play, Trash2 } from 'lucide-react';
+import { Play, Trash2 } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useDeletePolicyTest, usePolicyTests, useRunPolicyTests } from '../../services/queries';

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight } from '../ui/icons';
 
 import { useAuth } from '../context/AuthContext';
 import { formatNumber, mibToMb } from '../i18n/format';
@@ -45,12 +45,12 @@ function Throughput() {
   return (
     <span aria-label={t('header.throughput')} role="group" className="hidden items-center gap-3 tabular-nums xl:flex">
       <span className="flex items-center gap-1">
-        <ArrowDownLeft aria-hidden="true" className="h-3.5 w-3.5" />
+        <ArrowDownLeft aria-hidden="true" />
         <span className="sr-only">{t('header.rx')}: </span>
         {rate(rx)}
       </span>
       <span className="flex items-center gap-1">
-        <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        <ArrowUpRight aria-hidden="true" />
         <span className="sr-only">{t('header.tx')}: </span>
         {rate(tx)}
       </span>

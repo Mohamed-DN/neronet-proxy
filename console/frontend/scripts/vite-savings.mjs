@@ -1,7 +1,7 @@
-// Two build steps that send fewer bytes for the same console.
+// Build steps that send fewer bytes for the same console.
 
 // The licence banners of the libraries. Left in the code, the same banner travels
-// once for every module (lucide: once per icon), 4 kB gzip in all.
+// once for every module, 4 kB gzip in all when the icons came from a library.
 const BANNER = /\/\*[\s\S]*?\*\//g;
 
 /**
@@ -27,22 +27,6 @@ export function thirdPartyNotices() {
         fileName: 'third-party-notices.txt',
         source: [...banners].sort().join('\n\n') + '\n'
       });
-    }
-  };
-}
-
-/**
- * lucide gives every path of every icon a random React key. The paths of an icon
- * never move, so React needs none, and random text does not compress.
- */
-export function unkeyedIcons() {
-  return {
-    name: 'unkeyed-icons',
-    apply: 'build',
-    enforce: 'pre',
-    transform(code, id) {
-      if (!id.includes('lucide-react/dist/esm/icons/')) return null;
-      return { code: code.replace(/,\s*key:\s*"\w+"/g, ''), map: null };
     }
   };
 }

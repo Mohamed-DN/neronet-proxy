@@ -1,5 +1,5 @@
 import { useContext, useState, type FormEvent } from 'react';
-import { KeyRound, Lock } from 'lucide-react';
+import { KeyRound, Lock } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../context/AuthContext';

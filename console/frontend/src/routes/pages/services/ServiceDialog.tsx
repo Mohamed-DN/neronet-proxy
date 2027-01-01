@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -257,7 +257,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
         {kind && (
           <details className="group border-t border-border-subtle pt-2" open={Boolean(service)}>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body font-medium text-content focus-visible:outline-focus xl:min-h-8">
-              <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+              <ChevronRight aria-hidden="true" className="transition-transform group-open:rotate-90" />
               {t('section.more')}
             </summary>
             <div className="space-y-4 pt-2">

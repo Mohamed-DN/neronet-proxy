@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyRound, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Trash2, X } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../../../i18n/format';

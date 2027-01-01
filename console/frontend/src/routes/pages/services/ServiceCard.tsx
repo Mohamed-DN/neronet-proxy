@@ -1,4 +1,4 @@
-import { Link2, Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { Link2, Pencil, Trash2, TriangleAlert, UserPlus, X } from '../../../ui/icons';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -91,7 +91,7 @@ export function ServiceCard({
       )}
       {(service.wake === 'unknown' || service.wake === 'unable') && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t(`card.wake.${service.wake}`, { device: service.device_name })}
         </p>
       )}
@@ -99,20 +99,20 @@ export function ServiceCard({
         service.lan_state !== 'answers' &&
         !(service.lan_state === 'no_answer' && service.wake === 'ready') && (
           <p className="mt-2 flex items-center gap-2 text-body text-warning">
-            <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <TriangleAlert aria-hidden="true" />
             {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
           </p>
         )}
       {service.home_address && <SameAddress service={service} />}
       {service.home_address && Boolean(service.home_address_waits?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t('card.sameAddressWaits', { devices: service.home_address_waits?.join(', ') })}
         </p>
       )}
       {service.sign_again && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {service.sign_again.waits.length > 0
             ? t('card.signAfterUpdate', { devices: service.sign_again.waits.join(', ') })
             : t('card.signAgain')}
@@ -121,7 +121,7 @@ export function ServiceCard({
       <PageState service={service} mayDecide={mayDecide} />
       {service.device_blocked && (
         <p className="mt-2 flex items-center gap-2 text-body text-danger">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t('card.deviceBlocked')}
         </p>
       )}
@@ -153,7 +153,7 @@ export function ServiceCard({
                   )}
                   {trouble && (
                     <p className="mt-0.5 flex items-start gap-1.5 text-caption text-warning">
-                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <TriangleAlert aria-hidden="true" className="symbol-line" />
                       {trouble}
                       {access.devices === 0 && access.subject === 'user' && (
                         <Hint about={trouble} className="-my-0.5">

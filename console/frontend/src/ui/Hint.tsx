@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import * as RadixTooltip from '@radix-ui/react-tooltip';
-import { Info } from 'lucide-react';
+import { Info } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';

@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { Loader2, type LucideIcon } from 'lucide-react';
+import { Loader, type SymbolIcon } from './icons';
 
 import { cn } from './cn';
 
@@ -10,7 +10,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   variant?: ButtonVariant;
   size?: ButtonSize;
   /** Icon drawn before the label. Decorative: the label carries the meaning. */
-  icon?: LucideIcon;
+  icon?: SymbolIcon;
   /**
    * Shows a spinner and refuses activation. The button is aria-disabled, not
    * disabled, so a keyboard user who pressed it keeps focus on it and hears the
@@ -87,11 +87,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       )}
       {...props}
     >
-      {loading ? (
-        <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-      ) : (
-        Icon && <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-      )}
+      {loading ? <Loader className="animate-spin" /> : Icon && <Icon />}
       {/* A flex row of its own: a caller that puts its own icon in the children
           (an svg is display:block) still sits on one line with the label. */}
       <span className="inline-flex items-center gap-[inherit] whitespace-nowrap">{children}</span>

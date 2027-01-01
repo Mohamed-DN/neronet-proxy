@@ -1,7 +1,7 @@
 import { Suspense, useContext, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, Plus } from '../../ui/icons';
 
 import { formatBytes, mibToMb } from '../../i18n/format';
 import { because } from '../../services/because';

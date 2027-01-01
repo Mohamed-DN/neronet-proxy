@@ -1,4 +1,4 @@
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '../../../ui/Button';

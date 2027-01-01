@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Check, Copy, Download, ExternalLink, Globe } from 'lucide-react';
+import { TriangleAlert, Check, Copy, Download, ExternalLink, Globe } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { QrCode } from '../devices/QrCode';
@@ -179,7 +179,7 @@ export function AddResult({ result }: { result: AddResultData }) {
         {t('add.result.title', { device: platformName })}
       </h2>
       <p className="mt-2 flex items-start gap-2 text-body text-muted">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
         <span>{t('add.result.warning')}</span>
       </p>
 
@@ -199,7 +199,7 @@ export function AddResult({ result }: { result: AddResultData }) {
             {isVless
               ? t('add.vless.installLink', { app: VLESS_APP[platform] })
               : t(isAwg ? 'add.awg.installLink' : 'add.result.installLink')}
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+            <ExternalLink aria-hidden="true" />
             <span className="sr-only"> {t('downloads.newTab')}</span>
           </a>
           {isVless && platform === 'ios' && (
@@ -333,7 +333,7 @@ export function AddResult({ result }: { result: AddResultData }) {
       {result.exitName && (
         <div className="mt-6 rounded-card bg-surface-raised p-3 text-body text-content">
           <p className="flex items-start gap-2">
-            <Globe aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+            <Globe aria-hidden="true" className="symbol-line text-muted" />
             <span>{t('add.exit.resultNote', { name: result.name, place: result.exitName })}</span>
           </p>
           <p className="mt-2 text-muted">{t('add.exit.lanNote')}</p>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { buildAppleProfile, wifiNames } from '../devices/appleProfile';

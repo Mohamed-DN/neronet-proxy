@@ -1,11 +1,11 @@
 import { useId } from 'react';
-import { Check, Laptop, Monitor, Smartphone, Terminal, type LucideIcon } from 'lucide-react';
+import { Check, Laptop, Monitor, Smartphone, Terminal, type SymbolIcon } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '../ui/cn';
 import { PLATFORMS, type Platform } from './platform';
 
-const ICONS: Record<Platform, LucideIcon> = {
+const ICONS: Record<Platform, SymbolIcon> = {
   ios: Smartphone,
   android: Smartphone,
   windows: Monitor,

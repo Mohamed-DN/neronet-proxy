@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -24,7 +24,7 @@ export default function AlertsWhereRoute() {
         to={ROUTES.alerts}
         className="inline-flex min-h-9 items-center gap-2 rounded-control text-body font-medium text-ink hover:underline focus-visible:outline-focus max-xl:min-h-11"
       >
-        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+        <ArrowLeft aria-hidden="true" />
         {t('chrome:nav.items.alerts')}
       </Link>
       <PageHeader title={t('whereTitle')} />

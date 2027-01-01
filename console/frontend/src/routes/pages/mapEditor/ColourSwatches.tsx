@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { pulseTone } from '../../../charts/pulseTone';

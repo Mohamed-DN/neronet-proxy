@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { KeyRound, Network, Settings, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { KeyRound, Network, Settings, ShieldCheck, type SymbolIcon } from '../ui/icons';
 
 import { ROUTES } from '../routes/paths';
 import type { NavGroupKey } from '../routes/navModel';
@@ -8,7 +8,7 @@ import { cn } from '../ui';
 import type { SignBarProps } from './SignBar';
 import { useShellNav } from './useShellNav';
 
-const GROUP_ICON: Record<NavGroupKey, LucideIcon> = {
+const GROUP_ICON: Record<NavGroupKey, SymbolIcon> = {
   network: Network,
   access: KeyRound,
   security: ShieldCheck

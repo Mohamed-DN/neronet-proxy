@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { ArrowLeft, X } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from './Button';

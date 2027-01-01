@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { settingsPath } from '../settings/cards';
-import { LockKeyhole } from 'lucide-react';
+import { Lock } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -27,7 +27,7 @@ export function DoorCard() {
       <CardHeader as="h2" title={t('door.title')} hint={t('door.body')} />
       {door.node_id && (
         <p className="flex items-center gap-2 text-body text-content">
-          <LockKeyhole aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <Lock aria-hidden="true" />
           {door.ready ? door.name : t('door.away', { device: door.name })}
         </p>
       )}

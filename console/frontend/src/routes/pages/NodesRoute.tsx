@@ -1,7 +1,7 @@
 import { Suspense, lazy, useContext, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Search, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
+import { ChevronRight, Search, ShieldAlert, ShieldCheck, Zap } from '../../ui/icons';
 
 import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
@@ -432,7 +432,7 @@ export default function NodesRoute() {
       cell: (n) => (
         <Button variant="ghost" size="sm" onClick={() => handleOpenDetail(n.id)}>
           {t('row.openDetails')}
-          <ChevronRight aria-hidden="true" className="h-4 w-4" />
+          <ChevronRight aria-hidden="true" />
         </Button>
       )
     }
@@ -489,7 +489,7 @@ export default function NodesRoute() {
           }))}
         />
         <div className="relative w-full max-w-xs max-md:max-w-none">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}

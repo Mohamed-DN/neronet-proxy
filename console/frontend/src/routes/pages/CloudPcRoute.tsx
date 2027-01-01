@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, Circle, CircleDot, CheckCircle2, Plus } from 'lucide-react';
+import { AlertCircle, Circle, CircleDot, CircleCheck, Plus } from '../../ui/icons';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { PageFrame } from '../PageFrame';
@@ -97,7 +97,7 @@ function ComputerStatus({ status }: { status: string | null | undefined }) {
   if (status === 'running') {
     return (
       <span className="inline-flex items-center gap-1.5 text-caption text-content">
-        <CircleDot aria-hidden="true" className="h-3.5 w-3.5 text-success" />
+        <CircleDot aria-hidden="true" className="text-success" />
         {t('status.running')}
       </span>
     );
@@ -105,7 +105,7 @@ function ComputerStatus({ status }: { status: string | null | undefined }) {
   if (status === 'stopped') {
     return (
       <span className="inline-flex items-center gap-1.5 text-caption text-muted">
-        <Circle aria-hidden="true" className="h-3.5 w-3.5" />
+        <Circle aria-hidden="true" />
         {t('status.stopped')}
       </span>
     );
@@ -113,7 +113,7 @@ function ComputerStatus({ status }: { status: string | null | undefined }) {
   // A status the console does not name is shown as the server sent it; a missing one is unknown.
   return (
     <span className="inline-flex items-center gap-1.5 text-caption text-muted">
-      <Circle aria-hidden="true" className="h-3.5 w-3.5" />
+      <Circle aria-hidden="true" />
       {status ? status : t('status.unknown')}
     </span>
   );
@@ -343,7 +343,7 @@ function CloudPcPage() {
 
       {actionError && (
         <p role="alert" className="mb-4 flex items-start gap-2 text-body text-content">
-          <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+          <AlertCircle aria-hidden="true" className="symbol-line text-danger" />
           <span>{actionError}</span>
         </p>
       )}
@@ -401,9 +401,9 @@ function CloudPcPage() {
                         className="flex items-start gap-2 text-body text-content"
                       >
                         {verifyNote.tone === 'danger' ? (
-                          <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+                          <AlertCircle aria-hidden="true" className="symbol-line text-danger" />
                         ) : (
-                          <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                          <CircleCheck aria-hidden="true" className="symbol-line text-success" />
                         )}
                         <span>{verifyNote.text}</span>
                       </p>
@@ -449,11 +449,11 @@ function CloudPcPage() {
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <p className="flex items-center gap-2 text-body font-medium text-content">
-                  <CheckCircle2 aria-hidden="true" className="h-4 w-4 text-success" />
+                  <CircleCheck aria-hidden="true" className="text-success" />
                   {t('link.created')}
                 </p>
                 <p className="flex items-start gap-2 text-caption text-content">
-                  <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                  <AlertCircle aria-hidden="true" className="symbol-line text-warning" />
                   {t('link.notConnecting')}
                 </p>
                 <FormField label={t('link.viewerLabel')}>

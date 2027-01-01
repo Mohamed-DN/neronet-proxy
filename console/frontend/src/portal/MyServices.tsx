@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Copy, ExternalLink } from 'lucide-react';
+import { Copy, ExternalLink } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
@@ -144,7 +144,7 @@ function Granted({ service }: { service: GrantedService }) {
             aria-label={t('mine.openNamed', { name: service.name })}
             className={cn(OPEN_LINK, 'shrink-0')}
           >
-            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            <ExternalLink aria-hidden="true" />
             {t('mine.open')}
           </a>
         ) : files ? (

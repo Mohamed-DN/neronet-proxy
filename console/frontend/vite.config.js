@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import products from './src/products.json' with { type: 'json' };
-import { namesOnce, productNames, thirdPartyNotices, unkeyedIcons } from './scripts/vite-savings.mjs';
+import { namesOnce, productNames, thirdPartyNotices } from './scripts/vite-savings.mjs';
 
 /*
  * The dev proxy pointed at 127.0.0.1:8082 while the stack that `scripts/dev/stack.sh`
@@ -44,7 +44,6 @@ export default defineConfig({
     productNames(products, { readFile: readFileSync, writeFile: writeFileSync }),
     offlinePageVersion(),
     thirdPartyNotices(),
-    unkeyedIcons(),
     namesOnce(readFileSync, products)
   ],
   // Their text is in third-party-notices.txt (scripts/vite-savings.mjs).
@@ -127,7 +126,9 @@ export default defineConfig({
          * arrived with the form.
          */
         manualChunks: (id) =>
-          /node_modules\/(react|react-dom|scheduler|lucide-react)\//.test(id) ? 'vendor' : undefined
+          /node_modules\/(react|react-dom|scheduler)\//.test(id) || /src\/ui\/(icons|cn)\.tsx?$/.test(id)
+            ? 'vendor'
+            : undefined
       }
     }
     /*

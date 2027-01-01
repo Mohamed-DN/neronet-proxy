@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertOctagon } from 'lucide-react';
+import { AlertCircle } from '../ui/icons';
 
 import { Button, CodeText } from '../ui';
 import { newErrorId, reportError } from './errorId';
@@ -24,7 +24,7 @@ function AppErrorSurface({ errorId }: { errorId: string }) {
     <div className="flex min-h-screen items-center justify-center bg-surface p-6 text-content">
       <div className="w-full max-w-xl space-y-4 rounded-card bg-surface-raised p-6">
         <div className="flex items-center gap-3 text-danger">
-          <AlertOctagon aria-hidden="true" className="h-6 w-6" />
+          <AlertCircle aria-hidden="true" className="h-6 w-6" />
           <h1 className="text-title font-semibold">{t('routeError.appTitle')}</h1>
         </div>
         <p className="text-caption text-subtle">{t('routeError.appBody')}</p>

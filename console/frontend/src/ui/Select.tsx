@@ -1,5 +1,5 @@
 import * as RadixSelect from '@radix-ui/react-select';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from './icons';
 
 import { cn } from './cn';
 import { useField } from './FormField';
@@ -66,7 +66,7 @@ export function Select({
           <RadixSelect.Value placeholder={placeholder} />
         </span>
         <RadixSelect.Icon>
-          <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+          <ChevronDown aria-hidden="true" className="shrink-0 text-muted" />
         </RadixSelect.Icon>
       </RadixSelect.Trigger>
 
@@ -92,7 +92,7 @@ export function Select({
                 )}
               >
                 <RadixSelect.ItemIndicator className="absolute left-2">
-                  <Check aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+                  <Check aria-hidden="true" className="text-accent" />
                 </RadixSelect.ItemIndicator>
                 <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
               </RadixSelect.Item>

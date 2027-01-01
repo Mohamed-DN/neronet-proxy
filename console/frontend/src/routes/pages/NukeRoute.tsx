@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
+import { TriangleAlert, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 
@@ -297,7 +297,7 @@ export default function NukeRoute() {
       header: t('legalHolds.columns.organization'),
       cell: (h) => (
         <div className="flex items-center gap-1.5">
-          <Shield className="h-4 w-4 text-warning shrink-0" />
+          <Shield className="text-warning shrink-0" />
           <span className="font-medium text-caption text-content">{h.organization_id}</span>
         </div>
       )
@@ -527,7 +527,7 @@ export default function NukeRoute() {
                   setReqError(null);
                 }}
               >
-                <Flame className="h-4 w-4 mr-1.5 shrink-0" />
+                <Flame className="mr-1.5 shrink-0" />
                 {t('dualAuth.requestBtn')}
               </Button>
               <Button
@@ -538,7 +538,7 @@ export default function NukeRoute() {
                   setImposeError(null);
                 }}
               >
-                <ShieldAlert className="h-4 w-4 mr-1.5 shrink-0" />
+                <ShieldAlert className="mr-1.5 shrink-0" />
                 {t('legalHolds.imposeBtn')}
               </Button>
               <Button
@@ -548,7 +548,7 @@ export default function NukeRoute() {
                 title={t('refresh')}
                 aria-label={t('refresh')}
               >
-                <RefreshCw className="h-4 w-4 shrink-0" />
+                <RefreshCw />
               </Button>
             </>
           }
@@ -588,7 +588,7 @@ export default function NukeRoute() {
                   {/* 4-Eyes Banner */}
                   <Card className="border-warning/30 bg-warning-subtle/20">
                     <div className="flex items-start gap-3">
-                      <Lock className="h-5 w-5 text-warning shrink-0 mt-0.5" />
+                      <Lock className="symbol-line text-warning" />
                       <div>
                         <WithHint about={t('dualAuth.bannerTitle')} hint={t('dualAuth.bannerText')}>
                           <h2 className="text-body font-semibold text-content">{t('dualAuth.bannerTitle')}</h2>
@@ -649,7 +649,7 @@ export default function NukeRoute() {
                   {/* Legal Hold Banner */}
                   <Card className="border-danger/30 bg-danger-subtle/20">
                     <div className="flex items-start gap-3">
-                      <ShieldAlert className="h-5 w-5 text-danger shrink-0 mt-0.5" />
+                      <ShieldAlert className="symbol-line text-danger" />
                       <div>
                         <WithHint about={t('legalHolds.bannerTitle')} hint={t('legalHolds.bannerText')}>
                           <h2 className="text-body font-semibold text-content">{t('legalHolds.bannerTitle')}</h2>
@@ -848,7 +848,7 @@ export default function NukeRoute() {
         >
           <div className="flex flex-col gap-4 py-2">
             <div className="p-3 rounded bg-danger-subtle/30 text-caption text-danger flex items-start gap-2">
-              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+              <TriangleAlert className="symbol-line" />
               <span>{t('dualAuth.approveModal.warning')}</span>
             </div>
 
@@ -856,7 +856,7 @@ export default function NukeRoute() {
 
             {approveTargetHold && (
               <div className="p-3 rounded bg-warning-subtle/30 text-caption text-warning flex items-start gap-2">
-                <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
+                <ShieldAlert className="symbol-line" />
                 <span>
                   {t('dualAuth.approveModal.holdBlocked')} ({approveTargetHold.reason})
                 </span>

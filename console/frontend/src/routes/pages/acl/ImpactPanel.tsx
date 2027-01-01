@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Scissors } from 'lucide-react';
+import { ArrowRight, Check, Scissors } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { because } from '../../../services/because';
@@ -57,12 +57,12 @@ function PairLine({ pair }: { pair: AclImpactPair }) {
   return (
     <li className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-1.5 text-body">
       {cut ? (
-        <Scissors aria-hidden="true" className="h-3.5 w-3.5 shrink-0 self-center text-danger" />
+        <Scissors aria-hidden="true" className="shrink-0 self-center text-danger" />
       ) : (
-        <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 self-center text-success" />
+        <Check aria-hidden="true" className="shrink-0 self-center text-success" />
       )}
       <span className="font-medium text-ink">{pair.source.name}</span>
-      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 self-center text-ink-muted" />
+      <ArrowRight aria-hidden="true" className="shrink-0 self-center text-ink-muted" />
       <span className="sr-only">{t('impact.to')}</span>
       <span className="font-medium text-ink">{pair.destination.name}</span>
       <span className="text-ink-muted">{outcome}</span>

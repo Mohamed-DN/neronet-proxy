@@ -34,7 +34,7 @@ import { Hint } from '../../ui/Hint';
 import { settingsPath } from './settings/cards';
 
 const MODES: FilterMode[] = ['none', 'lists', 'own'];
-const LOOKS: Record<string, Status> = { on: 'ok', loading: 'unknown', refused: 'critical' };
+const LOOKS: Record<string, Status> = { on: 'ok', loading: 'waiting', refused: 'critical' };
 
 /** How the filter of one device is doing, as the device says it. */
 function State({ device, nothing }: { device: FilterDevice; nothing: boolean }) {

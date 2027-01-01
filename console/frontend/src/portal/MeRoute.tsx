@@ -1,6 +1,6 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
@@ -133,7 +133,7 @@ export default function MeRoute() {
               role="status"
               className="mb-6 flex items-start gap-2 rounded-card bg-warning-subtle p-3 text-body text-content"
             >
-              <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
               <span>{t('me.blocked', { count: blocked })}</span>
             </p>
           )}

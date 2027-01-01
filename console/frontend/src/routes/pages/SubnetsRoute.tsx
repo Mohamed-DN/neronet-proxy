@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { changeFailed } from '../../services/because';
 import { isDefaultCompartment, useCompartmentLabel } from '../../services/compartmentLabel';
-import { Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from 'lucide-react';
+import { Link2, Plus, Search, Trash2, Unlink, UserPlus, X } from '../../ui/icons';
 
 import HiddenSegmentsToggle, { useHiddenOpen } from '../../components/HiddenSegmentsToggle';
 import HiddenActions from './subnets/HiddenActions';
@@ -92,7 +92,7 @@ function DevicePicker({
   return (
     <div className="flex flex-col gap-2">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -394,7 +394,7 @@ export function SubnetsRoute() {
                                   title={t('moveOut', { name: node.name || node.id })}
                                   onClick={() => moveOut(node)}
                                 >
-                                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                                  <X aria-hidden="true" />
                                 </button>
                               )}
                             </li>
@@ -418,7 +418,7 @@ export function SubnetsRoute() {
                                 key={conn.peeringId}
                                 className="flex min-h-8 items-center gap-1.5 rounded-control bg-surface-sunken px-2.5"
                               >
-                                <Link2 aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
+                                <Link2 aria-hidden="true" className="text-ink-muted" />
                                 <span className="text-content">{conn.other.name}</span>
                                 <button
                                   type="button"
@@ -427,7 +427,7 @@ export function SubnetsRoute() {
                                   title={t('disconnect', { name: conn.other.name })}
                                   onClick={() => removeConnection(conn.peeringId)}
                                 >
-                                  <Unlink aria-hidden="true" className="h-3.5 w-3.5" />
+                                  <Unlink aria-hidden="true" />
                                 </button>
                               </span>
                             ))}

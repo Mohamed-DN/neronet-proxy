@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyRound } from 'lucide-react';
+import { KeyRound } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -56,7 +56,7 @@ export function PersonGroups({ person }: { person: { id: string; username: strin
               <span className="min-w-0 break-words text-body text-content">{group.name}</span>
               {isFixed(group) ? (
                 <span className="flex shrink-0 items-center gap-1 text-caption text-ink-muted">
-                  {group.provider && <KeyRound aria-hidden="true" className="h-3.5 w-3.5" />}
+                  {group.provider && <KeyRound aria-hidden="true" />}
                   {t(group.provider ? 'who.synced' : 'grant.groups.byRole')}
                 </span>
               ) : (
