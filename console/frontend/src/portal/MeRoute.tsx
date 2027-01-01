@@ -186,8 +186,8 @@ export default function MeRoute() {
 
       <Suspense fallback={null}>
         <OwnDevices />
-        <NamesSeen />
         <MyServices />
+        <NamesSeen />
         <MySpaces />
       </Suspense>
 

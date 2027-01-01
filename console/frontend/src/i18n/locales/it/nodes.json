@@ -345,6 +345,8 @@
     "cancel": "Annulla",
     "remove": "Rimuovi",
     "removeTitle": "Rimuovere {{name}}?",
-    "removeBody": "Il telefono si disconnette subito. Per farlo rientrare serve un nuovo accesso."
+    "removeBody": "Il telefono si disconnette subito. Per farlo rientrare serve un nuovo accesso.",
+    "file": "Scarica configurazione",
+    "fileHint": "Per un computer: si importa nell'app WireGuard."
   }
 }

@@ -102,6 +102,10 @@ const OPEN = `
     FROM service_requests r JOIN services s ON s.id = r.service_id JOIN nodes n ON n.id = s.node_id
    WHERE r.status = 'pending' AND ${visible}
   UNION ALL
+  -- The same for something no service was named for.
+  SELECT 'open-request:' || r.id, 'request', r.organization_id, NULL, NULL, FALSE, NULL, NULL
+    FROM open_requests r WHERE r.status = 'pending'
+  UNION ALL
   -- Somebody cannot open a service and says so (ADR 0079).
   SELECT 'trouble:' || c.id, 'trouble', s.organization_id, 'troubles-of:' || md5(c.user_id), NULL, FALSE, 'service:' || s.id, n.id
     FROM service_checks c JOIN services s ON s.id = c.service_id JOIN nodes n ON n.id = s.node_id

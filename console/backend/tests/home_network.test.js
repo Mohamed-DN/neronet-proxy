@@ -180,6 +180,8 @@ describe('things of the home network', () => {
       assert.deepStrictEqual([res.status, res.body.code], [status, code], JSON.stringify(extra));
     }
     assert.deepStrictEqual(await listed(), []);
+    // And says what it does offer, which is set on that computer.
+    assert.deepStrictEqual((await add({ lan_host: '192.168.2.50' })).body.networks, ['192.168.1.0/24']);
   });
 
   it('follows a thing that got another address, and does not turn a program into one', async () => {

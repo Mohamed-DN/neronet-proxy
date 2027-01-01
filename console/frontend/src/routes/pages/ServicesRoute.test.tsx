@@ -81,6 +81,7 @@ const CASA: NetworkService = {
 let nodes: unknown[];
 let services: NetworkService[];
 let door: Door | null;
+let asked: unknown[];
 let certificate: DoorCertificate | null;
 let refuse: { status: number; body: unknown } | null;
 let answer: unknown;
@@ -108,6 +109,7 @@ const ORDERED: DoorCertificate = {
 
 beforeEach(() => {
   services = [];
+  asked = [];
   door = null;
   certificate = null;
   nodes = NODES;
@@ -129,6 +131,7 @@ beforeEach(() => {
         return json(answer);
       }
       if (path === '/groups') return json({ groups: [{ id: 'agr-1', name: 'Family' }] });
+      if (path === '/services/open-requests') return json({ requests: asked });
       if (path === '/services') return json({ services });
       if (path === '/services/door' && door) return json(door);
       if (path === '/services/door/certificate' && certificate) return json(certificate);
@@ -524,6 +527,26 @@ describe('ServicesRoute', () => {
     expect(screen.getByText('«For the album»')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Approve anna for Photos' }));
     await waitFor(() => expect(sent[0]).toMatchObject({ method: 'POST', path: '/services/requests/req-1/approve' }));
+  });
+
+  it('shows what somebody asks for in their own words, also before there is any service', async () => {
+    const wanted = '<b>Proxmox</b>';
+    asked = [
+      {
+        id: 'orq-1',
+        user_id: 'u-anna',
+        username: 'anna',
+        wanted,
+        reason: 'To help',
+        created_at: '2026-12-01T00:00:00Z'
+      }
+    ];
+    renderPage();
+    expect(await screen.findByText(`anna requests access to “${wanted}”`)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: `Reject anna: ${wanted}` }));
+    await waitFor(() => expect(sent[0]).toMatchObject({ path: '/services/open-requests/orq-1/deny' }));
+    await userEvent.click(screen.getByRole('button', { name: `Grant access to anna: ${wanted}` }));
+    expect(await screen.findByRole('dialog', { name: 'Grant access to anna' })).toBeInTheDocument();
   });
 
   it('shows an auditor the services and nothing to press', async () => {

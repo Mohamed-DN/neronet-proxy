@@ -1,11 +1,13 @@
 import { useId, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { KeyGenerationUnavailable, generateDeviceKeys } from '../../../devices/keys';
+import { configFileName } from '../../../devices/wgConfig';
 import { QrCode } from '../../../devices/QrCode';
 import { formatDateTime } from '../../../i18n/format';
+import { saveTextFile } from '../../../portal/platform';
 import { SCREEN_PORT, addressOf, pageOf } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
 import { changeFailed } from '../../../services/because';
@@ -92,6 +94,12 @@ function Handover({ made, config }: { made: NewPass; config: string }) {
                 onError={() => setFailed(true)}
               />
             )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <Button icon={Download} onClick={() => saveTextFile(config, configFileName(made.pass.name))}>
+              {t('pass.file')}
+            </Button>
+            <span className="text-ink-muted">{t('pass.fileHint')}</span>
           </div>
         </li>
         <li>

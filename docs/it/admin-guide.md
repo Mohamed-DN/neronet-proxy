@@ -591,6 +591,16 @@ aprirlo. Per una cartella condivisa il pulsante mostra l'indirizzo e i passi per
 della cartella sul server dei file, per esempio `NeroFS`, in «Cartella condivisa» del servizio: l'indirizzo apre subito
 quella.
 
+**Per dare una sola cosa a una persona**, apri **Accesso > Utenti > Membri della rete** e premi «Concedi accesso» accanto al nome.
+Scegli un servizio, oppure scrivi l'indirizzo che si apre a casa (`https://192.168.1.50:8006`), e fino a quando. La stessa pagina
+mostra gli accessi che ha già, con «Revoca», e che cosa impedirebbe di aprirlo: nessun dispositivo, un dispositivo non
+assegnato, un computer spento, o un indirizzo che il gateway non è autorizzato ad aprire (`NERONET_LAN_NETWORKS`, si cambia
+solo su quel computer). Invita questa persona con il ruolo Utente: chi amministra la rete può cambiare accessi e regole. NeroNet apre
+la strada; che cosa si può fare nel programma si imposta nel programma.
+
+Chi non trova qualcosa preme «Richiedi accesso» in **Servizi** e lo scrive con parole sue. La richiesta compare in cima a
+**Accesso > Servizi**. Può attenderne una alla volta, e dieci al giorno.
+
 Sotto ogni servizio c'è **Risoluzione problemi**. Dice in quattro righe se un loro dispositivo è collegato, se hanno il permesso, se il
 computer è acceso e se il programma risponde ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). Con un pulsante lo
 mandano a te: lo trovi in cima a **Servizi**, finché premi «Risolto».

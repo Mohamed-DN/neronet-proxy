@@ -42,6 +42,7 @@ const ERASED = [
   'bot_commands',
   'service_grants',
   'service_requests',
+  'open_requests',
   'service_links',
   'space_grants_refused',
   'space_grants',

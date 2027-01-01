@@ -53,7 +53,10 @@
     "failed": "L'invito non è stato creato.",
     "noAnswer": "Il server non ha risposto. Controlla l'elenco degli inviti prima di riprovare.",
     "forbidden": "Non puoi invitare qualcuno con questo ruolo.",
-    "removedHere": "Questo utente era già qui ed è stato rimosso. Lo trovi in \"Membri della rete\", sotto \"Utenti rimossi\": premi Ripristina."
+    "removedHere": "Questo utente era già qui ed è stato rimosso. Lo trovi in \"Membri della rete\", sotto \"Utenti rimossi\": premi Ripristina.",
+    "manages": "Questo ruolo può cambiare accessi, dispositivi e utenti della rete. Per far usare solo alcuni servizi scegli {{member}}.",
+    "open": "Rete aperta: i suoi dispositivi raggiungeranno tutti gli altri, non solo i servizi che concedi.",
+    "rules": "Regola predefinita"
   },
   "result": {
     "title": "Invito pronto",

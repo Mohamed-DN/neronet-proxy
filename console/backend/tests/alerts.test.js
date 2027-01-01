@@ -212,6 +212,7 @@ describe('alerts', () => {
     await pool.query('DELETE FROM alerts_told');
     await pool.query('DELETE FROM decoy_touches');
     await pool.query('DELETE FROM service_requests');
+    await pool.query('DELETE FROM open_requests');
     await pool.query('UPDATE nodes SET last_heartbeat = NOW(), admission_hold = NULL WHERE organization_id = $1', [
       ORG
     ]);
@@ -360,6 +361,15 @@ describe('alerts', () => {
       "INSERT INTO service_requests (id, service_id, user_id, minutes) VALUES ('rq', 'svc-alr', 'usr-alr-member', 60)"
     );
     assert.deepStrictEqual(await told(), ['admin: device 1', 'admin: request 1']);
+  });
+
+  it('tells of a request for something not listed, without its words', async () => {
+    await turnOn('admin');
+    await pool.query(
+      `INSERT INTO open_requests (id, organization_id, user_id, wanted) VALUES ('orq', '${ORG}', 'usr-alr-member', 'Proxmox')`
+    );
+    assert.deepStrictEqual(await told(), ['admin: request 1']);
+    assert.doesNotMatch(JSON.stringify(heard), /Proxmox/);
   });
 
   it('tells of a file space that waits, and of a new password for one', async () => {

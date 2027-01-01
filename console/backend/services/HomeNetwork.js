@@ -64,7 +64,10 @@ async function place(
   const networks = rows[0]?.lan_networks || [];
   if (networks.length === 0) throw refuse(409, 'no_home_network', 'this device does not open its home network');
   if (!networks.some((network) => hasPlaceFor(network, host))) {
-    throw refuse(400, 'outside_home_network', `this address is not in ${networks.join(', ')}`);
+    // Whoever chooses the address has to know what the computer itself was told to allow.
+    throw Object.assign(refuse(400, 'outside_home_network', `this address is not in ${networks.join(', ')}`), {
+      networks
+    });
   }
   const count = await client.query(
     'SELECT COUNT(*)::int AS n FROM services WHERE node_id = $1 AND lan_host IS NOT NULL AND id <> $2',

@@ -53,7 +53,10 @@
     "failed": "The invitation was not created.",
     "noAnswer": "The server did not answer. Check the list of invitations before you try again.",
     "forbidden": "You cannot invite someone into this role.",
-    "removedHere": "This user was here before and was removed. Find them in \"Network members\", under \"Removed users\", and press Restore."
+    "removedHere": "This user was here before and was removed. Find them in \"Network members\", under \"Removed users\", and press Restore.",
+    "manages": "This role can change the access, devices and users of the network. To let someone use only some services, choose {{member}}.",
+    "open": "Open network: their devices will reach all the others, not only the services you grant.",
+    "rules": "Default rule"
   },
   "result": {
     "title": "Invitation ready",

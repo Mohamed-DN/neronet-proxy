@@ -6,7 +6,9 @@ const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
+const OpenRequests = require('../services/OpenRequests');
 const ServiceCheck = require('../services/ServiceCheck');
+const ServiceWay = require('../services/ServiceWay');
 const ServiceNames = require('../services/ServiceNames');
 const DoorPages = require('../services/DoorPages');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
@@ -43,7 +45,10 @@ const route = (handler) => async (req, res, next) => {
       const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
       return res.status(409).json({ error: 'policy_tests_failed', failures });
     }
-    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err.status && err.code) {
+      const { message, code, networks } = err;
+      return res.status(err.status).json({ error: message, code, ...(networks && { networks }) });
+    }
     next(err);
   }
 };
@@ -152,14 +157,18 @@ async function requireZones(all) {
 
 /** Who is let in and until when. The end is always stated, so that an access without one is on purpose. */
 function grantOf(value) {
-  const { subject, id, minutes } = value && typeof value === 'object' ? value : {};
+  const { subject, id, minutes, answers } = value && typeof value === 'object' ? value : {};
   if (!['user', 'device', 'group', 'everyone'].includes(subject)) {
     throw bad('subject must be user, device, group or everyone');
   }
   if (subject !== 'everyone' && (typeof id !== 'string' || !id || id.length > 64)) throw bad('id is required');
+  if (answers !== undefined && (typeof answers !== 'string' || !answers || answers.length > 64 || subject !== 'user')) {
+    throw bad('answers must be the id of a request of the person who is let in');
+  }
   return {
     subject,
     id,
+    ...(answers && { answers }),
     minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }),
     hours: hoursOf(value)
   };
@@ -233,6 +242,53 @@ router.get(
   route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json(await ServiceAccess.listFor(orgOf(req), req.user.id, administers(req.user)));
+  })
+);
+
+// Something that is not in the list, in their own words.
+const auditOpen = (req, eventType, request, message) =>
+  logAuditEvent({
+    eventType,
+    organizationId: orgOf(req),
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: request.id,
+    targetType: 'request',
+    message,
+    ipAddress: req.ip,
+    metadata: { request_id: request.id, wanted: request.wanted, ...(request.user_id && { user_id: request.user_id }) }
+  });
+
+router.get(
+  '/open-requests/mine',
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ request: await OpenRequests.mine(orgOf(req), req.user.id) });
+  })
+);
+
+router.post(
+  '/open-requests',
+  route(async (req, res) => {
+    const { wanted: words, reason } = bodyOf(req);
+    const wanted = textOf(words, 'wanted');
+    if (!/[\p{L}\p{N}]/u.test(wanted) || wanted.length > 100) {
+      throw bad('wanted must be 1 to 100 characters, with a letter or a digit', 'invalid_wanted');
+    }
+    const asked = { wanted, reason: textOf(reason, 'reason') };
+    const request = await OpenRequests.ask(orgOf(req), req.user.id, asked);
+    await auditOpen(req, 'SERVICE_ACCESS_ASKED', request, `${req.user.username} asked for something not listed`);
+    res.status(201).json({ request });
+  })
+);
+
+router.delete(
+  '/open-requests/mine',
+  route(async (req, res) => {
+    const request = await OpenRequests.close(orgOf(req), { userId: req.user.id, status: 'withdrawn' });
+    await auditOpen(req, 'SERVICE_ACCESS_ASK_WITHDRAWN', request, `${req.user.username} took back a request`);
+    res.json({ status: 'withdrawn' });
   })
 );
 
@@ -321,6 +377,39 @@ router.post(
 );
 
 // --- Whoever runs the network --------------------------------------------------
+
+router.get(
+  '/open-requests',
+  requireReader,
+  route(async (req, res) => {
+    res.json({ requests: await OpenRequests.waiting(orgOf(req)) });
+  })
+);
+
+// Before giving somebody anything: what of theirs would open it.
+router.get(
+  '/people/:person',
+  requireAdministrator,
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await ServiceWay.personOf(orgOf(req), req.params.person, actorOf(req).sight));
+  })
+);
+
+// A yes is an access to a service, which says so itself (`answers`).
+router.post(
+  '/open-requests/:request/deny',
+  requireAdministrator,
+  route(async (req, res) => {
+    const request = await OpenRequests.close(orgOf(req), {
+      id: req.params.request,
+      status: 'denied',
+      by: req.user.id
+    });
+    await auditOpen(req, 'SERVICE_ACCESS_DENIED', request, 'A request for something not listed was denied');
+    res.json({ status: 'denied' });
+  })
+);
 
 router.get(
   '/',

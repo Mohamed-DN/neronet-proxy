@@ -156,7 +156,11 @@
     "approve": "Approve",
     "deny": "Reject",
     "approveNamed": "Approve {{who}} for {{name}}",
-    "denyNamed": "Reject {{who}} for {{name}}"
+    "denyNamed": "Reject {{who}} for {{name}}",
+    "open": "{{who}} requests access to “{{wanted}}”",
+    "answer": "Grant access",
+    "answerNamed": "Grant access to {{who}}: {{wanted}}",
+    "denyOpen": "Reject {{who}}: {{wanted}}"
   },
   "remove": {
     "title": "Remove {{name}}?",
@@ -201,7 +205,14 @@
     "enter": "Get access",
     "needsDeviceBody": "In “My devices” mark the ones only you use, or ask an administrator to grant you access.",
     "unavailableBody": "It can't be reached from your devices right now. Ask an administrator.",
-    "opens": "Open {{when}}"
+    "opens": "Open {{when}}",
+    "none": "No services assigned",
+    "titleHint": "Away from home, only the addresses in this list open.",
+    "refusedOf": "Request rejected",
+    "askOther": "Request access",
+    "askOtherTitle": "Request access",
+    "askOtherWhat": "Service",
+    "askOtherExample": "E.g. Proxmox, printer, files"
   },
   "errors": {
     "failed": "No changes were made.",
@@ -242,7 +253,9 @@
     "door_elsewhere": "Another device provides HTTPS. Add the service there.",
     "private_ending": "A name in a public domain is required. Choose the name suffix in Settings.",
     "not_a_door": "This device doesn't have the program that serves pages over HTTPS yet.",
-    "invalid_hours": "Choose at least one day, and both times."
+    "invalid_hours": "Choose at least one day, and both times.",
+    "outside_allowed": "This device is allowed to open only {{networks}}. Add the address to NERONET_LAN_NETWORKS on that computer and restart its gateway.",
+    "invalid_wanted": "Say what you need, in at most 100 characters."
   },
   "home": {
     "title": "Local networks",
@@ -439,5 +452,50 @@
     "mapNamed": "Show on map: {{who}}, {{name}}",
     "settle": "Resolve",
     "settleNamed": "{{name}} is resolved for {{who}}"
+  },
+  "grant": {
+    "title": "Grant access to {{who}}",
+    "hint": "NeroNet opens or closes the connection. What {{who}} can do inside the program, for example only view or administer, is set in the program.",
+    "button": "Grant access",
+    "buttonNamed": "Grant access to {{who}}",
+    "has": "Current access",
+    "revoke": "Revoke",
+    "revokeNamed": "Revoke access to {{name}} for {{who}}",
+    "everyone": "Entire network",
+    "group": "Group {{name}}",
+    "what": "Service",
+    "new": "New local network address…",
+    "address": "Address",
+    "addressExample": "https://192.168.1.50:8006",
+    "addressHint": "The one that opens at home, with its port.",
+    "badAddress": "Enter an address with four numbers, for example https://192.168.1.50:8006.",
+    "needsPort": "Add the port, for example 192.168.1.50:8006.",
+    "via": "Through",
+    "exists": "This is already the service {{name}}.",
+    "useIt": "Use {{name}}",
+    "manySites": "On this port a server can host several sites: {{who}} would reach all of them. The program's own port is better.",
+    "notAllowed": "No device is allowed to open {{address}}",
+    "notAllowedFix": "Allow it on the computer in that network: add this value to NERONET_LAN_NETWORKS and restart its gateway. It can't be changed from here.",
+    "allowedNow": "{{device}} can open: {{networks}}",
+    "offline": "{{device}} isn't connected: while it is off, {{name}} won't open.",
+    "close": "Close",
+    "cancel": "Cancel",
+    "noDevice": "{{who}} has no device yet",
+    "noDeviceBody": "The access works as soon as they add one in “My devices”.",
+    "nobodys": "{{who}}'s devices aren't assigned to them",
+    "nobodysBody": "Access given to a user works only on their own devices.",
+    "assign": "Assign {{device}} to {{who}}",
+    "waiting": "{{device}} is waiting for approval",
+    "isolated": "{{device}} is in quarantine",
+    "devices": "Open Devices",
+    "manages": "{{who}} has the role {{role}}: they can change access and rules themselves.",
+    "open": "Open network: {{who}} also reaches the other devices of the network, not only the services granted.",
+    "rules": "Default rule",
+    "done": "Access granted",
+    "doneBody": "{{who}} finds {{name}} under “Services”.",
+    "levels": "Now set in {{name}} what {{who}} can do.",
+    "shut": "{{who}} can't open {{name}} yet. {{why}}",
+    "check": "Check access",
+    "loadFailed": "Couldn't load the details of {{who}}."
   }
 }

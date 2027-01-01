@@ -370,7 +370,10 @@ async function create(organizationId, asked, grants, { actorId, sight }) {
       )
       .catch(portTaken);
     if (fields.kind === NETWORK) await require('./WholeNetwork').addCarrierRow(client, rows[0].id, fields.node_id);
-    for (const grant of grants) await writeGrant(client, rows[0], grant, { actorId, sight });
+    for (const grant of grants) {
+      await writeGrant(client, rows[0], grant, { actorId, sight });
+      await answered(client, organizationId, grant, actorId);
+    }
     return rows[0];
   });
 }
@@ -605,6 +608,12 @@ async function writeGrant(client, service, wanted, { actorId, sight }) {
   return rows[0];
 }
 
+/** An access may answer what the person asked for in their own words (OpenRequests). */
+async function answered(client, organizationId, { answers, id: userId }, by) {
+  if (!answers) return;
+  await require('./OpenRequests').close(organizationId, { id: answers, userId, status: 'approved', by }, client);
+}
+
 async function grant(organizationId, serviceId, wanted, actor) {
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, actor.sight);
@@ -617,6 +626,7 @@ async function grant(organizationId, serviceId, wanted, actor) {
         wanted.id
       ]);
     }
+    await answered(client, organizationId, wanted, actor.actorId);
     return { service, grant: granted };
   });
 }

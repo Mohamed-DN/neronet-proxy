@@ -200,6 +200,8 @@ export interface AccessToGive {
   minutes: number | null;
   hours?: Hours;
   time_zone?: string;
+  /** The request in their own words that it answers (openRequests.ts). */
+  answers?: string;
 }
 
 /** A service as the person who may use it sees it. Where it is comes only with the access. */

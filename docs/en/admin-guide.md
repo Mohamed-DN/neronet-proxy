@@ -568,6 +568,16 @@ People find what they may use under **My devices**, with a button that opens it.
 and the steps for each kind of device. Write the name of the folder on the file server, such as `NeroFS`, under "Shared
 folder" of the service: the address then opens it at once.
 
+**To give one person one thing**, open **Access > Users > Network members** and press "Grant access" beside them. Choose a
+service, or write the address that opens at home (`https://192.168.1.50:8006`), and until when. The same page shows what they
+have already, with "Revoke", and what would keep it from working: no device yet, a device that is not assigned to them, a
+computer that is off, or an address that the gateway may not open (`NERONET_LAN_NETWORKS`, changed on that computer only).
+Invite such a person with the role User: who administers the network can change accesses and rules. NeroNet opens the way; what a
+person can do inside the program is set in the program.
+
+Who misses something presses "Request access" under **Services** and writes it in their own words. It waits at the top of
+**Access > Services**. One request at a time can wait, and ten a day.
+
 Under each service is **Troubleshoot**. Four lines say whether a device of theirs is connected, whether they may use it,
 whether the computer is on and whether the program answers ([ADR 0079](../adr/0079-why-a-service-does-not-open.md)). A button
 sends it to you: it waits at the top of **Services** until you press "Resolve".

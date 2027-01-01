@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../../context/AuthContext';
@@ -65,6 +66,7 @@ const used = {
 
 let orgs: { id: string; name: string }[];
 let invitations: Record<string, unknown>[];
+let policyIsOpen = false;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function calls(method: string, fragment: string) {
@@ -76,10 +78,12 @@ function calls(method: string, fragment: string) {
 beforeEach(() => {
   orgs = [{ id: 'org-a', name: 'Casa Rossi' }];
   invitations = [pending, used];
+  policyIsOpen = false;
   fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.endsWith('/api/organizations') && method === 'GET') return json({ organizations: orgs });
+    if (url.includes('/acl/rules')) return json({ rules: [], epoch: 1, policy_is_open: policyIsOpen, count: 0 });
     if (url.includes('/invitations') && method === 'GET') return json({ invitations });
     if (url.includes('/invitations') && method === 'POST') {
       const body = JSON.parse(String(init?.body));
@@ -114,7 +118,9 @@ function renderPanel(auth = authAs('user', 'owner')) {
   return renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>
-        <Harness />
+        <MemoryRouter>
+          <Harness />
+        </MemoryRouter>
       </QueryClientProvider>
     </AuthContext.Provider>
   );
@@ -170,6 +176,30 @@ describe('InvitationsPanel', () => {
     expect(screen.queryByText(CODE)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Invite user/i }));
     expect(await screen.findByRole('button', { name: /Create invitation/i })).toBeInTheDocument();
+  });
+
+  it('says before it is made what the invited person could reach or change', async () => {
+    const user = userEvent.setup();
+    policyIsOpen = true;
+    const mine = authAs('user', 'owner');
+    renderPanel({ ...mine, user: { ...mine.user!, organization_id: 'org-a' } as unknown as AuthValue['user'] });
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText(/^Open network: their devices will reach all/)).toBeInTheDocument();
+    await user.click(dialog.getByRole('combobox', { name: /^Role/ }));
+    await user.click(await screen.findByRole('option', { name: /^Administrator/ }));
+    expect(dialog.getByText(/^This role can change the access/)).toBeInTheDocument();
+    expect(dialog.queryByText(/^Open network/)).toBeNull();
+  });
+
+  it('says nothing of the default rule of another organization', async () => {
+    const user = userEvent.setup();
+    policyIsOpen = true;
+    const mine = authAs('user', 'owner');
+    renderPanel({ ...mine, user: { ...mine.user!, organization_id: 'org-b' } as unknown as AuthValue['user'] });
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
+    await waitFor(() => expect(calls('GET', '/acl/rules')).not.toHaveLength(0));
+    expect(screen.queryByText(/^Open network/)).toBeNull();
   });
 
   it('binds the invitation to an email when one is typed, and sends none otherwise', async () => {

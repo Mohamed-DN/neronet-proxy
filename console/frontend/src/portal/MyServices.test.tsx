@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import AuthContext, { type AuthValue } from '../context/AuthContext';
 import { HERE } from '../i18n/hours';
 import type { MyService } from '../services/queries/services';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
@@ -30,16 +31,19 @@ const PHOTOS: Granted = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-function renderWith(services: MyService[] | null) {
+function renderWith(services: MyService[] | null, { request = null as unknown, role = 'member' } = {}) {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
     if (init?.method === 'POST') return json({ id: 'req-1' }, 201);
+    if (String(_input).includes('/open-requests/mine')) return json({ request });
     return services ? json({ services }) : json({ error: 'down' }, 500);
   });
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = renderUI(
     <QueryClientProvider client={client}>
-      <MyServices />
+      <AuthContext.Provider value={{ user: { id: 'u', username: 'anna', org_role: role } } as unknown as AuthValue}>
+        <MyServices />
+      </AuthContext.Provider>
     </QueryClientProvider>
   );
   return { fetchMock, ...view };
@@ -151,11 +155,41 @@ describe('MyServices', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('is not there when nothing is offered, and says so when it cannot tell', async () => {
-    const { container, unmount } = renderWith([]);
+  it('says that there is nothing, and lets the person ask in their own words', async () => {
+    const { container, fetchMock } = renderWith([]);
+    expect(await screen.findByText('No services assigned')).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    await userEvent.click(screen.getByRole('button', { name: 'Request access' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('button', { name: 'Send request' })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText(/^Service/), ' Proxmox ');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send request' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [url, init] = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST') ?? [];
+    expect(String(url)).toMatch(/\/services\/open-requests$/);
+    expect(JSON.parse(String(init?.body))).toEqual({ wanted: 'Proxmox', reason: '' });
+  });
+
+  it.each([
+    ['pending', 'Request sent', true],
+    ['denied', 'Request rejected', false]
+  ] as const)('shows a request of theirs that is %s', async (status, words, waits) => {
+    renderWith([], { request: { id: 'orq-1', wanted: '<b>Proxmox</b>', status } });
+    expect(await screen.findByText('<b>Proxmox</b>')).toBeInTheDocument();
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel request' }) !== null).toBe(waits);
+    // One waits at a time.
+    expect(screen.queryByRole('button', { name: 'Request access' }) === null).toBe(waits);
+  });
+
+  it('asks nothing of whoever gives the accesses, and is not there for them without services', async () => {
+    const { container } = renderWith([], { role: 'owner' });
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(container.querySelector('section')).toBeNull();
-    unmount();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('open-requests'))).toBe(false);
+  });
+
+  it('says so when it cannot tell', async () => {
     renderWith(null);
     expect(await screen.findByText(/^Couldn't load your services\. \S/)).toBeInTheDocument();
   });

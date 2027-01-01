@@ -17,7 +17,7 @@ import {
 import { holdOf } from '../../../services/admission';
 import { useNodes } from '../../../services/queries/nodes';
 import { useOrganizations } from '../../../services/queries/users';
-import { effectiveRole } from '../../../services/roles';
+import { effectiveRole, mayDecideAccess } from '../../../services/roles';
 import type { MeshNode } from '../../../services/types';
 import {
   Button,
@@ -34,6 +34,7 @@ import { WithHint } from '../../../ui/Hint';
 
 const SharedDisconnectDialog = lazy(() => import('./SharedDisconnectDialog'));
 const ResetAppDialog = lazy(() => import('./ResetAppDialog'));
+const GrantDialog = lazy(() => import('../services/GrantDialog'));
 
 const ROLES: readonly MemberRole[] = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
 /** The machines other devices depend on: a removal hands them over (services/MemberRemoval.js). */
@@ -42,7 +43,7 @@ const isShared = (node: MeshNode) => SHARED_ROLES.includes(node.role ?? '') || B
 
 /** Who belongs to an organisation: their role, and the way out, with what it does to their devices said first. */
 export function MembersPanel() {
-  const { t } = useTranslation(['users', 'glossary']);
+  const { t } = useTranslation(['users', 'glossary', 'services']);
   const { user } = useAuth();
   const { notify } = useToast();
   const size = useLayoutSize();
@@ -57,6 +58,8 @@ export function MembersPanel() {
     me === 'super-admin'
       ? (chosenOrg ?? orgList[0]?.id ?? null)
       : ((user?.organization_id as string | undefined) ?? null);
+  // The services are those of the organisation one works in.
+  const gives = mayDecideAccess(user) && orgId === (user?.organization_id ?? 'org-default');
   const members = useMembers(orgId);
   const mayRemove = isOwner || me === 'admin';
   const removed = useRemovedMembers(mayRemove ? orgId : null);
@@ -71,6 +74,7 @@ export function MembersPanel() {
   const [gone, setGone] = useState<{ member: Member; removal: Removal } | null>(null);
 
   const [newRole, setNewRole] = useState<{ member: Member; role: MemberRole } | null>(null);
+  const [granting, setGranting] = useState<Member | null>(null);
   const [offShared, setOffShared] = useState<Member | null>(null);
   /** Their button goes away with the connection. */
   const offDone = useRef(false);
@@ -245,9 +249,19 @@ export function MembersPanel() {
         const resettable = removable && isOwner && m.role !== 'owner' && m.has_authenticator;
         // One's own connection is in Settings, where it says what happens to this session.
         const connected = me === 'super-admin' && m.shared_sign_in && m.user_id !== user?.id;
-        if (!removable && !connected) return null;
+        const grantable = gives && m.status === 'active';
+        if (!removable && !connected && !grantable) return null;
         return (
           <div className="flex flex-wrap gap-2">
+            {grantable && (
+              <Button
+                size="sm"
+                aria-label={t('grant.buttonNamed', { ns: 'services', who: m.username })}
+                onClick={() => setGranting(m)}
+              >
+                {t('grant.button', { ns: 'services' })}
+              </Button>
+            )}
             {removable && (
               <Button
                 variant="secondary"
@@ -508,6 +522,15 @@ export function MembersPanel() {
         busy={change.isPending}
         onConfirm={() => newRole && void saveRole(newRole)}
       />
+
+      {granting && (
+        <Suspense fallback={null}>
+          <GrantDialog
+            person={{ id: granting.user_id, username: granting.username }}
+            onClose={() => setGranting(null)}
+          />
+        </Suspense>
+      )}
 
       {offApp && (
         <Suspense fallback={null}>

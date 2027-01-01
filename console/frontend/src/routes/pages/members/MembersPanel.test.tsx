@@ -64,6 +64,14 @@ describe('MembersPanel', () => {
           await wait;
           return json(answer.body, answer.status);
         }
+        if (url.includes('/services/people/'))
+          return json({
+            person: { id: 'usr-marco', name: 'marco', role: 'member' },
+            devices: [],
+            nobodys: [],
+            groups: []
+          });
+        if (url.endsWith('/services')) return json({ services: [] });
         if (url.endsWith('/members')) return json({ members: people });
         if (url.endsWith('/removed-members')) return json({ removed: away });
         if (url.includes('/organizations'))
@@ -92,6 +100,17 @@ describe('MembersPanel', () => {
       </AuthContext.Provider>
     );
   const remove = (name: string) => screen.findByRole('button', { name: `Remove ${name} from the network` });
+
+  it('leads from a person to what they may open, for who gives accesses', async () => {
+    const user = userEvent.setup();
+    const { unmount } = show();
+    await user.click(await screen.findByRole('button', { name: 'Grant access to marco' }));
+    expect(await screen.findByRole('dialog', { name: 'Grant access to marco' })).toBeInTheDocument();
+    unmount();
+    show('usr-net', 'network_admin');
+    await screen.findByText('marco');
+    expect(screen.queryByRole('button', { name: /^Grant access/ })).toBeNull();
+  });
 
   it('says what happens to each device before it removes somebody, and what happened after', async () => {
     const user = userEvent.setup();

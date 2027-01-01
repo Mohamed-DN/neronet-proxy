@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../../context/AuthContext';
 import { x25519Base } from '../../../devices/x25519';
+import { saveTextFile } from '../../../portal/platform';
 import { createQueryClient } from '../../../services/queries';
 import { expectNoAxeViolations, renderUI } from '../../../test/harness';
 import { ShellProvider } from '../../shell';
@@ -122,6 +123,8 @@ const openDialog = async () => {
   return screen.findByRole('dialog');
 };
 
+vi.mock('../../../portal/platform', async (original) => ({ ...(await original<object>()), saveTextFile: vi.fn() }));
+
 describe('a pass for a visitor', () => {
   it('is made with keys of this browser, and shows the private one only in the code', async () => {
     renderPage();
@@ -138,6 +141,9 @@ describe('a pass for a visitor', () => {
 
     expect(await screen.findByText('This code is shown only once.')).toBeInTheDocument();
     const config = screen.getByRole('img', { name: 'QR code for Plumber' }).textContent!;
+    // The same for a computer, which cannot scan it.
+    await userEvent.click(screen.getByRole('button', { name: 'Download configuration' }));
+    expect(saveTextFile).toHaveBeenCalledWith(config, 'plumber.conf');
     const privateKey = /PrivateKey = (.+)/.exec(config)![1]!;
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({

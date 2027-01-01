@@ -43,5 +43,8 @@ export const labelOf = (name: string): string =>
 /** Why a change was refused: the sentence for its code, where services.json has one, or what can be said of any refusal. */
 export function refusalText(t: TFunction<'services'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
+  const { networks } = ((error as ApiError | null)?.details ?? {}) as { networks?: string[] };
+  if (code === 'outside_home_network' && networks)
+    return t('errors.outside_allowed', { networks: networks.join(', ') });
   return (code && t(`errors.${code}`, '')) || changeFailed(t('errors.failed'), error);
 }

@@ -97,6 +97,8 @@ export default function ServicesRoute() {
         <ReloadFailed title={t('loadFailed')} error={services.error} onRetry={() => void services.refetch()} />
       )}
 
+      {services.data && <WaitingRequests services={list} mayDecide={mayDecide} />}
+
       {services.isPending ? (
         <Skeleton lines={6} />
       ) : services.isError && !services.data ? (
@@ -114,7 +116,6 @@ export default function ServicesRoute() {
               {t('card.nameWaits', { devices: outdated.join(', ') })}
             </p>
           )}
-          <WaitingRequests services={list} mayDecide={mayDecide} />
           <Troubles services={list} mayDecide={mayDecide} />
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {list.map((service) => (

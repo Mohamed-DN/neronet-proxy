@@ -345,6 +345,8 @@
     "cancel": "Cancel",
     "remove": "Remove",
     "removeTitle": "Remove {{name}}?",
-    "removeBody": "Their phone disconnects at once. To let it in again, create new access."
+    "removeBody": "Their phone disconnects at once. To let it in again, create new access.",
+    "file": "Download configuration",
+    "fileHint": "For a computer: import it in the WireGuard app."
   }
 }

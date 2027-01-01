@@ -156,7 +156,11 @@
     "approve": "Approva",
     "deny": "Rifiuta",
     "approveNamed": "Approva {{who}} per {{name}}",
-    "denyNamed": "Rifiuta {{who}} per {{name}}"
+    "denyNamed": "Rifiuta {{who}} per {{name}}",
+    "open": "{{who}} chiede accesso a «{{wanted}}»",
+    "answer": "Concedi accesso",
+    "answerNamed": "Concedi accesso a {{who}}: {{wanted}}",
+    "denyOpen": "Rifiuta {{who}}: {{wanted}}"
   },
   "remove": {
     "title": "Rimuovere {{name}}?",
@@ -201,7 +205,14 @@
     "enter": "Ottieni accesso",
     "needsDeviceBody": "In «I miei dispositivi» indica quali usi solo tu, oppure chiedi a un amministratore di concederti l'accesso.",
     "unavailableBody": "Al momento non è raggiungibile dai tuoi dispositivi. Chiedi a un amministratore.",
-    "opens": "Aperto {{when}}"
+    "opens": "Aperto {{when}}",
+    "none": "Nessun servizio assegnato",
+    "titleHint": "Da fuori casa si aprono solo gli indirizzi di questo elenco.",
+    "refusedOf": "Richiesta rifiutata",
+    "askOther": "Richiedi accesso",
+    "askOtherTitle": "Richiedi accesso",
+    "askOtherWhat": "Servizio",
+    "askOtherExample": "Es. Proxmox, stampante, file"
   },
   "errors": {
     "failed": "Nessuna modifica apportata.",
@@ -242,7 +253,9 @@
     "door_elsewhere": "L'HTTPS è gestito da un altro dispositivo. Aggiungi il servizio lì.",
     "private_ending": "Serve un nome in un dominio pubblico. Scegli il suffisso dei nomi in Impostazioni.",
     "not_a_door": "Su questo dispositivo non c'è ancora il programma che pubblica le pagine in HTTPS.",
-    "invalid_hours": "Scegli almeno un giorno e tutti e due gli orari."
+    "invalid_hours": "Scegli almeno un giorno e tutti e due gli orari.",
+    "outside_allowed": "Questo dispositivo è autorizzato ad aprire solo {{networks}}. Aggiungi l'indirizzo a NERONET_LAN_NETWORKS su quel computer e riavvia il suo gateway.",
+    "invalid_wanted": "Scrivi che cosa ti serve, al massimo 100 caratteri."
   },
   "home": {
     "title": "Reti locali",
@@ -439,5 +452,50 @@
     "mapNamed": "Mostra sulla mappa: {{who}}, {{name}}",
     "settle": "Risolto",
     "settleNamed": "{{name}}: risolto per {{who}}"
+  },
+  "grant": {
+    "title": "Concedi accesso a {{who}}",
+    "hint": "NeroNet apre o chiude la connessione. Che cosa può fare {{who}} nel programma, per esempio solo guardare o amministrare, si imposta nel programma.",
+    "button": "Concedi accesso",
+    "buttonNamed": "Concedi accesso a {{who}}",
+    "has": "Accessi attuali",
+    "revoke": "Revoca",
+    "revokeNamed": "Revoca a {{who}} l'accesso a {{name}}",
+    "everyone": "Tutta la rete",
+    "group": "Gruppo {{name}}",
+    "what": "Servizio",
+    "new": "Nuovo indirizzo della rete locale…",
+    "address": "Indirizzo",
+    "addressExample": "https://192.168.1.50:8006",
+    "addressHint": "Quello che si apre a casa, con la porta.",
+    "badAddress": "Scrivi un indirizzo con quattro numeri, per esempio https://192.168.1.50:8006.",
+    "needsPort": "Aggiungi la porta, per esempio 192.168.1.50:8006.",
+    "via": "Tramite",
+    "exists": "È già il servizio {{name}}.",
+    "useIt": "Usa {{name}}",
+    "manySites": "Su questa porta un server può ospitare più siti: {{who}} li raggiungerebbe tutti. Meglio la porta diretta del programma.",
+    "notAllowed": "Nessun dispositivo è autorizzato ad aprire {{address}}",
+    "notAllowedFix": "Autorizzalo sul computer che sta in quella rete: aggiungi questo valore a NERONET_LAN_NETWORKS e riavvia il suo gateway. Da qui non si può cambiare.",
+    "allowedNow": "{{device}} può aprire: {{networks}}",
+    "offline": "{{device}} non è connesso: finché resta spento, {{name}} non si apre.",
+    "close": "Chiudi",
+    "cancel": "Annulla",
+    "noDevice": "{{who}} non ha ancora un dispositivo",
+    "noDeviceBody": "L'accesso vale appena ne aggiunge uno da «I miei dispositivi».",
+    "nobodys": "I dispositivi di {{who}} non risultano suoi",
+    "nobodysBody": "L'accesso dato a un utente vale solo sui suoi dispositivi.",
+    "assign": "Assegna {{device}} a {{who}}",
+    "waiting": "{{device}} è in attesa di approvazione",
+    "isolated": "{{device}} è in quarantena",
+    "devices": "Apri Dispositivi",
+    "manages": "{{who}} ha il ruolo {{role}}: può cambiare da sé accessi e regole.",
+    "open": "Rete aperta: {{who}} raggiunge anche gli altri dispositivi della rete, non solo i servizi concessi.",
+    "rules": "Regola predefinita",
+    "done": "Accesso concesso",
+    "doneBody": "{{who}} trova {{name}} in «Servizi».",
+    "levels": "Ora imposta in {{name}} che cosa può fare {{who}}.",
+    "shut": "{{who}} non può ancora aprire {{name}}. {{why}}",
+    "check": "Verifica accesso",
+    "loadFailed": "Impossibile caricare i dati di {{who}}."
   }
 }

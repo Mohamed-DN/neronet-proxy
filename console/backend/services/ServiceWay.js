@@ -44,6 +44,38 @@ async function devicesOf(organizationId, personId, sight) {
   return rows.map((n) => ({ id: n.id, name: n.name, ...heard.get(n.id), ...(heldBy(n) && { held: heldBy(n) }) }));
 }
 
+/**
+ * What an administrator has to know of somebody before giving them anything: their role, the devices that count as theirs,
+ * and those they added that count as nobody's, which no access given to them opens.
+ */
+async function personOf(organizationId, personId, sight) {
+  const DevicePersonService = require('./DevicePersonService');
+  if (!(await DevicePersonService.isMember(organizationId, personId))) {
+    throw refuse(404, 'no_such_person', 'no such person in the organisation');
+  }
+  const { rows } = await getPgPool().query(
+    `SELECT u.id, u.username AS name, CASE WHEN u.role = 'super-admin' THEN u.role ELSE COALESCE(m.role, 'member') END AS role
+       FROM users u LEFT JOIN memberships m ON m.user_id = u.id AND m.organization_id = $2 WHERE u.id = $1`,
+    [personId, organizationId]
+  );
+  const people = await DevicePersonService.peopleOf(organizationId);
+  const { rows: added } = await getPgPool().query(
+    `SELECT n.id, COALESCE(n.name, n.id) AS name FROM nodes n
+      WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.user_id = $2 AND n.id <> ALL($3) AND n.pass_ends_at IS NULL
+        AND n.overlay_ipv4 IS NOT NULL AND n.profile_gateway_endpoint IS NULL AND n.role <> ALL($4)
+        AND NOT ${hiddenNode('n', '$5')}
+      ORDER BY LOWER(n.name), n.id`,
+    [organizationId, personId, [...people.keys()], require('./ExitService').EXIT_ROLES, sight]
+  );
+  const devices = await devicesOf(organizationId, personId, sight);
+  const { rows: through } = await getPgPool().query(
+    `SELECT DISTINCT a.group_id AS id FROM service_admissions_all a JOIN services s ON s.id = a.service_id
+      WHERE s.organization_id = $1 AND a.group_id IS NOT NULL AND (a.user_id = $2 OR a.node_id = ANY($3)) ORDER BY 1`,
+    [organizationId, personId, devices.map((d) => d.id)]
+  );
+  return { person: rows[0], devices, nobodys: added, groups: through.map((g) => g.id) };
+}
+
 /** What lets the person in, each once: their name, a group, everybody, or a device of theirs. Also what is outside its hours. */
 async function accessOf(serviceId, personId, devices) {
   const { withHours } = require('./ServiceAccess');
@@ -145,4 +177,4 @@ async function find(organizationId, serviceId, personId, { sight }) {
   };
 }
 
-module.exports = { find, heardOf };
+module.exports = { find, personOf, heardOf };

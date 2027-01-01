@@ -30,6 +30,7 @@ const EXPIRED = [
   // An invitation holds an e-mail address.
   `DELETE FROM invitations WHERE LEAST(expires_at, used_at, revoked_at) < NOW() - INTERVAL '${REQUEST_DAYS} days'`,
   `DELETE FROM service_requests WHERE status <> 'pending' AND COALESCE(decided_at, created_at) < NOW() - INTERVAL '${REQUEST_DAYS} days'`,
+  `DELETE FROM open_requests WHERE status <> 'pending' AND COALESCE(decided_at, created_at) < NOW() - INTERVAL '${REQUEST_DAYS} days'`,
   `DELETE FROM node_telemetry_history WHERE recorded_at < NOW() - INTERVAL '${LOCATION_DAYS} days'`
 ];
 

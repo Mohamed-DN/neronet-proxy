@@ -7,6 +7,7 @@ import { formatNumber, mibToMb } from '../i18n/format';
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
 import { useDecoys } from '../services/queries/decoys';
+import { useOpenRequests } from '../services/queries/openRequests';
 import { useServices } from '../services/queries/services';
 import { mayDecideAccess } from '../services/roles';
 import { StationSymbol, cn } from '../ui';
@@ -62,7 +63,8 @@ function ServiceRequestsWaiting() {
   const { t } = useTranslation('chrome');
   const mayDecide = mayDecideAccess(useAuth().user);
   const { data = [] } = useServices(mayDecide);
-  const count = mayDecide ? data.reduce((sum, service) => sum + service.requests.length, 0) : 0;
+  const { data: open = [] } = useOpenRequests(mayDecide);
+  const count = mayDecide ? data.reduce((sum, service) => sum + service.requests.length, open.length) : 0;
   if (count === 0) return null;
   return (
     <Link
