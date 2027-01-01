@@ -8,10 +8,11 @@ import { Button, CodeText } from '../../../ui';
 import { holdOf } from '../../../services/admission';
 import { Hint } from '../../../ui/Hint';
 
-/** The key's fingerprint to compare, and the two answers. A refused device can still be let in. */
-export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayDecide: boolean }) {
+/** The two answers to a device, and what came of them. A refused device can still be let in. */
+export function useAnswers(device: MeshNode, named = false) {
   const { t } = useTranslation('nodes');
   const decide = useDecideAdmission();
+  const label = (word: string) => (named ? `${word}: ${device.name || device.id}` : undefined);
   const code = decide.error instanceof ApiError ? decide.error.code : undefined;
   const known =
     code === 'person_blocked'
@@ -20,6 +21,40 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
         ? 'admission.alreadyDecided'
         : null;
 
+  return {
+    approve: (
+      <Button
+        variant="primary"
+        size="sm"
+        aria-label={label(t('admission.approve'))}
+        loading={decide.isPending && decide.variables.decision === 'approve'}
+        onClick={() => decide.mutate({ id: device.id, decision: 'approve' })}
+      >
+        {t('admission.approve')}
+      </Button>
+    ),
+    reject: holdOf(device) !== 'rejected' && (
+      <Button
+        size="sm"
+        aria-label={label(t('admission.reject'))}
+        loading={decide.isPending && decide.variables.decision === 'reject'}
+        onClick={() => decide.mutate({ id: device.id, decision: 'reject' })}
+      >
+        {t('admission.reject')}
+      </Button>
+    ),
+    refusal: decide.isError && (
+      <p role="alert" className="text-caption text-danger">
+        {known ? t(known) : because(t('actionFailed'), decide.error)}
+      </p>
+    )
+  };
+}
+
+/** The key's fingerprint to compare, and the two answers. */
+export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayDecide: boolean }) {
+  const { t } = useTranslation('nodes');
+  const { approve, reject, refusal } = useAnswers(device);
   return (
     <div className="space-y-3">
       {device.key_fingerprint && (
@@ -40,32 +75,13 @@ export function AdmissionActions({ device, mayDecide }: { device: MeshNode; mayD
       )}
       {mayDecide ? (
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            loading={decide.isPending && decide.variables.decision === 'approve'}
-            onClick={() => decide.mutate({ id: device.id, decision: 'approve' })}
-          >
-            {t('admission.approve')}
-          </Button>
-          {holdOf(device) !== 'rejected' && (
-            <Button
-              size="sm"
-              loading={decide.isPending && decide.variables.decision === 'reject'}
-              onClick={() => decide.mutate({ id: device.id, decision: 'reject' })}
-            >
-              {t('admission.reject')}
-            </Button>
-          )}
+          {approve}
+          {reject}
         </div>
       ) : (
         <p className="text-caption text-ink-muted">{t('admission.askAdmin')}</p>
       )}
-      {decide.isError && (
-        <p role="alert" className="text-caption text-danger">
-          {known ? t(known) : because(t('actionFailed'), decide.error)}
-        </p>
-      )}
+      {refusal}
     </div>
   );
 }

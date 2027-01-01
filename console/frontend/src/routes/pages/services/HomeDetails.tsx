@@ -6,14 +6,14 @@ import { CodeText, IconButton } from '../../../ui';
 import { Refusal } from './Refusal';
 import { mappedAddress, readable, type Home } from './homeModel';
 
-/** On the card of a whole network: where its addresses are, what has a name, and which devices carry it. */
+/** On the row of a whole network: where its addresses are, what has a name, and which devices carry it. */
 export function HomeDetails({ home, mayDecide }: { home: Home; mayDecide: boolean }) {
   const { t } = useTranslation('services');
   const change = useChangeCarrier();
   const carriers = home.carriers ?? [];
   const things = home.lan_names ?? [];
   return (
-    <div className="mt-2 space-y-3">
+    <div className="space-y-2">
       <p className="text-body text-content">{t('home.where', readable(home.lan_network, home.mapped_network))}</p>
       {things.length > 0 && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-body">

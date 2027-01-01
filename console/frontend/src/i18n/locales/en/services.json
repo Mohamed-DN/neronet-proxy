@@ -122,7 +122,11 @@
       "unable": "Can't be woken. {{device}} needs Linux and the latest NeroNet."
     },
     "signAgain": "This local address isn't in the signed device list. The network administrator needs to sign the list again.",
-    "signAfterUpdate": "This local address isn't in the signed device list. Update NeroNet on {{devices}}, then have the network administrator sign the list again."
+    "signAfterUpdate": "This local address isn't in the signed device list. Update NeroNet on {{devices}}, then have the network administrator sign the list again.",
+    "service": "Service",
+    "address": "Address",
+    "all": "Show all ({{count}})",
+    "fewer": "Show fewer"
   },
   "same": {
     "lead": "Use a domain name of yours that points to {{address}}. It works at home and away.",
@@ -146,17 +150,18 @@
     "noDeviceBody": "This access opens nothing yet. Grant access to the user's device instead."
   },
   "requests": {
-    "title_one": "Access requests",
-    "title_other": "Access requests ({{count}})",
-    "line": "{{who}} is requesting {{name}} for {{length}}",
+    "title_one": "Requests",
+    "title_other": "Requests ({{count}})",
+    "line": "{{who}}, {{name}} for {{length}}",
     "approve": "Approve",
     "deny": "Reject",
     "approveNamed": "Approve {{who}} for {{name}}",
     "denyNamed": "Reject {{who}} for {{name}}",
-    "open": "{{who}} requests access to “{{wanted}}”",
+    "open": "{{who}}, “{{wanted}}”",
     "answer": "Grant access",
     "answerNamed": "Grant access to {{who}}: {{wanted}}",
-    "denyOpen": "Reject {{who}}: {{wanted}}"
+    "denyOpen": "Reject {{who}}: {{wanted}}",
+    "access": "Access"
   },
   "remove": {
     "title": "Remove {{name}}?",
@@ -297,7 +302,7 @@
     "title": "HTTPS pages",
     "body": "Open your services' web pages with HTTPS, without browser warnings.",
     "away": "{{device}} no longer has the program for HTTPS pages. Your pages are closed for now.",
-    "private": "{{ending}} exists only in your network.",
+    "private": "{{ending}}, only in your network",
     "settings": "Change suffix",
     "none": "No device has the program for HTTPS pages yet.",
     "device": "Device",
@@ -306,7 +311,9 @@
     "close": "Turn off HTTPS",
     "hidden": "A device you can't see serves these pages. If you choose another, that one stops.",
     "nobody": "unknown",
-    "privateBody": "Your names end this way. Browsers trust only a public domain."
+    "privateBody": "Your names end this way. Browsers trust only a public domain.",
+    "off": "Off",
+    "setUp": "Set up"
   },
   "page": {
     "closed": "Can't open with HTTPS. The device for HTTPS pages is missing, or your names aren't in a public domain.",

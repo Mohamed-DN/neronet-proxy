@@ -13,6 +13,7 @@ import type { EditorLine } from './editorModel';
 import { listPeers } from './editorModel';
 import { errorText, isNameInUse } from './errors';
 import { PreviewList } from './PreviewList';
+import { Notice } from '../../../ui/Notice';
 
 export interface SplitDialogProps {
   /** The line the devices are cut from. */
@@ -135,9 +136,9 @@ export function SplitDialog({ source, ids, onClose }: SplitDialogProps) {
           )}
         </div>
         {failure && (
-          <p role="alert" className="border-l-2 border-danger pl-3 text-body text-ink">
+          <Notice role="alert" tone="danger">
             {failure}
-          </p>
+          </Notice>
         )}
       </div>
     </Dialog>

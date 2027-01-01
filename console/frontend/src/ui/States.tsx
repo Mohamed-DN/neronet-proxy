@@ -6,6 +6,7 @@ import { Button } from './Button';
 import { Hint } from './Hint';
 import { ApiError } from '../services/apiClient';
 import { because, worthRetrying } from '../services/because';
+import { Notice } from './Notice';
 
 /*
  * The four surfaces a page shows when it has no data to show. Their copy and
@@ -165,20 +166,20 @@ export interface ReloadFailedProps {
 export function ReloadFailed({ title, error, onRetry }: ReloadFailedProps) {
   const { t } = useTranslation('ui');
   return (
-    <div
+    <Notice
       role="alert"
-      className="flex flex-wrap items-center gap-3 border-l-2 border-danger pl-3 text-body text-content"
+      tone="danger"
+      action={
+        worthRetrying(error) && (
+          <Button size="sm" onClick={onRetry}>
+            {t('error.retry')}
+          </Button>
+        )
+      }
     >
-      <div className="min-w-0">
-        <p className="font-medium">{title}</p>
-        <p className="text-caption text-muted">{because('', error)}</p>
-      </div>
-      {worthRetrying(error) && (
-        <Button size="sm" onClick={onRetry}>
-          {t('error.retry')}
-        </Button>
-      )}
-    </div>
+      <p className="font-medium">{title}</p>
+      <p className="text-caption text-muted">{because('', error)}</p>
+    </Notice>
   );
 }
 

@@ -40,6 +40,7 @@ import {
 } from './transitModel';
 import { drawTransit } from './transitDrawing';
 import { WithHint } from '../../ui/Hint';
+import { Notice } from '../../ui/Notice';
 
 const RANGES = ['1h', '6h', '24h', '7d'] as const;
 const STATUS_ORDER = ['service', 'interrupted', 'unmeasured', 'blocked'] as const;
@@ -222,10 +223,10 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         <StorageCard />
 
         {loadError && !unreachable && (
-          <div role="alert" className="flex flex-col gap-1 border-l-2 border-danger pl-3 text-body text-ink">
+          <Notice role="alert" tone="danger">
             <p className="font-medium">{t('staleWarning')}</p>
             <p className="text-caption text-ink-muted">{because('', loadError)}</p>
-          </div>
+          </Notice>
         )}
 
         {topologyQuery.isPending ? (

@@ -7,6 +7,7 @@ import { useChangeStandIn, type StandIn } from '../../../services/queries/standI
 import { Button, CodeText, FormField, Input, Unsaved, WithHint } from '../../../ui';
 import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 import { codeOf, Refusal, useProof } from '../FormDialog';
+import { Notice } from '../../../ui/Notice';
 
 const KEY = /^[0-9a-f]{64}$/;
 const isAddress = (text: string) => /^https:\/\/[^\s/?#@]+/.test(text) && URL.canParse(text);
@@ -91,9 +92,9 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
     <form onSubmit={submit} className="space-y-6">
       {/* While the mode is on this speaks of the chat of whoever switched it on, and saving takes one's own. */}
       {!view.on && view.telegram === false && (
-        <p role="alert" className="border-l-2 border-warning pl-3">
+        <Notice role="alert">
           {t('noChat')} <Way to={ALERTS_WHERE_PATH}>{t('toChannels')}</Way>
-        </p>
+        </Notice>
       )}
       {view.home && (
         <div className="space-y-1.5">

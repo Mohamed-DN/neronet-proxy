@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
 import { OwnPasswordField } from '../ui/OwnPasswordField';
 import { StatusBadge } from '../ui/StatusBadge';
+import { Notice } from '../ui/Notice';
 
 /** The switch of whoever is signed in: their account and devices are deleted when they stay away too long. */
 export default function DeadManCard({ className }: { className?: string }) {
@@ -59,7 +60,7 @@ export default function DeadManCard({ className }: { className?: string }) {
               {data.reminder_heard === false && (
                 <Unheard link={canSee('alerts', effectiveRole(user))}>{t('dms.unheard')}</Unheard>
               )}
-              {refusal && <p className="border-l-2 border-warning pl-3">{t([`dms.${refusal}`, 'dms.refused'])}</p>}
+              {refusal && <Notice>{t([`dms.${refusal}`, 'dms.refused'])}</Notice>}
             </>
           )}
           <p role="status" className="font-medium text-success empty:hidden">

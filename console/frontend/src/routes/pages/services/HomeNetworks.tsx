@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 
 import type { NetworkService } from '../../../services/queries/services';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader } from '../../../ui';
+import { Button } from '../../../ui';
 import { deviceName } from '../acl/ruleModel';
+import { SettingRow } from './SettingRow';
 import { offersOf, type Offer } from './homeModel';
 
 export interface HomeNetworksProps {
@@ -18,19 +19,18 @@ export function HomeNetworks({ nodes, services, onOpen }: HomeNetworksProps) {
   const { t } = useTranslation('services');
   const offers = offersOf(nodes, services);
   return (
-    <Card data-testid="home-networks">
-      <CardHeader
-        as="h2"
-        title={t('home.title')}
-        hint={t(offers.length > 0 ? 'home.body' : 'home.none')}
-        description={offers.length > 0 ? undefined : t('home.noneYet')}
-      />
+    <SettingRow
+      data-testid="home-networks"
+      title={t('home.title')}
+      hint={t(offers.length > 0 ? 'home.body' : 'home.none')}
+      state={offers.length > 0 ? undefined : t('home.noneYet')}
+    >
       {offers.length > 0 && (
         <ul className="divide-y divide-border-subtle">
           {offers.map((offer) => (
             <li
               key={`${offer.node.id} ${offer.network}`}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 py-2"
             >
               <div className="min-w-0">
                 <p className="break-words text-body font-medium text-content">{deviceName(offer.node)}</p>
@@ -42,6 +42,7 @@ export function HomeNetworks({ nodes, services, onOpen }: HomeNetworksProps) {
               </div>
               {!offer.home && (
                 <Button
+                  size="sm"
                   icon={House}
                   onClick={() => onOpen(offer)}
                   aria-label={t('home.openNamed', { device: deviceName(offer.node), network: offer.network })}
@@ -53,6 +54,6 @@ export function HomeNetworks({ nodes, services, onOpen }: HomeNetworksProps) {
           ))}
         </ul>
       )}
-    </Card>
+    </SettingRow>
   );
 }
