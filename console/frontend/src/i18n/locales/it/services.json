@@ -361,6 +361,8 @@
     "forget": "Impossibile revocare il tuo token deSEC. Eliminalo direttamente lì.",
     "accept": "Continua anche con questi record",
     "stop": "Non richiedere più certificati",
+    "stopTitle": "Non richiedere più certificati?",
+    "stopBody": "Quando scade il certificato attuale, le pagine si chiudono. Per ricominciare serve un nuovo token di deSEC.",
     "left": "NeroNet non richiede più certificati. Le pagine restano aperte finché è valido quello attuale. Ora puoi rimuovere questi record dal tuo dominio, e l'account su deSEC.",
     "said": "Messaggio originale: {{detail}}",
     "problem": {

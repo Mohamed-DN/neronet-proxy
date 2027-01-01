@@ -361,6 +361,8 @@
     "forget": "Couldn't revoke your deSEC token. Delete it there yourself.",
     "accept": "Continue with these records too",
     "stop": "Stop getting certificates",
+    "stopTitle": "Stop getting certificates?",
+    "stopBody": "The pages close when the current certificate expires. To start again you need a new deSEC token.",
     "left": "NeroNet no longer gets certificates. The pages stay open until the current one expires. You can now delete these records from your domain, and the account at deSEC.",
     "said": "Original message: {{detail}}",
     "problem": {

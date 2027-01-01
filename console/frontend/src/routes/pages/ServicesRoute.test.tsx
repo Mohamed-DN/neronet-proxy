@@ -829,6 +829,10 @@ describe('ServicesRoute', () => {
         expect(await within(await part()).findByText(/^Until .*\d/)).toBeInTheDocument();
         expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getByText(/pages close when the current certificate expires/)).toBeInTheDocument();
+        expect(screen.queryByText(/You can now delete these records/)).toBeNull();
+        await userEvent.click(dialog.getByRole('button', { name: 'Stop getting certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
         expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
       });

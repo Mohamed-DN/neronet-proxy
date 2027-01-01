@@ -14,7 +14,7 @@ import {
   useStopCertificate,
   type DoorCertificate
 } from '../../../services/queries/services';
-import { Button, Checkbox, CodeText, FormField, Input, OwnPasswordField } from '../../../ui';
+import { Button, Checkbox, CodeText, ConfirmDialog, FormField, Input, OwnPasswordField } from '../../../ui';
 import { isAboutPassword } from './Refusal';
 import { Hint, WithHint } from '../../../ui/Hint';
 
@@ -81,6 +81,7 @@ export function CertificatePart({ device }: { device: string }) {
   const stop = useStopCertificate();
   const [asking, setAsking] = useState(false);
   const [left, setLeft] = useState<Running['records'] | null>(null);
+  const [stopping, setStopping] = useState(false);
   // An older control plane gets none.
   if (typeof data?.on !== 'boolean') return null;
 
@@ -96,19 +97,26 @@ export function CertificatePart({ device }: { device: string }) {
           )}
           <State certificate={data} device={device} />
           {data.lists && <Lists lists={data.lists} />}
-          <Button
-            loading={stop.isPending}
-            onClick={() =>
+          <Button loading={stop.isPending} onClick={() => setStopping(true)}>
+            {t('certificate.stop')}
+          </Button>
+          <ConfirmDialog
+            open={stopping}
+            onOpenChange={setStopping}
+            tone="danger"
+            title={t('certificate.stopTitle')}
+            description={t('certificate.stopBody')}
+            confirmLabel={t('certificate.stop')}
+            onConfirm={() => {
+              setStopping(false);
               stop.mutate(undefined, {
                 onSuccess: () => {
                   setLeft(data.records);
                   setAsking(false);
                 }
-              })
-            }
-          >
-            {t('certificate.stop')}
-          </Button>
+              });
+            }}
+          />
           <Trouble error={stop.error} />
         </>
       ) : asking ? (
