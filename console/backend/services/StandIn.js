@@ -292,6 +292,8 @@ async function turnOn(body, actor, { proof, ipAddress }) {
         `UPDATE stand_in SET home_grant_number = 0, running_number = NULL, people_number = NULL, away_number = NULL,
                 away_since = NULL, read_number = NULL, read_up_to = 0, read_whole = FALSE, list_trouble = NULL, codes_number = 0`
       );
+      // The same stand-in still holds a list that was not read, whoever judges now.
+      if (row.server_key !== choice.server_key) await client.query('UPDATE stand_in SET unread_number = NULL');
     }
     await AclEngine.bumpNetmap(client);
     return event(actor, ipAddress, 'STAND_IN_ON', `${actor.username} switched survival mode on`, {

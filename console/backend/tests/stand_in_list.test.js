@@ -429,7 +429,10 @@ describe('the list of the stand-in', () => {
       s().standIn.boxes.length = 0;
       s().judge.onAsk = (request) => {
         const answer = asked('home', { ...request, counter: at * 1000 + ++ids });
-        s().judge.state = { ...answer, grant: Envelope.sign('grant', answer.grant, s().keys.judge.privateKey) };
+        s().judge.state = {
+          ...answer,
+          grant: answer.grant && Envelope.sign('grant', answer.grant, s().keys.judge.privateKey)
+        };
       };
     });
     afterEach(() => {
@@ -451,6 +454,41 @@ describe('the list of the stand-in', () => {
         await StandIn.tick();
         assert.strictEqual(await blocked(phone.id), true);
         assert.deepStrictEqual(state.unread, []);
+        assert.strictEqual(await sendBox(), true);
+        assert.strictEqual(s().standIn.boxes.at(-1).survival_number, state.number);
+      });
+    }
+
+    /** Everything the judge had is gone. Home sets it up again by itself. */
+    const judgeForgets = async () => {
+      state = null;
+      at += MINUTE;
+      await Calls.hello();
+      assert.strictEqual(state.phase, 'lost');
+      s().judge.challenge = crypto.randomBytes(16).toString('hex');
+      state.challenge.value = s().judge.challenge;
+      await StandIn.tick();
+      assert.deepStrictEqual([state.phase, state.unread], ['home', []]);
+    };
+
+    for (const restarted of [false, true]) {
+      it(`keeps them also when the judge has forgotten everything${restarted ? ' and this server starts again' : ''}`, async () => {
+        const { first, readable } = await firstOne();
+        dark('network');
+        await back();
+        await judgeForgets();
+        if (restarted) Calls.setFetch(s().fetch);
+        await StandIn.tick();
+        assert.strictEqual(await sendBox(), true);
+        dark('network');
+        await back();
+        assert.strictEqual(await sendBox(), true);
+        assert.strictEqual(forgotten(first), false, 'the phone would be let in when home is dark again');
+        assert.strictEqual(await blocked(phone.id), false);
+        readable();
+        await StandIn.tick();
+        assert.strictEqual(await blocked(phone.id), true);
+        assert.strictEqual((await p.row()).unread_number, null);
         assert.strictEqual(await sendBox(), true);
         assert.strictEqual(s().standIn.boxes.at(-1).survival_number, state.number);
       });
@@ -479,6 +517,59 @@ describe('the list of the stand-in', () => {
       assert.strictEqual(await sendBox(), true);
       assert.strictEqual(forgotten(first), false);
     });
+  });
+
+  it('remembers by itself the first list that is missing, and only its own reading ends that', async () => {
+    const missing = async () => Number((await p.row()).unread_number) || null;
+    const [one, two] = [await p.device('first-missing', 'member'), await p.device('second-missing', 'member')];
+    takeover([device(1, one)], { over: { complete: false } });
+    const first = number;
+    await StandIn.tick();
+    assert.strictEqual(await missing(), null, 'the one that runs is known as such');
+    takeover([device(1, two)], { over: { complete: false } });
+    const second = number;
+    await StandIn.tick();
+    takeover([]);
+    await StandIn.tick();
+    assert.strictEqual(await missing(), first);
+    // The judge names none, or a later one.
+    for (const oldest of [null, second]) {
+      s().judge.state.oldest_unread = oldest;
+      await Calls.hello();
+      assert.strictEqual(await missing(), first);
+    }
+    const whole = (which, entries, more) => ({
+      standing_in: true,
+      number: which,
+      grant: s().grant(which, 'people'),
+      list: s().list(which, entries),
+      stopped: false,
+      ...more
+    });
+    s().standIn.earlier[first] = whole(first, [device(1, one)]);
+    await StandIn.tick();
+    assert.strictEqual(await missing(), first, 'more may come into it');
+    s().standIn.earlier[first] = whole(first, [device(1, one)], { numbers: [first, second, number] });
+    await StandIn.tick();
+    assert.strictEqual(await missing(), second, 'the stand-in holds another one');
+    s().standIn.earlier[second] = whole(second, [device(1, two)], { stopped: true });
+    s().judge.state.oldest_unread = null;
+    await StandIn.tick();
+    assert.strictEqual(await missing(), null);
+    assert.ok(
+      !s().judge.asked.some((request) => [first, second].includes(request.read?.number) && request.read.stopped)
+    );
+  });
+
+  it('forgets a missing list with the stand-in that holds it, not with the judge', async () => {
+    const turnOn = async (more) => {
+      const res = await p.call('boss', 'put', '/stand-in', { ...p.settings(), ...more, ...p.own() });
+      assert.strictEqual(res.status, 200, res.text);
+      return Number((await p.row()).unread_number) || null;
+    };
+    await p.pool.query('UPDATE stand_in SET unread_number = 5');
+    assert.strictEqual(await turnOn({ judge_key: Envelope.newPair().publicKey }), 5);
+    assert.strictEqual(await turnOn({ stand_in_key: Envelope.newPair().publicKey }), null);
   });
 
   it('says that a list has ended, and in the box which survival is over', async () => {
