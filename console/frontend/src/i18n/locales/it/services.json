@@ -358,7 +358,8 @@
     "accept": "Continua comunque",
     "stop": "Interrompi certificati automatici",
     "stopTitle": "Interrompere i certificati automatici?",
-    "stopBody": "Quando scade il certificato attuale, le pagine si chiudono. Per ricominciare serve un nuovo token di deSEC.",
+    "stopBody": "Il certificato attuale è valido fino al {{date}}. Dopo, le pagine che lo usano non si potranno più aprire. Per ricominciare serve un nuovo token di deSEC.",
+    "stopNone": "Le pagine che hanno bisogno di un certificato non si potranno aprire. Per ricominciare serve un nuovo token di deSEC.",
     "left": "NeroNet non ottiene più certificati. Le pagine restano aperte fino alla scadenza di quello attuale. Ora puoi eliminare questi record e l'account deSEC.",
     "said": "Messaggio originale: {{detail}}",
     "problem": {

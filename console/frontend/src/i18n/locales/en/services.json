@@ -358,7 +358,8 @@
     "accept": "Continue anyway",
     "stop": "Stop automatic certificates",
     "stopTitle": "Stop automatic certificates?",
-    "stopBody": "The pages close when the current certificate expires. To start again you need a new deSEC token.",
+    "stopBody": "The current certificate works until {{date}}. After that, the pages that use it can't be opened. To start again you need a new deSEC token.",
+    "stopNone": "The pages that need a certificate can't be opened. To start again you need a new deSEC token.",
     "left": "NeroNet no longer gets certificates. Pages stay open until the current one expires. You can now delete these records and your deSEC account.",
     "said": "Original message: {{detail}}",
     "problem": {
