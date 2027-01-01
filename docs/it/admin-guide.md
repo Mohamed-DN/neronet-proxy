@@ -354,12 +354,16 @@ dell'unico amministratore di piattaforma attivo lo blocca e ne rimuove i disposi
 docker compose exec backend node scripts/unlock-administrator.js <nome utente>
 ```
 
+Eseguitelo da casa, o da una via che non dipende da NeroNet: le app collegate con questo account restano fuori dalla rete
+finché non accedono di nuovo.
+
 Il comando stampa una password nuova. Tutto il resto che apriva l'account termina: password aggiuntive, passkey, chiavi
-API, il collegamento all'accesso condiviso e tutte le sessioni. Dopo l'accesso:
+API, link ai servizi, comandi in Telegram, il collegamento all'accesso condiviso e tutte le sessioni. Dopo l'accesso:
 
 1. Scegliete una password vostra, poi configurate di nuovo ciò che vi serve.
-2. Se l'account è stato in mano ad altri, controllate in **Utenti**, tra i dispositivi e tra le chat Telegram collegate che
-   cosa hanno lasciato.
+2. Se l'account è stato in mano ad altri, cercate che cosa hanno lasciato: altri utenti, dispositivi, chat Telegram e
+   browser che ricevono gli avvisi. Controllate anche nel vostro account la data di eliminazione e il Dead man switch.
+   Per l'eliminazione restano almeno 7 giorni, per il Dead man switch tutto il suo tempo.
 3. I gruppi nascosti si riaprono per una nuova password di apertura con `scripts/hidden-groups.js`.
 
 L'app di autenticazione resta la stessa. Se è andata persa o è stata cambiata anche quella, si toglie con

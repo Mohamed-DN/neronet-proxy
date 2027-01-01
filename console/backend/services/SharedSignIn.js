@@ -536,5 +536,6 @@ module.exports = {
   finishConnecting,
   leave,
   disconnect,
+  person,
   takeBack
 };
