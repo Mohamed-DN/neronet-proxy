@@ -79,13 +79,9 @@
     "giveTitle": "Grant access to {{name}}",
     "giveBody": "Access ends on its own at the time you choose.",
     "who": "Assign to",
-    "whoHint": "Choose a user, a device, a group or everyone.",
     "choose": "Select…",
-    "nobody": "No one",
     "everyone": "Everyone on the network",
     "group": "Group {{name}}",
-    "person": "{{name}} (user)",
-    "device": "{{name}} (device)",
     "howLong": "Duration",
     "howLongHint": "You can revoke access at any time."
   },
@@ -504,6 +500,49 @@
     "levels": "Next, set what {{who}} can do in {{name}}.",
     "shut": "{{who}} can't open {{name}} yet. {{why}}",
     "check": "Check access",
-    "loadFailed": "Couldn't load the details of {{who}}."
+    "loadFailed": "Couldn't load the details of {{who}}.",
+    "groups": {
+      "title": "Groups",
+      "none": "No groups",
+      "add": "Add to a group",
+      "choose": "Select…",
+      "addConfirm": "Add",
+      "remove": "Remove",
+      "removeNamed": "Remove {{who}} from {{name}}",
+      "byRole": "By role",
+      "opens": "Opens {{names}}",
+      "opensNothing": "Not used by any service"
+    },
+    "deviceUnread": "Couldn't load its details. Close this window and try again."
+  },
+  "who": {
+    "hint": "Choose a group, a user or a device.",
+    "chosen": "Selected only",
+    "search": "Search",
+    "groups": "Groups",
+    "users": "Users",
+    "devices": "Devices",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "count_one": "{{count}} selected",
+    "count_other": "{{count}} selected",
+    "synced": "Synced with NeroID",
+    "create": "Create group",
+    "notFound": "No results",
+    "none": {
+      "groups": "No groups",
+      "users": "No users",
+      "devices": "No devices"
+    },
+    "later": "Anyone added to a selected group later gets access too.",
+    "all": "Every device on the network can open it, including new ones.",
+    "nobody": "No one has access yet."
+  },
+  "section": {
+    "what": "Service",
+    "access": "Access",
+    "more": "Advanced options",
+    "requestable": "Allow requests",
+    "requestableHint": "Everyone on the network can see this service and request access."
   }
 }

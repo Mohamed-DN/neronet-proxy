@@ -84,7 +84,7 @@ async function personOf(organizationId, personId, sight) {
 async function accessOf(serviceId, personId, devices) {
   const { withHours } = require('./ServiceAccess');
   const { rows } = await getPgPool().query(
-    `SELECT a.subject, a.node_id, g.id AS group_id, g.name AS group_name,
+    `SELECT a.subject, a.node_id, g.id AS group_id, g.name AS group_name, g.follows,
             a.hours_days, a.hours_from, a.hours_to, a.time_zone, a.outside_hours
        FROM service_admissions_all a LEFT JOIN access_groups g ON g.id = a.group_id
       WHERE a.service_id = $1 AND (a.subject = 'everyone' OR a.user_id = $2 OR a.node_id = ANY($3))
@@ -93,7 +93,13 @@ async function accessOf(serviceId, personId, devices) {
   );
   const from = new Map();
   for (const a of rows) {
-    if (a.group_id) from.set(a.group_id, { subject: 'group', id: a.group_id, name: a.group_name });
+    if (a.group_id)
+      from.set(a.group_id, {
+        subject: 'group',
+        id: a.group_id,
+        name: a.group_name,
+        ...(a.follows && { follows: a.follows })
+      });
     else if (a.node_id) {
       from.set(a.node_id, { subject: 'device', id: a.node_id, name: devices.find((d) => d.id === a.node_id).name });
     } else from.set(a.subject, { subject: a.subject });

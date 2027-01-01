@@ -33,6 +33,7 @@ const AccountEmail = require('./AccountEmail');
 const AccountName = require('./AccountName');
 const Protocol = require('./OidcProtocol');
 const ProviderGroups = require('./ProviderGroups');
+const RoleGroups = require('./RoleGroups');
 const { additionsWait } = require('./StandInState');
 const { shown } = require('../utils/products');
 
@@ -308,12 +309,14 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
     const sealedRefresh = await CryptoShreddingService.sealForOrg(config.organization_id, refreshToken);
     const signedIn = { config, claims, organizationId: config.organization_id, mappedRole: role, isNew: pending.isNew };
     try {
-      const { change, heard, ...result } = await inTransaction(async (client) => {
+      const work = async (client, mayGive) => {
         const known = await client.query('SELECT 1 FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2', [
           config.id,
           claims.sub
         ]);
-        const done = await (known.rowCount > 0 ? welcomeBack(client, signedIn) : provision(client, signedIn));
+        const done = await (known.rowCount > 0
+          ? welcomeBack(client, { ...signedIn, mayGive })
+          : provision(client, signedIn));
         const signInId = await recordSignIn(client, {
           config,
           userId: done.user.id,
@@ -322,11 +325,19 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
           sealedRefresh
         });
         return { ...done, signInId, heard: await ProviderGroups.hear(client, config, done.user, claims) };
-      });
-      noteRoleChange(change);
+      };
+      const { change, heard, tell, ...result } = await givingRole(config, claims.sub, role, (mayGive) =>
+        inTransaction((client) => work(client, mayGive))
+      );
+      await tell?.();
+      await noteRoleChange(change);
       ProviderGroups.tell(config, heard);
       return { ...result, claims };
     } catch (err) {
+      if (err.notLetIn) {
+        await err.notLetIn();
+        throw new OidcError('The policy tests of the organization do not allow another member', 'not_let_in');
+      }
       // Two first sign-ins at once, or an address taken in between.
       if (err.code === '23505') throw new OidcError('This account was just created; sign in again', 'try_again');
       throw err;
@@ -372,7 +383,7 @@ async function inTransaction(work) {
  * Gives somebody the role their groups name, inside the caller's transaction that has locked the account. Whoever owns the
  * organisation or runs the platform keeps what they are.
  */
-async function applyRole(client, user, organizationId, mappedRole) {
+async function applyRole(client, user, organizationId, mappedRole, { mayGive = false } = {}) {
   await client.query('UPDATE users SET provider_refused_at = NULL WHERE id = $1 AND provider_refused_at IS NOT NULL', [
     user.id
   ]);
@@ -388,26 +399,63 @@ async function applyRole(client, user, organizationId, mappedRole) {
     throw new OidcError('This account no longer belongs to the organization', 'removed');
   }
   if (membership.role === 'owner' || membership.role === mappedRole) return { role: membership.role };
-  await client.query(
-    'UPDATE memberships SET role = $3, updated_at = NOW() WHERE user_id = $1 AND organization_id = $2',
-    [user.id, organizationId, mappedRole]
+  // Changed here after givingRole looked: the next sign-in or renewal gives it.
+  if (RoleGroups.givesMore(membership.role, mappedRole) && !mayGive) return { role: membership.role };
+  const change = { user, organizationId, before: membership.role, after: mappedRole };
+  return RoleGroups.unlessRefused(
+    client,
+    async () => {
+      const { logged, broken } = await RoleGroups.changing(client, { organizationId, userId: user.id }, () =>
+        client.query(
+          'UPDATE memberships SET role = $3, updated_at = NOW() WHERE user_id = $1 AND organization_id = $2',
+          [user.id, organizationId, mappedRole]
+        )
+      );
+      return { role: mappedRole, change: { ...change, logged, broken } };
+    },
+    (failures) => ({ role: membership.role, change: { ...change, refused: failures } })
   );
-  return { role: mappedRole, change: { user, organizationId, before: membership.role, after: mappedRole } };
 }
 
-function noteRoleChange(change) {
+/**
+ * Runs `work`, which ends in applyRole or makes an account, and holds the policy lock where it gives somebody more than they
+ * have: what the role opens is judged by the policy tests (RoleGroups). Most sign-ins change nothing and wait for nobody.
+ */
+async function givingRole(config, sub, role, work, userId = null) {
+  if (role === null) return work(false);
+  const { rows } = await getPgPool().query(
+    `SELECT m.role FROM users u JOIN memberships m ON m.user_id = u.id AND m.organization_id = $1
+      WHERE u.id = $4 OR ($4::text IS NULL AND u.oidc_idp_id = $2 AND u.oidc_sub = $3)`,
+    [config.organization_id, config.id, sub, userId]
+  );
+  return RoleGroups.givesMore(rows[0]?.role, role) ? RoleGroups.locked(() => work(true)) : work(false);
+}
+
+async function noteRoleChange(change) {
   if (!change) return;
+  const { user, organizationId, refused, logged, broken } = change;
+  if (refused) {
+    await RoleGroups.tellNotGiven(organizationId, {
+      userId: user.id,
+      username: user.username,
+      role: change.after,
+      failures: refused
+    });
+    return;
+  }
+  await RoleGroups.tellBroken(organizationId, user.id, broken);
   logAuditEvent({
     eventType: 'ORG_MEMBER_ROLE_CHANGE',
     organizationId: change.organizationId,
     severity: 'info',
     targetId: change.user.id,
     targetType: 'user',
-    message: `The identity provider changed the role of ${change.user.username} from ${change.before} to ${change.after}`
+    message: `The identity provider changed the role of ${change.user.username} from ${change.before} to ${change.after}`,
+    ...(logged && { metadata: logged })
   });
 }
 
-async function welcomeBack(client, { config, claims, organizationId, mappedRole }) {
+async function welcomeBack(client, { config, claims, organizationId, mappedRole, mayGive }) {
   const current = (
     await client.query('SELECT * FROM users WHERE oidc_idp_id = $1 AND oidc_sub = $2 FOR UPDATE', [
       config.id,
@@ -422,7 +470,7 @@ async function welcomeBack(client, { config, claims, organizationId, mappedRole 
   if ((current.organization_id || 'org-default') !== organizationId) {
     throw new OidcError('This account works in another organization now', 'removed');
   }
-  const { role, change } = await applyRole(client, current, organizationId, mappedRole);
+  const { role, change } = await applyRole(client, current, organizationId, mappedRole, { mayGive });
   return { user: current, mappedRole: role, change };
 }
 
@@ -506,13 +554,13 @@ async function provision(client, { config, claims, organizationId, mappedRole, i
     ]
   );
   const user = inserted.rows[0];
-  await client.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
-    `mem-${uuidv4().substring(0, 8)}`,
-    user.id,
+  const { role, tell } = await RoleGroups.comeIn(client, {
     organizationId,
-    mappedRole
-  ]);
-  return { user, mappedRole };
+    userId: user.id,
+    username: user.username,
+    role: mappedRole
+  });
+  return { user, mappedRole: role, tell };
 }
 
 module.exports = {
@@ -535,6 +583,7 @@ module.exports = {
   exchangeCodeAndAuthenticate,
   recordSignIn,
   applyRole,
+  givingRole,
   noteRoleChange,
   farewell,
   inTransaction,

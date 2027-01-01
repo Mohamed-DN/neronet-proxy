@@ -291,6 +291,7 @@ export default function AclsRoute() {
       const failures = policyTestFailuresOf(err);
       if (failures) setPolicyFailures(failures);
       else if (err?.code === 'provider_group_blocks') setFormError(t('errors.providerGroupBlocks'));
+      else if (err?.code === 'role_group_blocks') setFormError(t('errors.role_group_blocks', { ns: 'groups' }));
       else setFormError(changeFailed(t('errors.saveRule'), err));
     }
   };

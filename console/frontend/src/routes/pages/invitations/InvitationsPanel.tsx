@@ -7,6 +7,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { QrCode } from '../../../devices/QrCode';
 import { formatDate, formatDateTime } from '../../../i18n/format';
 import { ApiError } from '../../../services/apiClient';
+import { wasDeclined } from '../../../services/accessChange';
 import { because, answerLost } from '../../../services/because';
 import {
   useCreateInvitation,
@@ -250,6 +251,7 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
       });
       setCreated(result);
     } catch (err) {
+      if (wasDeclined(err)) return;
       if (err instanceof ApiError && err.status === 403) setError(t('create.forbidden'));
       else if (err instanceof ApiError && err.code === 'email_taken') setError(t('create.emailTaken'));
       else if (err instanceof ApiError && err.code === 'removed_here') setError(t('create.removedHere'));

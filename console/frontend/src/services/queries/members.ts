@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { agreeing } from '../accessChange';
 import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
 import { useUsers } from './users';
@@ -104,11 +105,16 @@ export function useChangeMember(orgId: string) {
     mutationFn: (change: Change) => {
       if (change.kind === 'remove') return apiRequest<Removal>(path(orgId, change.userId), { method: 'DELETE' });
       if (change.kind === 'block' || change.kind === 'unblock') {
-        return apiRequest<unknown>(`${path(orgId, change.userId)}/${change.kind}`, { method: 'POST' });
+        return agreeing((body) =>
+          apiRequest<unknown>(`${path(orgId, change.userId)}/${change.kind}`, { method: 'POST', body })
+        );
       }
-      return change.kind === 'add'
-        ? apiRequest<unknown>(path(orgId), { method: 'POST', body: { user_id: change.userId, role: change.role } })
-        : apiRequest<unknown>(path(orgId, change.userId), { method: 'PUT', body: { role: change.role } });
+      const { role, userId } = change;
+      return agreeing((agreed) =>
+        change.kind === 'add'
+          ? apiRequest<unknown>(path(orgId), { method: 'POST', body: { user_id: userId, role, ...agreed } })
+          : apiRequest<unknown>(path(orgId, userId), { method: 'PUT', body: { role, ...agreed } })
+      );
     },
     // Also after a refusal: somebody else may have changed the list.
     onSettled: () => {

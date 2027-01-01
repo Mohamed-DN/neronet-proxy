@@ -123,8 +123,8 @@ async function withMembers(rules, organizationId, client = getPgPool()) {
 async function withNames(rules) {
   const ids = groupsOf(rules);
   if (ids.length === 0) return rules;
-  const { rows } = await getPgPool().query('SELECT id, name FROM access_groups WHERE id = ANY($1)', [ids]);
-  const known = new Map(rows.map((g) => [g.id, g]));
+  const { rows } = await getPgPool().query('SELECT id, name, follows FROM access_groups WHERE id = ANY($1)', [ids]);
+  const known = new Map(rows.map(({ follows, ...g }) => [g.id, { ...g, ...(follows && { follows }) }]));
   return rules.map((rule) => {
     if (groupsOf([rule]).length === 0) return rule;
     const out = withoutRange(rule);
@@ -172,11 +172,41 @@ async function usesOf(client, organizationId, groupIds, sight) {
   };
 }
 
+/** Names for who reads them elsewhere; the pages have their own words for these two. */
+const FOLLOW = { admins: 'Administrators', users: 'All users' };
+
+/** The two groups that follow the roles are there from the first look on, beside one that has the name already. */
+async function addRoleGroups(organizationId) {
+  const pool = getPgPool();
+  const { rows } = await pool.query(
+    'SELECT follows FROM access_groups WHERE organization_id = $1 AND follows IS NOT NULL',
+    [organizationId]
+  );
+  for (const [follows, name] of Object.entries(FOLLOW)) {
+    if (rows.some((g) => g.follows === follows)) continue;
+    for (const free of [name, `${name} (role)`, `${name} ${crypto.randomBytes(3).toString('hex')}`]) {
+      const { rowCount } = await pool.query(
+        `INSERT INTO access_groups (id, organization_id, name, follows)
+         SELECT $1, o.id, $3, $4 FROM organizations o WHERE o.id = $2 AND o.destroyed_at IS NULL
+         ON CONFLICT DO NOTHING`,
+        [newId('agr'), organizationId, free, follows]
+      );
+      if (rowCount > 0) break;
+      const there = await pool.query('SELECT 1 FROM access_groups WHERE organization_id = $1 AND follows = $2', [
+        organizationId,
+        follows
+      ]);
+      if (there.rowCount > 0) break;
+    }
+  }
+}
+
 /** Every group with who is in it. Devices of hidden sub-networks are left out for who may not see them, uncounted. */
 async function list(organizationId, { sight }) {
   const pool = getPgPool();
+  await addRoleGroups(organizationId);
   const { rows: groups } = await pool.query(
-    'SELECT id, name, description, created_at, provider_group FROM access_groups WHERE organization_id = $1 ORDER BY LOWER(name), id',
+    'SELECT id, name, description, created_at, provider_group, follows FROM access_groups WHERE organization_id = $1 ORDER BY follows NULLS FIRST, LOWER(name), id',
     [organizationId]
   );
   const ids = groups.map((g) => g.id);
@@ -277,9 +307,10 @@ const { shown } = require('../utils/products');
 async function create(organizationId, { name, description, members }, actor) {
   return change(organizationId, async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('access-groups'), hashtext($1))", [organizationId]);
-    const count = await client.query('SELECT COUNT(*)::int AS n FROM access_groups WHERE organization_id = $1', [
-      organizationId
-    ]);
+    const count = await client.query(
+      'SELECT COUNT(*)::int AS n FROM access_groups WHERE organization_id = $1 AND follows IS NULL',
+      [organizationId]
+    );
     if (count.rows[0].n >= MAX_GROUPS) throw refuse(409, 'too_many_groups', `at most ${MAX_GROUPS} groups`);
     await nameIsFree(client, organizationId, name);
     const { rows } = await client.query(
@@ -299,6 +330,7 @@ async function rename(organizationId, groupId, fields) {
     async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('access-groups'), hashtext($1))", [organizationId]);
       const before = await requireGroup(client, organizationId, groupId);
+      refuseFollowing(before);
       if (fields.name !== undefined) await nameIsFree(client, organizationId, fields.name, groupId);
       const next = { ...before, ...fields };
       const { rows } = await client.query(
@@ -314,6 +346,7 @@ async function rename(organizationId, groupId, fields) {
 async function remove(organizationId, groupId, { sight }) {
   return change(organizationId, async (client) => {
     const group = await requireGroup(client, organizationId, groupId);
+    refuseFollowing(group);
     const uses = (await usesOf(client, organizationId, [groupId], sight))(groupId);
     if (uses.services.length + uses.rules.length > 0 || uses.unseen) {
       throw refuse(409, 'group_in_use', 'the group is in use', { uses });
@@ -323,8 +356,14 @@ async function remove(organizationId, groupId, { sight }) {
   });
 }
 
+/** A group that follows a role stays what it is: who is in it is decided with the role (ADR 0106). */
+function refuseFollowing(group) {
+  if (group.follows) throw refuse(409, 'group_follows_role', 'the group follows a role');
+}
+
 /** Who is in a group from NeroID is decided there (ADR 0089). */
 function refuseFilled(group) {
+  refuseFollowing(group);
   if (group.provider_group) throw refuse(409, 'group_from_provider', shown('the group is filled from NeroID'));
 }
 
@@ -429,6 +468,8 @@ module.exports = {
   withMembers,
   withNames,
   requireGroup,
+  refuseFollowing,
+  usesOf,
   list,
   create,
   rename,

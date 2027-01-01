@@ -120,7 +120,7 @@ export function pickableDevices(nodes: readonly MeshNode[]): MeshNode[] {
     .sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
 }
 
-export type NamedGroup = { id: string; name: string };
+export type NamedGroup = { id: string; name: string; follows?: string | null };
 
 export type RuleDraft = Required<
   Pick<AclRule, 'priority' | 'source_cidr' | 'destination_cidr' | 'port_start' | 'port_end' | 'description' | 'enabled'>

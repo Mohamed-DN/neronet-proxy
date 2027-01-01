@@ -40,9 +40,15 @@ export function AssignDevice({ device, node, person }: AssignDeviceProps) {
         cancelLabel={t('grant.cancel')}
         tone="primary"
         busy={assign.isPending}
+        disabled={!node}
         onConfirm={() => assign.mutate({ device: device.id, person: person.id }, { onSuccess: () => setAsking(false) })}
       >
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body text-content">
+        {!node && (
+          <p role="alert" className="text-body text-danger">
+            {t('grant.deviceUnread')}
+          </p>
+        )}
+        <dl hidden={!node} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-body text-content">
           <dt className="text-ink-muted">{t('grant.deviceKind')}</dt>
           <dd>{isProfile ? t('kind.profile', { ns: 'nodes' }) : t('kind.mesh', { ns: 'nodes' })}</dd>
           <dt className="text-ink-muted">{t('grant.deviceHeard')}</dt>

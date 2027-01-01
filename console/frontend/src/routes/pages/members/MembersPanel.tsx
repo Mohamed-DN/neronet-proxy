@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { useAuth } from '../../../context/AuthContext';
 import { ApiError } from '../../../services/apiClient';
+import { wasDeclined } from '../../../services/accessChange';
 import { because } from '../../../services/because';
 import {
   useChangeMember,
@@ -109,6 +110,7 @@ export function MembersPanel() {
       return result;
     } catch (err) {
       missing.current = err instanceof ApiError && err.status === 404;
+      if (wasDeclined(err)) return null;
       notify(failure(err), { tone: 'danger' });
       return null;
     }

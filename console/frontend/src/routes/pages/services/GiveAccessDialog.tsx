@@ -19,7 +19,7 @@ export function GiveAccessDialog({ service, people, nodes, onClose }: GiveAccess
   const { t } = useTranslation('services');
   const formId = useId();
   const give = useGiveAccess();
-  const [choice, setChoice] = useState<AccessChoice>({ who: '', length: 'week' });
+  const [choice, setChoice] = useState<AccessChoice>({ who: [], length: 'week' });
   const access = accessOf(choice);
 
   return (
@@ -39,7 +39,7 @@ export function GiveAccessDialog({ service, people, nodes, onClose }: GiveAccess
             variant="primary"
             loading={give.isPending}
             loadingLabel={t('form.saving')}
-            disabled={!access}
+            disabled={access.length === 0}
           >
             {t('access.give')}
           </Button>
@@ -51,7 +51,8 @@ export function GiveAccessDialog({ service, people, nodes, onClose }: GiveAccess
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (access && !give.isPending) give.mutate({ service: service.id, ...access }, { onSuccess: onClose });
+          if (access.length > 0 && !give.isPending)
+            give.mutate({ service: service.id, access }, { onSuccess: onClose });
         }}
       >
         <AccessFields value={choice} onChange={setChoice} people={people} nodes={nodes} host={service.node_id} />

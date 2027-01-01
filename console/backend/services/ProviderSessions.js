@@ -207,7 +207,7 @@ async function judge(row, config, idToken, askedAt) {
       // An ordinary provider may leave the groups out of a renewal; then the role stays.
       if (config.strict || Array.isArray(claims.groups)) role = await Oidc.askRole(config, claims);
     }
-    const { change, heard } = await Oidc.inTransaction(async (client) => {
+    const work = async (client, mayGive) => {
       const user = (await client.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [row.user_id])).rows[0];
       if (!user || user.oidc_sub !== row.sub || user.oidc_idp_id !== config.id) {
         throw new Oidc.OidcError('This account is not connected any more');
@@ -215,7 +215,7 @@ async function judge(row, config, idToken, askedAt) {
       if ((user.organization_id || 'org-default') !== config.organization_id) {
         throw new Oidc.OidcError('This account works in another organization now', 'removed');
       }
-      const applied = role && (await Oidc.applyRole(client, user, config.organization_id, role));
+      const applied = role && (await Oidc.applyRole(client, user, config.organization_id, role, { mayGive }));
       await client.query('UPDATE provider_sign_ins SET confirmed_at = $2 WHERE id = $1 AND ended_at IS NULL', [
         row.id,
         askedAt
@@ -224,8 +224,11 @@ async function judge(row, config, idToken, askedAt) {
         change: applied?.change,
         heard: checked ? await ProviderGroups.hear(client, config, user, checked) : []
       };
-    });
-    Oidc.noteRoleChange(change);
+    };
+    const { change, heard } = await Oidc.givingRole(config, row.sub, role, (mayGive) =>
+      Oidc.inTransaction((client) => work(client, mayGive))
+    );
+    await Oidc.noteRoleChange(change);
     ProviderGroups.tell(config, heard);
     await Oidc.noteWorking(config);
     return YES;

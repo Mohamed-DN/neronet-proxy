@@ -254,8 +254,8 @@ export interface AclRule {
   /** A group at that end instead of a range (ADR 0082), which then is missing. */
   source_group_id?: string | null;
   destination_group_id?: string | null;
-  source_group?: { id: string; name: string };
-  destination_group?: { id: string; name: string };
+  source_group?: { id: string; name: string; follows?: string | null };
+  destination_group?: { id: string; name: string; follows?: string | null };
   src_cidr?: string;
   dst_cidr?: string;
   protocol?: 'ALL' | 'TCP' | 'UDP' | 'ICMP' | string;

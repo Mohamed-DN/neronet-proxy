@@ -40,6 +40,7 @@
     "key-ends": "Chiave API in scadenza",
     "link-used": "Link aperto per la prima volta",
     "lists-silent": "Elenchi dei certificati non controllati",
+    "role-tests": "Test delle regole non superati per un cambio di ruolo",
     "administrator": "Nuovo amministratore o nuova password",
     "password": "La tua password è stata modificata da altri",
     "own-device": "Nuovo dispositivo con accesso ai tuoi dispositivi",

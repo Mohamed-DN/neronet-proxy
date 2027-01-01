@@ -46,8 +46,10 @@ const route = (handler) => async (req, res, next) => {
       return res.status(409).json({ error: 'policy_tests_failed', failures });
     }
     if (err.status && err.code) {
-      const { message, code, networks } = err;
-      return res.status(err.status).json({ error: message, code, ...(networks && { networks }) });
+      const { message, code, networks, at } = err;
+      // `at` is the place in a list.
+      const more = { ...(networks && { networks }), ...(at !== undefined && { at }) };
+      return res.status(err.status).json({ error: message, code, ...more });
     }
     next(err);
   }
@@ -178,6 +180,26 @@ function grantOf(value) {
     minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }),
     hours: hoursOf(value)
   };
+}
+
+/** Several at once. Nobody stands in it twice, which would leave open what counts, and a request has one answer. */
+function grantsOf(list) {
+  const seen = new Set();
+  return list.map((value, at) => {
+    try {
+      const wanted = grantOf(value);
+      const answers = wanted.answers && `answers ${wanted.answers}`;
+      for (const key of [wanted.subject === 'everyone' ? 'everyone' : `${wanted.subject} ${wanted.id}`, answers].filter(
+        Boolean
+      )) {
+        if (seen.has(key)) throw bad('the same one is in the list twice', 'twice_in_the_list');
+        seen.add(key);
+      }
+      return wanted;
+    } catch (err) {
+      throw Object.assign(err, { at });
+    }
+  });
 }
 
 const audit = (req, eventType, service, message, metadata) =>
@@ -464,7 +486,7 @@ router.post(
       ...(body.folder === undefined ? {} : checked(body, ['folder'])),
       ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
     };
-    const access = body.access.map(grantOf);
+    const access = grantsOf(body.access);
     await requireZones(access.map((a) => a.hours));
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
     await audit(req, 'SERVICE_CREATED', service, `Service ${service.name} created`, {
@@ -707,13 +729,21 @@ router.post(
   '/:id/access',
   requireAdministrator,
   route(async (req, res) => {
-    const wanted = grantOf(bodyOf(req));
-    await requireZones([wanted.hours]);
-    const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
-    await audit(req, 'SERVICE_ACCESS_GRANTED', service, `Access to the service ${service.name} given`, {
-      after: grantState(grant)
-    });
-    res.status(201).json({ access: grantState(grant) });
+    // One, or several at once as a list.
+    const body = bodyOf(req);
+    const several = Array.isArray(body.access);
+    if (several && (body.access.length === 0 || body.access.length > ServiceAccess.MAX_GRANTS)) {
+      throw bad(`access must be a list of 1 to ${ServiceAccess.MAX_GRANTS}`);
+    }
+    const wanted = several ? grantsOf(body.access) : [grantOf(body)];
+    await requireZones(wanted.map((one) => one.hours));
+    const { service, grants } = await ServiceAccess.grantAll(orgOf(req), req.params.id, wanted, actorOf(req));
+    for (const grant of grants) {
+      await audit(req, 'SERVICE_ACCESS_GRANTED', service, `Access to the service ${service.name} given`, {
+        after: grantState(grant)
+      });
+    }
+    res.status(201).json({ access: several ? grants.map(grantState) : grantState(grants[0]) });
   })
 );
 

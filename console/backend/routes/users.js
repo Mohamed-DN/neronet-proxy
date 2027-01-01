@@ -15,6 +15,7 @@ const AccountEmail = require('../services/AccountEmail');
 const AccountName = require('../services/AccountName');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
+const RoleGroups = require('../services/RoleGroups');
 const { mark } = require('../services/PersonalSwitch');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
@@ -104,7 +105,8 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
 
     // With an organisation the account is one of its people from the start: without the membership nobody would find it
     // among them, to give it a role, block it or remove it.
-    await EnrollmentService.transaction(async (client) => {
+    const agreed = typeof req.body.agreed === 'string' ? req.body.agreed : undefined;
+    const make = async (client) => {
       if (email) await AccountEmail.take(client, userEmail);
       await client.query(
         `INSERT INTO users (
@@ -113,12 +115,17 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
         [userId, username, userEmail, passwordHash, userRole, bypassAppsJson, organization_id || null]
       );
       if (organization_id) {
-        await client.query(
-          "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')",
-          [`mem-${uuidv4().substring(0, 8)}`, userId, organization_id]
+        const member = { organizationId: organization_id, userId, asks: true, agreed, sight: sightOf(req.user) };
+        await RoleGroups.changing(client, member, () =>
+          client.query("INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')", [
+            `mem-${uuidv4().substring(0, 8)}`,
+            userId,
+            organization_id
+          ])
         );
       }
-    });
+    };
+    await RoleGroups.locked(() => EnrollmentService.transaction(make));
 
     const createdRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
     const createdUser = formatUser(createdRes.rows[0]);
@@ -138,6 +145,7 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
 
     return res.status(201).json({ user: createdUser });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return;
     if (err instanceof AccountEmail.EmailError) {
       return res.status(err.status).json({ error: err.message, code: err.code });
     }
@@ -260,14 +268,18 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       const opens = req.user.role === 'super-admin' && req.body.status === 'active';
       const before = existingRes.rows[0];
       const orgId = before.organization_id || 'org-default';
-      const records = await retryDeadlock(() =>
+      const agreed = typeof req.body.agreed === 'string' ? req.body.agreed : undefined;
+      const change = () =>
         EnrollmentService.transaction(async (client, afterCommit) => {
           if (newEmail) await AccountEmail.take(client, newEmail, req.params.id);
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           const written = [];
           if (own && req.body.password) await keepPasskeys(client, req.params.id);
-          await client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
+          const write = () => client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
+          if (opens) await MemberStanding.backAgain(client, req.params.id, { orgId, actor: req.user, agreed }, write);
+          else if (suspends) await MemberStanding.goingOff(client, afterCommit, req.params.id, write);
+          else await write();
           if (req.body.password) await mark(client, req.params.id, [['password_hash', !own || req.confirmationCounts]]);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
@@ -304,14 +316,15 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
             );
           }
           return written;
-        })
-      );
+        });
+      const records = await retryDeadlock(() => (opens ? RoleGroups.locked(change) : change()));
       for (const record of records) forwardAuditEvent(record);
     }
 
     const updatedRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
     return res.status(200).json({ user: formatUser(updatedRes.rows[0]) });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return;
     if (err instanceof RemovalError || err instanceof AccountEmail.EmailError) {
       return res.status(err.status).json({ error: err.message, code: err.code });
     }

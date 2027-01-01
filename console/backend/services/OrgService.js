@@ -4,7 +4,8 @@ const { parseEnding } = require('../utils/meshNames');
 const crypto = require('node:crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
-const { NONE, hiddenNode } = require('./HiddenGroups');
+const { NONE, hiddenNode, sightOf } = require('./HiddenGroups');
+const RoleGroups = require('./RoleGroups');
 
 const MEMBER_ROLES = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
 
@@ -388,7 +389,7 @@ class OrgService {
   /**
    * Add or invite member to an organization
    */
-  static async addMember(orgId, userId, role = 'member', actor) {
+  static async addMember(orgId, userId, role = 'member', actor, { agreed } = {}) {
     requireKnownRole(role);
 
     const pool = getPgPool();
@@ -413,40 +414,49 @@ class OrgService {
 
     // Adding never changes an existing member's role; updateMemberRole does, under
     // its own permission. An upsert here let an admin re-add themselves as owner.
-    const res = await pool.query(
-      `INSERT INTO memberships (id, user_id, organization_id, role)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (user_id, organization_id) DO NOTHING
-       RETURNING *`,
-      [memId, userId, orgId, role]
+    const add = async (client) => {
+      const added = await client.query(
+        `INSERT INTO memberships (id, user_id, organization_id, role)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id, organization_id) DO NOTHING
+         RETURNING *`,
+        [memId, userId, orgId, role]
+      );
+      if (added.rows.length === 0) return null;
+      // Update user's active organization_id if not set,
+      // or if they belonged to none since they were removed from their last one: that also suspended the account.
+      await client.query(
+        `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
+                status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended'
+                                   AND NOT suspended_before_removal THEN 'active' ELSE status END,
+                suspended_before_removal = FALSE
+          WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
+        [orgId, userId]
+      );
+      return added.rows[0];
+    };
+    const { result: membership, logged } = await RoleGroups.locked(() =>
+      require('./EnrollmentService').transaction((client) =>
+        RoleGroups.changing(client, { organizationId: orgId, userId, asks: true, agreed, sight: sightOf(actor) }, () =>
+          add(client)
+        )
+      )
     );
-    if (res.rows.length === 0) {
-      return null;
-    }
-
-    // Update user's active organization_id if not set,
-    // or if they belonged to none since they were removed from their last one: that also suspended the account.
-    await pool.query(
-      `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
-              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended'
-                                 AND NOT suspended_before_removal THEN 'active' ELSE status END,
-              suspended_before_removal = FALSE
-        WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
-      [orgId, userId]
-    );
+    if (!membership) return null;
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_ADD',
-      organizationId: res.rows[0].organization_id,
+      organizationId: orgId,
       severity: 'info',
       actorUserId: actor?.id,
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `${await nameOf(userId)} added to the organisation with the role ${role}`
+      message: `${await nameOf(userId)} added to the organisation with the role ${role}`,
+      ...(logged && { metadata: logged })
     });
 
-    return res.rows[0];
+    return membership;
   }
 
   /**
@@ -481,11 +491,11 @@ class OrgService {
   /**
    * Update member role in organization
    */
-  static async updateMemberRole(orgId, userId, newRole, actor) {
+  static async updateMemberRole(orgId, userId, newRole, actor, { agreed } = {}) {
     requireKnownRole(newRole);
 
     // The owners are locked, so that two of them stepping down at the same moment cannot leave none.
-    const res = await require('./EnrollmentService').transaction(async (client) => {
+    const change = async (client) => {
       const owners = await client.query(
         `SELECT m.user_id, u.status FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.organization_id = $1 AND m.role = 'owner' ORDER BY m.created_at, m.id FOR UPDATE OF m`,
@@ -507,7 +517,18 @@ class OrgService {
         [newRole, orgId, userId]
       );
       return { rows: changed.rows, endedKeys: await require('./ConnectKeys').endedNow(client, orgId, userId) };
-    });
+    };
+    const {
+      result: res,
+      logged,
+      broken
+    } = await RoleGroups.locked(() =>
+      require('./EnrollmentService').transaction((client) =>
+        RoleGroups.changing(client, { organizationId: orgId, userId, asks: true, agreed, sight: sightOf(actor) }, () =>
+          change(client)
+        )
+      )
+    );
     if (!res.rows.length) return null;
 
     logAuditEvent({
@@ -519,8 +540,11 @@ class OrgService {
       targetId: userId,
       targetType: 'user',
       message: `Role of ${await nameOf(userId)} changed to ${newRole}`,
-      ...(res.endedKeys.length > 0 && { metadata: { ended_keys: res.endedKeys } })
+      ...((res.endedKeys.length > 0 || logged) && {
+        metadata: { ...(res.endedKeys.length > 0 && { ended_keys: res.endedKeys }), ...logged }
+      })
     });
+    await RoleGroups.tellBroken(orgId, userId, broken);
 
     return { ...res.rows[0], ended_keys: res.endedKeys };
   }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { agreeing } from '../accessChange';
 import { apiRequest } from '../apiClient';
 import { readAll } from '../readAll';
 import type { InvitableRole } from '../roles';
@@ -56,10 +57,12 @@ export function useCreateInvitation(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateInvitationPayload) =>
-      apiRequest<CreatedInvitation>(`/organizations/${encodeURIComponent(orgId)}/invitations`, {
-        method: 'POST',
-        body: payload
-      }),
+      agreeing((agreed) =>
+        apiRequest<CreatedInvitation>(`/organizations/${encodeURIComponent(orgId)}/invitations`, {
+          method: 'POST',
+          body: { ...payload, ...agreed }
+        })
+      ),
     // Also on a failure: one whose answer was lost is there, and valid.
     onSettled: () => queryClient.invalidateQueries({ queryKey: invitationKeys.list(orgId) })
   });

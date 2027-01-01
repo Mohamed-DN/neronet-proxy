@@ -95,7 +95,9 @@ describe('GrantDialog', () => {
     await expectNoAxeViolations(baseElement);
     await userEvent.click(grant());
     expect(await screen.findByRole('heading', { name: 'Access granted' })).toBeInTheDocument();
-    expect(sent).toEqual([['POST /services/svc-photos/access', { subject: 'user', id: 'usr-marco', minutes: 1440 }]]);
+    expect(sent).toEqual([
+      ['POST /services/svc-photos/access', { access: [{ subject: 'user', id: 'usr-marco', minutes: 1440 }] }]
+    ]);
     expect(screen.getByRole('link', { name: 'Check access' })).toHaveAttribute(
       'href',
       '/topology?person=usr-marco&service=svc-photos'
@@ -160,7 +162,7 @@ describe('GrantDialog', () => {
     await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.7.60');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Pages');
     expect(screen.getByText(/can host several sites/)).toBeInTheDocument();
-    expect(screen.getByText(/until home-server is connected/)).toBeInTheDocument();
+    expect(screen.getByText(/won't open until home-server is connected/)).toBeInTheDocument();
   });
 
   it('assigns a device that counts as nobody’s, on the same page', async () => {

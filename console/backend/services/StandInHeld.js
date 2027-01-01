@@ -9,6 +9,7 @@ const { aboutHidden } = require('./AuditNames');
 const { sightOf } = require('./HiddenGroups');
 const DeviceAdmission = require('./DeviceAdmission');
 const EnrollmentService = require('./EnrollmentService');
+const RoleGroups = require('./RoleGroups');
 const { forwardAuditEvent, recordAuditEvent } = require('../utils/audit');
 
 /** What lets a device in, or lets it in again. */
@@ -162,6 +163,17 @@ const putBack = (table) => async (client, thing) => {
   ]);
 };
 
+/** Gives a membership this role, and says what that did to the groups that follow it; null when there is none. */
+async function withRole(client, id, role) {
+  const { rows } = await client.query('SELECT user_id, organization_id FROM memberships WHERE id = $1', [id]);
+  if (rows.length === 0) return null;
+  const who = { organizationId: rows[0].organization_id, userId: rows[0].user_id };
+  const { broken } = await RoleGroups.changing(client, who, () =>
+    client.query('UPDATE memberships SET role = $2, updated_at = NOW() WHERE id = $1', [id, role])
+  );
+  return { ...who, broken };
+}
+
 /**
  * For each kind how it stops, answering what it takes to give it back or null when there was nothing to stop, and how it is
  * given back.
@@ -192,27 +204,23 @@ const KINDS = {
       ]);
       return {};
     },
-    async giveBack(client, thing) {
-      await client.query(
-        `UPDATE users SET status = 'active', updated_at = NOW()
-          WHERE id = $1 AND status = 'suspended' AND blocked_in_organization_id IS NULL`,
-        [thing.target_id]
-      );
-    }
+    giveBack: (client, thing, actor) =>
+      require('./MemberStanding').backAgain(client, thing.target_id, { actor }, () =>
+        client.query(
+          `UPDATE users SET status = 'active', updated_at = NOW()
+            WHERE id = $1 AND status = 'suspended' AND blocked_in_organization_id IS NULL`,
+          [thing.target_id]
+        )
+      )
   },
   role: {
-    async stop(client, thing) {
-      const { rowCount } = await client.query(
-        "UPDATE memberships SET role = 'member', updated_at = NOW() WHERE id = $1",
-        [thing.target_id]
-      );
-      return rowCount > 0 && { before: thing.before };
+    async stop(client, thing, afterCommit) {
+      const done = await withRole(client, thing.target_id, 'member');
+      if (!done) return null;
+      afterCommit.push(() => RoleGroups.tellBroken(done.organizationId, done.userId, done.broken));
+      return { before: thing.before };
     },
-    giveBack: (client, thing) =>
-      client.query('UPDATE memberships SET role = $2, updated_at = NOW() WHERE id = $1', [
-        thing.target_id,
-        thing.before.role
-      ])
+    giveBack: (client, thing) => withRole(client, thing.target_id, thing.before.role)
   },
   access: { stop: setAside('service_grants'), giveBack: putBack('service_grants') },
   member: { stop: setAside('access_group_members'), giveBack: putBack('access_group_members') },
@@ -283,7 +291,7 @@ const isHidden = (thing, untold) => untold({ target_id: thing.target_id, message
 
 /** The answer of an administrator to one of them: 'yes' gives it back, 'leave' leaves it as it is, for good. */
 async function decide(id, decision, actor, ipAddress) {
-  const audit = await EnrollmentService.transaction(async (client) => {
+  const work = async (client) => {
     const { rows } = await client.query(`${WITH_ITS_SOURCE} WHERE h.id = $1 FOR UPDATE OF h`, [id]);
     const thing = rows[0];
     if (!thing || isHidden(thing, await aboutHidden(client, sightOf(actor)))) {
@@ -294,7 +302,7 @@ async function decide(id, decision, actor, ipAddress) {
       await settleDevice(client, thing, decision, actor);
     } else if (thing.stopped && decision === 'yes') {
       try {
-        await KINDS[thing.kind].giveBack(client, thing);
+        await KINDS[thing.kind].giveBack(client, thing, actor);
       } catch (err) {
         // What it belonged to is gone, or it exists again.
         if (!/^23/.test(err.code)) throw err;
@@ -320,8 +328,8 @@ async function decide(id, decision, actor, ipAddress) {
       metadata: { number: Number(thing.number), ...refersTo(thing) },
       ipAddress
     });
-  });
-  forwardAuditEvent(audit);
+  };
+  forwardAuditEvent(await RoleGroups.locked(() => EnrollmentService.transaction(work)));
 }
 
 /** As the list of devices that wait for an approval would do it. Decided there meanwhile, it is decided. */
