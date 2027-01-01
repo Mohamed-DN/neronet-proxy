@@ -586,6 +586,8 @@ There is no secret to copy. The private half of the key is made on the PC, in it
 - One thing happens at once: taking an access away from somebody who does not run the network, ten times a day at most.
 - **Every administrator can connect several programs**, each with its own key, name and permissions, up to 10 in an organization. To keep more
   than one key for the same computer user, set `NERONET_PROFILE` to a name of your choice before each command.
+  These names are not a limit: every program of that computer user can use all of its keys. To hold a program to its own key, run it as
+  another user or on another computer.
 - **For another program of yours**, the requests and how they are signed are in [api/openapi.yaml](../../api/openapi.yaml), under `/manage/v1`.
 - **For a program that decides by itself**, such as an assistant, let `can`, `get`, `try`, `plan` and `state` run without asking you each time. Let it ask before `do`, `connect` and `forget`.
 - A list you reject comes back no more for a day, but one that differs in a letter can. If you don't know why a program asks, press

@@ -607,6 +607,8 @@ Non c'è nessun segreto da copiare. La parte privata della chiave nasce sul PC, 
 - Una sola cosa avviene subito: togliere un accesso a chi non gestisce la rete, al massimo dieci volte al giorno.
 - **Ogni amministratore può connettere più programmi**, ognuno con la sua chiave, il suo nome e le sue autorizzazioni, fino a 10 in
   un'organizzazione. Per tenere più chiavi per lo stesso utente del computer, prima di ogni comando imposta `NERONET_PROFILE` con un nome a scelta.
+  Questi nomi non sono un limite: ogni programma di quell'utente può usare tutte le sue chiavi. Per limitare davvero un programma alla sua
+  chiave, avvialo con un altro utente o su un altro computer.
 - **Per un altro programma tuo**, le richieste e il modo di firmarle sono in [api/openapi.yaml](../../api/openapi.yaml), sotto `/manage/v1`.
 - **Per un programma che decide da solo**, per esempio un assistente, lascia eseguire `can`, `get`, `try`, `plan` e `state` senza chiederti conferma ogni volta. Falla chiedere prima di `do`, `connect` e
   `forget`.
