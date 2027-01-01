@@ -36,7 +36,7 @@ const drawing = (container: HTMLElement) => container.firstElementChild!.outerHT
 
 async function type(chosen: string, own = 'my own password') {
   await userEvent.type(field(/^New password/), chosen);
-  await userEvent.type(field(/^Repeat the password/), chosen);
+  await userEvent.type(field(/^Repeat password/), chosen);
   await userEvent.type(field(/^Your current password/), own);
 }
 
@@ -127,19 +127,19 @@ describe('emergency passwords', () => {
     show();
     await press('Set: Unlock password');
     await userEvent.type(field(/^New password/), 'short');
-    await userEvent.type(field(/^Repeat the password/), 'short');
+    await userEvent.type(field(/^Repeat password/), 'short');
     await userEvent.type(field(/^Your current password/), 'mine');
     const button = screen.getByRole('button', { name: 'Set' });
     expect(button).toBeDisabled();
     await userEvent.type(field(/^New password/), ' but longer');
-    expect(screen.getByText('The two passwords are not the same.')).toBeInTheDocument();
+    expect(screen.getByText("The passwords don't match.")).toBeInTheDocument();
     expect(button).toBeDisabled();
   });
 
   it('removes with the own password and answers alike for every one', async () => {
     show();
     await press('Remove: Duress password');
-    await userEvent.type(field(/^Your own password/), 'my own password');
+    await userEvent.type(field(/^Your password/), 'my own password');
     await press('Remove');
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(server.sent[0]!.body).toEqual({ current_password: 'my own password', remove: ['pwd_stealth'] });
@@ -162,7 +162,7 @@ describe('emergency passwords', () => {
 
     server.next.push({ status: 400, body: { error: 'Incorrect current password', code: 'own_password_wrong' } });
     await press('Set');
-    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
     expect(screen.queryByText(/No changes were made/)).toBeNull();
     expect(screen.queryByText('Saved.')).toBeNull();
   });

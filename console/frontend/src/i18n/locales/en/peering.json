@@ -1,6 +1,6 @@
 {
   "title": "Network peering",
-  "description": "Peer this network with another independent network by exchanging a signed code with its administrator.",
+  "description": "Connect this network to another independent one by exchanging a signed code with its administrator.",
   "actions": {
     "create": "Create code"
   },
@@ -21,7 +21,7 @@
   "scope": {
     "ALL": "All devices",
     "SPECIFIC_SUBNETS": "Only these address ranges: {{list}}",
-    "SPECIFIC_DEVICES": "Only chosen devices ({{count}})",
+    "SPECIFIC_DEVICES": "Only selected devices ({{count}})",
     "none": "Not specified"
   },
   "status": {
@@ -35,21 +35,21 @@
     "title": "Remove the peering with {{name}}?",
     "body": "The other network loses access immediately.",
     "done": "Peering removed.",
-    "failed": "Couldn't remove the peering: the other network still has access."
+    "failed": "Couldn't remove the peering. The other network still has access."
   },
   "create": {
     "title": "Create code",
-    "body": "Create a signed code to send to the administrator of the other network. The code contains the terms you are offering.",
-    "endpoint": "Address of this network, as the other network will reach it",
-    "endpointHint": "Starts with https://",
-    "endpointInvalid": "The address must start with https://.",
+    "body": "Create a signed code and send it to the other network's administrator. It contains the terms you're offering.",
+    "endpoint": "Address of this network",
+    "endpointHint": "The address the other network will use to reach this one. It starts with https://.",
+    "endpointInvalid": "Enter an address that starts with https://.",
     "scope": "What to share",
     "scopeOptions": {
       "ALL": "All devices",
       "SPECIFIC_SUBNETS": "Only these address ranges"
     },
-    "subnets": "Shared networks (addresses, comma-separated)",
-    "subnetsInvalid": "Write address ranges like 10.0.0.0/8, separated by commas.",
+    "subnets": "Address ranges, separated by commas",
+    "subnetsInvalid": "Enter ranges like 10.0.0.0/8, separated by commas.",
     "duration": "Duration",
     "d7": "7 days",
     "d30": "30 days",
@@ -64,14 +64,14 @@
   },
   "paste": {
     "title": "Paste a code",
-    "body": "Paste the code you received from the other network's administrator. The code is checked before it is accepted.",
+    "body": "Paste the code from the other network's administrator. It's checked before it's accepted.",
     "placeholder": "Paste the code here…",
-    "submit": "Accept the code",
-    "invalid": "This code is invalid or damaged. Ask the other network to send a new one.",
+    "submit": "Accept code",
+    "invalid": "This code is invalid or damaged. Ask the other network for a new one.",
     "failed": "Couldn't accept the code.",
-    "accepted": "Code accepted: peering created.",
+    "accepted": "Code accepted. Peering created.",
     "fingerprintTitle": "Fingerprint of the other network",
-    "fingerprintBody": "Ask the other administrator to read this fingerprint to you by phone or in person. Accept only if it matches.",
+    "fingerprintBody": "Ask the other administrator to read you this fingerprint by phone or in person. Accept only if it matches.",
     "fingerprintConfirm": "The fingerprint matches, accept the code",
     "label": "Code"
   },

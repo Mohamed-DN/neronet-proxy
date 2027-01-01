@@ -1,17 +1,17 @@
 {
   "title": "Trasferimento file",
-  "description": "Invia un file a un utente della tua organizzazione, cifrato su questo dispositivo prima dell'invio.",
-  "loading": "Caricamento di NeroDrop…",
+  "description": "Invia un file a un utente della tua organizzazione. Viene cifrato su questo dispositivo prima dell'invio.",
+  "loading": "Caricamento del trasferimento file…",
   "error": {
-    "title": "Impossibile caricare NeroDrop"
+    "title": "Impossibile caricare il trasferimento file"
   },
   "unavailable": {
     "title": "Non ancora configurato",
-    "body": "Un amministratore deve avviare il servizio di trasferimento file sul gateway."
+    "body": "Un amministratore deve avviare il trasferimento file sul gateway."
   },
   "disabled": {
     "title": "Disattivato per la tua organizzazione",
-    "body": "È stato disattivato per tutta l'organizzazione. Un amministratore può riattivarlo con l'interruttore in fondo a questa pagina."
+    "body": "Un amministratore può riattivarlo con l'interruttore in fondo a questa pagina."
   },
   "readOnly": "Il tuo ruolo consente di ricevere file ma non di inviarli.",
   "send": {
@@ -23,7 +23,7 @@
     "recipientPlaceholder": "Scegli un utente",
     "keep": "Conservazione",
     "once": "Un solo download, poi eliminato",
-    "onceHint": "Eliminato dal server appena scaricato, o dopo 24 ore.",
+    "onceHint": "Eliminato dal server dopo il primo download, o dopo 24 ore.",
     "day": "24 ore",
     "dayHint": "Si può scaricare di nuovo fino alla scadenza.",
     "submit": "Cifra e invia",
@@ -33,20 +33,20 @@
     "noFile": "Scegli un file.",
     "noRecipient": "Scegli il destinatario.",
     "tooLarge": "Questo file supera {{size}}. Scegline uno più piccolo.",
-    "failed": "Il file non è stato inviato.",
+    "failed": "Impossibile inviare il file.",
     "full": "L'archivio dei file è pieno. Riprova più tardi o invia un file più piccolo.",
     "tooMany": "Hai troppi file in attesa. Aspetta che qualcuno venga scaricato o scada.",
-    "noCrypto": "Questo browser non può cifrare qui. Apri la console in https con un browser aggiornato."
+    "noCrypto": "Questo browser non può cifrare o decifrare file qui. Apri la console in HTTPS con un browser aggiornato."
   },
   "result": {
     "heading": "Inviato a {{name}}",
-    "body": "Condividi con {{name}} questo link o mostra il codice QR. La chiave che apre il file è dentro il link: invialo solo a questo utente.",
+    "body": "Condividi questo link o il codice QR solo con {{name}}. Il link contiene la chiave che apre il file.",
     "link": "Link",
-    "copy": "Copia il link",
+    "copy": "Copia link",
     "copied": "Link copiato.",
     "qr": "Codice QR con il link al file per {{name}}",
     "code": "Codice breve",
-    "codeHint": "{{name}} vede lo stesso codice accanto al file nei suoi file ricevuti.",
+    "codeHint": "{{name}} vede lo stesso codice accanto al file in «Ricevuti».",
     "expiresOnce": "Eliminato dopo il primo download, al più tardi il {{date}}.",
     "expiresDay": "Disponibile fino al {{date}}.",
     "another": "Invia un altro file"
@@ -66,9 +66,9 @@
     "details": "{{size}} cifrati, fino al {{date}}",
     "received": "Già scaricato",
     "paste": "Incolla il link ricevuto",
-    "pasteHint": "Il link contiene la chiave. Non arriva mai al server.",
+    "pasteHint": "Il link contiene la chiave che apre il file. La chiave non arriva mai al server.",
     "open": "Apri link",
-    "badLink": "Questo non è un link di NeroDrop. Copia il link intero e riprova."
+    "badLink": "Questo non è un link di trasferimento file. Copia il link intero e riprova."
   },
   "receive": {
     "heading": "File da {{name}}",
@@ -77,26 +77,26 @@
     "start": "Scarica e decifra",
     "busy": "Download in corso",
     "progress": "Download e decifratura… {{percent}}%",
-    "done": "Decifrato e verificato: nulla è stato modificato durante il trasferimento.",
+    "done": "Decifrato e verificato. Nulla è stato modificato durante il trasferimento.",
     "save": "Salva {{name}}",
-    "onceGone": "Era un file da un solo download: ora è stato eliminato dal server.",
+    "onceGone": "Questo file consentiva un solo download. È stato eliminato dal server.",
     "wrongLink": "Questo link non apre questo file. Chiedi a chi l'ha inviato di copiare di nuovo il link.",
     "notFound": "Questo file non è indirizzato a te, oppure non esiste più.",
     "gone": "Questo file è scaduto o è già stato scaricato.",
-    "failed": "Il file non è stato scaricato.",
+    "failed": "Impossibile scaricare il file.",
     "close": "Chiudi"
   },
   "admin": {
-    "label": "Consenti NeroDrop in questa organizzazione",
-    "description": "Nessuno può più inviare file, e quelli già inviati non si possono più scaricare.",
-    "failed": "L'impostazione non è stata salvata.",
-    "confirmTitle": "Disattivare NeroDrop?",
+    "label": "Consenti il trasferimento file in questa organizzazione",
+    "description": "Nessuno potrà più inviare file, e quelli già inviati non si potranno più scaricare.",
+    "failed": "Impossibile salvare l'impostazione.",
+    "confirmTitle": "Disattivare il trasferimento file?",
     "confirm": "Disattiva"
   },
   "privacy": {
     "summary": "Come è protetto il tuo file",
-    "encrypted": "Il file e il suo nome vengono cifrati in questo browser. La chiave sta solo nel link, dopo il segno #, che non arriva mai al server.",
-    "path": "Il file cifrato passa dal server e resta sul gateway finché viene scaricato o scade. Lì si vede quanto è grande, chi lo manda a chi e quando scade, non il contenuto né il nome.",
-    "link": "Per scaricarlo, il destinatario deve aver effettuato l'accesso con il proprio account e avere il link."
+    "encrypted": "Il file e il suo nome vengono cifrati in questo browser. La chiave è solo nel link, dopo il segno #. Quella parte non arriva mai al server.",
+    "path": "Il file cifrato passa dal server e resta sul gateway fino alla scadenza, o fino al primo download se ne hai scelto uno solo. Lì si vedono dimensione, mittente, destinatario e scadenza. Il contenuto e il nome no.",
+    "link": "Per scaricarlo, il destinatario deve avere il link e accedere con il proprio account."
   }
 }

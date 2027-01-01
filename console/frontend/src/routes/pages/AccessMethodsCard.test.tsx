@@ -94,7 +94,7 @@ describe('AccessMethodsCard: switching a method off', () => {
       reimport_total: 1
     });
     await u.click(await screen.findByRole('switch', { name: 'Obfuscated (AmneziaWG)' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device will disconnect' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(puts(calls)).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: 'Turn off' }));
@@ -141,11 +141,11 @@ describe('AccessMethodsCard: a newer AmneziaWG (ADR 0063)', () => {
 
   it('says so only when the organization still uses the older parameters', async () => {
     const first = render(NONE, 200, { ...SETTINGS, amneziawg_upgrade: true });
-    expect(await screen.findByText(/A version of AmneziaWG that is harder to/)).toBeInTheDocument();
+    expect(await screen.findByText(/A version of AmneziaWG that's harder to/)).toBeInTheDocument();
     first.unmount();
     render(NONE);
     await screen.findByRole('switch', { name: 'Obfuscated (AmneziaWG)' });
-    expect(screen.queryByText(/A version of AmneziaWG that is harder to/)).toBeNull();
+    expect(screen.queryByText(/A version of AmneziaWG that's harder to/)).toBeNull();
   });
 });
 
@@ -176,7 +176,7 @@ describe('AccessMethodsCard: VLESS + REALITY (ADR 0036)', () => {
       ON
     );
     await u.click(await screen.findByRole('switch', { name: 'Anti-censorship (VLESS)' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device will disconnect' });
     expect(dialog).toHaveTextContent('Chiara phone');
     expect(puts(calls)).toHaveLength(0);
     expect(calls.find((c) => c.url.endsWith('/preview'))?.body).toEqual({

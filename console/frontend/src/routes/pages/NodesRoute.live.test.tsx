@@ -151,7 +151,7 @@ describe('device page: location, response time and the connection test', () => {
   it('shows a stated country with who stated it', async () => {
     mount('member', plane({ node: phone({ country_code: 'IT', location_source: 'declared' }) }));
     const page = await screen.findByTestId('device-page');
-    expect(await within(page).findByText('Italy, stated by an administrator')).toBeInTheDocument();
+    expect(await within(page).findByText('Italy, set by an administrator')).toBeInTheDocument();
   });
 
   it('lets an administrator state a country; a plain member sees no control for it', async () => {
@@ -182,7 +182,7 @@ describe('device page: location, response time and the connection test', () => {
 
     mount('member', plane({ node: phone({ rtt_ms: null }) }));
     page = await screen.findByTestId('device-page');
-    expect(await within(page).findByText(/No reply, 30 seconds ago/)).toBeInTheDocument();
+    expect(await within(page).findByText(/No response, 30 seconds ago/)).toBeInTheDocument();
     expect(within(page).queryByText(/12\.5/)).not.toBeInTheDocument();
   });
 
@@ -239,14 +239,14 @@ describe('device page: location, response time and the connection test', () => {
     const pages = await screen.findAllByTestId('device-page');
     page = pages[pages.length - 1]!;
     await userEvent.setup().click(await within(page).findByRole('button', { name: 'Test connection' }));
-    expect(await within(page).findByText(/This device has never connected/)).toBeInTheDocument();
+    expect(await within(page).findByText(/Never connected\./)).toBeInTheDocument();
   });
 
   it('gateway not reachable and an unsupported device are said plainly', async () => {
     mount('member', plane({ probe: { first: { state: 'gateway_unreachable' }, reads: [] } }));
     const page = await clickTest();
     expect(await within(page).findByRole('alert')).toHaveTextContent(
-      'The gateway that serves this device did not answer. Try again shortly.'
+      "The device's gateway isn't responding. Try again shortly."
     );
   });
 
@@ -256,9 +256,7 @@ describe('device page: location, response time and the connection test', () => {
     const page = await screen.findByTestId('device-page');
     expect((await within(page).findAllByText('Posizione sconosciuta')).length).toBeGreaterThan(0);
     await userEvent.setup().click(await within(page).findByRole('button', { name: /Prova|Verifica|Test/ }));
-    expect(await within(page).findByRole('alert')).toHaveTextContent(
-      'Il gateway che serve questo dispositivo non ha risposto'
-    );
+    expect(await within(page).findByRole('alert')).toHaveTextContent('Il gateway del dispositivo non risponde');
   });
 
   it('shows how an app device connects and whether its exit answers, as the device said it', async () => {
@@ -279,9 +277,9 @@ describe('device page: location, response time and the connection test', () => {
     );
     const page = await screen.findByTestId('device-page');
     const card = await within(page).findByTestId('app-connection');
-    expect(within(card).getByText(/Through the relay, UDP got no answer, since 5 minutes ago/)).toBeInTheDocument();
-    expect(within(card).getByText('Not answering')).toBeInTheDocument();
-    expect(within(card).getByText(/Reported by the app itself, 20 seconds ago/)).toBeInTheDocument();
+    expect(within(card).getByText(/Through the relay, UDP got no response, since 5 minutes ago/)).toBeInTheDocument();
+    expect(within(card).getByText('Not responding')).toBeInTheDocument();
+    expect(within(card).getByText(/Reported by the app 20 seconds ago/)).toBeInTheDocument();
   });
 
   it('shows a direct UDP device with a working exit, and no exit line for a device without one', async () => {
@@ -302,7 +300,7 @@ describe('device page: location, response time and the connection test', () => {
     );
     let card = await within(await screen.findByTestId('device-page')).findByTestId('app-connection');
     expect(within(card).getByText(/Direct \(UDP\)/)).toBeInTheDocument();
-    expect(within(card).getByText('Answering')).toBeInTheDocument();
+    expect(within(card).getByText('Responding')).toBeInTheDocument();
     first.unmount();
 
     mount(

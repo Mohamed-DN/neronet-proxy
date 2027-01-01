@@ -64,7 +64,7 @@ describe('SignedListCard', () => {
       checked_by: []
     });
     show();
-    expect(await screen.findByText(/protection is not active/)).toBeInTheDocument();
+    expect(await screen.findByText(/Protection isn't active/)).toBeInTheDocument();
     await userEvent.upload(screen.getByLabelText('Upload signed list', { selector: 'input' }), [
       // jsdom's File cannot be read.
       Object.assign(new File([''], 'devices-signed.json', { type: 'application/json' }), {

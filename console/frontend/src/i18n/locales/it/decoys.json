@@ -1,12 +1,12 @@
 {
   "title": "Honeypot",
-  "description": "Servizi falsi sui tuoi dispositivi. Nessuno ha motivo di usarli, quindi ogni tentativo è da controllare.",
+  "description": "Servizi falsi sui tuoi dispositivi. Nessuno ha motivo di usarli: controlla ogni tentativo.",
   "place": "Aggiungi honeypot",
   "loadFailed": "Impossibile caricare gli honeypot",
   "empty": {
     "title": "Nessun honeypot",
     "body": "Aggiungine uno su un dispositivo sempre acceso, per esempio il server di casa. Se un programma entrato in uno dei tuoi dispositivi inizia a esplorare la rete, lo vedi qui.",
-    "noDevice": "Serve un computer o un server con NeroNet aggiornato. Per ora nessuno dei tuoi dispositivi può ospitare un honeypot.",
+    "noDevice": "Per ora nessuno dei tuoi dispositivi può ospitare un honeypot. Serve un computer o un server con NeroNet aggiornato.",
     "toDevices": "Vai a Dispositivi"
   },
   "kind": {
@@ -26,9 +26,9 @@
     "other": "l'honeypot"
   },
   "state": {
-    "waiting": "In attesa della conferma del dispositivo.",
+    "waiting": "In attesa del dispositivo",
     "active": "Attivo",
-    "in_use": "Non attivo: un programma reale usa questa porta, quindi il dispositivo l'ha lasciata libera."
+    "in_use": "Non attivo. Un programma reale del dispositivo usa già questa porta."
   },
   "list": {
     "title": "Dispositivi",
@@ -38,11 +38,11 @@
   },
   "form": {
     "title": "Aggiungi honeypot",
-    "body": "Lo vedono solo i dispositivi che già raggiungono questo. Su Internet non si apre nulla.",
+    "body": "Lo vedono solo i dispositivi che già raggiungono quello che scegli. Su Internet non si apre nulla.",
     "device": "Dispositivo",
-    "deviceHint": "I telefoni e i dispositivi con un NeroNet vecchio non possono ospitare un honeypot.",
+    "deviceHint": "I telefoni non possono ospitare un honeypot. Gli altri dispositivi devono avere NeroNet aggiornato.",
     "kind": "Tipo",
-    "kindHint": "Scegli qualcosa che questo dispositivo non ha davvero.",
+    "kindHint": "Scegli qualcosa che il dispositivo non ha davvero.",
     "port": "Porta",
     "choose": "Scegli…",
     "save": "Aggiungi",
@@ -52,15 +52,15 @@
   "attempts": {
     "title_one": "{{count}} tentativo da controllare",
     "title_other": "{{count}} tentativi da controllare",
-    "serious": "Se non sai perché un dispositivo l'ha fatto, prima bloccalo e poi controllalo.",
-    "looks": "Qui qualcuno ha solo guardato. Lo fanno anche i programmi che elencano i dispositivi di una rete.",
+    "serious": "Se non sai perché un dispositivo l'ha fatto, prima bloccalo, poi controllalo.",
+    "looks": "In questi tentativi gli honeypot sono stati solo guardati. Lo fanno anche i programmi che elencano i dispositivi di una rete.",
     "used": "{{who}} ha provato a usare {{kind}} su {{device}}",
     "looked": "{{who}} ha guardato {{kind}} su {{device}}",
     "person": "dispositivo di {{name}}",
     "times_one": "{{count}} volta",
     "times_other": "{{count}} volte",
     "somebody": "Un indirizzo sconosciuto",
-    "stranger": "nessuno dei dispositivi a cui è connesso",
+    "stranger": "non noto al dispositivo che ospita l'honeypot",
     "lastAddress": "ultimo indirizzo {{address}}",
     "blocked": "Bloccato",
     "expected": "Ignora questo dispositivo",
@@ -72,13 +72,13 @@
     "button": "Blocca il dispositivo",
     "named": "Blocca {{who}}",
     "title": "Bloccare {{who}}?",
-    "body": "Esce dalla rete in pochi secondi. Puoi sbloccarlo da Dispositivi.",
+    "body": "Esce dalla rete in pochi secondi. Puoi sbloccarlo in «Dispositivi».",
     "reason": "Ha provato a usare un honeypot su {{device}}",
     "done": "{{who}} bloccato."
   },
   "expected": {
     "title": "Dispositivi ignorati",
-    "body": "Per questi dispositivi non si conserva nulla, per esempio un programma che monitora la rete per te.",
+    "body": "I tentativi di questi dispositivi non vengono registrati. Utile per un programma che monitora la rete per te.",
     "again": "Monitora di nuovo",
     "againNamed": "Monitora di nuovo {{name}}"
   },
@@ -89,19 +89,19 @@
   "remove": {
     "named": "Rimuovi: {{kind}} su {{device}}",
     "title": "Rimuovere questo honeypot?",
-    "body": "Viene eliminato anche l'elenco di chi l'ha usato. Il registro attività resta com'è.",
+    "body": "Viene eliminato anche l'elenco dei tentativi. Il registro attività resta com'è.",
     "confirm": "Rimuovi"
   },
   "errors": {
     "failed": "Nessuna modifica apportata.",
-    "device_cannot": "Questo dispositivo non può ospitare un honeypot. Prima aggiorna il suo NeroNet.",
-    "port_has_service": "Questa porta del dispositivo ha un servizio. Scegli un altro tipo o un'altra porta.",
-    "port_has_decoy": "Questo dispositivo ha già quell'honeypot.",
-    "too_many_decoys": "Questo dispositivo ha già il numero massimo di honeypot.",
-    "port_in_passing": "Scegli una porta sotto 32768: quelle sopra servono al dispositivo per le sue connessioni.",
-    "invalid_port": "La porta è un numero intero da 1 a 65535.",
+    "device_cannot": "Il dispositivo non può ospitare un honeypot. Prima aggiorna NeroNet sul dispositivo.",
+    "port_has_service": "Questa porta ha già un servizio. Scegli un altro tipo o un'altra porta.",
+    "port_has_decoy": "Il dispositivo ha già questo honeypot.",
+    "too_many_decoys": "Il dispositivo ha raggiunto il limite di honeypot. Prima rimuovine uno.",
+    "port_in_passing": "Scegli una porta sotto 32768. Le altre servono al dispositivo per le sue connessioni.",
+    "invalid_port": "Inserisci un numero da 1 a 65535.",
     "no_such_device": "Il dispositivo non esiste più.",
-    "no_such_decoy": "Quell'honeypot non esiste più.",
-    "no_such_touch": "Qualcuno l'ha già controllato."
+    "no_such_decoy": "Questo honeypot non esiste più.",
+    "no_such_touch": "Questo tentativo è già stato controllato."
   }
 }

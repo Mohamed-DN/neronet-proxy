@@ -1,6 +1,6 @@
 {
   "title": "Network segments",
-  "description": "Groups of devices that can reach each other; two segments talk only after you connect them.",
+  "description": "Devices reach each other within a segment, and across two only once you connect them.",
   "create": "Create segment",
   "defaultBadge": "Main",
   "hiddenBadge": "Hidden",
@@ -24,7 +24,7 @@
   },
   "createDialog": {
     "title": "Create network segment",
-    "description": "Pick a name and the devices to add. These devices leave the segment they are in now.",
+    "description": "Choose a name and the devices to add. They leave the segment they're in now.",
     "nameLabel": "Name",
     "namePlaceholder": "E.g. Lab, Rome office, Guests",
     "devicesLabel": "Devices",
@@ -33,16 +33,16 @@
   },
   "addDialog": {
     "title": "Add devices to {{name}}",
-    "description": "The devices you pick leave the segment they are in now.",
+    "description": "The devices you choose leave the segment they're in now.",
     "submit": "Move selected devices",
     "none": "Every device is already here."
   },
   "connectDialog": {
     "title": "Connect {{name}}",
-    "description": "The two connected segments can communicate in both directions. Access rules still apply: the connection doesn't replace them.",
+    "description": "The two segments will be able to communicate in both directions. Access rules still apply.",
     "targetLabel": "Segment to connect",
     "submit": "Connect segments",
-    "none": "It's already connected to every other segment."
+    "none": "Already connected to every other segment."
   },
   "deleteDialog": {
     "title": "Delete {{name}}?",
@@ -58,8 +58,8 @@
     "deleted": "Segment deleted.",
     "saved": "Saved."
   },
-  "failed": "Nothing was changed",
-  "empty": "No devices registered yet. Register the first device to create a segment.",
+  "failed": "Nothing was changed.",
+  "empty": "No devices yet. Add one to create a segment.",
   "addFirst": "Add device",
   "hidden": {
     "hide": "Make hidden",

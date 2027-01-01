@@ -204,7 +204,7 @@ describe('sign-in errors in plain words', () => {
   });
 
   it.each([
-    ['en', 900, 'Too many tries. Try again in 15 minutes.'],
+    ['en', 900, 'Too many attempts. Try again in 15 minutes.'],
     ['it', 900, 'Troppi tentativi. Riprova tra 15 minuti.'],
     ['it', 45, 'Troppi tentativi. Riprova tra 1 minuto.']
   ])(
@@ -249,7 +249,7 @@ describe('sign-in errors in plain words', () => {
     const user = await submitPassword();
     await user.type(await screen.findByLabelText(L('login.mfa.codeLabel')), '000000');
     await user.click(screen.getByRole('button', { name: L('login.mfa.submit') }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries. Try again in 10 minutes.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again in 10 minutes.');
   });
 
   it('says the name or the password is wrong, not the raw server text', async () => {

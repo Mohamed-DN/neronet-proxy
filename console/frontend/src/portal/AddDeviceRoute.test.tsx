@@ -657,7 +657,7 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    const alert = await alertWith(/a gateway, the always-on computer they go through/);
+    const alert = await alertWith(/a gateway must be chosen in Settings: the always-on computer they go through/);
     expect(alert).toHaveFocus();
   });
 
@@ -668,7 +668,9 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    expect(await alertWith(/a gateway, the always-on computer they go through/)).toBeInTheDocument();
+    expect(
+      await alertWith(/a gateway must be chosen in Settings: the always-on computer they go through/)
+    ).toBeInTheDocument();
   });
 
   it('409 owner_has_blocked_device tells the person an administrator must unblock their device', async () => {
@@ -681,7 +683,9 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    const alert = await alertWith(/You have a blocked device: an administrator must unblock it before you add another/);
+    const alert = await alertWith(
+      /You have a blocked device\. An administrator must unblock it before you can add another/
+    );
     expect(alert).toHaveFocus();
   });
 
@@ -1126,7 +1130,7 @@ describe('AddDeviceRoute, making an access again', () => {
       registerBody: { code: 'no_profile_gateway', error: 'no_profile_gateway' }
     });
     await createAgain();
-    await alertWith(/Phones and computers can't be added yet/);
+    await alertWith(/You can't add phones and computers yet/);
     expect(changes(fetchMock)).toEqual(['POST /devices/profile']);
   });
 

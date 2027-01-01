@@ -1,7 +1,7 @@
 {
   "title": "Connect an app",
-  "description": "Approve the NeroNet app you just installed. It signs in with your account without ever seeing your password.",
-  "working": "Please wait…",
+  "description": "Approve the NeroNet app you just installed. It uses your account but never sees your password.",
+  "working": "Working…",
   "platform": {
     "windows": "Windows",
     "macos": "Mac",
@@ -11,7 +11,7 @@
   },
   "enter": {
     "code": "Code from the app",
-    "codeHint": "Eight characters, like ABCD-EFGH. The app shows it on its sign-in screen.",
+    "codeHint": "Eight characters, like ABCD-EFGH. The app shows them on its sign-in screen.",
     "submit": "Continue"
   },
   "review": {
@@ -20,70 +20,70 @@
     "platform": "Platform",
     "address": "Requested from",
     "unknownAddress": "Unknown address",
-    "warning": "Approve only if you started this on your own device just now. If you don't recognize it, reject it.",
-    "totp": "6-digit verification code",
-    "totpHint": "Six digits. Required because your account uses two-factor authentication.",
+    "warning": "Approve only if you just started this on your own device. If you don't recognize it, reject it.",
+    "totp": "Verification code",
+    "totpHint": "Six digits from your authenticator app.",
     "approve": "Approve",
     "deny": "Reject",
     "selfDeclared": "Stated by the app, not checked",
     "scopesTitle": "Permissions",
-    "confirmCode": "Enter the code shown in the app",
-    "confirmCodeHint": "Read it off the app's own screen. If the app shows no code, or a different one, reject it.",
+    "confirmCode": "Code shown in the app",
+    "confirmCodeHint": "Read it on the app's own screen. If the app shows no code, or a different one, reject the request.",
     "recovery": "Recovery code",
     "recoveryHint": "One of the recovery codes you saved.",
-    "useRecovery": "Use a recovery code instead",
-    "useAuthenticator": "Use a verification code instead"
+    "useRecovery": "Use a recovery code",
+    "useAuthenticator": "Use a verification code"
   },
   "done": {
     "approved": {
       "title": "App connected",
-      "body": "It can open your services. Go back to the app: it finishes by itself in a few seconds."
+      "body": "It can now open your services. Go back to the app: it finishes on its own in a few seconds."
     },
     "denied": {
       "title": "Request rejected",
-      "body": "Nothing was connected. The code no longer works."
+      "body": "The app wasn't connected. The code no longer works."
     },
     "back": "Back to my devices"
   },
   "errors": {
-    "format": "A code has eight letters and numbers, like ABCD-EFGH.",
-    "notFound": "No app is waiting for that code. Check it against the app's screen.",
-    "expired": "That code has expired. Start again in the app to get a new one.",
-    "used": "That code was already used. Start again in the app to get a new one.",
+    "format": "Enter eight letters and numbers, like ABCD-EFGH.",
+    "notFound": "No app is waiting for this code. Check it on the app's screen.",
+    "expired": "This code has expired. Start again in the app to get a new one.",
+    "used": "This code was already used. Start again in the app to get a new one.",
     "mfaRequired": "Enter your verification code to approve.",
-    "mfaInvalid": "That code is not right. Try the current one.",
-    "mfaSetup": "Set up two-factor authentication before approving an app.",
-    "blocked": "One of your devices is blocked. An administrator must unblock it before you add an app.",
+    "mfaInvalid": "This code isn't right. Enter the code your authenticator app shows now, or an unused recovery code.",
+    "mfaSetup": "Set up two-factor authentication before you approve an app.",
+    "blocked": "One of your devices is blocked. An administrator needs to unblock it before you can add an app.",
     "installation": "Couldn't connect this installation. Reinstall the app and try again.",
-    "tooMany": "Too many attempts. Wait a few minutes and try again.",
-    "unreachable": "The server cannot be reached. Check your connection and try again.",
-    "generic": "Something went wrong. Try again.",
+    "tooMany": "Too many attempts. Try again in a few minutes.",
+    "unreachable": "The server isn't responding. Check your connection and try again.",
+    "generic": "Couldn't complete this. Try again.",
     "codeRequired": "Enter the code shown in the app to confirm.",
-    "codeMismatch": "That code doesn't match the one on the app. If you didn't start this, reject it.",
+    "codeMismatch": "This code doesn't match the one in the app. If you didn't start this, reject the request.",
     "recoveryRequired": "Enter a recovery code to approve.",
-    "forbiddenRole": "Your role cannot add devices, so it cannot approve an app. Ask an administrator."
+    "forbiddenRole": "Your role can't add devices, so it can't approve an app. Ask an administrator."
   },
   "list": {
     "title": "Connected apps",
     "connect": "Connect an app",
     "empty": "No apps",
     "lastUsed": "Last used {{when}}",
-    "neverUsed": "Not used yet",
+    "neverUsed": "Never used",
     "signOut": "Sign out",
     "confirm": {
       "title": "Sign {{name}} out?",
-      "body": "The app is signed out and its connection to your network is cut right away. To use it again, sign in again with a new code.",
+      "body": "The app is disconnected from your network immediately. To use it again, sign in with a new code.",
       "confirm": "Sign out",
       "done": "{{name}} was signed out.",
-      "failed": "Couldn't sign the app out."
+      "failed": "The action failed."
     },
     "suspended": "Expired",
-    "suspendedNote": "Its approval ended. Open the app and sign in again, or delete it.",
+    "suspendedNote": "Its approval has expired. Open the app and sign in again, or delete it.",
     "removeForGood": "Delete",
     "forGood": {
       "title": "Delete {{name}}?",
-      "body": "The app is removed from your account and its device from the network, and this installation cannot sign in again. To use NeroNet on it you install the app again.",
-      "confirm": "Yes, delete it",
+      "body": "The app is removed from your account, and its device from the network. This installation can't sign in again. To use NeroNet there, install the app again.",
+      "confirm": "Delete",
       "done": "{{name}} was deleted."
     }
   },
@@ -91,7 +91,7 @@
     "appSelf": "See which account it is signed in as",
     "devicesRead": "See your devices",
     "exitSelect": "Choose the exit node for your traffic",
-    "dropUse": "Send and receive files with NeroDrop",
-    "unknown": "Something this page does not recognize: reject it"
+    "dropUse": "Send and receive files with file transfer",
+    "unknown": "Something this page doesn't recognize: reject the request"
   }
 }

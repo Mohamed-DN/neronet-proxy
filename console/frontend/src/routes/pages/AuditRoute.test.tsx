@@ -271,8 +271,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
   });
 
   it.each([
-    ['en', 'Older entries do not protect every field', 'Partly verified'],
-    ['it', 'Le voci precedenti non proteggono tutti i campi', 'Verifica parziale']
+    ['en', "In older entries some fields aren't protected", 'Partly verified'],
+    ['it', 'Nelle voci più vecchie alcuni campi non sono protetti', 'Verifica parziale']
   ])('explains partial integrity coverage in %s without a full pass', async (language, explanation, status) => {
     await i18n.changeLanguage(language);
     verificationState = {
@@ -338,7 +338,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     expect(await screen.findByText('Cannot be verified')).toBeInTheDocument();
     await userEvent.setup().click(await screen.findByTestId('verify-chain-button'));
     expect(await screen.findByTestId('verification-unknown-card')).toHaveTextContent(
-      'does not say which fields are protected'
+      "doesn't say which fields are protected"
     );
     expect(screen.queryByTestId('verification-pass-card')).not.toBeInTheDocument();
   });
@@ -482,7 +482,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     const endpointInput = screen.getByLabelText(/Destination address/i);
     await user.type(nameInput, 'Elastic SOC');
     await user.type(endpointInput, '10.20.0.100:5044');
-    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input' }), 'my-own-word');
+    await user.type(screen.getByLabelText(/your password/i, { selector: 'input' }), 'my-own-word');
 
     await user.click(screen.getByTestId('add-siem-submit'));
 
@@ -494,7 +494,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     const deleteBtn = screen.getByRole('button', { name: /remove destination corporate splunk collector/i });
     await user.click(deleteBtn);
     await user.type(
-      within(await screen.findByRole('dialog', { name: /remove this/i })).getByLabelText(/your own password/i, {
+      within(await screen.findByRole('dialog', { name: /remove this/i })).getByLabelText(/your password/i, {
         selector: 'input'
       }),
       'my-own-word'
@@ -525,7 +525,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(await screen.findByTestId('siem-button'));
     await user.click(await screen.findByRole('button', { name: /remove destination corporate splunk collector/i }));
     const dialog = await screen.findByRole('dialog', { name: /remove this/i });
-    await user.type(within(dialog).getByLabelText(/your own password/i, { selector: 'input' }), 'not-mine');
+    await user.type(within(dialog).getByLabelText(/your password/i, { selector: 'input' }), 'not-mine');
     await user.click(screen.getByRole('button', { name: 'Remove destination' }));
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: /remove this/i })).toBeInTheDocument();

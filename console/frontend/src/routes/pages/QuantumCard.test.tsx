@@ -88,7 +88,9 @@ describe('QuantumCard', () => {
     show(organization({ require_hybrid: false }));
     await user.click(await screen.findByRole('switch'));
     await user.click(await screen.findByRole('button', { name: 'Exclude' }));
-    expect(await screen.findByText(/^gateway: no connection to other devices/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^Until you update them, these devices can't connect to the others: gateway\./)
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Exclude' }));
     await waitFor(() => expect(sent[1]).toEqual({ require_hybrid: true, leave_out: 'new' }));
   });

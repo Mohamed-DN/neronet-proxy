@@ -94,7 +94,7 @@ describe('ProgramsCard', () => {
     await user.type(within(dialog).getByLabelText(/^Program name/), 'Dashboard');
     expect(make).toBeDisabled();
     await user.click(within(dialog).getByRole('checkbox', { name: /Read devices/ }));
-    await user.type(within(dialog).getByLabelText(/your own password/i, { selector: 'input' }), 'secret');
+    await user.type(within(dialog).getByLabelText(/your password/i, { selector: 'input' }), 'secret');
     await user.click(make);
 
     expect(await screen.findByText(SECRET)).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('ProgramsCard', () => {
     await user.click(await screen.findByRole('option', { name: 'NAS' }));
     await user.type(within(dialog).getByLabelText(/verification code/i), '123 456');
     await user.click(make);
-    expect(await within(dialog).findByText(/That code|code is not right|code does not/i)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Wrong code\. Wait for the next one/i)).toBeInTheDocument();
     expect(JSON.parse(String(sent(fetch, 'POST')[0]?.[1]?.body))).toMatchObject({
       can: ['wake'],
       wake_service_id: 's1',

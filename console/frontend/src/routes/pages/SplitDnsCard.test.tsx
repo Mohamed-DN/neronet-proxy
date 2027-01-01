@@ -113,7 +113,7 @@ describe('SplitDnsCard', () => {
     serve({ ...HOME, ready: false });
     const old = show();
     expect(await domains()).toBeDisabled();
-    expect(screen.getByText('Update NeroNet on this device.')).toBeInTheDocument();
+    expect(screen.getByText('Update NeroNet on the device.')).toBeInTheDocument();
     old.unmount();
     serve(ON);
     const reader = show('auditor');

@@ -181,7 +181,7 @@ describe('ServicesRoute', () => {
     await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Family files');
     await choose(/^Assign to/, 'anna (user)');
     await choose(/^Duration/, '1 week');
-    expect(screen.getByText(/you save, only those you choose can use/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the users you choose will be able to use/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -206,9 +206,9 @@ describe('ServicesRoute', () => {
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Add service' }));
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-    expect(screen.getByText(/enabled once the required fields are filled in/)).toBeInTheDocument();
+    expect(screen.getByText(/Fill in the required fields to continue/)).toBeInTheDocument();
     await choose(/^Type/, 'Other');
-    expect(screen.getByText(/given in the program.s guide/)).toBeInTheDocument();
+    expect(screen.getByText(/find it in the program.s guide/)).toBeInTheDocument();
   });
 
   it('adds a printer of the home network, and lets the server choose the port of the device', async () => {
@@ -219,9 +219,9 @@ describe('ServicesRoute', () => {
     expect(screen.getByText(/This device doesn't share its local network/)).toBeInTheDocument();
     await choose(/^Device/, 'homebox');
     expect(screen.queryByText(/This device doesn't share its local network/)).toBeNull();
-    await userEvent.type(screen.getByRole('textbox', { name: /Local network address/ }), '192.168.7.60');
+    await userEvent.type(screen.getByRole('textbox', { name: /Local address/ }), '192.168.7.60');
     await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Printer');
-    expect(screen.getByText(/opens only this one resource on the local/)).toBeInTheDocument();
+    expect(screen.getByText(/The rest of the local network stays closed/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -246,7 +246,7 @@ describe('ServicesRoute', () => {
     await choose(/^Type/, 'Remote desktop');
     await choose(/^Device/, 'homebox');
     expect(screen.getByText('Port 7610')).toBeInTheDocument();
-    await choose(/^Location/, 'Elsewhere on its local network, such as a printer');
+    await choose(/^Location/, 'On its local network');
     expect(screen.getByText('Port 3389')).toBeInTheDocument();
   });
 
@@ -258,13 +258,13 @@ describe('ServicesRoute', () => {
     const label = screen.getByRole('textbox', { name: /^Network name/ });
     await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Foto di papà');
     expect(label).toHaveValue('foto-di-papa');
-    expect(screen.getByText(/Users open it with foto-di-papa\.casa\.neronet/)).toBeInTheDocument();
+    expect(screen.getByText(/Opens as foto-di-papa\.casa\.neronet/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.clear(label);
     await userEvent.type(label, 'foto');
     refuse = { status: 409, body: { error: 'refused', code: 'dns_name_in_use' } };
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText(/can't be used in the network/)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(/This name isn't available/)).toHaveAttribute('role', 'alert');
     expect(sent[0]?.body).toMatchObject({ name: 'Foto di papà', dns_label: 'foto' });
   });
 
@@ -291,7 +291,7 @@ describe('ServicesRoute', () => {
     ];
     renderPage();
     expect(await screen.findAllByText(/Update NeroNet on/)).toHaveLength(1);
-    expect(screen.getByText(/Update NeroNet on gate, nas;/)).toBeInTheDocument();
+    expect(screen.getByText(/Update NeroNet on gate, nas\./)).toBeInTheDocument();
   });
 
   it("says where a thing of the home network is, and when it isn't responding", async () => {
@@ -300,9 +300,9 @@ describe('ServicesRoute', () => {
     ];
     renderPage();
     expect(await screen.findByText('192.168.7.60:631, through nas')).toBeInTheDocument();
-    expect(screen.getByText(/No response/)).toBeInTheDocument();
+    expect(screen.getByText(/Not responding\. Check that it's on/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit Printer' }));
-    const address = screen.getByRole('textbox', { name: /Local network address/ });
+    const address = screen.getByRole('textbox', { name: /Local address/ });
     await userEvent.clear(address);
     await userEvent.type(address, '192.168.7.51');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -315,23 +315,23 @@ describe('ServicesRoute', () => {
     const pc = { ...PHOTOS, name: 'PC', node_id: 'n-home', lan_host: '192.168.7.20', lan_port: 3389 };
     services = [{ ...pc, wake: 'off' as const, lan_state: 'no_answer' as const }];
     const { container } = renderPage();
-    expect(await screen.findByText(/No response/)).toBeInTheDocument();
+    expect(await screen.findByText(/Not responding\. Check that it's on/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit PC' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Wake-on-LAN when someone opens it' }));
-    expect(screen.getByText(/turn on Wake-on-LAN in the computer's settings, and/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Wake when opened' }));
+    expect(screen.getByText(/and Wake-on-LAN turned on in its settings/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     services = [{ ...pc, wake: 'ready' as const, lan_state: 'no_answer' as const }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.7.20', wake: true }));
     expect(await screen.findByText('Not responding')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Explanation: Not responding' })).toBeInTheDocument();
-    expect(screen.queryByText(/No response/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not responding\. Check that it's on/)).not.toBeInTheDocument();
   });
 
   it.each(['unknown', 'unable'] as const)('says why a computer cannot be woken: %s', async (wake) => {
     services = [{ ...PHOTOS, lan_host: '192.168.7.20', lan_port: 3389, wake }];
     renderPage();
-    expect(await screen.findByText(/It can't be woken/)).toBeInTheDocument();
+    expect(await screen.findByText(/Can't be woken/)).toBeInTheDocument();
   });
 
   it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {
@@ -339,30 +339,37 @@ describe('ServicesRoute', () => {
     services = [files];
     const { container } = renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Files' }));
-    const same = screen.getByRole('checkbox', { name: 'Use the same name away from home too' });
+    const same = screen.getByRole('checkbox', { name: 'Same address at home and away' });
     expect(same).not.toBeChecked();
     await userEvent.type(screen.getByRole('textbox', { name: /^Shared folder/ }), 'NeroFS');
     await userEvent.click(same);
-    expect(screen.getByText(/a name of your own that points to 192\.168\.7\.62 then opens it/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/a domain name of yours that points to 192\.168\.7\.62 will also open it/i)
+    ).toBeInTheDocument();
     await expectNoAxeViolations(container);
     services = [{ ...files, folder: 'NeroFS', home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.7.62', home_address: true, folder: 'NeroFS' })
     );
-    expect(await screen.findByText(/points to 192\.168\.7\.62 opens this service/)).toBeInTheDocument();
-    await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
+    expect(await screen.findByText(/points to 192\.168\.7\.62\. It works at home and away/)).toBeInTheDocument();
+    await userEvent.click(screen.getByText('How to connect'));
     expect(screen.getByText('192.168.7.62/32')).toBeVisible();
     expect(
-      screen.getByText(/Enter smb:\/\/your-name\/NeroFS in the Files app .* \\\\your-name\\NeroFS in File Explorer/)
+      screen.getByText(
+        /enter smb:\/\/your-name\/NeroFS in Files or Finder\. On Windows, enter \\\\your-name\\NeroFS in File Explorer/
+      )
     ).toBeVisible();
     await expectNoAxeViolations(container);
-    expect(screen.getByText(/doesn't work away from home yet: update NeroNet on gate first/)).toBeInTheDocument();
+    expect(screen.getByText(/Doesn't work away from home yet\. Update NeroNet on gate\./)).toBeInTheDocument();
   });
 
   it.each([
-    [[], /signed by the network administrator doesn't include this/],
-    [['gate'], /doesn't include this local address: update NeroNet on gate, then it has to be signed again/]
+    [[], /isn't in the signed device list\. The network administrator/],
+    [
+      ['gate'],
+      /This local address isn't in the signed device list\. Update NeroNet on gate, then have the network administrator sign the list again/
+    ]
   ])('says when the signed list does not have the home address, with %j to update', async (waits, text) => {
     services = [{ ...PHOTOS, lan_host: '192.168.7.62', lan_port: 445, home_address: true, sign_again: { waits } }];
     renderPage();
@@ -371,7 +378,7 @@ describe('ServicesRoute', () => {
 
   it.each([
     [409, 'port_has_service', /already has a service/],
-    [403, 'administrators_only', /^No changes were made\. Your role does not allow it\. Ask an administrator/]
+    [403, 'administrators_only', /^No changes were made\. Your role doesn't allow it\. Ask an administrator/]
   ])('keeps the dialog open and says why when the answer is %s %s', async (status, code, why) => {
     refuse = { status, body: { error: 'refused', code } };
     renderPage();
@@ -402,7 +409,7 @@ describe('ServicesRoute', () => {
     expect(await line('anna')).toHaveTextContent(/^annano expiration$/);
     expect(await line('bruno')).toHaveTextContent('Unknown device');
     expect(await line('carla')).toHaveTextContent('Blocked by the rule “No guests”');
-    expect(await line('dino')).toHaveTextContent('Blocked because the device is in another network segment');
+    expect(await line('dino')).toHaveTextContent('Blocked: the device is in another network segment');
     await expectNoAxeViolations(container);
   });
 
@@ -439,7 +446,7 @@ describe('ServicesRoute', () => {
     services = [{ ...PHOTOS, access: [access({}), access({ ...family, group_id: 'agr-1', group_name: 'Family' })] }];
     renderPage();
     const line = (await screen.findByText('Group Family')).closest('li') as HTMLElement;
-    expect(line).toHaveTextContent('The group has no devices yet.');
+    expect(line).toHaveTextContent('This group has no devices.');
 
     answer = { still_in: [{ id: 'agr-1', name: 'Family' }] };
     await userEvent.click(screen.getByRole('button', { name: "Revoke anna's access to Photos" }));
@@ -452,7 +459,7 @@ describe('ServicesRoute', () => {
     const { container } = renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /^Grant access ?: Photos/ }));
     await choose(/^Assign to/, 'anna (user)');
-    await choose(/^When/, 'Specific days and hours');
+    await choose(/^Schedule/, 'Custom');
     expect(screen.getByRole('button', { name: 'Friday', pressed: true })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Saturday', pressed: false }));
     await userEvent.click(screen.getByRole('button', { name: 'Monday' }));
@@ -475,7 +482,7 @@ describe('ServicesRoute', () => {
     services = [PHOTOS];
     renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /^Grant access ?: Photos/ }));
-    await choose(/^When/, 'Specific days and hours');
+    await choose(/^Schedule/, 'Custom');
     for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
       await userEvent.click(screen.getByRole('button', { name: day }));
     }
@@ -510,7 +517,7 @@ describe('ServicesRoute', () => {
     ];
     renderPage();
     await screen.findByRole('button', { name: /^Approve anna/ });
-    await choose(/^When/, 'Specific days and hours');
+    await choose(/^Schedule/, 'Custom');
     await userEvent.click(screen.getByRole('button', { name: /^Approve anna/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({
@@ -561,14 +568,14 @@ describe('ServicesRoute', () => {
 
     it('says how to agree to it while no device has', async () => {
       renderPage();
-      expect(await screen.findByText(/For the NeroNet server see its guide/)).toBeInTheDocument();
+      expect(await screen.findByText(/For the NeroNet server, see its guide/)).toBeInTheDocument();
     });
 
     it('opens the whole network of a device to a person, with a name for a thing in it', async () => {
       nodes = [...NODES, ...WHOLE];
       const { container } = renderPage();
       await userEvent.click(await row('casa-server'));
-      expect(screen.getByText(/printers and computers, including those without a password/)).toBeInTheDocument();
+      expect(screen.getByText(/everything on this network, including devices without a password/)).toBeInTheDocument();
       expect(screen.queryByRole('combobox', { name: /^Site/ })).toBeNull();
       await userEvent.type(screen.getByRole('textbox', { name: /Site name/ }), 'Casa');
       await choose(/^Assign to/, 'anna (user)');
@@ -636,11 +643,11 @@ describe('ServicesRoute', () => {
       const card = within(await screen.findByTestId('service-svc-casa'));
       expect(card.getByText('From outside, 192.168.7.x is 100.112.7.x.')).toBeInTheDocument();
       expect(card.getByText('100.112.7.60')).toBeInTheDocument();
-      expect(card.getByText('casa-server does not answer.')).toBeInTheDocument();
+      expect(card.getByText("casa-server isn't responding.")).toBeInTheDocument();
       expect(card.getByText('casa-mini is on standby.')).toBeInTheDocument();
-      expect(card.getByText(/old-pc no longer allows sharing its network/)).toBeInTheDocument();
-      expect(card.getByText(/laptop-away won't take over/)).toBeInTheDocument();
-      expect(card.getByText(/Update NeroNet on cloud-gateway first/)).toBeInTheDocument();
+      expect(card.getByText(/old-pc no longer shares its network/)).toBeInTheDocument();
+      expect(card.getByText(/laptop-away can't take over/)).toBeInTheDocument();
+      expect(card.getByText(/Blocked until you update NeroNet on cloud-gateway/)).toBeInTheDocument();
       await expectNoAxeViolations(container);
       await userEvent.click(card.getByRole('button', { name: 'old-pc no longer shares Casa' }));
       expect(sent).toEqual([{ method: 'DELETE', path: '/services/svc-casa/devices/n-old', body: undefined }]);
@@ -700,7 +707,7 @@ describe('ServicesRoute', () => {
       refuse = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
       await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
       await userEvent.click(screen.getByRole('button', { name: 'Turn on HTTPS' }));
-      expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+      expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
       expect(sent[0]).toEqual({
         method: 'PUT',
         path: '/services/door',
@@ -712,7 +719,7 @@ describe('ServicesRoute', () => {
     it('says that a device has it which this administrator may not see, and when nobody is known for one', async () => {
       door = { ...DOOR, hidden: true };
       renderPage();
-      expect(within(await card()).getByText(/A device you can't view serves them/)).toBeInTheDocument();
+      expect(within(await card()).getByText(/A device you can't see serves these pages/)).toBeInTheDocument();
       await choose(/^Device/, 'nas (unknown)');
     });
 
@@ -730,15 +737,15 @@ describe('ServicesRoute', () => {
         door = OPEN;
         certificate = { on: false, authority: 'letsencrypt.org' };
         const { container } = renderPage();
-        expect(within(await part()).getByText(/get it from letsencrypt.org/)).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('button', { name: 'Get automatically' }));
-        expect(await screen.findByRole('link', { name: 'Read the terms' })).toHaveAttribute(
+        expect(within(await part()).getByText(/get a certificate from letsencrypt.org/)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Get certificate' }));
+        expect(await screen.findByRole('link', { name: 'Terms' })).toHaveAttribute(
           'href',
           'https://letsencrypt.org/terms.pdf'
         );
         await expectNoAxeViolations(container);
         await userEvent.type(
-          screen.getByLabelText(/Token of deSEC/, { selector: 'input, textarea, select' }),
+          screen.getByLabelText(/deSEC token/, { selector: 'input, textarea, select' }),
           ' a-token '
         );
         expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
@@ -746,7 +753,9 @@ describe('ServicesRoute', () => {
         await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
         refuse = { status: 502, body: { error: 'no', code: 'desec_rights' } };
         await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-        expect(await within(await part()).findByText(/needs both permissions/)).toBeInTheDocument();
+        expect(
+          await within(await part()).findByText(/needs both “Can create domains” and “Can manage tokens”/)
+        ).toBeInTheDocument();
         refuse = null;
         await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect(await screen.findByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
@@ -766,7 +775,7 @@ describe('ServicesRoute', () => {
         expect(await within(await part()).findByText(/Cloudflare adds some/)).toBeInTheDocument();
         expect(screen.getByText('issue pki.goog')).toBeInTheDocument();
         await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
-        await userEvent.click(screen.getByRole('button', { name: 'Continue with these records too' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Continue anyway' }));
         await waitFor(() =>
           expect(sent[0]).toMatchObject({
             path: '/services/door/certificate/check',
@@ -795,31 +804,33 @@ describe('ServicesRoute', () => {
           next_try_at: '2026-12-26T12:00:00Z'
         };
         const { unmount } = renderPage();
-        expect(await within(await part()).findByText(/a key that nas does not have.*\d{2}:\d{2}/)).toBeInTheDocument();
+        expect(await within(await part()).findByText(/doesn't match the key on nas.*\d{2}:\d{2}/)).toBeInTheDocument();
         unmount();
         // Until the device asks there is no date to give.
         certificate = { ...certificate, door_asked: false };
         renderPage();
-        expect(await within(await part()).findByText(/nas has not asked for a certificate yet/)).toBeInTheDocument();
+        expect(await within(await part()).findByText(/Waiting for nas to request a certificate/)).toBeInTheDocument();
       });
 
       it('says when the device is late', async () => {
         door = OPEN;
         certificate = { ...ORDERED, until: '2027-03-01T12:00:00Z', in_use: true, late: true };
         renderPage();
-        expect(await within(await part()).findByText(/nas is days late with this/)).toBeInTheDocument();
+        expect(
+          await within(await part()).findByText(/nas should have updated its certificate days ago/)
+        ).toBeInTheDocument();
       });
 
       it('repeats the words of the authority and that it goes on by itself', async () => {
         door = OPEN;
         certificate = { ...ORDERED, problem: 'authority_later', next_try_at: '2099-05-04T12:00:00Z' };
         const { unmount } = renderPage();
-        expect(await within(await part()).findByText(/retries automatically after.*2099/)).toBeInTheDocument();
+        expect(await within(await part()).findByText(/will try again after.*2099/)).toBeInTheDocument();
         unmount();
         certificate = { ...ORDERED, problem: 'authority_refused', detail: 'too many today' };
         renderPage();
-        expect(await within(await part()).findByText(/too many today.*keeps retrying/)).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /these records too/ })).toBeNull();
+        expect(await within(await part()).findByText(/too many today.*will keep trying/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Continue anyway/ })).toBeNull();
       });
 
       it('says until when it is good, and which records are left when it is stopped', async () => {
@@ -828,11 +839,11 @@ describe('ServicesRoute', () => {
         renderPage();
         expect(await within(await part()).findByText(/^Until .*\d/)).toBeInTheDocument();
         expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
-        await userEvent.click(screen.getByRole('button', { name: 'Stop getting certificates' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Stop automatic certificates' }));
         const dialog = within(await screen.findByRole('dialog'));
         expect(dialog.getByText(/pages close when the current certificate expires/)).toBeInTheDocument();
         expect(screen.queryByText(/You can now delete these records/)).toBeNull();
-        await userEvent.click(dialog.getByRole('button', { name: 'Stop getting certificates' }));
+        await userEvent.click(dialog.getByRole('button', { name: 'Stop automatic certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
         expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
       });
@@ -843,11 +854,11 @@ describe('ServicesRoute', () => {
         certificate = { ...good, lists: { on: false, seen_at: null, strange: [] } };
         const { unmount } = renderPage();
         const lists = within(await screen.findByTestId('certificate-lists'));
-        expect(lists.getByText(/uses Cert Spotter, an outside service/)).toBeInTheDocument();
-        await userEvent.click(lists.getByRole('button', { name: 'Check daily' }));
+        expect(lists.getByText(/Cert Spotter, an outside service/)).toBeInTheDocument();
+        await userEvent.click(lists.getByRole('button', { name: 'Turn on' }));
         expect(sent).toEqual([]);
         await userEvent.type(lists.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
-        await userEvent.click(lists.getByRole('button', { name: 'Check daily' }));
+        await userEvent.click(lists.getByRole('button', { name: 'Turn on' }));
         await waitFor(() =>
           expect(sent[0]).toMatchObject({
             path: '/services/door/certificate/lists',
@@ -867,7 +878,7 @@ describe('ServicesRoute', () => {
         };
         const { container } = renderPage();
         const found = within(await screen.findByTestId('certificate-lists'));
-        expect(found.getByText(/NeroNet did not ask for/)).toHaveAttribute('role', 'alert');
+        expect(found.getByText(/NeroNet didn't request/)).toHaveAttribute('role', 'alert');
         expect(found.getByText('photos.casa.example.com')).toBeInTheDocument();
         await expectNoAxeViolations(container);
         await userEvent.type(found.getByLabelText(/password/i, { selector: 'input, textarea, select' }), 'secret');
@@ -889,13 +900,13 @@ describe('ServicesRoute', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Add service' }));
       await choose(/^Type/, 'Web page');
       await choose(/^Device/, 'homebox');
-      expect(screen.queryByRole('checkbox', { name: /Open over HTTPS, without browser warnings/ })).toBeNull();
+      expect(screen.queryByRole('checkbox', { name: /Open with HTTPS/ })).toBeNull();
       await choose(/^Device/, 'nas');
-      const https = screen.getByRole('checkbox', { name: /Open over HTTPS, without browser warnings/ });
+      const https = screen.getByRole('checkbox', { name: /Open with HTTPS/ });
       // A program on the device itself may take its visitors for the person sitting there.
       expect(https).not.toBeChecked();
       await userEvent.click(https);
-      expect(screen.getByText(/it lets local users in without a password/)).toBeInTheDocument();
+      expect(screen.getByText(/If it asks for no password there, it won't ask them for one/)).toBeInTheDocument();
       await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Photos');
       await userEvent.click(screen.getByRole('button', { name: 'Add' }));
       await waitFor(() => expect(sent[0]?.body).toMatchObject({ kind: 'web', page: true }));
@@ -907,9 +918,9 @@ describe('ServicesRoute', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Add service' }));
       await choose(/^Type/, 'Web page');
       await choose(/^Device/, 'homebox');
-      expect(screen.getByRole('checkbox', { name: /Open over HTTPS, without browser warnings/ })).not.toBeChecked();
-      await choose(/^Location/, 'Elsewhere on its local network, such as a printer');
-      expect(screen.getByRole('checkbox', { name: /Open over HTTPS, without browser warnings/ })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /Open with HTTPS/ })).not.toBeChecked();
+      await choose(/^Location/, 'On its local network');
+      expect(screen.getByRole('checkbox', { name: /Open with HTTPS/ })).toBeChecked();
     });
 
     it('leaves a service as it is until somebody asks for https', async () => {
@@ -917,9 +928,7 @@ describe('ServicesRoute', () => {
       services = [PHOTOS];
       renderPage();
       await userEvent.click(await screen.findByRole('button', { name: 'Edit Photos' }));
-      expect(
-        await screen.findByRole('checkbox', { name: /Open over HTTPS, without browser warnings/ })
-      ).not.toBeChecked();
+      expect(await screen.findByRole('checkbox', { name: /Open with HTTPS/ })).not.toBeChecked();
     });
 
     it('shows the key of a program before it is accepted, and the old one when it changed', async () => {
@@ -936,7 +945,7 @@ describe('ServicesRoute', () => {
         within(screen.getByRole('dialog')).getByLabelText(/password/i, { selector: 'input, textarea, select' }),
         'secret'
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Accept this key' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Accept key' }));
       await waitFor(() =>
         expect(sent[0]).toEqual({
           method: 'PUT',
@@ -960,9 +969,9 @@ describe('ServicesRoute', () => {
       await userEvent.click(await screen.findByRole('button', { name: /Check key/ }));
       services = [{ ...PHOTOS, kind: 'web_secure', page: { ...page, seen_key: 'ef'.repeat(32) } }];
       await client.invalidateQueries();
-      expect(await screen.findByText(/showed another key/)).toHaveAttribute('role', 'alert');
+      expect(await screen.findByText(/The key changed while you were checking/)).toHaveAttribute('role', 'alert');
       expect(screen.getByText(KEY)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Accept this key' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Accept key' })).toBeDisabled();
     });
 
     it('says why a page does not open', async () => {
@@ -972,11 +981,11 @@ describe('ServicesRoute', () => {
       unmount();
       services = [{ ...PHOTOS, page: { open: true, state: 'refused', keys: [], seen_key: null } }];
       const refused = renderPage();
-      expect(await screen.findByText(new RegExp(`allow the program on port ${PHOTOS.port}`))).toBeInTheDocument();
+      expect(await screen.findByText(new RegExp(`doesn't allow port ${PHOTOS.port}`))).toBeInTheDocument();
       refused.unmount();
       services = [{ ...PHOTOS, page: { open: false, state: 'answers', keys: [], seen_key: null } }];
       renderPage();
-      expect(await screen.findByText(/It doesn't open over HTTPS for now/)).toBeInTheDocument();
+      expect(await screen.findByText(/Can't open with HTTPS/)).toBeInTheDocument();
     });
   });
 });

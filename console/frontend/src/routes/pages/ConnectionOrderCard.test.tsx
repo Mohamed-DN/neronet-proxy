@@ -125,7 +125,7 @@ describe('ConnectionOrderCard (Settings)', () => {
     expect(screen.getByRole('switch', { name: 'User choice' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Save: Protocol priority' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Only the organization owner or an administrator can change the protocol priority.')
+      screen.getByText('Only the owner or an administrator can change the protocol priority.')
     ).toBeInTheDocument();
   });
 
@@ -144,7 +144,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     const { container } = inClient(<DeviceConnectionOrderCard device={phone} />);
     expect(await screen.findByText('port 443, then WireGuard (from segment Viaggiatori)')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Inherit from segment Viaggiatori' })).toBeChecked();
-    expect(screen.getByText("This device's connection is set up for WireGuard.")).toBeInTheDocument();
+    expect(screen.getByText('The device is set up for WireGuard.')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -204,7 +204,7 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     await screen.findByText(/^WireGuard \(/);
     expect(screen.queryByRole('button', { name: 'Save: Protocol priority' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Lock this setting' })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/An administrator locked this setting/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Locked by an administrator/).length).toBeGreaterThan(0);
   });
 
   it('warns when no method of the order is one the gateway runs', async () => {

@@ -56,7 +56,7 @@ describe('leaving a page with a change that is not saved', () => {
 
     await user.click(screen.getByText('Other'));
     expect(await screen.findByRole('dialog', { name: 'Leave this page?' })).toHaveTextContent(
-      'Your changes are not saved.'
+      "You'll lose your unsaved changes."
     );
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByLabelText('Name')).toHaveValue('x');
@@ -101,7 +101,7 @@ describe('leaving a page with a change that is not saved', () => {
     await user.type(screen.getByLabelText('Name'), 'x');
     await user.click(screen.getByText('Other'));
     expect(await screen.findByRole('dialog')).toHaveTextContent(
-      'An operation is running: it stops if you leave this page.'
+      'An operation is running. If you leave this page, it stops.'
     );
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await user.click(screen.getByText('End'));

@@ -250,18 +250,18 @@ describe('SettingsRoute', () => {
     const u = userEvent.setup();
     const { puts } = render({ path: '/settings/alone' });
     const input = await screen.findByDisplayValue('300');
-    const save = screen.getByRole('button', { name: 'Save: Offline operation time (seconds)' });
+    const save = screen.getByRole('button', { name: 'Save: Offline time (seconds)' });
     expect(save).toBeDisabled();
     await u.clear(input);
     await u.type(input, '600');
-    expect(screen.getByText('Unsaved changes: Offline operation time (seconds)')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes: Offline time (seconds)')).toBeInTheDocument();
     await u.click(save);
     await waitFor(() => expect(puts).toEqual([{ max_netmap_staleness_seconds: 600 }]));
   });
 
   it('refuses to save, and calls nothing, when the session has no organization', async () => {
     const { calls } = render({ withOrg: false });
-    expect(await screen.findByText(/Your session isn't linked to an organization/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Your session has no organization/i)).toBeInTheDocument();
     const urls = (fetch as unknown as { mock: { calls: [string][] } }).mock.calls.map(([u]) => u);
     expect(urls.some((u) => u.includes('org-default'))).toBe(false);
     expect(calls).toEqual([]);
@@ -317,9 +317,9 @@ describe('SettingsRoute', () => {
     const u = userEvent.setup();
     render({ putStatus: 403, path: '/settings/alone' });
     await u.type(await screen.findByDisplayValue('300'), '0');
-    await u.click(screen.getByRole('button', { name: 'Save: Offline operation time (seconds)' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Offline time (seconds)' }));
     expect(
-      await screen.findByText("Only the organization's owner or an administrator can change these settings.")
+      await screen.findByText('Only the owner or an administrator can change these settings.')
     ).toBeInTheDocument();
   });
 
@@ -358,9 +358,7 @@ describe('SettingsRoute', () => {
       'not an endpoint'
     );
     await u.click(screen.getByRole('button', { name: 'Add gateway' }));
-    expect(
-      await screen.findByText('Enter an address and a port, for example gw.example.org:51820.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Enter an address with its port, like gw.example.org:51820.')).toBeInTheDocument();
     expect(gatewayPuts).toEqual([]);
   });
 
@@ -384,14 +382,14 @@ describe('SettingsRoute', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Remove the gateway Branch?' });
     expect(
       within(dialog).getByText(
-        'The device stays on the network but no longer accepts phones and computers with the WireGuard app.'
+        'The device stays on the network. Phones and computers with the WireGuard app can no longer connect through it.'
       )
     ).toBeInTheDocument();
     await u.click(within(dialog).getByRole('button', { name: 'Remove gateway' }));
     await waitFor(() => expect(calls).toContain('DELETE /api/devices/gateways/node-gw2'));
     expect(
       await screen.findByText(
-        '2 devices still use Branch. Move them to another gateway from Devices and remove temporary access. Then remove the gateway.'
+        '2 devices still use Branch. First move them to another gateway in “Devices”, and remove temporary access.'
       )
     ).toBeInTheDocument();
   });
@@ -407,7 +405,7 @@ describe('SettingsRoute', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Remove the gateway HQ Gateway?' });
     await u.click(within(dialog).getByRole('button', { name: 'Remove gateway' }));
     expect(
-      await screen.findByText('HQ Gateway is the default gateway. Set another one as default first, then remove it.')
+      await screen.findByText('HQ Gateway is the default gateway. Set another one as default first.')
     ).toBeInTheDocument();
   });
 
@@ -419,9 +417,7 @@ describe('SettingsRoute', () => {
   it('a user who may not manage gateways sees them, is told who may, and gets no buttons', async () => {
     render({ path: '/settings/gateway', role: 'user' });
     await gatewayRow('Branch');
-    expect(
-      screen.getByText(/only a platform administrator or an administrator can manage gateways/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/only the owner or an administrator can manage gateways/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add gateway' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /default$/ })).not.toBeInTheDocument();
@@ -459,7 +455,7 @@ describe('SettingsRoute', () => {
 
     await u.click(awg);
     await waitFor(() => expect(accessPuts).toEqual([{ wireguard_wss: true, amneziawg: true, vless: false }]));
-    expect(await screen.findByText(/The secret parameters were generated and gateways get/)).toBeInTheDocument();
+    expect(await screen.findByText(/Gateways get its new secret parameters/)).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Regenerate parameters' })).toBeInTheDocument();
 
     await u.click(wss);
@@ -480,9 +476,7 @@ describe('SettingsRoute', () => {
 
     await u.click(within(dialog).getByRole('button', { name: 'Regenerate' }));
     await waitFor(() => expect(calls).toContain('POST /api/organizations/org-a/access-methods/regenerate'));
-    expect(
-      await screen.findByText('Parameters regenerated. 2 devices have to download a new file.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Regenerated. 2 devices need to be set up again.')).toBeInTheDocument();
   });
 
   it('leaves the switches to an owner or administrator', async () => {
@@ -490,7 +484,7 @@ describe('SettingsRoute', () => {
     const wss = await screen.findByRole('switch', { name: /HTTPS \(port 443\)/ });
     expect(wss).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Obfuscated (AmneziaWG)' })).toBeDisabled();
-    expect(screen.getByText(/the organization's owner or an administrator can change/)).toBeInTheDocument();
+    expect(screen.getByText(/Only the owner or an administrator can change/)).toBeInTheDocument();
   });
 
   it('is written in Italian too', async () => {

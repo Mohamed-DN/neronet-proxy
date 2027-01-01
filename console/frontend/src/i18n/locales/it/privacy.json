@@ -4,7 +4,7 @@
   "loadFailed": "Impossibile caricare la pagina. Riprova.",
   "history": {
     "title": "Registro attività",
-    "body": "Chi ha eseguito l'accesso e chi ha modificato cosa. Una voce scaduta viene cancellata, e nessuno può modificare le altre senza che si veda.",
+    "body": "Chi ha eseguito l'accesso e chi ha modificato cosa. Le voci scadute vengono eliminate. Nessuno può alterare le altre senza che si veda.",
     "term": "Conservazione",
     "d30": "30 giorni",
     "d90": "90 giorni",
@@ -14,45 +14,45 @@
     "count_other": "{{count}} voci dal {{date}}",
     "since": "Dal {{date}}",
     "addresses": "Indirizzi di rete",
-    "addressesBody": "L'indirizzo da cui un utente accede o modifica qualcosa. Ti aiuta a riconoscere un intruso.",
+    "addressesBody": "L'indirizzo da cui un utente accede o fa modifiche. Ti aiuta a riconoscere un intruso.",
     "onlyOwner": "Può modificarlo solo chi gestisce il server.",
     "stopped": {
-      "legal_hold": "Non si cancella nulla: un'organizzazione ha chiesto di conservare i suoi dati.",
-      "other": "Non si cancella nulla: la parte vecchia del registro è stata alterata. Controllala prima nella pagina Registro attività."
+      "legal_hold": "Non viene eliminato nulla. Un'organizzazione ha chiesto di conservare i suoi dati.",
+      "other": "Non viene eliminato nulla. La parte vecchia del registro è stata alterata. Prima controllala in «Registro attività»."
     }
   },
   "confirm": {
     "title": "Eliminare le voci più vecchie?",
-    "body": "Le voci del registro più vecchie di {{term}} vengono eliminate ora, e in seguito man mano che invecchiano. Non si possono recuperare.",
+    "body": "Le voci del registro più vecchie di {{term}} vengono eliminate ora, e le altre quando raggiungono quell'età. Non si possono recuperare.",
     "button": "Elimina e conserva {{term}}"
   },
   "map": {
     "title": "Mappa della rete",
     "past": "Cronologia connessioni",
-    "pastBody": "Chi gestisce la rete vede quando ogni dispositivo era connesso, minuto per minuto, negli ultimi 7 giorni. Se disattivata, non lo vede nessuno. Se riattivata, si vede solo da quel momento in poi."
+    "pastBody": "Chi gestisce la rete vede quando ogni dispositivo era connesso, minuto per minuto, negli ultimi 7 giorni. Se non è attiva, non lo vede nessuno. Se la riattivi, mostra solo ciò che viene dopo."
   },
   "keeps": {
     "title": "Conservato",
     "person": "Nome, e-mail e password",
-    "personBody": "Finché esiste l'account. La password solo in una forma da cui non si può risalire all'originale.",
+    "personBody": "Finché esiste l'account. La password è conservata solo in una forma da cui non si può risalire all'originale.",
     "device": "Dispositivi",
     "deviceBody": "Nome, chiave, ultimo contatto e indirizzo, finché il dispositivo è nella rete.",
     "traffic": "Traffico e orari di connessione",
     "trafficBody": "Solo la quantità di traffico, non con chi né che cosa.",
     "pastShown": "Chi gestisce la rete vede sulla mappa quando ogni dispositivo era connesso, minuto per minuto.",
-    "pastHidden": "“Cronologia connessioni” non è attiva: sulla mappa nessuno vede quando un dispositivo era connesso.",
+    "pastHidden": "«Cronologia connessioni» non è attiva. Sulla mappa nessuno vede quando un dispositivo era connesso.",
     "session": "Accessi",
     "apps": "App connesse",
-    "appsBody": "Nome del dispositivo e sistema. Contati da quando le disconnetti; 1 anno se non lo fai.",
+    "appsBody": "Nome del dispositivo e sistema. Contati da quando le disconnetti. Se non lo fai, restano 1 anno.",
     "requests": "Inviti e richieste",
     "decoys": "Accessi agli honeypot",
     "alerts": "Avvisi passati",
-    "alertsBody": "Che cos’era, quando è cominciato e quando è finito.",
+    "alertsBody": "Che cos'era, quando è iniziato e quando è finito.",
     "spaces": "Spazi",
-    "spacesBody": "Di chi è ogni spazio. Il nome resta anche dopo l'account, finché i file possono essere lì.",
+    "spacesBody": "A chi appartiene ogni spazio. Il nome resta anche dopo l'account, finché i file possono essere ancora lì.",
     "log": "Registro attività",
     "server": "Log del server",
-    "serverBody": "Quale pagina è stata chiesta e quando, senza chi l'ha chiesta.",
+    "serverBody": "Quale pagina è stata richiesta e quando, non da chi.",
     "serverTerm": "Gli ultimi 30 MB",
     "forever": "Illimitata",
     "whileThere": "Fino alla rimozione",
@@ -63,21 +63,21 @@
   },
   "never": {
     "title": "Mai conservato",
-    "content": "Quello che invii e i siti che visiti.",
-    "authors": "A chi sviluppa NeroNet non arriva nulla."
+    "content": "Ciò che invii e i siti che visiti.",
+    "authors": "Nulla viene inviato a chi sviluppa NeroNet."
   },
   "outside": {
     "title": "Fuori da questo server",
     "backup": "Backup",
-    "copies_one": "Il registro attività viene copiato anche in un altro sistema, che segue le sue regole.",
-    "copies_other": "Il registro attività viene copiato anche in altri {{count}} sistemi, che seguono le loro regole.",
+    "copies_one": "Il registro attività viene copiato anche in un altro sistema, che segue le proprie regole.",
+    "copies_other": "Il registro attività viene copiato anche in altri {{count}} sistemi, che seguono le proprie regole.",
     "alerts": "Avvisi",
     "exported": "Registri esportati",
     "names": "Nomi dei siti",
-    "backupBody": "Un backup contiene ancora ciò che qui è stato cancellato, finché non lo elimini.",
-    "alertsBody": "Passano dal produttore del browser, che vede che il tuo server ne ha inviato uno e quando, non che cosa dice.",
+    "backupBody": "Un backup contiene ancora ciò che qui è stato eliminato, finché non elimini il backup.",
+    "alertsBody": "Passano dal produttore del browser che li riceve. Vede che il tuo server ne ha inviato uno e quando, non che cosa dice.",
     "exportedBody": "Restano dove sono stati salvati.",
-    "namesBody": "Il suo proxy li chiede a Cloudflare o Quad9, in forma cifrata. NeroNet non ne scrive nessuno."
+    "namesBody": "Il proxy di questo server li chiede a Cloudflare o Quad9, in forma cifrata. NeroNet non ne registra nessuno."
   },
   "errors": {
     "failed": "Impossibile salvare la modifica. Riprova."

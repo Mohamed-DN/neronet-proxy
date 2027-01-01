@@ -74,7 +74,7 @@ describe('a reload while the server is away', () => {
     server = away;
     const router = open();
     await pass(100);
-    expect(screen.getByRole('heading', { name: 'Cannot reach the server' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
     expect(screen.queryByText(/Protected page/)).not.toBeInTheDocument();
     expect(router.location.pathname).toBe('/drop');
@@ -95,7 +95,7 @@ describe('a reload while the server is away', () => {
     server = 'gone';
     open(LOGIN_PATH);
     await pass(100);
-    expect(screen.getByRole('heading', { name: 'Cannot reach the server' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   });
 

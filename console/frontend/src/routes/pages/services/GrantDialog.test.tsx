@@ -136,7 +136,7 @@ describe('GrantDialog', () => {
     await show();
     await userEvent.type(screen.getByLabelText(/^Address/), '192.168.7.60:8006');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Proxmox');
-    expect(screen.getByText('No device is allowed to open 192.168.7.60')).toBeInTheDocument();
+    expect(screen.getByText('No device can open 192.168.7.60')).toBeInTheDocument();
     expect(screen.getByText('192.168.7.60/32')).toBeInTheDocument();
     expect(screen.getByText('home-server can open: 192.168.7.77/32')).toBeInTheDocument();
     expect(grant()).toBeDisabled();
@@ -145,7 +145,7 @@ describe('GrantDialog', () => {
   it('leads to the service that an address already has', async () => {
     services = [service({ name: 'Proxmox', lan_host: '192.168.7.60', lan_port: 8006 })];
     await show();
-    await pick(/^Service/, 'New local network address…');
+    await pick(/^Service/, 'New local address…');
     await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.7.60:8006');
     expect(grant()).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Use Proxmox' }));
@@ -160,7 +160,7 @@ describe('GrantDialog', () => {
     await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.7.60');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Pages');
     expect(screen.getByText(/can host several sites/)).toBeInTheDocument();
-    expect(screen.getByText(/home-server isn't connected/)).toBeInTheDocument();
+    expect(screen.getByText(/until home-server is connected/)).toBeInTheDocument();
   });
 
   it('assigns a device that counts as nobody’s, on the same page', async () => {
@@ -178,13 +178,13 @@ describe('GrantDialog', () => {
   });
 
   it.each([
-    ['no device', () => (before = { ...before, devices: [] }), /has no device yet/],
+    ['no device', () => (before = { ...before, devices: [] }), /has no devices yet/],
     [
       'a device that waits',
       () => (before = { ...before, devices: [{ id: 'n-pc', name: 'pc', connected: false, held: 'waiting' as const }] }),
       /pc is waiting for approval/
     ],
-    ['an open network', () => (open = true), /^Open network: marco also reaches/],
+    ['an open network', () => (open = true), /^This network is open\. marco can also reach/],
     [
       'an administrator',
       () => (before = { ...before, person: { ...before.person, role: 'admin' } }),
@@ -198,7 +198,7 @@ describe('GrantDialog', () => {
 
   it('says nothing when all is well', async () => {
     await show();
-    expect(screen.queryByText(/^Open network|has no device|has the role|waiting for approval/)).toBeNull();
+    expect(screen.queryByText(/^This network is open|has no devices|has the role|waiting for approval/)).toBeNull();
   });
 
   it('says after giving which rule still keeps it shut', async () => {
@@ -248,6 +248,6 @@ describe('GrantDialog', () => {
     await userEvent.type(screen.getByLabelText(/^Address/), '192.168.7.60:8006');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Proxmox');
     await userEvent.click(grant());
-    expect(await screen.findByText(/allowed to open only 192.168.7.77\/32, 10.0.0.0\/24/)).toBeInTheDocument();
+    expect(await screen.findByText(/can open only 192.168.7.77\/32, 10.0.0.0\/24/)).toBeInTheDocument();
   });
 });

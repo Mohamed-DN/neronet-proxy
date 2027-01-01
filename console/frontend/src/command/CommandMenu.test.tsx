@@ -208,7 +208,7 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
 
     await user.keyboard('zzq');
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Nothing found for “zzq”.');
+    expect(await screen.findByRole('status')).toHaveTextContent('No results for “zzq”.');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
@@ -238,11 +238,11 @@ describe('CommandMenu (Ctrl/Cmd+K)', () => {
     const { unmount } = renderMenu();
     await user.keyboard(CTRL_K);
     await user.type(await screen.findByRole('combobox'), 'oidc');
-    expect(await screen.findByRole('status')).toHaveTextContent('Nothing found');
+    expect(await screen.findByRole('status')).toHaveTextContent('No results');
     unmount();
     renderMenu({ role: AUDITOR });
     await user.keyboard(CTRL_K);
     await user.type(await screen.findByRole('combobox'), 'adblock');
-    expect(await screen.findByRole('status')).toHaveTextContent('Nothing found');
+    expect(await screen.findByRole('status')).toHaveTextContent('No results');
   });
 });

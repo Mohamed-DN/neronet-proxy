@@ -7,7 +7,7 @@
     },
     "network": {
       "term": "Rete",
-      "body": "L'insieme dei dispositivi registrati che possono comunicare tra loro secondo le regole."
+      "body": "I dispositivi registrati che possono comunicare tra loro secondo le regole."
     },
     "registration": {
       "term": "Registrazione",
@@ -15,11 +15,11 @@
     },
     "overlayAddress": {
       "term": "Indirizzo di rete",
-      "body": "L'indirizzo privato che il dispositivo usa dentro la rete: non funziona su Internet pubblica."
+      "body": "L'indirizzo privato di un dispositivo dentro la rete. Non funziona su Internet."
     },
     "publicKey": {
       "term": "Chiave pubblica",
-      "body": "Un codice che identifica il dispositivo e permette agli altri di verificare che sia davvero lui."
+      "body": "Un codice che identifica un dispositivo. Gli altri lo usano per verificarne l'identità."
     },
     "posture": {
       "term": "Conformità del dispositivo",
@@ -27,7 +27,7 @@
     },
     "notReported": {
       "term": "Non ricevuto",
-      "body": "Il dispositivo non ha ancora inviato questa informazione: non significa che abbia fallito il controllo."
+      "body": "Il dispositivo non ha ancora inviato questa informazione. Non significa che non abbia superato il controllo."
     },
     "quarantine": {
       "term": "Blocco",
@@ -35,15 +35,15 @@
     },
     "revoke": {
       "term": "Rimozione dalla rete",
-      "body": "Il dispositivo esce dalla rete e la sua chiave non vale più: non si può annullare."
+      "body": "Il dispositivo esce dalla rete e la sua chiave non vale più. L'operazione è irreversibile."
     },
     "subnetwork": {
       "term": "Segmento di rete",
-      "body": "Un gruppo separato di dispositivi: quelli nello stesso segmento si vedono, gli altri no finché i segmenti non vengono connessi."
+      "body": "Un gruppo separato di dispositivi. Si vedono tra loro, ma non vedono quelli di altri segmenti finché i segmenti non vengono connessi."
     },
     "accessRules": {
       "term": "Regole di accesso",
-      "body": "L'elenco che decide quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che consente, tutto il resto è bloccato. Senza, vale la \"Regola predefinita\" nella pagina Regole di accesso."
+      "body": "Decidono quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che consente, tutto il resto è bloccato. Senza, vale «Regola predefinita» nella pagina «Regole di accesso»."
     },
     "path": {
       "term": "Percorso",
@@ -55,7 +55,7 @@
     },
     "signedCode": {
       "term": "Codice firmato",
-      "body": "Un codice con firma digitale: chi lo riceve può verificare che arrivi davvero dall'altra parte e non sia stato modificato."
+      "body": "Un codice con firma digitale. Chi lo riceve può verificare che arrivi davvero dall'altra parte e non sia stato modificato."
     },
     "peer": {
       "term": "Dispositivo connesso",
@@ -83,7 +83,7 @@
     },
     "internetExit": {
       "term": "Nodo di uscita",
-      "body": "Un dispositivo che manda il traffico della rete verso Internet pubblico."
+      "body": "Un dispositivo che manda il traffico della rete verso Internet."
     },
     "userDevice": {
       "term": "Dispositivo utente",
@@ -103,10 +103,10 @@
     },
     "addressRange": {
       "term": "Intervallo di indirizzi",
-      "body": "Un modo di scrivere un gruppo di indirizzi: per esempio 100.64.0.0/16 indica tutti gli indirizzi da 100.64.0.0 a 100.64.255.255."
+      "body": "Un modo breve di scrivere un gruppo di indirizzi. 100.64.0.0/16 indica tutti gli indirizzi da 100.64.0.0 a 100.64.255.255."
     },
     "hiddenGroup": {
-      "term": "Gruppo nascosto",
+      "term": "Segmento nascosto",
       "body": "Un gruppo di dispositivi che resta invisibile finché non si inserisce la password di sblocco."
     },
     "group": {
@@ -114,7 +114,7 @@
       "body": "Dispositivi raccolti insieme, così si possono mostrare o nascondere come un'unica voce."
     },
     "controlServer": {
-      "term": "Server di controllo",
+      "term": "Server principale",
       "body": "Il server che gestisce la rete: registra i dispositivi e distribuisce le regole."
     },
     "riskScore": {
@@ -127,11 +127,11 @@
     },
     "withoutAdminRights": {
       "term": "Senza privilegi di amministratore",
-      "body": "Il dispositivo esegue il software senza i permessi più alti del sistema, il che riduce i danni in caso di intrusione."
+      "body": "Il dispositivo esegue il software senza i permessi più alti del sistema. Così un'intrusione fa meno danni."
     },
     "zeroTrust": {
       "term": "Zero Trust",
-      "body": "Un dispositivo non è considerato sicuro solo perché è già nella rete: ogni connessione va consentita."
+      "body": "Essere nella rete non rende sicuro un dispositivo. Ogni connessione va consentita."
     },
     "packetTest": {
       "term": "Simulazione di un pacchetto",
@@ -167,23 +167,23 @@
     },
     "cryptoShredding": {
       "term": "Cancellazione crittografica (crypto-shredding)",
-      "body": "Si cancellano per sempre le chiavi che proteggono i dati: senza chiavi, i dati diventano illeggibili."
+      "body": "Le chiavi che proteggono i dati vengono cancellate per sempre. Senza chiavi, i dati sono illeggibili."
     },
     "dualAuthorization": {
-      "term": "Doppia autorizzazione (4 occhi)",
+      "term": "Doppia approvazione",
       "body": "Un'azione sensibile richiede l'approvazione di due utenti diversi."
     },
     "legalHold": {
       "term": "Blocco legale",
-      "body": "Un obbligo di legge: finché c’è, i dati dell’organizzazione non si cancellano."
+      "body": "Un obbligo di legge di conservare i dati di un'organizzazione. Finché è attivo, gli utenti non possono cancellarli. Non ferma la cancellazione di tutto il server."
     },
     "deadMansSwitch": {
       "term": "Dead man switch",
-      "body": "Se nessun amministratore della piattaforma conferma in tempo la propria presenza, il server cancella da solo i suoi dati."
+      "body": "Se nessun amministratore della piattaforma conferma in tempo la propria presenza, il server cancella da solo tutti i suoi dati."
     },
     "warrantCanary": {
       "term": "Segnale di trasparenza",
-      "body": "Una dichiarazione firmata e rinnovata: se non viene più rinnovata, qualcosa può essere successo. NeroNet non ne pubblica da solo."
+      "body": "Una dichiarazione firmata e rinnovata. Se i rinnovi si fermano, qualcosa può essere successo. NeroNet non ne pubblica da solo."
     },
     "splitTunneling": {
       "term": "Esclusioni VPN (split tunneling)",
@@ -191,15 +191,15 @@
     },
     "netmap": {
       "term": "Elenco dei dispositivi e limite di validità",
-      "body": "La lista di dispositivi e regole che un dispositivo conserva, e per quanto la usa senza contattare la rete."
+      "body": "L'elenco di dispositivi e regole che un dispositivo conserva, e per quanto può usarlo senza contattare la rete."
     },
     "sso": {
       "term": "Single Sign-On (SSO / OIDC)",
-      "body": "L'utente accede con l'account di lavoro, senza una password separata per la console."
+      "body": "Gli utenti accedono con un account che hanno già, senza una password separata per la console."
     },
     "dns": {
       "term": "DNS / CNAME / TLS / FQDN",
-      "body": "DNS associa il nome di un sito all'indirizzo; CNAME è un alias tra due nomi; TLS è la cifratura del sito (il lucchetto); FQDN è il nome completo di un dominio."
+      "body": "DNS associa il nome di un sito all'indirizzo. CNAME è un alias tra due nomi. TLS è la cifratura del sito (il lucchetto). FQDN è il nome completo di un dominio."
     },
     "vcpu": {
       "term": "vCPU / NVMe / GPU",
@@ -207,7 +207,7 @@
     },
     "preAuthKey": {
       "term": "Chiave di registrazione",
-      "body": "Una chiave monouso che autorizza un dispositivo a registrarsi nella rete."
+      "body": "Una chiave che autorizza un dispositivo a entrare nella rete. Di solito vale una sola volta."
     },
     "wireguardConfig": {
       "term": "Configurazione WireGuard",
@@ -267,6 +267,6 @@
     "search": "Cerca nel glossario",
     "none": "Nessun termine trovato",
     "noneBody": "Prova con un altro termine.",
-    "clear": "Cancella la ricerca"
+    "clear": "Azzera la ricerca"
   }
 }

@@ -144,7 +144,7 @@ describe('whether a person gets to a service', () => {
       'device away',
       { devices: [{ ...PHONE, connected: false, heard: new Date(Date.now() - 7_200_000).toISOString() }] },
       'device',
-      /Phone is not connected.*2 hours ago/,
+      /Phone isn't connected.*2 hours ago/,
       'Open the device',
       '/nodes/phone'
     ],
@@ -153,15 +153,15 @@ describe('whether a person gets to a service', () => {
       'device waiting',
       { devices: [{ ...PHONE, held: 'waiting' }] },
       'device',
-      /Phone waits for an administrator/,
+      /Phone is waiting for an administrator/,
       'Open the device'
     ],
-    ['no access', { access: [], allowed: false }, 'access', /anna may not use Photos/, 'Allow'],
+    ['no access', { access: [], allowed: false }, 'access', /anna doesn't have access to Photos/, 'Allow'],
     [
       'a rule',
       { allowed: false, reason: 'rule', rule: { id: 'acl-1', description: 'No photos' } },
       'access',
-      /The rule “No photos” blocks it/,
+      /Blocked by the rule “No photos”/,
       'Open the rules',
       '/acls'
     ],
@@ -177,16 +177,23 @@ describe('whether a person gets to a service', () => {
       'a version too old for a whole network',
       { allowed: false, reason: 'outdated', outdated: ['Gateway'] },
       'access',
-      /Update NeroNet on Gateway first/,
+      /Blocked until you update NeroNet on Gateway/,
       'Open devices'
     ],
-    ['hours', { allowed: false, reason: 'hours' }, 'access', /outside its hours/, 'Open services', '/services'],
+    [
+      'hours',
+      { allowed: false, reason: 'hours' },
+      'access',
+      /Outside the service's schedule/,
+      'Open services',
+      '/services'
+    ],
     ['a reason of a newer server', { allowed: false, reason: 'moon' }, 'access', /Access is blocked/, 'Open the rules'],
     [
       'computer off',
       { computer: { ...nas, on: false }, program: 'unknown' },
       'computer',
-      /NAS is off or has no Internet/,
+      /NAS is off or has no internet/,
       'Open the device',
       '/nodes/nas'
     ],
@@ -194,12 +201,12 @@ describe('whether a person gets to a service', () => {
       'computer held',
       { computer: { ...nas, on: false, held: true }, program: 'unknown' },
       'computer',
-      /NAS is blocked or waits/,
+      /NAS is blocked or waiting/,
       'Open the device',
       '/nodes/nas'
     ],
     ['program silent', { program: 'silent' }, 'program', /Restart the program on NAS/, null],
-    ['a thing at home', { computer: { ...nas, on: true, beside: true }, program: 'silent' }, 'program', /is on/, null]
+    ['a thing at home', { computer: { ...nas, on: true, beside: true }, program: 'silent' }, 'program', /it's on/, null]
   ])('ends at the stop with one repair: %s', async (_, found, stop, words, button, leads) => {
     answers = [found];
     const user = userEvent.setup();
@@ -243,7 +250,7 @@ describe('whether a person gets to a service', () => {
     answers = [{ program: 'asked' }];
     later = { program: 'asked' };
     show();
-    expect(await screen.findByText(/NAS is trying/)).toBeInTheDocument();
+    expect(await screen.findByText(/Checking from NAS/)).toBeInTheDocument();
     expect(await states()).toEqual(['device:passed', 'access:passed', 'computer:passed', 'program:open']);
     later = WELL;
     expect(await screen.findByText('Access allowed', undefined, { timeout: 4_000 })).toBeInTheDocument();
@@ -299,7 +306,7 @@ describe('whether a person gets to a service', () => {
     refused = { status: 429, code: 'too_many_checks' };
     const user = userEvent.setup();
     show();
-    expect(await screen.findByText(/^The check failed\. ./)).toHaveAttribute('role', 'alert');
+    expect(await screen.findByText(/^Couldn't test access\. ./)).toHaveAttribute('role', 'alert');
     refused = null;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Access allowed')).toBeInTheDocument();
@@ -309,7 +316,7 @@ describe('whether a person gets to a service', () => {
   it('takes the answer of an older server, which is about somebody else, for none', async () => {
     answers = [{ person: undefined, devices: undefined }];
     show();
-    expect(await screen.findByText(/^The check failed/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Couldn't test access/)).toBeInTheDocument();
     expect(screen.queryByText('Access allowed')).not.toBeInTheDocument();
   });
 

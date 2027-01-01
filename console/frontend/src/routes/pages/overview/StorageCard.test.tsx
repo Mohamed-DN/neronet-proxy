@@ -77,7 +77,7 @@ describe('the storage servers on the overview', () => {
         .map((item) => item.textContent)
     ).toEqual([
       expect.stringMatching(/^UrgentDisk errors1 hour ago/),
-      expect.stringMatching(/^WarningNeroFS reports a problem1 hour ago.*"constructor"/),
+      expect.stringMatching(/^WarningNeroFS reports a problem1 hour ago.*“constructor”/),
       expect.stringMatching(/^WarningLow disk space \(2\)1 hour ago/),
       expect.stringMatching(/^InfoNo backup detected/)
     ]);
@@ -102,7 +102,7 @@ describe('the storage servers on the overview', () => {
   it('tells a silent server from one that is well', async () => {
     show([server({ state: 'silent' })]);
     expect(await screen.findByText('Not responding')).toBeInTheDocument();
-    expect(screen.getByText(/NeroFS last answered 20 minutes ago/)).toBeInTheDocument();
+    expect(screen.getByText(/NeroFS last responded 20 minutes ago/)).toBeInTheDocument();
     expect(screen.queryByText('No issues')).toBeNull();
   });
 });

@@ -25,7 +25,7 @@ describe('location', () => {
 
   it('shows a stated country with who stated it, never a default', () => {
     const { unmount } = renderUI(<LocationValue countryCode="IT" source="declared" withSource />);
-    expect(screen.getByText('Italy, stated by an administrator')).toBeInTheDocument();
+    expect(screen.getByText('Italy, set by an administrator')).toBeInTheDocument();
     unmount();
     renderUI(<LocationValue countryCode="DE" source="agent" withSource />);
     expect(screen.getByText("Germany, set by the device's operator")).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('response time', () => {
     expect(screen.getByText(/12\.5 ms, 20 seconds ago/)).toBeInTheDocument();
     unmount();
     const second = renderUI(<ResponseValue rttMs={null} measuredAt={ago(45)} now={NOW} />);
-    expect(screen.getByText(/No reply, 45 seconds ago/)).toBeInTheDocument();
+    expect(screen.getByText(/No response, 45 seconds ago/)).toBeInTheDocument();
     second.unmount();
     renderUI(<ResponseValue rttMs={null} measuredAt={null} now={NOW} />);
     expect(screen.getByText('Not measured')).toBeInTheDocument();
@@ -83,10 +83,10 @@ describe('app connection method and exit state', () => {
 
   it('names the relay and says why UDP was left, for each reason', () => {
     const reasons = {
-      no_handshake: 'UDP got no answer',
-      went_quiet: 'UDP went quiet',
-      not_allowed: 'UDP is not allowed for this device',
-      error: 'UDP did not work'
+      no_handshake: 'UDP got no response',
+      went_quiet: 'UDP stopped responding',
+      not_allowed: "UDP isn't allowed for the device",
+      error: "UDP didn't work"
     } as const;
     for (const [reason, text] of Object.entries(reasons)) {
       const { unmount } = renderUI(
@@ -107,9 +107,9 @@ describe('app connection method and exit state', () => {
 
   it('says whether the exit answers, and nothing when there is no exit', () => {
     const { container, rerender } = renderUI(<ExitStateValue state="answering" />);
-    expect(screen.getByText('Answering')).toBeInTheDocument();
+    expect(screen.getByText('Responding')).toBeInTheDocument();
     rerender(<ExitStateValue state="not_answering" />);
-    expect(screen.getByText('Not answering')).toHaveAttribute('data-exit-state', 'not_answering');
+    expect(screen.getByText('Not responding')).toHaveAttribute('data-exit-state', 'not_answering');
     rerender(<ExitStateValue state="waiting" />);
     expect(screen.getByText('Waiting for the exit node')).toBeInTheDocument();
     rerender(<ExitStateValue state="active" />);

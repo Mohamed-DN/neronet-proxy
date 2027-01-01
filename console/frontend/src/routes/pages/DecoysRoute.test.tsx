@@ -128,7 +128,7 @@ describe('DecoysRoute', () => {
   it('says that no device can hold one instead of offering a form that cannot work', async () => {
     data = { ...data, decoys: [], devices: data.devices.slice(1) };
     renderPage();
-    expect(await screen.findByText(/None of your devices can host one yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/None of your devices can host a honeypot yet/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add honeypot' })).toBeNull();
   });
 
@@ -162,7 +162,7 @@ describe('DecoysRoute', () => {
     // An address that is no device can be neither blocked nor expected.
     expect(attempts.getAllByRole('button', { name: /^Block/ })).toHaveLength(1);
     expect(attempts.getAllByRole('button', { name: /^Ignore/ })).toHaveLength(1);
-    expect(screen.getByText(/a real program uses this port/)).toBeInTheDocument();
+    expect(screen.getByText(/A real program on the device already uses this port/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
 
     await userEvent.click(attempts.getByRole('button', { name: 'Block laptop' }));

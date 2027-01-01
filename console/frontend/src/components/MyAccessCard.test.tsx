@@ -61,7 +61,7 @@ describe('one’s own access', () => {
     await userEvent.type(screen.getByLabelText(/Recovery code/, { selector: 'input, textarea, select' }), ' old-1 ');
     answers = [refused, { status: 200, body: ENROLMENT }];
     await press('Continue');
-    expect(await screen.findByText(/This recovery code isn't right, or was already used/)).toBeInTheDocument();
+    expect(await screen.findByText(/This recovery code is wrong or already used/)).toBeInTheDocument();
     await press('Continue');
     expect(await screen.findByText('two-2')).toBeInTheDocument();
     expect(sent[1]).toEqual(['/auth/mfa/setup', { current_password: 'mine', recovery_code: 'old-1' }]);
@@ -75,7 +75,7 @@ describe('one’s own access', () => {
     await userEvent.click(screen.getByRole('checkbox'));
     answers = [refused, { status: 200, body: { token: 't2', user: { id: 'usr-1', role: 'user' } } }];
     await press('Confirm');
-    expect(await screen.findByText(/That code isn't right/)).toBeInTheDocument();
+    expect(await screen.findByText(/Wrong code\. Wait/)).toBeInTheDocument();
     expect(auth.refreshUser).not.toHaveBeenCalled();
     await press('Confirm');
     expect(await screen.findByText(/The authenticator app is set up/)).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('one’s own access', () => {
     answers = [{ status: 400, body: { error: 'no', code: 'own_password_wrong' } }];
     await press('Continue');
     expect(sent[1]).toEqual(['/auth/mfa/setup', { current_password: 'mine' }]);
-    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
     expect(screen.queryByText(/No changes were made/)).not.toBeInTheDocument();
   });
 
@@ -127,7 +127,7 @@ describe('one’s own access', () => {
     await type(/Your current password/, 'mine');
     await type(/New password/, 'a-new-password');
     expect(screen.queryByText(/still work for your account/)).not.toBeInTheDocument();
-    await press('Change my password');
+    await press('Change password');
     expect(await screen.findByText(/still work for your account/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove: Phone' })).toBeInTheDocument();
     await press('Sign out of all sessions');

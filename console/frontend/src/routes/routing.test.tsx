@@ -282,7 +282,7 @@ describe('the shell', () => {
 
     const { router } = renderAt([ROUTES.audit]);
 
-    expect(await screen.findByRole('heading', { name: 'Page not opened' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: "Couldn't open the page" })).toBeInTheDocument();
     // An identifier, and nothing from the error itself.
     expect(screen.queryByText(/this page throws while rendering/)).not.toBeInTheDocument();
     expect(screen.getByText(/^[0-9A-F]{8}$/)).toBeInTheDocument();

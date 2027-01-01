@@ -116,7 +116,7 @@ describe('map editor on the topology page', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit the map' }));
 
     const banner = await screen.findByTestId('map-editor-banner');
-    expect(within(banner).getByText('You are editing the network: changes alter who can reach whom.')).toBeVisible();
+    expect(within(banner).getByText("You're editing the network. Changes affect who can reach whom.")).toBeVisible();
 
     const panel = await screen.findByTestId('map-editor-panel');
     await user.click(within(panel).getByRole('checkbox', { name: 'lab-1' }));

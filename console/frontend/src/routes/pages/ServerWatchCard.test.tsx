@@ -53,7 +53,7 @@ describe("the device that tells when the server isn't responding", () => {
     expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('combobox'));
     await userEvent.click(await screen.findByRole('option', { name: 'NAS' }));
-    expect(within(dialog).getByRole('status')).toHaveTextContent(/same internet connection as: Phone, Printer/);
+    expect(within(dialog).getByRole('status')).toHaveTextContent(/same internet connection as Phone, Printer/);
     await userEvent.click(within(dialog).getByRole('combobox'));
     await userEvent.click(await screen.findByRole('option', { name: 'Oracle' }));
     expect(within(dialog).queryByRole('status')).toBeNull();
@@ -61,7 +61,7 @@ describe("the device that tells when the server isn't responding", () => {
     await userEvent.type(within(dialog).getByRole('textbox', { name: /code/i }), '123 456');
     await expectNoAxeViolations(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
-    expect(await within(dialog).findByText(/^That code isn't right/)).toBeVisible();
+    expect(await within(dialog).findByText(/^Wrong code\./)).toBeVisible();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText(/^Waiting for the device/)).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("the device that tells when the server isn't responding", () => {
 
   it('says when nothing would arrive', async () => {
     const { unmount } = show({ watch: watching(), devices: [], anybody_hears: false });
-    expect(await screen.findByRole('alert')).toHaveTextContent(/No channel receives/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No one receives/);
     unmount();
     const { unmount: next } = show({
       watch: watching({ trial: { sent: 0, of: 1, waiting: false } }),
@@ -170,7 +170,7 @@ describe("the device that tells when the server isn't responding", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/not delivered/);
     next();
     const { unmount: last } = show({ watch: watching({ state: 'ended' }), devices: [], anybody_hears: true });
-    expect(await screen.findByText(/^Off: device blocked/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Off\. The device was blocked/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send test notification' })).toBeNull();
     last();
     show({ watch: null, devices: [], anybody_hears: true });

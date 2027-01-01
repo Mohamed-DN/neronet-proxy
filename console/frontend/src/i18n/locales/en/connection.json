@@ -26,7 +26,7 @@
     "wireguard-wss": {
       "name": "HTTPS (port 443)",
       "short": "port 443",
-      "hint": "For networks that allow only web traffic. WireGuard runs inside an HTTPS connection."
+      "hint": "For networks that allow only web traffic."
     },
     "amneziawg": {
       "name": "Obfuscated (AmneziaWG)",
@@ -36,7 +36,7 @@
     "vless-reality": {
       "name": "Anti-censorship (VLESS)",
       "short": "VLESS",
-      "hint": "For networks that inspect traffic and block VPNs. Requires a VLESS-compatible app, for example v2rayNG."
+      "hint": "For networks that inspect traffic and block VPNs. Requires a VLESS-compatible app, such as v2rayNG."
     }
   },
   "mode": {
@@ -48,7 +48,7 @@
   },
   "list": {
     "label": "Connection protocols, in the order they're tried",
-    "help": "The first is tried first. If it doesn't connect in a few seconds, the next one is tried. Turn a protocol off to stop using it.",
+    "help": "If the first protocol doesn't connect in a few seconds, the next one is tried. Turn off a protocol to stop using it.",
     "up": "Move {{method}} up",
     "down": "Move {{method}} down",
     "use": "Use {{method}}",
@@ -58,40 +58,40 @@
   },
   "forced": {
     "label": "Use only the first",
-    "hint": "Only {{method}} is used, with no fallback to the others.",
+    "hint": "If {{method}} doesn't connect, no other protocol is tried.",
     "none": "Turn on at least one protocol."
   },
   "blocked": {
     "title_one": "1 device would have no protocol available",
     "title_other": "{{count}} devices would have no protocol available",
-    "body": "Their gateway doesn't run any of the chosen protocols. Choose one the gateway runs, or turn it on there first."
+    "body": "None of the chosen protocols is running on the gateway. Choose one that is, or turn one on there first."
   },
   "reimport": {
-    "title_one": "1 device has to be connected again",
-    "title_other": "{{count}} devices have to be connected again",
-    "body": "Their protocol is no longer in the list: {{devices}}. They stay disconnected until the user downloads a new file and imports it in the app.",
+    "title_one": "1 device will disconnect",
+    "title_other": "{{count}} devices will disconnect",
+    "body": "The protocol in use on {{devices}} is no longer in the list. To reconnect, the user has to download a new file and import it in the app.",
     "confirm": "Save anyway",
     "cancel": "Keep current priority"
   },
   "org": {
     "title": "Protocol priority",
-    "body": "Which protocol phones and computers try first, and what comes next. Segments and devices can have their own priority.",
+    "body": "The order in which phones and computers try the protocols. Segments and devices can have their own.",
     "automatic": "Automatic",
-    "onlyAdmin": "Only the organization owner or an administrator can change the protocol priority.",
+    "onlyAdmin": "Only the owner or an administrator can change the protocol priority.",
     "members": "User choice",
-    "membersHint": "Users can set the priority, or force one protocol, for their own devices, within what is allowed here. An administrator can lock a segment or a device."
+    "membersHint": "Users can set the priority for their own devices, or use a single protocol, among those allowed here. An administrator can lock the priority of a segment or a device."
   },
   "device": {
     "title": "Protocol priority",
-    "body": "How this device reaches the network.",
-    "profileMethod": "This device's connection is set up for {{method}}.",
-    "noPath": "The gateway runs none of these protocols. The device can't connect.",
+    "body": "How the device reaches the network.",
+    "profileMethod": "The device is set up for {{method}}.",
+    "noPath": "None of these protocols is running on the gateway. The device can't connect.",
     "inherit": "Inherit {{from}}",
     "inheritDefault": "Inherit (automatic)",
-    "lockedNote": "An administrator locked this setting. Only an administrator can change it.",
+    "lockedNote": "Locked by an administrator. Only an administrator can change it.",
     "readOnly": "Only an administrator can change this, or the device's user when users can choose.",
     "lock": "Lock this setting",
-    "lockHint": "Users can't change the priority for this device.",
-    "lockHintLine": "Users can't change the priority for this device. Segment {{line}} has its own lock."
+    "lockHint": "Users can't change the priority for the device.",
+    "lockHintLine": "Users can't change the priority for the device. Segment {{line}} has its own lock."
   }
 }

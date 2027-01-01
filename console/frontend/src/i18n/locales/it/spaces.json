@@ -1,6 +1,6 @@
 {
   "title": "Spazi",
-  "body": "Gli utenti richiedono uno spazio personale su un file server. Tu approvi e il server lo crea automaticamente.",
+  "body": "Gli utenti richiedono uno spazio personale su un file server. Quando approvi, il server lo crea.",
   "cancel": "Annulla",
   "save": "Salva",
   "retry": "Riprova",
@@ -8,16 +8,16 @@
   "closeSpace": "Chiudi spazio",
   "closeNamed": "Chiudi lo spazio {{name}}",
   "closeTitle": "Chiudere lo spazio {{name}}?",
-  "closeBody": "Nessuno potrà più aprirlo. I file restano sul server, e nome e dimensione restano occupati. Solo chi gestisce quel server può riaprire lo spazio.",
+  "closeBody": "Nessuno potrà più aprirlo. I file restano sul file server, e nome e dimensione restano occupati. Solo chi amministra quel server può riaprire lo spazio.",
   "putAway": "Rimuovi dall'elenco",
   "reopen": "Come riaprirlo, sul file server",
   "sizeLabel": "Dimensione in GB",
   "used": "{{used}} di {{size}} usati",
   "spacesOf": "Spazi su {{name}}",
   "refused": "Il file server ha rifiutato l'ultima modifica. Il motivo è nel log del server.",
-  "missing": "Il file server non lo conosce più. Se lì non serve, quando è chiuso rimuovilo dall'elenco: il nome torna libero.",
-  "stuck": "NeroNet non può chiuderlo, e dalla rete locale forse si apre ancora. Chiudilo sul file server, poi rimuovilo dall'elenco.",
-  "unknown": "Questi spazi si aprono ancora sul file server, ma NeroNet non li conosce, per esempio dopo un ripristino. Nessuno li chiude quando il loro utente viene rimosso. Se non servono, chiudili lì:",
+  "missing": "Il file server non lo conosce più. Se lì non serve, rimuovilo dall'elenco quando è chiuso. Il nome torna libero.",
+  "stuck": "NeroNet non può chiuderlo, e potrebbe aprirsi ancora dalla rete locale. Chiudilo sul file server, poi rimuovilo dall'elenco.",
+  "unknown": "NeroNet non conosce questi spazi, per esempio dopo un ripristino. Sul file server si aprono ancora, e nessuno li chiude quando il loro utente viene rimosso. Se non servono, chiudili lì:",
   "personGone": "{{who}}, account eliminato",
   "status": {
     "making": "creazione in corso",
@@ -29,7 +29,7 @@
   "server": {
     "add": "Aggiungi file server",
     "editTitle": "Modifica {{name}}",
-    "backup": "NeroNet non esegue il backup di questi file. Prima che altri utenti vi salvino i propri, configura un backup del file server e prova a ripristinarlo.",
+    "backup": "NeroNet non esegue il backup di questi file. Prima che altri utenti vi salvino i propri, configura un backup del file server e prova un ripristino.",
     "name": "Nome",
     "nameHint": "Il nome che vedono gli utenti, per esempio Casa.",
     "host": "Indirizzo",
@@ -37,7 +37,7 @@
     "max": "Dimensione massima di uno spazio, in GB",
     "maxHint": "Valgono sempre anche i limiti propri del file server.",
     "service": "Servizio di accesso",
-    "serviceHint": "Chi riceve uno spazio può usare questo servizio, finché non viene chiuso il suo ultimo spazio.",
+    "serviceHint": "Chi ha uno spazio può usare questo servizio finché non viene chiuso il suo ultimo spazio.",
     "hidden": "Ce n'è uno su un dispositivo che non puoi vedere. Se ne scegli un altro, lo sostituisce.",
     "noService": "Nessuno, concedo io l'accesso",
     "line": "{{host}}, fino a {{size}} per ogni spazio",
@@ -45,18 +45,18 @@
     "away": "Ultimo contatto {{when}}. I nuovi spazi aspettano che torni online.",
     "here": "Connesso",
     "removeTitle": "Rimuovere {{name}}?",
-    "removeBody": "NeroNet rimuove questo file server e le sue richieste, e revoca l'accesso che aveva concesso. Gli spazi restano sul server, anche quelli aperti: da qui non si potranno più chiudere.",
+    "removeBody": "NeroNet rimuove questo file server e le sue richieste, e revoca l'accesso che aveva concesso. Gli spazi restano sul server, anche quelli aperti. Da qui non potrai più chiuderli.",
     "remove": "Rimuovi",
     "alerts": "Avvisi su archiviazione e backup"
   },
   "token": {
     "title": "Connetti il file server",
-    "body": "Questo token viene mostrato solo ora. Chi lo ha può rispondere al posto del file server: non darlo a nessuno.",
+    "body": "Questo token viene mostrato solo ora. Chi lo ha può spacciarsi per il file server: non darlo a nessuno.",
     "run": "Sul file server esegui:",
     "paste": "Quando chiede il token, incolla:",
     "done": "Fatto",
     "newTitle": "Nuovo token per {{name}}",
-    "newBody": "Quello precedente smette subito di funzionare. Il file server va connesso di nuovo.",
+    "newBody": "Il token precedente smette subito di funzionare. Dovrai connettere di nuovo il file server.",
     "new": "Genera nuovo token",
     "https": "Il file server non accetta un indirizzo http. Apri la console dal suo indirizzo https e genera un nuovo token."
   },
@@ -75,7 +75,7 @@
     "take": "Revoca l'autorizzazione a {{who}}",
     "add": "Aggiungi utente",
     "few": "Possono fare richiesta gli amministratori e gli utenti che scegli.",
-    "half": "Metti 0 in entrambi i campi, o in nessuno."
+    "half": "Inserisci 0 in entrambi i campi, o in nessuno."
   },
   "size": {
     "title": "Dimensione dello spazio {{name}}",
@@ -94,7 +94,7 @@
   },
   "lost": {
     "title": "Password da reimpostare",
-    "body": "Creala sul file server, consegnala solo a chi l'ha richiesta, poi premi Fatto.",
+    "body": "Crea la password sul file server e consegnala solo all'utente che l'ha richiesta. Poi premi «Fatto».",
     "line": "{{who}} attende una nuova password per lo spazio {{name}} su {{server}}"
   },
   "mine": {
@@ -106,7 +106,7 @@
     "askBody": "Uno spazio per i tuoi file, da aprire su telefono e computer.",
     "atOnce": "Sei amministratore, quindi viene creato subito.",
     "send": "Richiedi",
-    "sent": "Richiesta inviata. Deve rispondere un amministratore.",
+    "sent": "Richiesta inviata. Risponderà un amministratore.",
     "beingMade": "Creazione in corso. Richiede pochi secondi.",
     "where": "Server",
     "name": "Nome",
@@ -123,7 +123,7 @@
       "denied": "Rifiutato"
     },
     "statusHint": {
-      "waiting": "Un amministratore deve approvare. Poi qui compare Apri.",
+      "waiting": "Un amministratore deve approvarlo. Poi qui compare «Apri».",
       "closed": "I tuoi file sono ancora sul server.",
       "missing": "Il file server non lo conosce più. Chiedi a un amministratore.",
       "stuck": "Deve completare un amministratore, sul file server."
@@ -138,14 +138,14 @@
     "address": "Indirizzo",
     "user": "Nome utente",
     "password": "Password",
-    "askPassword": "Lo spazio ha una password propria, mostrata una sola volta: prepara un posto sicuro dove salvarla e resta su questa pagina finché non compare.",
+    "askPassword": "Questo spazio ha una password propria, mostrata una sola volta. Prepara un posto sicuro dove salvarla e resta su questa pagina finché non compare.",
     "show": "Mostra la password",
     "making": "Il file server la sta creando",
     "once": "Salva subito questa password. Non verrà più mostrata.",
-    "given": "La password è già stata creata e viene mostrata una sola volta.",
+    "given": "La password è già stata creata. Viene mostrata una sola volta.",
     "askNew": "Richiedi nuova password",
     "asked": "Nuova password richiesta. Te la darà un amministratore.",
-    "away": "Fuori casa NeroNet deve essere attivo.",
+    "away": "Fuori casa attiva NeroNet.",
     "noDevice": "Per aprirlo fuori dalla rete locale, prima aggiungi questo dispositivo in «I miei dispositivi».",
     "shut": "Fuori dalla rete locale per ora non si apre. Avvisa un amministratore."
   },
@@ -186,7 +186,7 @@
     "failed": "Nessuna modifica apportata.",
     "name_taken": "Nome già in uso. Scegline un altro.",
     "invalid_name": "Nome non valido. Scegline un altro.",
-    "too_many_requests": "Hai inviato troppe richieste di spazio. Attendi una risposta, o riprova domani.",
+    "too_many_requests": "Troppe richieste. Attendi una risposta o riprova domani.",
     "too_large": "Supera la dimensione massima di uno spazio.",
     "already_answered": "Questa richiesta ha già ricevuto risposta.",
     "not_open": "Questo spazio non è più aperto.",

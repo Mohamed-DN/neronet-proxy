@@ -52,7 +52,7 @@ describe('browser-v2: a reload while the server is away', () => {
     const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     const waiting = async () => {
       await pass(16_000);
-      expect(screen.getByRole('heading', { name: 'Cannot reach the server' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
       expect(router.location.pathname).toBe('/drop');
     };
     await waiting();

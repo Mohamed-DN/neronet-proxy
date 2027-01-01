@@ -210,7 +210,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     const confirmInput = screen.getByPlaceholderText('CONFIRM DESTRUCTION');
     await user.type(confirmInput, 'CONFIRM DESTRUCTION');
-    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
+    await user.type(screen.getByLabelText(/your password/i, { selector: 'input, textarea, select' }), 'mine');
 
     // Submit
     const submitBtn = screen.getByRole('button', { name: /Send the erasure request/i });
@@ -266,7 +266,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // What the server does not accept is said at the password, and the dialog stays.
     const executeBtn = screen.getByRole('button', { name: /Permanently erase the data/i });
-    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
+    await user.type(screen.getByLabelText(/your password/i, { selector: 'input, textarea, select' }), 'mine');
     await user.click(executeBtn);
     expect(await screen.findByText(/must have been administrators/i)).toBeInTheDocument();
     expect(sent).toEqual([{ comment: '', current_password: 'mine' }]);
@@ -433,11 +433,11 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     const passInput = screen.getByLabelText(/Confirmation phrase/i);
     await user.type(passInput, 'owner-secret-passphrase-2026');
 
-    const resetBtn = screen.getByRole('button', { name: 'Confirm presence' });
+    const resetBtn = screen.getByRole('button', { name: 'Check in' });
     await user.click(resetBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('Confirmed: the countdown restarted.')).toBeInTheDocument();
+      expect(screen.getByText('Checked in. The countdown has restarted.')).toBeInTheDocument();
     });
   });
 
@@ -503,7 +503,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
         return jsonResponse({});
       });
       renderNuke();
-      await user.click(await screen.findByRole('button', { name: /richiedi la cancellazione/i }));
+      await user.click(await screen.findByRole('button', { name: /richiedi cancellazione/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getAllByText(/CONFERMA CANCELLAZIONE/).length).toBeGreaterThan(0);
       expect(within(dialog).queryByText(/CONFIRM DESTRUCTION/)).toBeNull();

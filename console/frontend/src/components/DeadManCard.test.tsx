@@ -38,7 +38,7 @@ const show = () =>
     </QueryClientProvider>
   );
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', { name }));
-const own = () => screen.getByLabelText(/^Your own password/, { selector: 'input' });
+const own = () => screen.getByLabelText(/^Your password/, { selector: 'input' });
 
 describe('one’s own dead man’s switch', () => {
   it('says what turning it on does, sends the interval, and why nothing would be deleted today', async () => {
@@ -91,7 +91,7 @@ describe('one’s own dead man’s switch', () => {
     expect(screen.queryByText(/You get no alerts/)).toBeNull();
 
     await press('Check in');
-    expect(await screen.findByText('Confirmed: the countdown restarted.')).toBeInTheDocument();
+    expect(await screen.findByText('Checked in. The countdown has restarted.')).toBeInTheDocument();
     await press('Turn off');
     await userEvent.type(own(), 'mine');
     await userEvent.click(screen.getAllByRole('button', { name: 'Turn off' }).at(-1)!);

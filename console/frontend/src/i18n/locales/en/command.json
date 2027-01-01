@@ -1,8 +1,8 @@
 {
   "open": "Search pages, settings and devices",
   "trigger": "Search",
-  "hint": "Type and pick from the list. With a keyboard: arrows, Enter, Esc.",
-  "placeholder": "Type a page, a setting or a device name",
+  "hint": "Type, then choose from the list. You can also use the arrow keys, Enter and Esc.",
+  "placeholder": "Page, setting or device",
   "groups": {
     "pages": "Pages",
     "settings": "Settings",
@@ -12,7 +12,7 @@
   "actions": {
     "addDevice": "Add device"
   },
-  "noResults": "Nothing found for “{{q}}”.",
+  "noResults": "No results for “{{q}}”.",
   "words": {
     "audit": "log events history who did",
     "users": "users people accounts invitations password",

@@ -168,7 +168,7 @@ describe('a pass for a visitor', () => {
   });
 
   it.each([
-    ['no_gateway', /gateway in Settings, the always-on computer they go/],
+    ['no_gateway', /first choose a gateway: the always-on computer they connect/],
     ['signed_list', /waits for the owner's signature/]
   ])('says why none can be made, and what to do: %s', async (reason, words) => {
     can = { can_make: false, reason };
@@ -185,7 +185,7 @@ describe('a pass for a visitor', () => {
     await userEvent.type(await within(dialog).findByRole('textbox', { name: /^Name/ }), 'Plumber');
     await userEvent.click(within(dialog).getByRole('checkbox', { name: 'Photos' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
-    expect(await within(dialog).findByText(/Revoke one first/)).toHaveAttribute('role', 'alert');
+    expect(await within(dialog).findByText(/Revoke a temporary access first/)).toHaveAttribute('role', 'alert');
     expect(within(dialog).getByRole('checkbox', { name: 'Photos' })).toBeChecked();
   });
 
@@ -204,7 +204,7 @@ describe('a pass for a visitor', () => {
     renderPage('/nodes/n-pass');
     await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
     expect(await screen.findByRole('dialog', { name: 'Remove Plumber?' })).toHaveTextContent(
-      'Their phone disconnects at once'
+      'The phone disconnects immediately'
     );
   });
 

@@ -1,7 +1,7 @@
 {
   "title": "Overview",
   "description": "The network as a map: network segments and their devices.",
-  "unreachable": "Cannot reach the network server. Try again shortly.",
+  "unreachable": "Can't reach the network server. Try again shortly.",
   "staleWarning": "The traffic data may be out of date.",
   "openMap": "Open the map",
   "addDevice": "Add device",
@@ -14,7 +14,7 @@
     "stationGateway": "{{name}}, gateway, {{status}}",
     "stationExit": "{{name}}, exit node, {{status}}",
     "flowLegend": "Animated lines show traffic in the last 60 seconds.",
-    "collapsedNote": "There are many devices, so each segment is a single node. The list below shows every one.",
+    "collapsedNote": "With this many devices, each segment shows as one node. The list below shows every device.",
     "listToggle": "List",
     "legend": "Legend",
     "gateway": "Gateway",
@@ -43,7 +43,7 @@
     "noDevices": "No devices registered yet."
   },
   "timeseriesTitle": "Traffic",
-  "timeseriesDesc": "How much data enters and leaves the network, measured every minute.",
+  "timeseriesDesc": "Data entering and leaving the network, measured every minute.",
   "range7d": "7d",
   "traffic_measured": "Complete data",
   "traffic_partial": "Partial data",
@@ -51,7 +51,7 @@
   "traffic_unknown": "Not available yet",
   "trafficCoverage": "{{measured}} of {{total}} devices, last {{seconds}} s",
   "noTraffic": "No traffic recorded in this period",
-  "noTrafficDesc": "No traffic found: the chart appears once at least two readings show data passing through.",
+  "noTrafficDesc": "The chart appears once at least two readings detect traffic.",
   "noSamples": "No data for this period",
   "noSamplesDesc": "Traffic is measured every minute. Two readings are needed to calculate speed.",
   "inbound": "Received",
@@ -71,57 +71,57 @@
     },
     "gateway": {
       "title": "Choose a gateway",
-      "body": "Phones and computers with the WireGuard app enter the network through one of your servers.",
+      "body": "Phones and computers with the WireGuard app connect through one of your servers.",
       "action": "Choose in Settings"
     },
     "phone": {
       "title": "Connect a phone",
-      "body": "With the WireGuard app: scan the QR code to connect.",
+      "body": "Scan a QR code with the WireGuard app.",
       "action": "Connect"
     },
     "names": {
       "title": "Name your devices",
-      "body": "Some still have the name NeroNet gave them. A clear name helps everywhere, above all in the rules.",
-      "action": "Open the devices"
+      "body": "Some still have the name NeroNet gave them. Clear names help everywhere, especially in rules.",
+      "action": "Open devices"
     },
     "rules": {
       "title": "Add an access rule",
-      "body": "Right now every device reaches every other. Start with \"Protect a device\".",
+      "body": "Right now, every device reaches every other. Start with “Protect a device”.",
       "action": "Open the rules"
     }
   },
   "care": {
     "nobody": "Alerts have no recipient",
-    "nobodyBody": "If the power fails, a disk fills up or a gateway stops, nobody is notified.",
-    "low": "Server disk space is low",
-    "full": "The server disk is full",
-    "room": "{{free}} of {{total}} are free.",
-    "diskBody": "When it's full, nobody can sign in, no device can join and no backup is made. Connected devices keep working for a while. Free up space on the computer NeroNet runs on, for example old downloads and old Docker images, or give it a larger disk. Never delete the NeroNet volumes.",
-    "wasOff": "The server was off: {{from}} to {{to}}.",
-    "erases": "Dead man's switch: all data on this server will be erased on {{date}} unless someone confirms their presence",
-    "erasesAction": "Confirm presence",
+    "nobodyBody": "If the power fails, a disk fills up or a gateway stops, no one is notified.",
+    "low": "Server disk space is low.",
+    "full": "The server disk is full.",
+    "room": "{{free}} of {{total}} free.",
+    "diskBody": "When it's full, no one can sign in, no device can join and no backup is made. Connected devices keep working only for a while. On the computer that runs NeroNet, delete old downloads and old Docker images, or use a larger disk. Never delete the NeroNet volumes.",
+    "wasOff": "The server was off from {{from}} to {{to}}.",
+    "erases": "Dead man's switch: unless someone checks in, all data on this server will be erased on {{date}}.",
+    "erasesAction": "Check in",
     "noPhone": "Alerts reach no phone",
-    "noPhoneBody": "They reach a computer only. If it is off, you see them when you turn it on.",
-    "onPhone": "Turn on for phone",
+    "noPhoneBody": "They go only to a computer. If it's off, you see them when you turn it on.",
+    "onPhone": "Set up on phone",
     "phoneTitle": "Alerts on the phone",
     "phoneCode": "QR code to open {{address}}",
-    "phoneScan": "Scan the code with the phone and sign in.",
-    "phoneApple": "On an iPhone only: tap Share, then Add to Home Screen, and open NeroNet from there.",
-    "phoneTurnOn": "In Settings tap Turn on alerts here.",
-    "wasAway": "{{name}} could not reach the server: {{from}} to {{to}}.",
-    "watchAction": "Get alerted while it's off, too",
-    "watchEnded": "No device monitors the server from outside anymore",
-    "watchAgain": "Choose a device again"
+    "phoneScan": "Scan the code with your phone and sign in.",
+    "phoneApple": "On iPhone only: tap Share, then Add to Home Screen. Open NeroNet from there.",
+    "phoneTurnOn": "In “Alerts”, open “Notification channels” and tap “Turn on in this browser”.",
+    "wasAway": "{{name}} couldn't reach the server from {{from}} to {{to}}.",
+    "watchAction": "Get alerts even when the server is off",
+    "watchEnded": "No device monitors the server from outside anymore.",
+    "watchAgain": "Choose a device"
   },
   "storage": {
     "title": "Storage",
     "fine": "No issues",
     "stopped": "Stopped",
-    "stoppedBody": "NeroFS was stopped {{ago}}, perhaps for its backup. You are told if it is not back after two hours.",
+    "stoppedBody": "NeroFS was stopped {{ago}}, perhaps for its backup. You'll get an alert if it isn't back within two hours.",
     "unheard": "No contact",
     "unheardBody": "Last contact {{ago}}. The computer is off or no longer connected to NeroFS.",
     "silent": "Not responding",
-    "silentBody": "The computer is on, but NeroFS last answered {{ago}}. Check that it is running.",
+    "silentBody": "The computer is on, but NeroFS last responded {{ago}}. Check that it's running.",
     "severity": {
       "urgent": "Urgent",
       "warning": "Warning",
@@ -130,11 +130,11 @@
     "codes": {
       "dataset-closed": {
         "title": "Some data is unavailable",
-        "body": "It's not available until NeroFS opens it at startup. Don't change anything in its folders: \"nerofs status\" shows what's wrong."
+        "body": "It stays unavailable until NeroFS opens it at startup. Don't change anything in its folders. To see what's wrong, run “nerofs status”."
       },
       "dataset-read-only": {
         "title": "Some data is read-only",
-        "body": "Saving failed, so NeroFS stopped writing to protect what is there. Check the disk before you restart it."
+        "body": "A save failed, so NeroFS stopped writing to protect what's there. Check the disk before you restart NeroFS."
       },
       "dataset-newer-format": {
         "title": "NeroFS update required",
@@ -142,63 +142,63 @@
       },
       "new-files-refused": {
         "title": "New files rejected",
-        "body": "First copy the most recently saved data to another computer. Until then, don't restart NeroFS, and stop its nightly backup: it restarts it."
+        "body": "First copy the most recently saved data to another computer. Until then, don't restart NeroFS, and stop its nightly backup, which restarts it."
       },
       "disk-hangs": {
         "title": "Disk not responding",
-        "body": "It's been unresponsive for two minutes or more. Check the disk and its cable."
+        "body": "No response for two minutes or more. Check the disk and its cable."
       },
       "disk-errors": {
         "title": "Disk errors",
-        "body": "It may be failing. Make sure that you have a recent backup."
+        "body": "The disk may be failing. Check that you have a recent backup."
       },
       "disk-full": {
         "title": "Disk full",
-        "body": "Nothing new can be saved soon. Delete what you no longer need through the shared folder, or add a disk. Never delete anything inside the folders of NeroFS by hand."
+        "body": "Soon nothing new can be saved. Delete what you no longer need from the shared folder, or add a disk. Never delete anything by hand in NeroFS's own folders."
       },
       "disk-low": {
         "title": "Low disk space",
-        "body": "Delete what you no longer need through the shared folder before it is full. Never delete anything inside the folders of NeroFS by hand."
+        "body": "Before the disk is full, delete what you no longer need from the shared folder. Never delete anything by hand in NeroFS's own folders."
       },
       "damage-found": {
         "title": "Damaged data",
-        "body": "The integrity check found data that is no longer on the disk as it was written, and NeroFS couldn't repair it. Don't delete older backups: they may hold the last good version. Then check the disk."
+        "body": "The integrity check found damaged data that NeroFS couldn't repair. Don't delete older backups: they may hold the last good version. Then check the disk."
       },
       "repair-stopped": {
         "title": "Automatic repair stopped",
-        "body": "Too much is damaged at once, so NeroFS stopped repairing by itself. This is usually the disk, its cable or the memory, not single files. Check that you have a verified backup, keep the older ones too, and find the cause first."
+        "body": "Too much data is damaged at once. The cause is usually the disk, its cable or the memory: find it first. Check that you have a verified backup, and keep the older ones too."
       },
       "check-late": {
         "title": "Integrity check overdue",
-        "body": "Data that goes bad on the disk would go unnoticed. The check continues by itself while the server runs: if you often turn it off, let it run for a few days."
+        "body": "Until it's done, damaged data can go unnoticed. The check continues on its own while the server is on. If you often turn it off, leave it on for a few days."
       },
       "damage-repaired": {
         "title": "Data repaired",
-        "body": "Nothing was lost. If it happens again, check the disk. This notice goes away after 30 days."
+        "body": "Nothing was lost. If it happens again, check the disk. This notice disappears after 30 days."
       },
       "backup-late": {
         "title": "Backup overdue",
-        "body": "There is no recent verified backup. Keep the last good one."
+        "body": "There's no recent verified backup. Keep the last good one."
       },
       "backup-incomplete": {
         "title": "Backup incomplete",
-        "body": "Some data had to be left out. Keep the last good backup."
+        "body": "Some data was left out. Keep the last good backup."
       },
       "backup-unknown": {
         "title": "No backup detected",
-        "body": "NeroFS doesn't know of any. Set them up, so a broken disk doesn't take your data with it."
+        "body": "NeroFS doesn't know of any backup. Set one up, so a broken disk doesn't take your data with it."
       },
       "snapshots-stopped": {
         "title": "Snapshots stopped",
-        "body": "None could be created for a day. \"sudo nerofs status\" says why. Don't delete any before you've read it."
+        "body": "None could be created for a day. To see why, run “sudo nerofs status”. Don't delete any snapshots before you do."
       },
       "key-copy-failed": {
         "title": "Encryption keys not copied",
-        "body": "Without that copy, no new backup of the encrypted data is made. Connect the disk for the keys: \"sudo nerofs status\" shows what's wrong."
+        "body": "Without that copy, no new backup of the encrypted data is made. Connect the disk for the keys. To see what's wrong, run “sudo nerofs status”."
       },
       "store-unreachable": {
         "title": "S3 copy stopped",
-        "body": "The S3 store has not answered for an hour, or refuses: what is new is only on that server. Check its internet connection and the access keys. NeroFS tries again by itself."
+        "body": "The S3 storage hasn't responded for an hour, or rejects requests. New data is only on the NeroFS server. Check its internet connection and the access keys. NeroFS tries again on its own."
       },
       "disk-worn": {
         "title": "Disk may fail",
@@ -206,27 +206,27 @@
       },
       "audit-broken": {
         "title": "Audit log not writable",
-        "body": "NeroFS can't record who changes what. Files work as usual: check whether the server disk is full or failing."
+        "body": "NeroFS can't record who changes what. Files work as usual. Check whether the server disk is full or failing."
       },
       "audit-stops-changes": {
         "title": "File changes blocked",
-        "body": "Files can be read but not changed: NeroFS can't write to the audit log. Check right away whether the server disk is full or failing."
+        "body": "Files can be read but not changed, because NeroFS can't write to the audit log. Check right away whether the server disk is full or failing."
       },
       "audit-damaged": {
         "title": "Audit log damaged",
-        "body": "Your files aren't affected. It could be a failing disk, or somebody who changed the audit log."
+        "body": "Your files aren't affected. The disk may be failing, or someone may have changed the audit log."
       },
       "audit-short": {
         "title": "Audit log retention reduced",
-        "body": "It is full, and the oldest parts go sooner. Give it more room, or ask for fewer days."
+        "body": "The audit log is full, so its oldest parts are deleted sooner. Give it more space, or keep fewer days."
       },
       "audit-crowded": {
         "title": "Many files deleted or replaced",
-        "body": "Today there are so many that the audit log counts some without listing them. See who is doing this: if nobody wants it, stop that device."
+        "body": "There are so many today that the audit log counts some without listing them. See who is doing this. If no one wants it, stop that device."
       },
       "other": {
         "title": "NeroFS reports a problem",
-        "body": "This console does not know it yet. NeroFS calls it \"{{code}}\"."
+        "body": "This console doesn't recognize it yet. NeroFS calls it “{{code}}”."
       }
     }
   }

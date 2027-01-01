@@ -1,6 +1,6 @@
 {
   "title": "Segmenti di rete",
-  "description": "Gruppi di dispositivi che si raggiungono tra loro; due segmenti comunicano solo dopo che li connetti.",
+  "description": "I dispositivi si raggiungono dentro un segmento, e fra due segmenti solo dopo che li connetti.",
   "create": "Crea segmento",
   "defaultBadge": "Principale",
   "hiddenBadge": "Nascosto",
@@ -24,12 +24,12 @@
   },
   "createDialog": {
     "title": "Crea segmento di rete",
-    "description": "Scegli un nome e i dispositivi da inserire. Questi dispositivi lasciano il segmento in cui si trovano ora.",
+    "description": "Scegli un nome e i dispositivi da aggiungere. I dispositivi lasciano il segmento in cui si trovano ora.",
     "nameLabel": "Nome",
     "namePlaceholder": "Es. Laboratorio, Ufficio Roma, Ospiti",
     "devicesLabel": "Dispositivi",
     "submit": "Crea segmento",
-    "nameRequired": "Scrivi un nome per il segmento."
+    "nameRequired": "Inserisci un nome per il segmento."
   },
   "addDialog": {
     "title": "Aggiungi dispositivi a {{name}}",
@@ -39,10 +39,10 @@
   },
   "connectDialog": {
     "title": "Connetti {{name}}",
-    "description": "I due segmenti connessi potranno comunicare in entrambe le direzioni. Le regole di accesso restano in vigore: la connessione non le sostituisce.",
+    "description": "I due segmenti potranno comunicare in entrambe le direzioni. Le regole di accesso restano in vigore.",
     "targetLabel": "Segmento da connettere",
     "submit": "Connetti segmenti",
-    "none": "È già connesso a tutti gli altri segmenti."
+    "none": "Già connesso a tutti gli altri segmenti."
   },
   "deleteDialog": {
     "title": "Eliminare {{name}}?",
@@ -58,8 +58,8 @@
     "deleted": "Segmento eliminato.",
     "saved": "Salvato."
   },
-  "failed": "Non è cambiato nulla",
-  "empty": "Nessun dispositivo registrato. Registra il primo dispositivo per creare il primo segmento.",
+  "failed": "Non è cambiato nulla.",
+  "empty": "Nessun dispositivo. Aggiungine uno per creare un segmento.",
   "addFirst": "Aggiungi dispositivo",
   "hidden": {
     "hide": "Rendi nascosto",

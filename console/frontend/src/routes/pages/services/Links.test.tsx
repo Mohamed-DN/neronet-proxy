@@ -140,7 +140,7 @@ describe('a link to a page', () => {
     const { container } = renderPage();
     const dialog = await openDialog();
     expect(within(dialog).getByText(/with this link can open the page and/)).toHaveTextContent(
-      /open it and check first/
+      /Open it and check first/
     );
     await expectNoAxeViolations(container);
     await userEvent.type(password(), 'my password');
@@ -167,9 +167,9 @@ describe('a link to a page', () => {
     for (const form of [secret, plain, btoa(String.fromCharCode(...raw))]) expect(said).not.toContain(form);
 
     const shown = screen.getByRole('dialog');
-    expect(within(shown).getByText('This link is shown only once.')).toBeInTheDocument();
+    expect(within(shown).getByText('This link is shown only once. Copy it now.')).toBeInTheDocument();
     expect(within(shown).getByText('203.0.113.7')).toBeInTheDocument();
-    expect(within(shown).getByText(/The name becomes visible to anyone on the Internet/)).toBeInTheDocument();
+    expect(within(shown).getByText(/The name becomes visible to anyone on the internet/)).toBeInTheDocument();
     // Escape would lose it for good.
     await userEvent.keyboard('{Escape}');
     await userEvent.click(within(shown).getByRole('button', { name: 'Done' }));
@@ -191,7 +191,7 @@ describe('a link to a page', () => {
     links = { ...ON, links: [{ ...LINK, id: 'lnk-0', last_used_at: new Date().toISOString() }] };
     const { unmount } = renderPage();
     await userEvent.click(within(await openDialog()).getByRole('button', { name: 'Create' }));
-    await screen.findByText('This link is shown only once.');
+    await screen.findByText('This link is shown only once. Copy it now.');
     expect(screen.queryByText('DNS record for the domain')).toBeNull();
     unmount();
     links = ON;
@@ -204,10 +204,10 @@ describe('a link to a page', () => {
   it.each([
     [{ code: 'not_for_a_link', why: 'manages' }, /controls computers, the home, the network or accounts/],
     [{ code: 'not_for_a_link', why: 'something new' }, /Only a web page/],
-    [{ code: 'dns_silent', problem: 'dns_silent' }, /domain's name servers don't answer/],
+    [{ code: 'dns_silent', problem: 'dns_silent' }, /domain's name servers aren't answering/],
     [{ code: 'foreign_certificates', problem: 'open_caa' }, /Remove the CAA records/],
     [{ code: 'too_many_links_for_service' }, /This page already has 5 links/],
-    [{ code: 'own_password_wrong' }, /Your own password is not right/]
+    [{ code: 'own_password_wrong' }, /Incorrect password/]
   ])('says why it was refused: %o', async (body, words) => {
     refuse = { status: 409, body: { error: 'no', ...body } };
     renderPage();
@@ -248,13 +248,13 @@ describe('a link to a page', () => {
 
   it.each([
     ['signed_list', /owner's signature/],
-    ['no_door', /No device serves pages over HTTPS/],
+    ['no_door', /No device serves HTTPS pages/],
     ['same_machine', /Choose another/],
     ['old_program', /Update both/],
     ['foreign_certificates', /CAA records/],
-    ['records_unread', /name servers haven't answered for three days, so/],
-    ['no_certificate', /certificate NeroNet gets automatically for the pages is/],
-    ['tomorrow', /Reload this page/]
+    ['records_unread', /name servers haven't answered for three days\. NeroNet/],
+    ['no_certificate', /NeroNet's automatic certificate for the pages is/],
+    ['tomorrow', /Reload the page/]
   ])('has words for the reason %s', async (reason, words) => {
     links = { ...ON, can_make: false, reason };
     renderPage();
@@ -275,7 +275,7 @@ describe('the links of a service', () => {
     expect(within(card).getByText('Never used')).toBeInTheDocument();
     expect(within(card).getByText('Last used: 1 hour ago')).toBeInTheDocument();
     expect(within(card).getAllByText('Not accessible')).toHaveLength(1);
-    expect(within(card).getByText(/Check Access, Access rules/)).toBeInTheDocument();
+    expect(within(card).getByText(/Check “Access rules”/)).toBeInTheDocument();
     expect(within(screen.getByTestId('service-svc-2')).queryByText('Links')).toBeNull();
     await expectNoAxeViolations(container);
     await userEvent.click(within(card).getByRole('button', { name: /^Remove the link for Photos/ }));
@@ -329,11 +329,11 @@ describe('the entrance for links', () => {
     first.unmount();
     links = { ...ON, entrance, can_make: false, reason: 'no_entrance' };
     const second = renderPage();
-    expect(within(await card()).getByText(/This device can't be the gateway now/)).toBeInTheDocument();
+    expect(within(await card()).getByText(/The chosen device can't be the link gateway now/)).toBeInTheDocument();
     second.unmount();
     links = { ...ON, entrance: { ...ON.entrance!, same_as_console: null } };
     renderPage();
-    expect(within(await card()).getByText(/please check/)).toBeInTheDocument();
+    expect(within(await card()).getByText(/check it yourself/)).toBeInTheDocument();
   });
 
   it('tells the next step where no device can be it, and stays away where there is no page to share', async () => {

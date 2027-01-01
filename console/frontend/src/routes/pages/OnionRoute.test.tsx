@@ -144,7 +144,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
 
     await user.click(await screen.findByRole('switch', { name: 'Multi-hop for alpha' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Multi-hop routes are turned off for this organization/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Multi-hop routes are off for this organization/);
   });
 
   it('has no kill switch control', async () => {

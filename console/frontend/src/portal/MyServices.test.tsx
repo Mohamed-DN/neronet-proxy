@@ -92,7 +92,7 @@ describe('MyServices', () => {
 
   it('says what is missing instead of offering a link that cannot work', async () => {
     renderWith([{ ...PHOTOS, available: false, needs_device: true }]);
-    expect(await screen.findByText('Identify your device')).toBeInTheDocument();
+    expect(await screen.findByText('Choose your devices')).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
   });
 
@@ -149,7 +149,7 @@ describe('MyServices', () => {
       { id: 'svc-2', name: 'Films', description: '', kind: 'web', granted: false, asked: false, at_once: true }
     ]);
     await userEvent.click(await screen.findByRole('button', { name: 'Request access to Films' }));
-    expect(screen.getByText("You're an administrator: you get access at once.")).toBeInTheDocument();
+    expect(screen.getByText("You're an administrator, so access is immediate.")).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: /Reason/ })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Get access' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -216,7 +216,7 @@ describe('the address of a service', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('smb://nas.home.internal/NeroFS')).toBeInTheDocument();
     expect(dialog.getByText(/Connect to Server/)).toBeInTheDocument();
-    expect(dialog.getByText(/are those of the file server/)).toBeInTheDocument();
+    expect(dialog.getByText(/Use your file server name and password/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: 'Windows' }));
     expect(dialog.getByText('\\\\nas.home.internal\\NeroFS')).toBeInTheDocument();
     await expectNoAxeViolations(document.body);
@@ -224,6 +224,6 @@ describe('the address of a service', () => {
 
   it('says that opening a computer that sleeps wakes it', async () => {
     renderWith([{ ...PHOTOS, kind: 'files_smb', at_home: true, wakes: true }]);
-    expect(await screen.findByText(/If it's asleep, opening it wakes it/)).toBeInTheDocument();
+    expect(await screen.findByText(/Opening it wakes it from sleep/)).toBeInTheDocument();
   });
 });

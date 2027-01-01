@@ -122,10 +122,10 @@ describe('Virtual computers page', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Create an access link' }));
+    await user.click(await screen.findByRole('button', { name: 'Create access link' }));
 
     expect(
-      await screen.findByText('The link will not connect yet: the streaming service is not running.')
+      await screen.findByText("The link won't connect yet. The streaming service isn't running.")
     ).toBeInTheDocument();
   });
 

@@ -9,25 +9,25 @@
   "space": "Spazio personale di {{name}}",
   "open": {
     "title": "Che cosa posso aprire",
-    "body": "Fuori casa attiva prima la connessione nell'app WireGuard o NeroNet. Poi scrivi il nome così com'è.",
+    "body": "Fuori casa attiva prima la connessione nell'app WireGuard o NeroNet. Poi scrivi il nome esattamente com'è.",
     "windows": "Su Windows: {{address}}",
-    "none": "Ancora niente. Quando ricevi un accesso, stampa una nuova scheda."
+    "none": "Ancora nulla. Quando ricevi un accesso, stampa una nuova scheda."
   },
   "lost": {
     "title": "Ho perso il telefono",
     "enter": "Da un altro telefono o computer apri {{host}} e accedi. Se ti chiede il codice di verifica, usa uno dei codici di recupero.",
-    "remove": "In \"I miei dispositivi\" trova il telefono perso e premi \"Rimuovi\": da quel momento non accede più alla rete.",
-    "renew": "Più sotto, in \"Accesso locale\", cambia la password e poi l'app di autenticazione con \"Non ho più il telefono\".",
-    "back": "Quando hai il telefono nuovo, premi \"Aggiungi dispositivo\" e segui i passi.",
-    "neroid": "Accedi anche con NeroID: rimuovi il telefono perso anche lì, alla voce \"Le tue passkey\".",
-    "cannot": "Non riesci ad accedere? Chiama subito una persona qui sotto: può bloccare tutto al posto tuo."
+    "remove": "In «I miei dispositivi» trova il telefono perso e premi «Rimuovi». Da quel momento non accede più alla rete.",
+    "renew": "Più sotto, in «Accesso locale», cambia la password. Poi cambia l'app di autenticazione con «Non ho più il telefono».",
+    "back": "Quando hai il telefono nuovo, premi «Aggiungi dispositivo» e segui i passaggi.",
+    "neroid": "Accedi anche con NeroID. Rimuovi il telefono perso anche lì, in «Il mio account», sotto «Dispositivi».",
+    "cannot": "Non riesci ad accedere? Chiama subito una delle persone qui sotto. Può bloccare tutto al posto tuo."
   },
   "call": {
-    "title": "Chi chiamo",
+    "title": "Chi chiamare",
     "first": "Chi si occupa della rete:",
     "second": "Se non risponde:",
     "name": "Nome",
     "phone": "Telefono"
   },
-  "secrets": "Qui non scrivere password o codici: tienili in un posto chiuso."
+  "secrets": "Non scrivere qui password o codici. Tienili in un posto chiuso a chiave."
 }

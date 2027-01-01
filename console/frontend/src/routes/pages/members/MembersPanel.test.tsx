@@ -126,16 +126,16 @@ describe('MembersPanel', () => {
     await user.click(await remove('marco'));
     const dialog = await screen.findByRole('dialog', { name: 'Remove marco from the network?' });
     expect(await within(dialog).findByText('This device stops until you approve it: Phone.')).toBeInTheDocument();
-    expect(within(dialog).getByText(/stays on.*passes to an owner: Exit\./)).toBeInTheDocument();
-    expect(within(dialog).getByText('Blocked or refused devices stay as they are: Lost.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/stays on and passes to an owner.*: Exit\./)).toBeInTheDocument();
+    expect(within(dialog).getByText('Blocked or rejected devices stay as they are: Lost.')).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent('elsewhere');
     expect(sent).toEqual([]);
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove from the network' }));
-    expect(await screen.findByText('marco is no longer in the network.')).toBeInTheDocument();
+    expect(await screen.findByText('marco is no longer on the network.')).toBeInTheDocument();
     expect(sent).toEqual([['DELETE /api/organizations/org-1/members/usr-marco', null]]);
     await waitFor(() => expect(screen.getByRole('status')).toHaveFocus());
-    expect(screen.getByText(/1 device now waits for approval/)).toBeInTheDocument();
+    expect(screen.getByText(/1 device is waiting for approval/)).toBeInTheDocument();
     expect(screen.getByText(/Their account is deactivated, because it belonged to/)).toBeInTheDocument();
     expect(screen.getByText(/a rule blocks: Guests\./)).toBeInTheDocument();
     await expectNoAxeViolations(container);
@@ -144,9 +144,9 @@ describe('MembersPanel', () => {
     await waitFor(() =>
       expect(sent[1]).toEqual(['POST /api/organizations/org-1/members', { user_id: 'usr-marco', role: 'auditor' }])
     );
-    await waitFor(() => expect(screen.queryByText('marco is no longer in the network.')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('marco is no longer on the network.')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Network members' })).toHaveFocus());
-    expect(screen.getByText(/Their devices still wait/)).toBeInTheDocument();
+    expect(screen.getByText(/Their devices are still waiting/)).toBeInTheDocument();
   });
 
   it('blocks somebody after saying what stops, and says what is left to do when it is lifted', async () => {
@@ -156,10 +156,10 @@ describe('MembersPanel', () => {
     await user.click(await screen.findByRole('button', { name: 'Block marco' }));
     const dialog = await screen.findByRole('dialog', { name: 'Block marco?' });
     expect(await within(dialog).findByText('This device stops until you approve it: Phone.')).toBeInTheDocument();
-    expect(within(dialog).getByText(/Outside NeroNet nothing changes/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Nothing changes outside NeroNet/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Block' }));
     expect(await screen.findByText('marco is blocked.')).toBeInTheDocument();
-    expect(screen.getByText(/^Home automation stopped working/)).toBeInTheDocument();
+    expect(screen.getByText(/^These API keys stopped working: Home automation/)).toBeInTheDocument();
     expect(sent).toEqual([['POST /api/organizations/org-1/members/usr-marco/block', null]]);
     unmount();
 
@@ -201,7 +201,7 @@ describe('MembersPanel', () => {
     await userEvent.type(screen.getByLabelText(/Your verification code/), '123456');
     answer = { status: 403, body: { error: 'no', code: 'own_authenticator_needed' } };
     await userEvent.click(screen.getByRole('button', { name: 'Remove app' }));
-    expect(await screen.findByText(/First set up your own authenticator app under/)).toBeInTheDocument();
+    expect(await screen.findByText(/First set up your own authenticator app in/)).toBeInTheDocument();
     expect(sent).toEqual([
       [
         'POST /api/organizations/org-1/members/usr-marco/reset-authenticator',
@@ -213,8 +213,8 @@ describe('MembersPanel', () => {
   it.each([
     [409, 'no_active_owner', /no active owner can take them/],
     [403, 'owner_only', /Only an owner can remove an owner/],
-    [403, undefined, /No changes were made. Your role does not allow it/],
-    [404, undefined, /no longer in the network. The list now shows/]
+    [403, undefined, /No changes were made. Your role doesn't allow it/],
+    [404, undefined, /no longer on the network. The list now shows/]
   ])('gives the reason of a refusal %s %s', async (status, code, text) => {
     const user = userEvent.setup();
     answer = { status, body: { error: 'x', code } };
@@ -239,7 +239,7 @@ describe('MembersPanel', () => {
       return screen.findByRole('dialog', { name: `Change the role of ${name}?` });
     };
     await remove('marco');
-    await user.click(within(await pick('marco')).getByRole('button', { name: 'Change the role' }));
+    await user.click(within(await pick('marco')).getByRole('button', { name: 'Change role' }));
     await user.keyboard('{Escape}');
     await pick('luca');
     finish();
@@ -263,7 +263,7 @@ describe('MembersPanel', () => {
 
     await user.click(list);
     await user.click(await screen.findByRole('option', { name: 'Read-only' }));
-    await user.click(await screen.findByRole('button', { name: 'Change the role' }));
+    await user.click(await screen.findByRole('button', { name: 'Change role' }));
     await waitFor(() =>
       expect(sent).toEqual([['PUT /api/organizations/org-1/members/usr-marco', { role: 'auditor' }]])
     );
@@ -305,7 +305,7 @@ describe('MembersPanel', () => {
     sent = [];
     await user.click(await screen.findByRole('button', { name: 'Disconnect marco from NeroID' }));
     dialog = await screen.findByRole('dialog', { name: 'Disconnect marco from NeroID?' });
-    expect(within(dialog).getByText(/They keep the role they have now/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/They keep their current role/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/the earlier one usually returns/)).toBeNull();
     await user.type(within(dialog).getByLabelText(/Your NeroNet password/), 'mine');
     expect(within(dialog).getByRole('button', { name: 'Disconnect NeroID' })).toBeDisabled();
@@ -337,7 +337,7 @@ describe('MembersPanel', () => {
     expect(await roles('marco')).toEqual(['Owner', 'Read-only']);
     expect(await roles('ada')).toEqual(['Owner', 'User']);
     expect(await roles('luca')).toHaveLength(5);
-    expect(screen.getAllByText('NeroID decides it')).toHaveLength(1);
+    expect(screen.getAllByText('Set by NeroID')).toHaveLength(1);
   });
 
   it('shows who comes in with NeroID, but no way to disconnect them, to who is not a platform administrator', async () => {
@@ -359,6 +359,6 @@ describe('MembersPanel', () => {
     expect(
       await within(dialog).findByText('This device stops until you approve it: Laptop prepared for marco.')
     ).toBeInTheDocument();
-    expect(within(dialog).getByText(/stays on.*passes to an owner: Phone of lia\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/stays on and passes to an owner.*: Phone of lia\./)).toBeInTheDocument();
   });
 });

@@ -45,7 +45,7 @@ describe('a change whose answer is lost', () => {
     for (const error of [new ApiError('gone quiet', 0), new ApiError('HTTP error 504', 504)]) {
       expect(await run(error)).toHaveBeenCalled();
       expect(changeFailed('It was not created.', error)).toBe(
-        'The server did not answer. Before you try again, check whether it worked.'
+        "The server didn't respond. Before you try again, check whether it worked."
       );
     }
   });

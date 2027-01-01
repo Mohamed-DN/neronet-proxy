@@ -1,12 +1,12 @@
 {
   "title": "Device risk",
-  "description": "A score from 0 to 100 for each device based on unusual behavior; above 75 the device is blocked automatically.",
+  "description": "A score from 0 to 100 for each device, based on unusual behavior: above 75, the device is blocked automatically.",
   "refresh": "Refresh",
   "band": {
     "low": "Low, below 40",
     "medium": "Medium, 40 to 75",
     "critical": "High, above 75",
-    "mediumHint": "Review it: not blocked yet",
+    "mediumHint": "Check them. Not blocked yet.",
     "criticalHint": "Blocked automatically"
   },
   "average": "Average",
@@ -29,11 +29,11 @@
   },
   "block": {
     "title": "Block {{name}}?",
-    "body": "The device cannot talk to the network until you unblock it. Nothing is deleted.",
+    "body": "It can't communicate with the network until you unblock it. Nothing is deleted.",
     "done": "Device blocked.",
-    "failed": "The device was not blocked."
+    "failed": "Couldn't block the device."
   },
-  "blockReason": "Blocked from the Device risk page",
+  "blockReason": "Blocked from the “Device risk” page",
   "filters": {
     "label": "Filter devices by risk",
     "all": "All",

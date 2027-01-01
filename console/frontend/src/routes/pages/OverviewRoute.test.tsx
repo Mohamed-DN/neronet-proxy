@@ -212,7 +212,7 @@ describe('Overview page: the network as a map', () => {
     const view = await map();
     expect(await view.findByRole('button', { name: 'Lab, 50 devices, Connected' })).toBeInTheDocument();
     expect(view.getAllByRole('button')).toHaveLength(2);
-    expect(screen.getByText(/devices, so each segment is a single node/)).toBeInTheDocument();
+    expect(screen.getByText(/devices, each segment shows as one node\. The list below/)).toBeInTheDocument();
     expect(screen.getByText('65 devices connected, none disconnected, none blocked.')).toBeInTheDocument();
   });
 
@@ -370,7 +370,7 @@ describe('Overview page: the network as a map', () => {
     renderOverview();
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Cannot reach the network server. Try again shortly.');
+    expect(alert).toHaveTextContent("Can't reach the network server. Try again shortly.");
   });
 
   it('timeseries range selection requests that range', async () => {

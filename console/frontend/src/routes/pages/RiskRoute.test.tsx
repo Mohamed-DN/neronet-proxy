@@ -154,7 +154,7 @@ describe('RiskRoute (device risk score, in TypeScript)', () => {
       expect(calls).toContainEqual({
         method: 'POST',
         path: '/nodes/n-a/action',
-        body: { action: 'quarantine', params: { reason: 'Blocked from the Device risk page' } }
+        body: { action: 'quarantine', params: { reason: 'Blocked from the “Device risk” page' } }
       })
     );
   });

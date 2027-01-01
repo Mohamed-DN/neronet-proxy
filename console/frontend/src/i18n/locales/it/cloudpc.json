@@ -1,6 +1,6 @@
 {
   "title": "Macchine virtuali",
-  "description": "Le macchine virtuali e i domini aziendali che vi puntano; la visualizzazione remota non è ancora disponibile.",
+  "description": "Macchine virtuali e domini aziendali che puntano a loro, per ora senza visualizzazione remota.",
   "tabs": {
     "label": "Macchine virtuali e domini",
     "computers": "Macchine virtuali ({{count}})",
@@ -25,13 +25,13 @@
     "unknown": "Non noto"
   },
   "computers": {
-    "createLink": "Crea un link di accesso"
+    "createLink": "Crea link di accesso"
   },
   "link": {
     "title": "Link di accesso per {{name}}",
     "preparing": "Creazione del link di accesso…",
     "created": "Link di accesso creato.",
-    "notConnecting": "Il link non si connette ancora: il servizio di streaming non è attivo.",
+    "notConnecting": "Il link non si connette ancora. Il servizio di streaming non è in funzione.",
     "viewerLabel": "Link di accesso",
     "copy": "Copia link",
     "copied": "Link copiato.",
@@ -42,7 +42,7 @@
     "format": "Formato video richiesto",
     "close": "Chiudi",
     "error": "Impossibile creare il link di accesso.",
-    "description": "Condividi questo link solo con chi deve raggiungere questo computer."
+    "description": "Condividi questo link solo con chi deve raggiungere questa macchina virtuale."
   },
   "domains": {
     "columns": {
@@ -68,10 +68,10 @@
     "removed": "Il dominio {{domain}} è stato rimosso.",
     "verified": "{{domain}} è configurato correttamente.",
     "notVerified": "{{domain}} non ha superato il controllo: {{reason}}",
-    "checkFailed": "il controllo non è stato superato",
+    "checkFailed": "motivo non indicato",
     "empty": {
       "title": "Nessun dominio",
-      "body": "Aggiungi un dominio aziendale a una macchina virtuale per raggiungerla con quel nome."
+      "body": "Aggiungi un dominio aziendale per raggiungere una macchina virtuale per nome."
     },
     "linked": "{{domain}} è stato aggiunto."
   },
@@ -80,7 +80,7 @@
     "domainLabel": "Dominio",
     "placeholder": "desktop.azienda.it",
     "computerLabel": "Macchina virtuale",
-    "noComputers": "Non ci sono ancora macchine virtuali a cui associarlo.",
+    "noComputers": "Non ci sono ancora macchine virtuali.",
     "sso": "Richiedi Single Sign-On (SSO)",
     "mfa": "Richiedi un codice di verifica (MFA)",
     "submit": "Aggiungi dominio",

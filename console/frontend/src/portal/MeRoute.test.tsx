@@ -88,7 +88,7 @@ async function renderMe(theme: 'light' | 'dark' = 'light') {
     { theme }
   );
   await waitFor(() => {
-    expect(screen.queryByText('Checking which apps are published…')).toBeNull();
+    expect(screen.queryByText('Loading apps…')).toBeNull();
     expect(screen.queryByText('Loading your devices…')).toBeNull();
   });
   return rendered;
@@ -124,7 +124,7 @@ describe('MeRoute', () => {
       url.includes('/name-filter/mine') ? Promise.resolve(json({ devices: ['Anna phone'] })) : nodes(url)
     );
     await renderMe();
-    expect(await screen.findByText(/^On Anna phone the names of the sites you open/)).toBeInTheDocument();
+    expect(await screen.findByText(/^On Anna phone, the names of the sites you open/)).toBeInTheDocument();
   });
 
   it('shows the name a device is reachable by, as text, only when it has one', async () => {
@@ -192,7 +192,7 @@ describe('MeRoute', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'This device was blocked by an administrator: ask them to unblock or remove it.'
+      'The device is blocked. Ask an administrator to unblock or remove it.'
     );
   });
 
@@ -215,7 +215,7 @@ describe('MeRoute', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      "Your other devices connect through Anna laptop, so it can't be removed from here. Ask an administrator."
+      "Your other devices connect through Anna laptop, so you can't remove it here. Ask an administrator."
     );
   });
 

@@ -74,7 +74,7 @@ describe('FirstSteps', () => {
   it('explains the next step only, and can be put away for good', async () => {
     const { container, unmount } = show();
     expect(await screen.findByText('1 of 4 steps done')).toBeInTheDocument();
-    expect(screen.getByText(/enter the network through one of your servers/)).toBeInTheDocument();
+    expect(screen.getByText(/connect through one of your servers/)).toBeInTheDocument();
     expect(screen.queryByText(/every device reaches every other/)).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
 

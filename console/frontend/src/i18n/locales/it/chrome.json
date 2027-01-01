@@ -62,31 +62,31 @@
     "rx": "Ricevuto",
     "tx": "Inviato",
     "signOut": "Esci",
-    "accountMenu": "Menu dell’account"
+    "accountMenu": "Menu dell'account"
   },
   "connection": {
     "degraded": "Aggiornamenti in tempo reale interrotti",
     "offline": "Il server non risponde",
     "fault": "Errore del server",
-    "degradedBody": "Il canale in tempo reale è fermo. I valori cambiano solo quando ricarichi la pagina.",
-    "offlineBody": "Vedi i dati dell'ultima risposta, non lo stato attuale.",
+    "degradedBody": "Ciò che vedi potrebbe non essere aggiornato. Ricarica la pagina per aggiornarlo.",
+    "offlineBody": "Vedi gli ultimi dati ricevuti, non lo stato attuale.",
     "retryIn": "Nuovo tentativo fra {{seconds}} s",
     "lastFailure": "Ultimo errore"
   },
   "routeError": {
-    "title": "Pagina non aperta",
-    "body": "La console è rimasta in funzione. Il resto è ancora utilizzabile e la navigazione in alto funziona.",
-    "appTitle": "Console non aperta",
-    "appBody": "L'errore riguarda tutta la console, quindi non c'è altro da mostrare.",
-    "retry": "Riprova questa pagina",
-    "reload": "Ricarica la console",
+    "title": "Impossibile aprire la pagina",
+    "body": "Riprova o vai a un'altra pagina. Il resto della console funziona ancora.",
+    "appTitle": "Impossibile aprire la console",
+    "appBody": "Ricarica la console per riprovare.",
+    "retry": "Riprova",
+    "reload": "Ricarica console",
     "overview": "Vai alla panoramica",
     "errorId": "Identificativo dell'errore",
-    "errorIdHint": "Cita questo codice quando segnali l’errore."
+    "errorIdHint": "Indica questo codice quando segnali l'errore."
   },
   "notFound": {
     "title": "Pagina non trovata",
-    "body": "Questa pagina non esiste. Forse è stata rinominata, o l'indirizzo è sbagliato.",
+    "body": "Controlla l'indirizzo. La pagina potrebbe anche avere un nuovo nome.",
     "back": "Torna alla panoramica"
   },
   "page": {
@@ -100,10 +100,10 @@
     "password": "Password",
     "submit": "Accedi",
     "working": "Accesso in corso",
-    "failed": "Accesso non riuscito. Controlla nome utente e password e riprova. Se continua, avvisa un amministratore.",
+    "failed": "Impossibile accedere. Controlla nome utente e password, poi riprova. Se continua, avvisa un amministratore.",
     "wrong": "Nome utente o password sbagliati. Riprova.",
     "mfa": {
-      "prompt": "Digita il codice di verifica a 6 cifre dell'app sul telefono.",
+      "prompt": "Inserisci il codice a 6 cifre della tua app di autenticazione.",
       "codeLabel": "Codice di verifica",
       "submit": "Verifica e accedi",
       "useRecovery": "Non hai il telefono? Usa un codice di recupero",
@@ -111,24 +111,24 @@
       "recoveryPrompt": "Inserisci uno dei codici di recupero. Ogni codice funziona una sola volta.",
       "recoveryLabel": "Codice di recupero",
       "startOver": "Torna alla password",
-      "enrolIntro": "È richiesta l'autenticazione a due fattori. Sul telefono apri un'app di autenticazione (per esempio Google Authenticator), inquadra il codice QR e digita le 6 cifre che mostra.",
+      "enrolIntro": "È richiesta l'autenticazione a due fattori. Inquadra il codice QR con un'app di autenticazione sul telefono, per esempio Google Authenticator. Poi inserisci le 6 cifre che mostra.",
       "qrAlt": "Codice QR da inquadrare con l'app di autenticazione",
-      "secretLabel": "Se non puoi inquadrarlo, scrivi questo codice nell'app:",
-      "recoveryIntro": "Sono i tuoi codici di recupero. Salvali ora in un posto sicuro: non verranno mostrati di nuovo. Ti servono se perdi il telefono; ogni codice funziona una sola volta.",
+      "secretLabel": "Non riesci a inquadrarlo? Inserisci questo codice nell'app:",
+      "recoveryIntro": "Salva ora questi codici di recupero in un posto sicuro. Non verranno mostrati di nuovo. Ti servono se perdi il telefono. Ogni codice funziona una sola volta.",
       "savedCodes": "Ho salvato i codici di recupero",
-      "copyCodes": "Copia i codici",
+      "copyCodes": "Copia codici",
       "copied": "Codici di recupero copiati.",
-      "copyFailed": "Non è stato possibile copiare i codici. Selezionali e copiali a mano.",
-      "discardWarning": "Tornando indietro questi codici vengono scartati. La prossima volta ne verranno creati di nuovi e quelli mostrati qui non funzioneranno.",
+      "copyFailed": "Impossibile copiare i codici. Selezionali e copiali a mano.",
+      "discardWarning": "Se torni indietro, questi codici non funzioneranno. La prossima volta ne riceverai di nuovi.",
       "discardConfirm": "Scarta i codici e torna indietro",
-      "enrolSubmit": "Conferma il codice e accedi",
+      "enrolSubmit": "Verifica e accedi",
       "failed": "Il codice non funziona. Controlla le sei cifre e riprova.",
       "wrong": "Codice sbagliato. Riprova."
     },
     "unreachable": "Impossibile raggiungere il server. Controlla la connessione e riprova."
   },
   "away": {
-    "title": "Il server non è raggiungibile",
-    "body": "Tieni aperta questa pagina: riprova da sola e continua quando il server risponde."
+    "title": "Impossibile raggiungere il server",
+    "body": "Tieni aperta questa pagina. Continua da sola quando il server risponde."
   }
 }
