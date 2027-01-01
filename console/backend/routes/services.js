@@ -64,6 +64,12 @@ function textOf(value, field) {
   return value.trim();
 }
 
+/** What turns the direction of text, or is not seen, could make the line it stands in read otherwise. */
+const ownWords = (value, field) =>
+  textOf(value, field)
+    .replace(/[\p{Bidi_Control}\u200b\u2060-\u2064\ufeff]/gu, '')
+    .trim();
+
 /** Whole minutes from the shortest access to `max`; null is no end, where that is allowed. */
 function minutesOf(value, max, { endless = false } = {}) {
   if (endless && value === null) return null;
@@ -245,7 +251,7 @@ router.get(
   })
 );
 
-// Something that is not in the list, in their own words.
+// Something that is not in the list, in their own words. The record outlives the request, so it has the id alone.
 const auditOpen = (req, eventType, request, message) =>
   logAuditEvent({
     eventType,
@@ -257,7 +263,7 @@ const auditOpen = (req, eventType, request, message) =>
     targetType: 'request',
     message,
     ipAddress: req.ip,
-    metadata: { request_id: request.id, wanted: request.wanted, ...(request.user_id && { user_id: request.user_id }) }
+    metadata: { request_id: request.id, ...(request.user_id && { user_id: request.user_id }) }
   });
 
 router.get(
@@ -272,11 +278,11 @@ router.post(
   '/open-requests',
   route(async (req, res) => {
     const { wanted: words, reason } = bodyOf(req);
-    const wanted = textOf(words, 'wanted');
+    const wanted = ownWords(words, 'wanted');
     if (!/[\p{L}\p{N}]/u.test(wanted) || wanted.length > 100) {
       throw bad('wanted must be 1 to 100 characters, with a letter or a digit', 'invalid_wanted');
     }
-    const asked = { wanted, reason: textOf(reason, 'reason') };
+    const asked = { wanted, reason: ownWords(reason, 'reason') };
     const request = await OpenRequests.ask(orgOf(req), req.user.id, asked);
     await auditOpen(req, 'SERVICE_ACCESS_ASKED', request, `${req.user.username} asked for something not listed`);
     res.status(201).json({ request });

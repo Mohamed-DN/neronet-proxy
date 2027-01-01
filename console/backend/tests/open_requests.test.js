@@ -87,12 +87,21 @@ describe('a request for something not listed', () => {
     assert.deepStrictEqual((await send('get', '/mine', undefined, 'anna')).body.services, []);
   });
 
+  it('keeps the words out of the record, and takes out what would turn or hide them', async () => {
+    const { body } = await ask({ wanted: 'Pro\u202exmo\u200bx', reason: '\u2066To help\u2069' });
+    assert.deepStrictEqual([body.request.wanted, (await waiting())[0].reason], ['Proxmox', 'To help']);
+    assert.strictEqual((await ask({ wanted: '\u202e' }, 'bruno')).status, 400);
+    const { rows } = await pool.query("SELECT * FROM audit_events WHERE event_type = 'SERVICE_ACCESS_ASKED'");
+    assert.ok(JSON.stringify(rows).includes(body.request.id));
+    assert.ok(!/Proxmox/.test(JSON.stringify(rows)));
+  });
+
   it('is read by who runs this network, and by nobody else', async () => {
     await ask({ wanted: '<b>Proxmox</b>', reason: 'To help' });
     const rows = await waiting();
     assert.deepStrictEqual(
-      rows.map((r) => [r.username, r.wanted, r.reason, r.devices]),
-      [['orq-anna', '<b>Proxmox</b>', 'To help', 0]]
+      rows.map((r) => [r.username, r.wanted, r.reason]),
+      [['orq-anna', '<b>Proxmox</b>', 'To help']]
     );
     assert.strictEqual((await waiting('auditor')).length, 1);
     assert.deepStrictEqual(await waiting('stranger'), []);
@@ -194,6 +203,32 @@ describe('a request for something not listed', () => {
       nobodys: [{ id: 'orq-pc', name: 'pc' }],
       groups: []
     });
+    // What an administrator decided, and what somebody else uses, is not offered to be changed by one press.
+    const offered = async () => (await of('usr-orq-anna')).body.nobodys.length;
+    const set = (person, source) =>
+      pool.query("UPDATE nodes SET person_user_id = $1, person_source = $2 WHERE id = 'orq-pc'", [person, source]);
+    await set(null, 'assigned');
+    assert.strictEqual(await offered(), 0);
+    await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'usr-orq-bruno'");
+    await set('usr-orq-bruno', 'assigned');
+    assert.strictEqual(await offered(), 0);
+    await pool.query("UPDATE users SET status = 'active' WHERE id = 'usr-orq-bruno'");
+    await set(null, null);
+    // Signed in by somebody whose account is off: that device is theirs, not free.
+    await pool.query(
+      `INSERT INTO app_sessions (id, user_id, organization_id, installation_public_key, signing_public_key, node_id, platform,
+                                   device_name, scopes, access_hash, access_expires_at, refresh_hash, refresh_expires_at,
+                                   auth_epoch, absolute_expires_at)
+         SELECT $1, u.id, $3, md5($1) || md5($1), md5($1) || md5($1), 'orq-pc', 'linux', $1, ARRAY['app:self'], $1 || 'a',
+                NOW() + INTERVAL '1 hour', $1 || 'r', NOW() + INTERVAL '1 day', u.console_auth_epoch, NOW() + INTERVAL '30 days'
+           FROM users u WHERE u.id = $2`,
+      ['orq-app', 'usr-orq-bruno', ORG]
+    );
+    await pool.query("UPDATE users SET status = 'suspended' WHERE id = 'usr-orq-bruno'");
+    assert.strictEqual(await offered(), 0);
+    await pool.query("DELETE FROM app_sessions WHERE node_id = 'orq-pc'");
+    await pool.query("UPDATE users SET status = 'active' WHERE id = 'usr-orq-bruno'");
+    assert.strictEqual(await offered(), 1);
     await pool.query(
       "UPDATE nodes SET person_user_id = 'usr-orq-anna', person_source = 'assigned' WHERE id = 'orq-pc'"
     );
@@ -216,12 +251,45 @@ describe('a request for something not listed', () => {
     );
     const { devices, nobodys, groups } = (await of('usr-orq-anna')).body;
     assert.deepStrictEqual(groups, ['orq-in']);
+    // In a hidden place the device, and the service on it with its group, are not there.
+    await pool.query(
+      "INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('orq-vault', $1, 'Vault', 'vault', TRUE)",
+      [ORG]
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'orq-vault' WHERE id = 'orq-pc'");
+    await ask({ wanted: 'Proxmox' });
+    const hidden = (await of('usr-orq-anna')).body;
+    assert.deepStrictEqual([hidden.devices, hidden.nobodys, hidden.groups], [[], [], []]);
+    assert.deepStrictEqual(Object.keys((await waiting('auditor'))[0]).sort(), [
+      'created_at',
+      'id',
+      'reason',
+      'user_id',
+      'username',
+      'wanted'
+    ]);
     assert.deepStrictEqual([devices.map((d) => [d.id, d.connected]), nobodys], [[['orq-pc', true]], []]);
     assert.strictEqual((await of('usr-orq-stranger')).status, 404);
     for (const who of ['anna', 'auditor']) assert.strictEqual((await of('usr-orq-anna', who)).status, 403);
     await pool.query("DELETE FROM services WHERE id = 'orq-svc'");
     await pool.query("DELETE FROM access_groups WHERE id LIKE 'orq-%'");
     await pool.query("DELETE FROM nodes WHERE id = 'orq-pc'");
+    await pool.query("DELETE FROM compartments WHERE id = 'orq-vault'");
+  });
+
+  it('tells a late no for a week from the day it was given', async () => {
+    const { body } = await ask({ wanted: 'Proxmox' });
+    const mine = async () => (await send('get', '/open-requests/mine', undefined, 'anna')).body.request;
+    await pool.query("UPDATE open_requests SET created_at = NOW() - INTERVAL '20 days' WHERE id = $1", [
+      body.request.id
+    ]);
+    assert.strictEqual((await mine()).status, 'pending');
+    assert.strictEqual((await send('post', `/open-requests/${body.request.id}/deny`, {}, 'admin')).status, 200);
+    assert.strictEqual((await mine()).status, 'denied');
+    await pool.query("UPDATE open_requests SET decided_at = NOW() - INTERVAL '8 days' WHERE id = $1", [
+      body.request.id
+    ]);
+    assert.strictEqual(await mine(), null);
   });
 
   it('goes with who leaves, and after its time', async () => {

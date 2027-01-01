@@ -46,7 +46,8 @@ async function devicesOf(organizationId, personId, sight) {
 
 /**
  * What an administrator has to know of somebody before giving them anything: their role, the devices that count as theirs,
- * and those they added that count as nobody's, which no access given to them opens.
+ * and those they added that nobody has said anything about, which no access given to them opens. One that an administrator
+ * took from everybody, or that somebody else is named for or signed in on, is not offered.
  */
 async function personOf(organizationId, personId, sight) {
   const DevicePersonService = require('./DevicePersonService');
@@ -62,6 +63,8 @@ async function personOf(organizationId, personId, sight) {
   const { rows: added } = await getPgPool().query(
     `SELECT n.id, COALESCE(n.name, n.id) AS name FROM nodes n
       WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.user_id = $2 AND n.id <> ALL($3) AND n.pass_ends_at IS NULL
+        AND n.person_user_id IS NULL AND n.person_source IS NULL
+        AND NOT EXISTS (SELECT 1 FROM app_sessions s WHERE s.node_id = n.id AND s.user_id <> $2 AND s.revoked_at IS NULL)
         AND n.overlay_ipv4 IS NOT NULL AND n.profile_gateway_endpoint IS NULL AND n.role <> ALL($4)
         AND NOT ${hiddenNode('n', '$5')}
       ORDER BY LOWER(n.name), n.id`,
@@ -70,8 +73,9 @@ async function personOf(organizationId, personId, sight) {
   const devices = await devicesOf(organizationId, personId, sight);
   const { rows: through } = await getPgPool().query(
     `SELECT DISTINCT a.group_id AS id FROM service_admissions_all a JOIN services s ON s.id = a.service_id
-      WHERE s.organization_id = $1 AND a.group_id IS NOT NULL AND (a.user_id = $2 OR a.node_id = ANY($3)) ORDER BY 1`,
-    [organizationId, personId, devices.map((d) => d.id)]
+       JOIN nodes n ON n.id = s.node_id
+      WHERE s.organization_id = $1 AND NOT ${hiddenNode('n', '$4')} AND a.group_id IS NOT NULL AND (a.user_id = $2 OR a.node_id = ANY($3)) ORDER BY 1`,
+    [organizationId, personId, devices.map((d) => d.id), sight]
   );
   return { person: rows[0], devices, nobodys: added, groups: through.map((g) => g.id) };
 }

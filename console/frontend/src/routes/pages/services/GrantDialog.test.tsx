@@ -164,10 +164,16 @@ describe('GrantDialog', () => {
   });
 
   it('assigns a device that counts as nobody’s, on the same page', async () => {
+    nodes = [gateway(), { id: 'n-pc', name: 'pc', last_heartbeat: now(), key_fingerprint: '0f1e-2d3c' }];
     before = { ...before, devices: [], nobodys: [{ id: 'n-pc', name: 'pc' }] };
     await show();
     expect(screen.getByText("marco's devices aren't assigned to them")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Assign pc to marco' }));
+    // Who added it is no proof whose it is: first what tells the device apart.
+    const question = within(await screen.findByRole('dialog', { name: 'Assign pc to marco?' }));
+    expect(question.getByText('0f1e-2d3c')).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.click(question.getByRole('button', { name: 'Assign' }));
     await waitFor(() => expect(sent).toEqual([['PUT /nodes/n-pc/person', { user_id: 'usr-marco' }]]));
   });
 

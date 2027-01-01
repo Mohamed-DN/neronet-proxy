@@ -49,7 +49,11 @@ export function WaitingRequests({ services, mayDecide }: { services: readonly Ne
                     <p className="text-body text-content">
                       {t('requests.line', { ...about, length: lengthWords(t, i18n.language, request.minutes) })}
                     </p>
-                    {request.reason && <p className="break-words text-body text-ink-muted">«{request.reason}»</p>}
+                    {request.reason && (
+                      <p className="break-words text-body text-ink-muted">
+                        «<bdi>{request.reason}</bdi>»
+                      </p>
+                    )}
                     <p className="text-caption text-ink-muted">
                       {formatRelativeTime(i18n.language, request.created_at)}
                     </p>
@@ -93,7 +97,11 @@ export function WaitingRequests({ services, mayDecide }: { services: readonly Ne
                 <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
                     <p className="break-words text-body text-content">{t('requests.open', about)}</p>
-                    {request.reason && <p className="break-words text-body text-ink-muted">«{request.reason}»</p>}
+                    {request.reason && (
+                      <p className="break-words text-body text-ink-muted">
+                        «<bdi>{request.reason}</bdi>»
+                      </p>
+                    )}
                     <p className="text-caption text-ink-muted">
                       {formatRelativeTime(i18n.language, request.created_at)}
                     </p>

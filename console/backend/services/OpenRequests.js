@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { getPgPool } = require('../db/index');
 
 const MAX_A_DAY = 10;
-/** How long a no stands on the page of whoever asked. */
+/** How long a no stands on the page of whoever asked, from the day it was given. */
 const TOLD_DAYS = 7;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -14,14 +14,14 @@ const refuse = (status, code, message) => Object.assign(new Error(message), { st
 /** What waits, or the last no of late; null when there is neither. */
 async function mine(organizationId, userId) {
   const { rows } = await getPgPool().query(
-    `SELECT id, wanted, status, created_at FROM open_requests
+    `SELECT id, wanted, status, created_at, decided_at FROM open_requests
       WHERE organization_id = $1 AND user_id = $2 ORDER BY created_at DESC, id LIMIT 1`,
     [organizationId, userId]
   );
-  const last = rows[0];
-  if (!last) return null;
+  if (!rows[0]) return null;
+  const { decided_at: decided, ...last } = rows[0];
   if (last.status === 'pending') return last;
-  const old = Date.now() - new Date(last.created_at).getTime() > TOLD_DAYS * 24 * 60 * 60 * 1000;
+  const old = Date.now() - new Date(decided).getTime() > TOLD_DAYS * 24 * 60 * 60 * 1000;
   return last.status === 'denied' && !old ? last : null;
 }
 
@@ -67,7 +67,7 @@ async function close(organizationId, { id = null, userId = null, status, by = nu
   return rows[0];
 }
 
-/** What waits for an administrator. `devices`: how many are known to be theirs, since without one no access opens anything. */
+/** What waits for an administrator. */
 async function waiting(organizationId) {
   const { rows } = await getPgPool().query(
     `SELECT r.id, r.user_id, u.username, r.wanted, r.reason, r.created_at
@@ -75,9 +75,7 @@ async function waiting(organizationId) {
       WHERE r.organization_id = $1 AND r.status = 'pending' ORDER BY r.created_at, r.id`,
     [organizationId]
   );
-  if (rows.length === 0) return [];
-  const people = [...(await require('./DevicePersonService').peopleOf(organizationId)).values()];
-  return rows.map((r) => ({ ...r, devices: people.filter((p) => p.person_id === r.user_id).length }));
+  return rows;
 }
 
 module.exports = { MAX_A_DAY, TOLD_DAYS, mine, ask, close, waiting };

@@ -8,7 +8,7 @@ import type { Hours } from '../../../i18n/hours';
 import { deviceStatus } from '../../../portal/deviceStatus';
 import { useAclRules } from '../../../services/queries/acl';
 import { useNodes } from '../../../services/queries/nodes';
-import { useAssignDevice, usePersonBefore, type OpenRequest } from '../../../services/queries/openRequests';
+import { usePersonBefore, type OpenRequest } from '../../../services/queries/openRequests';
 import {
   useCreateService,
   useGiveAccess,
@@ -23,6 +23,7 @@ import { ROUTES, reachPath } from '../../paths';
 import { accessOf, type AccessChoice } from './AccessFields';
 import { HoursFields } from './HoursFields';
 import { Refusal } from './Refusal';
+import { AssignDevice } from './AssignDevice';
 import { troubleOf } from './accessTrouble';
 import { lanAddressOf, waysTo } from './lanAddress';
 import { LENGTH_KEYS, type Length } from './serviceModel';
@@ -68,7 +69,6 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
   const give = useGiveAccess();
   const create = useCreateService();
   const withdraw = useWithdrawAccess();
-  const assign = useAssignDevice();
 
   const [chosen, setChosen] = useState('');
   const [address, setAddress] = useState('');
@@ -164,16 +164,12 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
       {own.length === 0 && nobodys.length > 0 && (
         <Notice
           action={nobodys.map((device) => (
-            <Button
+            <AssignDevice
               key={device.id}
-              size="sm"
-              className="mr-2"
-              loading={assign.isPending && assign.variables.device === device.id}
-              disabled={assign.isPending}
-              onClick={() => assign.mutate({ device: device.id, person: person.id })}
-            >
-              {t('grant.assign', { device: device.name, who })}
-            </Button>
+              device={device}
+              node={devices.find((n) => n.id === device.id)}
+              person={person}
+            />
           ))}
         >
           <span className="font-medium">{t('grant.nobodys', { who })}</span>. {t('grant.nobodysBody')}
@@ -201,7 +197,6 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
           {t('grant.open', { who })}
         </Notice>
       )}
-      <Refusal error={assign.error} />
     </div>
   );
 
@@ -252,7 +247,8 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
         <div className="space-y-5">
           {request && (
             <blockquote className="break-words border-l-2 border-border-strong pl-3 text-body text-content">
-              «{request.wanted}»{request.reason && <span className="block text-ink-muted">{request.reason}</span>}
+              «<bdi>{request.wanted}</bdi>»
+              {request.reason && <bdi className="block text-ink-muted">{request.reason}</bdi>}
             </blockquote>
           )}
           {has.length > 0 && (

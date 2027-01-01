@@ -41,7 +41,8 @@ and may ask for one that is marked as open to requests.
    rule. It says beforehand what would keep the access from working. What a gateway may open stays a setting of that computer.
 8. **Asking without knowing.** A member may ask in their own words for something no page lists. Nothing tells them whether it
    exists. Administrators see the words as plain text; alerts carry only that somebody asks. One waits per person and
-   organization, ten a day, and closed ones are deleted after 90 days. An older console ignores the table.
+   organization, ten a day, and closed ones are deleted after 90 days; the
+   activity log has the number of the request, not the words. An older console ignores the table.
 9. **No levels here.** NeroNet opens or closes a connection. Looking, using or administering is the program's own matter.
 
 ## Consequences
