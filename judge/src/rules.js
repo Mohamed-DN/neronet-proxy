@@ -440,6 +440,8 @@ const forHome = (s) => ({
   commands: s.phase === 'home',
   // While the stand-in stands in, an older list without an end cannot be settled and must not keep home from the running one.
   unread: s.unread.find((list) => list.final || s.phase === 'home')?.number ?? null,
+  // All the same the box has to leave it at the stand-in.
+  oldest_unread: s.unread[0]?.number ?? null,
   grant: s.grant,
   lost: false,
   back_at: s.phase === 'return' ? s.return_at + s.calm : null

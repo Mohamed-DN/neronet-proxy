@@ -1,6 +1,6 @@
 // What the stand-in closed while this server was dark (ADR 0097): it is applied here once, lifted by a person alone, and what
 // somebody who was blocked made here meanwhile waits for a yes.
-const { describe, it, before, beforeEach, after } = require('node:test');
+const { describe, it, before, beforeEach, after, afterEach } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const request = require('supertest');
@@ -332,6 +332,155 @@ describe('the list of the stand-in', () => {
     }
   });
 
+  describe('of a survival that is not read when the next one is over (the rules of the real judge)', () => {
+    const { sendBox } = require('../services/StandInCalls');
+    const MINUTE = 60;
+    let step;
+    let state;
+    let at;
+    let ids;
+    let phone;
+    const random = () => `id-${++ids}`;
+    /** The judge as it runs elsewhere, with a clock of its own, in place of the one of these tests. */
+    const event = (what) => {
+      const result = step(state, what, at, random);
+      state = result.state;
+      return result.answer;
+    };
+    const asked = (from, request) => {
+      const answer = event({ type: 'request', home_key: s().homeKey(), url: 'https://judge.test/t', from, ...request });
+      assert.strictEqual(answer.status, 200, JSON.stringify(answer.body));
+      return answer.body;
+    };
+    const press = (act) => {
+      const data = state.buttons.find((button) => button.act === act)?.id;
+      assert.ok(data, `${act} can be chosen in ${state.phase}`);
+      const message = { chat: { id: p.CHAT, type: 'private' } };
+      event({ type: 'telegram', update: { callback_query: { id: 'q', data, from: { id: p.CHAT }, message } } });
+    };
+    const watch = (last, stopped = null) => {
+      const standIn = { box_number: 2 ** 32, box_at: at, heard_home_at: 0, ready: true, last, stopped };
+      return asked('standin', { event: 'watch', counter: at * 1000 + ++ids, ...standIn });
+    };
+    const minutes = (count, last) => {
+      for (let i = 0; i < count; i += 1) {
+        at += MINUTE;
+        watch(last);
+        event({ type: 'alarm' });
+      }
+    };
+    /** Home is dark and somebody lets the stand-in take over. Answers the number. */
+    const dark = (kind) => {
+      minutes(6, 0);
+      press('now');
+      if (kind === 'people') press('people');
+      minutes(1, 0);
+      assert.strictEqual(state.phase, 'survival');
+      const entries = kind === 'people' ? [device(1, phone)] : [];
+      const list = { standing_in: true, number: state.number, grant: s().grant(state.number, kind) };
+      s().standIn.state = { ...list, list: s().list(state.number, entries), stopped: false };
+      minutes(1, entries.length);
+      return state.number;
+    };
+    /** Home is there again and reads every minute, until command is back. */
+    const back = async () => {
+      for (let i = 0; i < 90 && state.phase !== 'home'; i += 1) {
+        at += MINUTE;
+        await StandIn.tick();
+        const over = state.phase === 'closing';
+        if (over) Object.assign(s().standIn.state, { standing_in: false, stopped: true });
+        watch(0, over ? state.number : null);
+        event({ type: 'alarm' });
+      }
+      assert.strictEqual(state.phase, 'home');
+      at += MINUTE;
+      await StandIn.tick();
+    };
+    /** As the stand-in does it (unread in cmd/neronet-standin): what is below the number of the box is forgotten. */
+    const forgotten = (earlier) => s().standIn.boxes.some((box) => box.survival_number > earlier);
+
+    /**
+     * A survival in which the phone was blocked, and that was ended while home was away. Then home is there for a moment, asks
+     * for the list and gets nothing of use. Answers its number.
+     */
+    const firstOne = async ({ said = true } = {}) => {
+      const first = dark('people');
+      press('stop');
+      if (said) watch(1, first);
+      else at += 2 * 60 * MINUTE;
+      event({ type: 'alarm' });
+      assert.deepStrictEqual([state.phase, state.unread.map((one) => one.number)], ['home', [first]]);
+      const { list } = s().standIn.state;
+      const answer = { standing_in: false, number: first, list, stopped: true, grant: s().grant(first, 'people') };
+      s().standIn.earlier[first] = { ...answer, list: null };
+      Object.assign(s().standIn.state, { ...answer, list: null });
+      await StandIn.tick();
+      return { first, readable: () => Object.assign(s().standIn.earlier, { [first]: answer }) };
+    };
+
+    before(async () => {
+      ({ step } = await import('../../../judge/src/rules.js'));
+    });
+    beforeEach(async () => {
+      phone = await p.device(`lost-${crypto.randomUUID().slice(0, 8)}`, 'member');
+      [state, at, ids] = [null, now(), 0];
+      const { challenge } = asked('home', { event: 'hello', counter: 1, number: 1, read: null });
+      asked('home', { event: 'setup', counter: 2, number: 1, challenge, settings: s().judge.settings });
+      s().standIn.boxes.length = 0;
+      s().judge.onAsk = (request) => {
+        const answer = asked('home', { ...request, counter: at * 1000 + ++ids });
+        s().judge.state = { ...answer, grant: Envelope.sign('grant', answer.grant, s().keys.judge.privateKey) };
+      };
+    });
+    afterEach(() => {
+      s().judge.onAsk = null;
+    });
+
+    for (const said of [true, false]) {
+      it(`keeps its blocks at the stand-in until they are read, ${said ? 'also' : 'and when it never said that it was over'}`, async () => {
+        const { first, readable } = await firstOne({ said });
+        dark('network');
+        await back();
+        assert.strictEqual(await blocked(phone.id), false);
+        assert.strictEqual(state.unread[0].number, first);
+        assert.strictEqual(await sendBox(), true);
+        assert.strictEqual(forgotten(first), false, 'the phone would be let in when home is dark again');
+        readable();
+        watch(0, first);
+        await StandIn.tick();
+        await StandIn.tick();
+        assert.strictEqual(await blocked(phone.id), true);
+        assert.deepStrictEqual(state.unread, []);
+        assert.strictEqual(await sendBox(), true);
+        assert.strictEqual(s().standIn.boxes.at(-1).survival_number, state.number);
+      });
+    }
+
+    it('sends no box after a start until the judge has said what is not read', async () => {
+      const { first } = await firstOne({ said: false });
+      dark('network');
+      await back();
+      // A start: nothing is left of what was only in memory.
+      Calls.setFetch(s().fetch);
+      s().standIn.boxes.length = 0;
+      s().judge.silent = true;
+      await StandIn.tick();
+      assert.strictEqual(await sendBox(), false);
+      assert.strictEqual(s().standIn.boxes.length, 0);
+      s().judge.silent = false;
+      // Home is dark and back once more, and hears of it while the stand-in still commands.
+      dark('network');
+      await StandIn.tick();
+      assert.notStrictEqual(state.phase, 'home');
+      assert.strictEqual(await sendBox(), true);
+      assert.strictEqual(forgotten(first), false);
+      // Silent again, this server goes by what it heard last.
+      s().judge.silent = true;
+      assert.strictEqual(await sendBox(), true);
+      assert.strictEqual(forgotten(first), false);
+    });
+  });
+
   it('says that a list has ended, and in the box which survival is over', async () => {
     const { sendBox } = require('../services/StandInCalls');
     const over = async () => {
@@ -346,7 +495,7 @@ describe('the list of the stand-in', () => {
     assert.strictEqual(await over(), number, 'its list was not read to the end');
     again([device(1, phone)]);
     s().standIn.state.stopped = true;
-    s().judge.state = { ...s().judge.state, phase: 'home', commands: true, number: number + 1 };
+    s().judge.state = { ...s().judge.state, phase: 'home', commands: true, number: number + 1, unread: null };
     s().judge.state.grant = s().grant(number + 1, 'home');
     await StandIn.tick();
     assert.deepStrictEqual(lastRead(), { number, up_to: 1, stopped: true });

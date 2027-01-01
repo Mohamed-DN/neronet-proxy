@@ -559,11 +559,19 @@ func TestAnEarlierSurvivalThatHomeHasNotRead(t *testing.T) {
 	if _, old := b.homeAsks(fmt.Sprintf(`{"counter":%d,"want":"list","number":5}`, b.counter)); old.Number != 5 || !old.Stopped || old.Grant == nil {
 		t.Fatalf("%+v", old)
 	}
-	// Home has read it, commanded, and lifted the block.
+	// Home has read only the later one, and its box says so.
 	b.take(b.word(b.grant(8, standin.KindHome, 0)))
 	b.wait(time.Minute)
-	b.put(2, func(x *box) { x.SurvivalNumber = 8 })
+	b.put(2, func(x *box) { x.SurvivalNumber = 5 })
 	b.give(9, standin.KindNetwork)
+	if status, _, _ := b.beat(2); status == 200 {
+		t.Fatal("it is let in, and home has not read that it was closed")
+	}
+	// Home has read both, commanded, and lifted the block.
+	b.take(b.word(b.grant(10, standin.KindHome, 0)))
+	b.wait(time.Minute)
+	b.put(3, func(x *box) { x.SurvivalNumber = 10 })
+	b.give(11, standin.KindNetwork)
 	if status, _, _ := b.beat(2); status != 200 {
 		t.Fatalf("home let it in again, and it gets %d", status)
 	}

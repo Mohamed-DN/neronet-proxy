@@ -607,6 +607,22 @@ test('the mark goes as well when home has seen that the stand-in had closed the 
   assert.equal(bench.hello({ number, up_to: 0, stopped: true }).unread, null);
 });
 
+test('home hears in every phase which list it has not read, also of one without an end', () => {
+  const bench = new Bench();
+  assert.equal(bench.hello().oldest_unread, null);
+  const first = bench.survive();
+  assert.equal(bench.hello().oldest_unread, null);
+  bench.minutes(70, { home: null, standin: null });
+  assert.equal(bench.phase, 'home');
+  const hello = bench.hello();
+  assert.deepEqual([hello.unread, hello.oldest_unread], [first, first]);
+  const second = bench.survive();
+  const answer = bench.hello();
+  assert.deepEqual([bench.phase, answer.unread, answer.oldest_unread], ['survival', null, first]);
+  bench.hello({ number: first, up_to: 0, stopped: true });
+  assert.equal(bench.hello({ number: second, up_to: 0 }).oldest_unread, null);
+});
+
 test('another stand-in is not asked to close the list of the one before', () => {
   const bench = new Bench();
   const number = bench.survive();

@@ -99,6 +99,9 @@ async function takeJudge(body) {
   }
   const unread = whole(body.unread);
   wanted = unread;
+  // A judge from before this word says it only while this server commands.
+  if (body.oldest_unread !== undefined) oldest = whole(body.oldest_unread);
+  else if (phase === 'home') oldest = unread;
   const fields = {
     phase,
     judge_heard_at: new Date(),
@@ -133,6 +136,8 @@ async function forgetCodes(row) {
 /** The number of a list that the judge still counts as unread, and whether the stand-in said that its last one has ended. */
 let wanted = null;
 let ended = null;
+/** The first number that the judge counts as unread in any phase. Undefined until it has said so since the start. */
+let oldest;
 
 /** Says that this server is there. Answers the row with what the judge said, null when it said nothing of use. */
 async function hello(timeoutMs) {
@@ -270,6 +275,8 @@ async function lastErasure() {
 async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) {
   const row = await State.read();
   if (!row?.on_since || !row.settings_hash) return false;
+  // Until the judge was heard the stand-in keeps the box it has: a number that is too high would make it forget.
+  if (oldest === undefined) return false;
   const secrets = await State.secretsOf(row);
   if (!secrets.shares) return false;
   const content = await Box.contentOf({
@@ -278,7 +285,9 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
     backupDays: row.backup_days
   });
   // Below this number the stand-in keeps what it closed, also in the next survival. One that was not read is not over.
-  const survivalNumber = State.listMissing(row) ? row.running_number : row.number;
+  const read = State.listMissing(row) ? row.running_number : row.number;
+  // The last list may be read while an earlier one is not.
+  const survivalNumber = Math.min(read, oldest ?? read);
   // Somebody was erased: no box with them stays there. With the new halves (see setup) a copy opens no more either.
   const erased = await lastErasure();
   const digest = `${row.settings_hash}/${survivalNumber}/${erased}/${content.digest}`;
@@ -414,5 +423,8 @@ module.exports = {
     sentDigest = null;
     sentAt = 0;
     certificateEnds = null;
+    wanted = null;
+    ended = null;
+    oldest = undefined;
   }
 };

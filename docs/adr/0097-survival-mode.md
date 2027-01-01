@@ -23,7 +23,8 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
    without internet.
 5. **The list** of what was closed is applied here once, in one transaction with how far it was read. Without a grant of the second kind
    it closes nothing. While it is not read to its end nobody can be added, and command does not come back by itself. A list counts only for a number that the
-   judge gave, also an empty one.
+   judge gave, also an empty one. What the stand-in closed stays closed there until this server has read it, also when a later list
+   was read first. So after a start no box goes out before the judge has said which lists are not read.
 6. **What a blocked person made here meanwhile waits**: devices, people, roles, rules, access. An administrator of the platform says yes
    to each. What cannot be stopped is listed. A person lifts what was closed, entry by entry; nothing lifts itself.
 7. **After a restore** the list is read again from its start, and the higher number counts.
