@@ -86,7 +86,7 @@ describe('one’s own dead man’s switch', () => {
   it('shows the deadline, checks in, and turns off with the own password', async () => {
     serve(ON);
     show();
-    expect(await screen.findByText(/^Next deadline:/)).toHaveTextContent('2027');
+    expect(await screen.findByText(/^Next deadline:/)).toHaveTextContent(/Jan.* 5|5 Jan/);
     expect(screen.getByText('On')).toBeInTheDocument();
     expect(screen.queryByText(/You get no alerts/)).toBeNull();
 

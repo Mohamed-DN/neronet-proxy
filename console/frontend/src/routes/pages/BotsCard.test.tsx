@@ -574,7 +574,7 @@ describe('the bots of Telegram', () => {
         'PUT /bots/commands {"may":["status"],"wake":["svc-1"],"days":90,"current_password":"secret","totp_code":"123456"}'
       );
       await more('Commands');
-      expect(await screen.findByText(/^On until .*2027/)).toBeVisible();
+      expect(await screen.findByText(/^On until .*28/)).toBeVisible();
       expect(screen.getByRole('checkbox', { name: 'Wake Study' })).toBeChecked();
       expect(screen.getByRole('checkbox', { name: 'See the devices' })).not.toBeChecked();
       await userEvent.click(screen.getByRole('button', { name: 'Turn off' }));
