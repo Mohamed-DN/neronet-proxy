@@ -202,7 +202,7 @@ func TestANameOfTheHomeIsNeverAskedOfAnybodyElse(t *testing.T) {
 			// One without a class that we read goes nowhere either.
 			query := dnsQuery(t, "nas.home.example.")
 			query[len(query)-1] = 3
-			if got := e.meshReply(query, netip.MustParseAddr(deviceAddr), false, EgressNone, false); len(got) < 12 || got[3]&0x0f != 5 {
+			if got, _ := e.meshReply(query, netip.MustParseAddr(deviceAddr), false, EgressNone, false); len(got) < 12 || got[3]&0x0f != 5 {
 				t.Errorf("another class: %v", got)
 			}
 			if usual.queries.Load() != 0 {
@@ -227,7 +227,9 @@ func tell(t *testing.T, e *egressStack, name string, kind dnsmessage.Type, tcp b
 	t.Helper()
 	query, _ := dnsAnswer(t, name, kind)
 	var m dnsmessage.Message
-	if err := m.Unpack(e.meshReply(query, netip.MustParseAddr(deviceAddr), tcp, EgressNone, false)); err != nil {
+	answer, due := e.meshReply(query, netip.MustParseAddr(deviceAddr), tcp, EgressNone, false)
+	time.Sleep(time.Until(due))
+	if err := m.Unpack(answer); err != nil {
 		t.Fatalf("%s %v: %v", name, kind, err)
 	}
 	return m
@@ -411,4 +413,42 @@ func FuzzOnlyWhatMay(f *testing.F) {
 			}
 		})
 	})
+}
+
+// Every device of a gateway shares the places for questions. One that asks for many names which are not there must not
+// keep a name of the mesh from the others while its answers wait.
+func TestAnswersThatWaitLeaveRoomForOthers(t *testing.T) {
+	homeNothingAfter = 3 * time.Second
+	t.Cleanup(func() { homeNothingAfter = 500 * time.Millisecond })
+	g, d := meshDNSPair(t)
+	allowAllNames(g)
+	home := newHomeDNS(t, nil)
+	names := meshNames(t, netip.AddrPort{})
+	at := split(t, netip.AddrPort{}, home, "home.example").Home
+	names.Home = at
+	if err := g.dev.SetMeshDNS(names); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ask(t, d.dev, "udp", "phone.mesh.", 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	c, err := d.dev.DialContext(context.Background(), "udp", netip.AddrPortFrom(ExitDNS, 53).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	query := dnsQuery(t, "ghost.home.example.")
+	for deadline := time.Now().Add(2 * time.Second); len(home.was()) < meshDNSMaxInFlight+20 && time.Now().Before(deadline); {
+		if _, err := c.Write(query); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if heard := len(home.was()); heard < meshDNSMaxInFlight+20 {
+		t.Errorf("only %d questions found a place", heard)
+	}
+	start := time.Now()
+	if _, err := ask(t, d.dev, "udp", "phone.mesh.", time.Second); err != nil || time.Since(start) > 500*time.Millisecond {
+		t.Errorf("a name of the mesh: %v after %v", err, time.Since(start))
+	}
 }

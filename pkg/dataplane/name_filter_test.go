@@ -100,7 +100,8 @@ func TestNameFilterIsNotPassedByAnotherFormOfQuestion(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got dnsmessage.Message
-		if err := got.Unpack(g.dev.filter.egressStack.Load().meshReply(query, netip.MustParseAddr("100.64.0.2"), false, EgressLocal, false)); err != nil {
+		answer, _ := g.dev.filter.egressStack.Load().meshReply(query, netip.MustParseAddr("100.64.0.2"), false, EgressLocal, false)
+		if err := got.Unpack(answer); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got.ID != 7 || !got.Response || got.RCode != c.want || len(got.Answers) != 0 {

@@ -86,6 +86,7 @@ func (m *MeshDNS) answerer(hasExit bool) func([]byte, dns.Visible) ([]byte, bool
 
 const (
 	meshDNSMaxInFlight = 256
+	meshDNSMaxWaiting  = 4096
 	meshDNSIdle        = 10 * time.Second
 	meshDNSUpstreamTO  = 3 * time.Second
 	meshDNSMaxMessage  = 65535
@@ -297,8 +298,9 @@ func (e *egressStack) serveMeshUDP(r *udp.ForwarderRequest) bool {
 				continue // overloaded: a stub resolver retries
 			}
 			go func() {
-				defer func() { <-e.meshSlots }()
-				if reply := e.meshReply(query, src, false, via, viaExit); reply != nil {
+				reply, due := e.meshReply(query, src, false, via, viaExit)
+				<-e.meshSlots
+				if reply != nil && e.waitUntil(due) {
 					_, _ = client.Write(reply)
 				}
 			}()
@@ -335,10 +337,13 @@ func (e *egressStack) serveMeshTCP(r *tcp.ForwarderRequest) {
 			default:
 				return
 			}
-			reply := e.meshReply(query, src, true, via, viaExit)
+			reply, due := e.meshReply(query, src, true, via, viaExit)
 			<-e.meshSlots
 			if reply == nil {
 				continue
+			}
+			if !e.waitUntil(due) {
+				return
 			}
 			out := make([]byte, 2+len(reply))
 			binary.BigEndian.PutUint16(out, uint16(len(reply)))
@@ -351,23 +356,42 @@ func (e *egressStack) serveMeshTCP(r *tcp.ForwarderRequest) {
 	}()
 }
 
+// waitUntil holds an answer until it is due. It waits outside the places for questions, which all devices share: one
+// device that asks for many names which are not there must not take the names from the others. It is false when too many
+// answers wait already.
+func (e *egressStack) waitUntil(due time.Time) bool {
+	wait := time.Until(due)
+	if wait <= 0 {
+		return true
+	}
+	select {
+	case e.meshWaits <- struct{}{}:
+	default:
+		return false
+	}
+	time.Sleep(wait)
+	<-e.meshWaits
+	return true
+}
+
 // meshReply answers one query: from the netmap, or for a name outside the mesh from the
 // upstream resolver, or, for a device that has an exit, from the exit's. It returns nil
-// when there is nothing to send.
-func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via EgressVia, viaExit bool) []byte {
+// when there is nothing to send, and the moment before which the answer must not leave.
+func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via EgressVia, viaExit bool) ([]byte, time.Time) {
+	var atOnce time.Time
 	m := e.mesh.Load()
 	if m == nil {
-		return nil
+		return nil, atOnce
 	}
 	if len(query) >= 12 && binary.BigEndian.Uint16(query[4:]) != 1 {
-		return malformed(query) // the filter looks at one question, a resolver outside could answer another
+		return malformed(query), atOnce // the filter looks at one question, a resolver outside could answer another
 	}
 	reply, forward := m.answerer(viaExit)(query, e.visibleTo(src))
 	if reply == nil || !forward {
-		return reply
+		return reply, atOnce
 	}
 	if e.isPass != nil && e.isPass(src) {
-		return refusal(query)
+		return refusal(query), atOnce
 	}
 	network := "udp"
 	if overTCP {
@@ -381,7 +405,7 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 		filter = m.Filter()
 	}
 	if filter.blocks(query) {
-		return blockedAnswer(query)
+		return blockedAnswer(query), atOnce
 	}
 	upstream := m.Upstream
 	if viaExit {
@@ -404,15 +428,15 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	}
 	answer, err := ask(query)
 	if err != nil {
-		return servfail(query)
+		return servfail(query), atOnce
 	}
 	if filter.hides(query, answer) {
-		return blockedAnswer(query)
+		return blockedAnswer(query), atOnce
 	}
 	if e.homeNames != nil {
-		return e.homeNames(query, answer, src, ask)
+		return e.homeNames(query, answer, src, ask), atOnce
 	}
-	return answer
+	return answer, atOnce
 }
 
 var errNoResolver = errors.New("dataplane: no resolver for names outside the mesh")

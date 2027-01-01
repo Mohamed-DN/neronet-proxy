@@ -54,21 +54,21 @@ var homeNothingAfter = 500 * time.Millisecond
 
 var errNoHomeAnswer = errors.New("dataplane: the resolver of the home gave no answer")
 
-// answerHome is the answer for a name of the home, as the device at src may have it.
-func (e *egressStack) answerHome(h *HomeNames, query []byte, network string, src netip.Addr) []byte {
+// answerHome is the answer for a name of the home, as the device at src may have it, and when it may leave.
+func (e *egressStack) answerHome(h *HomeNames, query []byte, network string, src netip.Addr) ([]byte, time.Time) {
+	var atOnce time.Time
 	end, kind := dnsQuestion(query)
 	if end == 0 {
-		return refusal(query)
+		return refusal(query), atOnce
 	}
 	asked := time.Now()
-	nothing := func() []byte { return noAddress(query[:end], homeNameTTL) }
-	unknown := func() []byte {
-		time.Sleep(homeNothingAfter - time.Since(asked)%homeNothingAfter)
-		return nothing()
+	nothing := noAddress(query[:end], homeNameTTL)
+	unknown := func() ([]byte, time.Time) {
+		return nothing, asked.Add((time.Since(asked)/homeNothingAfter + 1) * homeNothingAfter)
 	}
 	// Other kinds tell of other names: a list of services, a whole zone, or what comes next.
 	if kind != dnsTypeA && kind != dnsTypeAAAA && kind != dnsTypeHTTPS {
-		return nothing()
+		return nothing, atOnce
 	}
 	find, may := func(netip.Addr) (netip.Addr, bool) { return netip.Addr{}, false }, e.visibleTo(src)
 	if e.away != nil {
@@ -82,19 +82,19 @@ func (e *egressStack) answerHome(h *HomeNames, query []byte, network string, src
 	}
 	answer, err := e.askHome(h, network, four)
 	if err != nil {
-		return servfail(query)
+		return servfail(query), atOnce
 	}
 	there, inside := onlyWhatMay(answer, find, may)
 	if kind != dnsTypeA {
 		if there && (kind == dnsTypeHTTPS || inside) {
-			return nothing() // it could name another address of the thing, which would lead past the mesh
+			return nothing, atOnce // it could name another address of the thing, which would lead past the mesh
 		}
 		if kind == dnsTypeHTTPS {
 			return unknown()
 		}
 		// Asked also for a name that the device may not know of: one question less would tell.
 		if answer, err = e.askHome(h, network, query); err != nil {
-			return servfail(query)
+			return servfail(query), atOnce
 		}
 		there, _ = onlyWhatMay(answer, find, may)
 		there = there && !inside
@@ -103,9 +103,9 @@ func (e *egressStack) answerHome(h *HomeNames, query []byte, network string, src
 		return unknown()
 	}
 	if answer = answersAlone(answer); answer == nil {
-		return servfail(query)
+		return servfail(query), atOnce
 	}
-	return answer
+	return answer, atOnce
 }
 
 // askHome asks the resolver of the home, and takes only an answer to this very question.
