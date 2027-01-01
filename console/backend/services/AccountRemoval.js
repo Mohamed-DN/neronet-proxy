@@ -5,6 +5,7 @@
  * its record in the audit trail.
  */
 
+const { moveAccount } = require('./AccountHome');
 const AclEngine = require('./AclEngine');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
@@ -114,6 +115,16 @@ async function anAdministrator(client, exceptId) {
   return rows[0]?.id ?? null;
 }
 
+/** Whether somebody may be given what belongs to this organisation: one of its people, or an administrator of the platform. */
+async function servesThere(client, userId, orgId) {
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM users u WHERE u.id = $1 AND (u.role = 'super-admin' OR COALESCE(u.organization_id, '${DEFAULT_ORG}') = $2
+        OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.organization_id = $2))`,
+    [userId, orgId]
+  );
+  return rowCount > 0;
+}
+
 /** Removes devices for good: their keys go on the list every other device obeys, then the rows go. */
 async function removeDevices(client, ids, { reason, actorId }) {
   if (ids.length === 0) return;
@@ -131,12 +142,14 @@ async function takeApart(client, afterCommit, { user, actor, nodes, reason }) {
       "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id",
       [node.organization_id]
     );
+    const here = actor && (await servesThere(client, actor.id, node.organization_id));
     let heir = await heirOf(
       client,
       owners.rows.map((r) => r.user_id).filter((id) => id !== userId),
-      actor,
+      here ? actor : null,
       userId
     );
+    if (!heir && actor && actor.id !== userId && !here) heir = await anAdministrator(client, userId);
     if (!heir && actor?.id === userId) {
       if (!(await hasOthers(client, node.organization_id, userId))) {
         unused.push(node.id);
@@ -178,6 +191,17 @@ async function takeApart(client, afterCommit, { user, actor, nodes, reason }) {
   return { kept, removed, hadSwitch };
 }
 
+const NODES_OF = `SELECT id, COALESCE(organization_id, $2) AS organization_id,
+                (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL
+                 OR COALESCE(person_user_id <> $1, FALSE)) AS depended_on
+           FROM nodes WHERE user_id = $1 ORDER BY id FOR UPDATE`;
+
+/** Deletes an account inside the caller's erasure, which asks for no other administrator and no other owner. */
+async function closeAccount(client, afterCommit, user, { actor, reason }) {
+  const { rows: nodes } = await client.query(NODES_OF, [user.id, DEFAULT_ORG, INFRASTRUCTURE_ROLES]);
+  return takeApart(client, afterCommit, { user, actor, nodes, reason });
+}
+
 /**
  * Deletes an account with its sessions, apps and devices. What others use or the network depends on passes to an owner of
  * its organisation, as when a member is removed; where nobody else is left in it, it goes too. event replaces the record
@@ -188,13 +212,7 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
   const done = await retryDeadlock(() =>
     EnrollmentService.transaction(async (client, afterCommit) => {
       if (stillDue && !(await stillDue(client))) return null;
-      const nodes = await client.query(
-        `SELECT id, COALESCE(organization_id, $2) AS organization_id,
-                (role = ANY($3::text[]) OR profile_gateway_endpoint IS NOT NULL
-                 OR COALESCE(person_user_id <> $1, FALSE)) AS depended_on
-           FROM nodes WHERE user_id = $1 ORDER BY id FOR UPDATE`,
-        [userId, DEFAULT_ORG, INFRASTRUCTURE_ROLES]
-      );
+      const nodes = await client.query(NODES_OF, [userId, DEFAULT_ORG, INFRASTRUCTURE_ROLES]);
       const user = (
         await client.query('SELECT id, username, role, organization_id FROM users WHERE id = $1 FOR UPDATE', [userId])
       ).rows[0];
@@ -295,9 +313,8 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
             [person.id, orgId]
           )
         ).rows[0];
-        if (other) {
-          await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [person.id, other.organization_id]);
-        } else if (person.role !== 'super-admin') {
+        await moveAccount(client, person.id, other?.organization_id ?? null);
+        if (!other && person.role !== 'super-admin') {
           await client.query(
             `UPDATE users SET removed_from_organization_id = $2, suspended_before_removal = (status <> 'active'),
                     status = CASE WHEN status = 'active' THEN 'suspended' ELSE status END WHERE id = $1`,
@@ -332,6 +349,7 @@ async function deleteOrganization(orgId, actor, { ipAddress } = {}) {
 }
 
 module.exports = {
+  closeAccount,
   deleteAccount,
   deleteOrganization,
   deletionRefusal,

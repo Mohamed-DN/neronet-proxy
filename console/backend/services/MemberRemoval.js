@@ -199,7 +199,7 @@ async function takeOut(client, afterCommit, { orgId, userId, actor }) {
       ])
     ).rows[0];
     if (other) {
-      await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [userId, other.organization_id]);
+      await require('./AccountHome').moveAccount(client, userId, other.organization_id);
     } else if (user.status === 'active') {
       await client.query("UPDATE users SET status = 'suspended', removed_from_organization_id = $2 WHERE id = $1", [
         userId,

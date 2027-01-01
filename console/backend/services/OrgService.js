@@ -1,3 +1,4 @@
+const AccountHome = require('./AccountHome');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool, transaction } = require('../db/index');
 const { parseEnding } = require('../utils/meshNames');
@@ -68,7 +69,9 @@ class OrgService {
   static async listOrganizations(userId, role) {
     const pool = getPgPool();
     if (role === 'super-admin') {
-      const res = await pool.query(`SELECT ${COLUMNS_SQL} FROM organizations ORDER BY created_at ASC`);
+      const res = await pool.query(
+        `SELECT ${COLUMNS_SQL} FROM organizations WHERE destroyed_at IS NULL ORDER BY created_at ASC`
+      );
       return res.rows;
     }
 
@@ -423,6 +426,12 @@ class OrgService {
         [memId, userId, orgId, role]
       );
       if (added.rows.length === 0) return null;
+      const { rows: moving } = await client.query(
+        `SELECT id, organization_id, totp_secret FROM users
+          WHERE id = $1 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL) FOR UPDATE`,
+        [userId]
+      );
+      const seed = moving[0] && (await AccountHome.seedOf(client, moving[0]));
       // Update user's active organization_id if not set,
       // or if they belonged to none since they were removed from their last one: that also suspended the account.
       await client.query(
@@ -433,6 +442,7 @@ class OrgService {
           WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
         [orgId, userId]
       );
+      if (moving[0]) await AccountHome.settle(client, moving[0], orgId, seed);
       return added.rows[0];
     };
     const { result: membership, logged } = await RoleGroups.locked(() =>

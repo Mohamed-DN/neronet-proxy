@@ -40,7 +40,8 @@
     "people_without_password": "Nel frattempo un utente è rimasto senza un altro modo di accedere. Chiudi e riapri questa finestra per vedere quanti utenti.",
     "passkey_unknown": "Questa passkey non è associata a un account qui. Accedi con la password.",
     "passkey_copied": "Questa passkey potrebbe essere stata copiata. Accedi con la password e rimuovila.",
-    "passkey_question_over": "Sono passati più di 5 minuti. Riprova."
+    "passkey_question_over": "Sono passati più di 5 minuti. Riprova.",
+    "network_erased": "Tutti i dati della rete sono stati eliminati. Gli amministratori della piattaforma e il registro attività sono rimasti. Accedi di nuovo."
   },
   "account": {
     "title": "Il tuo account e NeroID",

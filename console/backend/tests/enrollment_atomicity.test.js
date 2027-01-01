@@ -277,7 +277,8 @@ describe('Enrollment commits identity, authorization, credential and epochs toge
       assert.equal((await NodeCredentialService.validateCredential(fresh.body.credential)).ok, true);
       assert.equal(
         (await pool.query('SELECT organization_id FROM nodes WHERE id=$1', [f.nodeId])).rows[0].organization_id,
-        f.org
+        // Where the administrators who stay live now: theirs went with the rest.
+        'org-default'
       );
     } finally {
       if (previousToken === undefined) delete process.env.SOVEREIGN_REGISTRATION_TOKEN;

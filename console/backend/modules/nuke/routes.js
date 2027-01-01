@@ -496,7 +496,11 @@ router.post(
       if (err instanceof LegalHoldActiveError) {
         return res.status(403).json({ error: err.message, code: 'LEGAL_HOLD_ACTIVE' });
       }
-      if (err instanceof GovernanceAccessError) return next(err);
+      // What has to be done first says so itself, and by whom.
+      if (err.administrators) {
+        return res.status(err.status).json({ error: err.message, code: err.code, administrators: err.administrators });
+      }
+      if (err instanceof GovernanceAccessError || err.status) return next(err);
       return res.status(400).json({ error: err.message });
     }
   }

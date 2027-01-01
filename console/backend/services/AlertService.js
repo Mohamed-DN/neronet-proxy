@@ -257,6 +257,8 @@ const OPEN = `
          CASE WHEN a.target_id IS NULL THEN NULL ELSE 'person:' || a.target_id END, NULL
     FROM audit_events a
    WHERE a.event_type IN ('ACCESS_TESTS_FAILED', 'ROLE_NOT_GIVEN') AND a.created_at > NOW() - INTERVAL '1 day'
+     -- Not of one that was erased and began again since.
+     AND a.created_at > (SELECT o.created_at FROM organizations o WHERE o.id = a.organization_id)
   UNION ALL
   -- This server was off (ServerStops.js). Told once the devices had time to come back, so that it can say whether they did;
   -- at once when the administrators know from the watch that it did not answer (ADR 0085), and wait for this.

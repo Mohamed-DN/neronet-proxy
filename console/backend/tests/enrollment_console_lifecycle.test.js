@@ -205,7 +205,7 @@ describe('Console enrollment follows current organization and account authority'
       const f = await fixture();
       const authorization = await authorizeShred(f);
       assert.equal((await governance.approveAndExecuteDestruction(authorization.id, f.approver)).success, true);
-      assert.equal((await pool.query('SELECT status FROM users WHERE id=$1', [f.member])).rows[0].status, 'revoked');
+      assert.equal((await pool.query('SELECT 1 FROM users WHERE id=$1', [f.member])).rowCount, 0);
       assert.ok((await pool.query('SELECT destroyed_at FROM organizations WHERE id=$1', [f.org])).rows[0].destroyed_at);
       const res = await enroll(endpoint, f);
       const count = await nodeCount(f);

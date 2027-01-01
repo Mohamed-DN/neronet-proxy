@@ -1,6 +1,8 @@
 /**
- * What the erasure of the platform does with each table (ADR 0081). A table that is in neither list is not ours and is
- * left alone; tests/platform_erasure.test.js fails when a migration adds one without saying here which it is.
+ * What the two erasures do with each table. The one of the platform (ADR 0081) empties ERASED and ERASED_LAST. The one of the
+ * network, which two administrators approve (ADR 0107), empties the same tables but for what STAYS says. A table that is in
+ * no list is not ours and is left alone; tests/platform_erasure.test.js fails when a migration adds one without saying here
+ * which it is. A table with rows that refuse something (a key that was revoked, an address that was banned) belongs in STAYS too.
  */
 
 /** The version of the schema, counters that devices compare and that never go back, and that this machine runs. */
@@ -135,4 +137,42 @@ const ERASED_LAST = [
   'audit_events'
 ];
 
-module.exports = { KEPT, ERASED, ERASED_LAST };
+const WHOEVER_RUNS_IT = 'the platform administrators keep their accounts and the ways they sign in here';
+const REFUSES = 'its rows refuse what somebody could still show to this server';
+const THE_LOG = 'the audit log stays, with what vouches for it and where it is sent';
+const STILL_HIDDEN = 'without it the log would tell of hidden sub-networks that are gone';
+
+/**
+ * What the erasure of the network leaves in the tables above, and why. `gone` picks the rows that go all the same: none where it
+ * is left out. Rows of an account that goes are deleted with it.
+ */
+const STAYS = {
+  users: { why: WHOEVER_RUNS_IT, gone: "role <> 'super-admin'" },
+  passkeys: { why: WHOEVER_RUNS_IT },
+  dead_man_switch: { why: 'a switch belongs to the account that set it, and must not go off unnoticed' },
+
+  revoked_keys: { why: REFUSES },
+  removed_node_keys: { why: REFUSES },
+  node_key_history: { why: REFUSES },
+  access_token_revocations: { why: REFUSES },
+  // A ban of this very moment is only the trace of a device that went with the erasure: its owner may come back.
+  app_key_bans: { why: REFUSES, gone: 'banned_at >= NOW()' },
+  // The key of the server's configuration is written again at every start: what stays is that it is revoked.
+  preauth_keys: { why: REFUSES, gone: "id <> 'pak_bootstrap_admin'" },
+
+  audit_events: { why: THE_LOG },
+  audit_checkpoints: { why: THE_LOG },
+  audit_chain_starts: { why: THE_LOG },
+  audit_siem_destinations: { why: THE_LOG },
+  privacy_settings: { why: 'it says how long the log is kept' },
+  nuke_authorizations: { why: 'it says who asked for an erasure and who approved it', gone: "status <> 'executed'" },
+  hidden_gone: { why: STILL_HIDDEN },
+  hidden_openings: {
+    why: STILL_HIDDEN,
+    gone: 'place NOT IN (SELECT hidden_place FROM users WHERE hidden_place IS NOT NULL)'
+  },
+
+  warrant_canaries: { why: 'a statement of whoever runs the server, and its end would say something too' }
+};
+
+module.exports = { KEPT, ERASED, ERASED_LAST, STAYS };

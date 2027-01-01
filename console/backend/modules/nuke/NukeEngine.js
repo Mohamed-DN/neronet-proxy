@@ -10,7 +10,8 @@ const { invalidateCanary } = require('../../services/CanaryService');
 const { bumpNetmap } = require('../../services/AclEngine');
 const { CHECK_IN, apart, checkInPersonal, counted, keeping } = require('../../services/PersonalSwitch');
 const logger = require('../../utils/logger');
-const { ERASED, ERASED_LAST } = require('./platformTables');
+const { makeDefaultOrganization } = require('../../services/Erasure');
+const { ERASED, ERASED_LAST } = require('../../services/erasureTables');
 
 // Held while the switch of the platform is set, and while it erases everything.
 const PLATFORM_SWITCH_LOCK_ID = 1_060_001;
@@ -634,20 +635,9 @@ async function eraseUnderLock(work) {
   return result;
 }
 
-/** The empty organisation that a new server starts with. Without it the first account cannot be made. */
-async function makeDefaultOrganization(client) {
-  await client.query(
-    `INSERT INTO organizations (id, name, slug, default_policy, search_domain)
-     VALUES ('org-default', 'Default Organization', 'default-org', 'open', 'default-org.neronet')`
-  );
-  await client.query(
-    `INSERT INTO organization_modules (organization_id, module_id, enabled)
-     SELECT 'org-default', unnest(ARRAY['nuke', 'deniability', 'onion']), TRUE`
-  );
-  await client.query(
-    `INSERT INTO compartments (id, organization_id, name, slug, subnet_cidr, is_hidden)
-     VALUES ('cmp-org-default', 'org-default', 'Default Compartment', 'default', '100.64.0.0/24', FALSE)`
-  );
+/** What a new server holds before its first account. */
+async function asNew(client) {
+  await makeDefaultOrganization(client);
   await client.query('INSERT INTO privacy_settings (history_days) VALUES (90)');
 }
 
@@ -700,7 +690,7 @@ async function eraseEverything(client) {
     allOrNothing(client, async () => {
       await client.query(`SET LOCAL lock_timeout = '${TRUNCATE_WAITS}'`);
       await client.query(`TRUNCATE ${[...ERASED, ...ERASED_LAST].join(', ')}`);
-      await makeDefaultOrganization(client);
+      await asNew(client);
     });
   let refused = await atOnce();
   // Others were writing, and one of the two had to give way.
@@ -722,7 +712,7 @@ async function eraseEverything(client) {
       const last = await allOrNothing(client, async () => {
         for (table of ERASED_LAST) await client.query(`DELETE FROM ${table}`);
         table = 'organizations';
-        await makeDefaultOrganization(client);
+        await asNew(client);
       });
       if (last) {
         failed.push(table);

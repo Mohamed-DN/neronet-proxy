@@ -722,7 +722,9 @@ async function auditLogsHandler(req, res, next) {
       ...(everywhere
         ? { where: `TRUE ${kinds}` }
         : {
-            where: `canonical_version = 3 AND organization_id = $1 AND ($2::boolean OR actor_user_id = $3) ${kinds}`,
+            // The organisation of the server can have been erased and begun again: what is older belongs to other people.
+            where: `canonical_version = 3 AND organization_id = $1 AND ($2::boolean OR actor_user_id = $3) ${kinds}
+                    AND created_at >= COALESCE((SELECT o.created_at FROM organizations o WHERE o.id = $1), '-infinity')`,
             params: [organizationId, organizationWide, req.user.id]
           }),
       order: 'created_at DESC, id DESC',

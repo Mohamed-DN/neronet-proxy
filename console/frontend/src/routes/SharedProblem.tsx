@@ -6,8 +6,8 @@ import { cn } from '../ui/cn';
 /** Why the shared sign-in or a passkey did not go, or why a session that came from it ended. */
 export default function SharedProblem({ problem }: { problem: unknown }) {
   const { t } = useTranslation(['signin', 'ui']);
-  // A question, and nothing went wrong.
-  const asks = sharedCode(problem) === 'first_time';
+  // A question, or what was done: nothing went wrong.
+  const asks = ['first_time', 'network_erased'].includes(sharedCode(problem) ?? '');
   return (
     <p
       role={asks ? 'status' : 'alert'}
