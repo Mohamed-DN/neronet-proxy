@@ -1243,6 +1243,7 @@ paths:
                 dry_run: { type: boolean, default: false }
                 steps:
                   type: array
+                  description: The fields of each change are in the help of tools/nero.ps1
                   minItems: 1
                   maxItems: 20
                   items:
@@ -2456,7 +2457,28 @@ components:
       type: apiKey
       in: header
       name: Signature
-      description: An HTTP message signature (RFC 9421, ecdsa-p256-sha256) with a management key (ADR 0108). It opens /manage/v1 and nothing else.
+      description: |
+        An HTTP message signature (RFC 9421, ecdsa-p256-sha256) with a management API key (ADR 0108). It opens /manage/v1 and
+        nothing else. Any program can make one. It takes this one form, good once and for 60 seconds at most:
+
+            Neronet-Server: <server, from GET /manage/v1/server>
+            Content-Digest: sha-256=:<base64 of the SHA-256 of the body, also of an empty one>:
+            Signature-Input: neronet=<parameters>
+            Signature: neronet=:<base64 of r and s, 64 bytes>:
+
+        The parameters, on one line, with the times in seconds since 1970, a nonce of 22 to 43 characters of base64url, and as
+        keyid the SHA-256 of the public key (the 65 bytes sent to /manage/v1/asks) in lower case hex:
+
+            ("@method" "@path" "@query" "neronet-server" "content-digest");created=<time>;expires=<time>;nonce="<nonce>";keyid="<keyid>";alg="ecdsa-p256-sha256";tag="neronet-manage-v1"
+
+        What is signed is these lines, joined by a line feed, with none at the end. The path begins with /api:
+
+            "@method": GET
+            "@path": /api/manage/v1/me
+            "@query": ?
+            "neronet-server": <server>
+            "content-digest": <the value of Content-Digest>
+            "@signature-params": <parameters>
     connectKey:
       type: http
       scheme: bearer

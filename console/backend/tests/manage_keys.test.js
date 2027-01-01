@@ -13,6 +13,7 @@ const { closeValkey } = require('../db/valkey');
 const { createApp } = require('../server');
 const AlertService = require('../services/AlertService');
 const ManageAnswers = require('../services/ManageAnswers');
+const ManagePlans = require('../services/ManagePlans');
 const ManageSignature = require('../services/ManageSignature');
 const StandInState = require('../services/StandInState');
 const { CryptoShreddingService } = require('../services/CryptoShreddingService');
@@ -67,7 +68,7 @@ describe('management keys', () => {
     ).rows;
 
   /** A program that an administrator connected. */
-  async function connected({ can = { ...WRITE, ...READ }, days = 90, name = 'Claude', who = 'admin' } = {}) {
+  async function connected({ can = { ...WRITE, ...READ }, days = 90, name = 'Automation', who = 'admin' } = {}) {
     const program = await managementProgram(app).meet();
     const { body: asked } = await program.ask();
     const made = await console_(
@@ -155,7 +156,7 @@ describe('management keys', () => {
     it('is for administrators, with their password, and once', async () => {
       const program = await managementProgram(app).meet();
       const { body: asked } = await program.ask();
-      const wanted = { name: 'Claude', can: READ, code: asked.code, fingerprint: program.fingerprint };
+      const wanted = { name: 'Automation', can: READ, code: asked.code, fingerprint: program.fingerprint };
       const make = (more, who) => console_('post', '/api/manage-keys', { ...wanted, ...more }, who);
       assert.strictEqual((await make({ current_password: PASSWORD }, 'anna')).status, 403);
       assert.strictEqual((await make({})).body.code, 'own_password_needed');
@@ -169,7 +170,7 @@ describe('management keys', () => {
       assert.strictEqual((await make({ current_password: PASSWORD })).status, 201);
       assert.strictEqual((await make({ current_password: PASSWORD })).body.code, 'no_such_code');
       const me = await program.get('me');
-      assert.deepStrictEqual([me.body.name, me.body.can, me.body.words], ['Claude', READ, asked.words]);
+      assert.deepStrictEqual([me.body.name, me.body.can, me.body.words], ['Automation', READ, asked.words]);
       assert.strictEqual((await program.ask()).body.code, 'key_known');
     });
 
@@ -187,7 +188,7 @@ describe('management keys', () => {
       ]) {
         assert.strictEqual((await console_(method, `/api/manage-keys${path}`, {}, 'anna')).status, 403, path);
         const other = await console_(method, `/api/manage-keys${path}`, {}, 'stranger');
-        assert.ok(other.status === 404 || !/Claude|Photos/.test(JSON.stringify(other.body)), path);
+        assert.ok(other.status === 404 || !/Automation|Photos/.test(JSON.stringify(other.body)), path);
       }
       assert.strictEqual((await program.get('me')).status, 200);
     });
@@ -354,7 +355,7 @@ describe('management keys', () => {
       assert.strictEqual((await pool.query('SELECT 1 FROM access_groups WHERE follows IS NULL')).rowCount, 0);
 
       const [plan] = await plans();
-      assert.strictEqual(plan.key.name, 'Claude');
+      assert.strictEqual(plan.key.name, 'Automation');
       const [create, group, rename] = plan.steps;
       assert.strictEqual(create.service.lan_host, '192.168.7.20');
       assert.strictEqual(create.service.device.address, '100.64.87.1');
@@ -378,7 +379,7 @@ describe('management keys', () => {
         ['MANAGE_PLAN_APPROVED', 'SERVICE_CREATED', 'ACCESS_GROUP_CREATED', 'NODE_RENAMED'].map((e) => [
           e,
           'mgk-admin',
-          'Claude'
+          'Automation'
         ])
       );
       assert.strictEqual((await approve(plan)).status, 404);
@@ -525,6 +526,22 @@ describe('management keys', () => {
       assert.ok(hidden.every(([status]) => status === 404));
     });
 
+    it('is not done by somebody who ran the organisation when they pressed and does not any more', async () => {
+      const program = await connected();
+      await prepare(program, PHOTOS);
+      const [plan] = await plans();
+      // Past the door already, as an administrator who loses the role at that moment.
+      await assert.rejects(ManagePlans.approve(ORG, plan.id, plan.mark, { id: 'usr-mgk-anna', username: 'mgk-anna' }), {
+        status: 403,
+        code: 'administrators_only'
+      });
+      assert.ok(!(await services()).some((one) => one.name === 'Photos'));
+      assert.deepStrictEqual(
+        (await plans()).map((one) => one.id),
+        [plan.id]
+      );
+    });
+
     it('is done once, however often it is sent', async () => {
       const program = await connected();
       const list = { act_id: act(), steps: [PHOTOS] };
@@ -615,6 +632,21 @@ describe('management keys', () => {
         { user_id: 'usr-mgk-bruno', name: 'mgk-bruno' }
       ]);
       assert.strictEqual((await approve(several)).status, 200);
+      // A device in a group is told as one, also with the name it had before a key gave it that of a person.
+      await prepare(program, { do: 'device.rename', node_id: 'node-mgk-Phone', name: 'Anna' });
+      assert.strictEqual((await approve((await plans())[0])).status, 200);
+      await prepare(
+        program,
+        { do: 'group.add', group_id: family.id, members: [{ node_id: 'node-mgk-Phone' }] },
+        { do: 'group.create', name: 'Work', description: 'Only for work', members: [] }
+      );
+      const [named] = await plans();
+      const { address, owner, ...phone } = named.steps[0].group.members.at(-1);
+      assert.deepStrictEqual(phone, { node_id: 'node-mgk-Phone', name: 'Anna', was: 'Phone' });
+      assert.ok(address.startsWith('100.64.87.') && owner.startsWith('mgk-'), `${address} ${owner}`);
+      assert.strictEqual(named.steps[1].group.description, 'Only for work');
+      await console_('post', `/api/manage-keys/plans/${named.id}/reject`, {});
+      await pool.query("UPDATE nodes SET name = 'Phone' WHERE id = 'node-mgk-Phone'");
       await prepare(
         program,
         { do: 'service.delete', service_id: service.id },
@@ -651,10 +683,23 @@ describe('management keys', () => {
       const program = await connected();
       const family = (await console_('post', '/api/groups', { name: 'Mixed', members: [{ user_id: 'usr-mgk-owner' }] }))
         .body;
+      // The phone is Anna's, and an administrator has signed in on it.
+      const signedIn = (
+        await console_('post', '/api/groups', { name: 'Phones', members: [{ node_id: 'node-mgk-Phone' }] })
+      ).body;
+      await pool.query(
+        `INSERT INTO app_sessions (id, user_id, organization_id, installation_public_key, signing_public_key, node_id, platform,
+                                   device_name, scopes, access_hash, access_expires_at, refresh_hash, refresh_expires_at,
+                                   auth_epoch, absolute_expires_at)
+         VALUES ('ses-mgk', 'usr-mgk-owner', $1, $2, $2, 'node-mgk-Phone', 'linux', 'Phone', ARRAY['app:self'], 'mgk-a',
+                 NOW() + INTERVAL '1 hour', 'mgk-r', NOW() + INTERVAL '1 day', 0, NOW() + INTERVAL '30 days')`,
+        [ORG, 'a'.repeat(64)]
+      );
       const waits = [
         { subject: 'user', id: 'usr-mgk-owner', minutes: null },
         { subject: 'device', id: 'node-mgk-Desk', minutes: null },
         { subject: 'group', id: family.group.id, minutes: null },
+        { subject: 'group', id: signedIn.group.id, minutes: null },
         { subject: 'everyone', minutes: null }
       ];
       for (const one of waits) {
@@ -663,6 +708,7 @@ describe('management keys', () => {
         const answer = await prepare(program, bare(step));
         assert.strictEqual(answer.status, 202, `${one.subject} ${JSON.stringify(answer.body)}`);
       }
+      await pool.query("DELETE FROM app_sessions WHERE node_id = 'node-mgk-Phone'");
       for (const one of [toAnna, { subject: 'device', id: 'node-mgk-Phone', minutes: null }]) {
         await pool.query('DELETE FROM services');
         const [step] = await given([one]);

@@ -74,7 +74,7 @@ router.post(
   requireOwnPassword({
     field: 'current_password',
     eventType: 'MANAGE_KEY_REJECTED',
-    what: 'Management key not made',
+    what: 'Management API key not made',
     severity: 'warn',
     freshSignIn: true
   }),

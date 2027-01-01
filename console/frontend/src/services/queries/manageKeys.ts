@@ -57,21 +57,22 @@ export interface NewManageKey {
 }
 
 export interface ShownDevice {
-  id: string;
+  id?: string;
   name: string;
-  address: string | null;
-  owner: string | null;
+  address?: string | null;
+  owner?: string | null;
   /** What it was called before a key renamed it lately. */
   was?: string;
 }
-export interface ShownMember {
+/** A person by name; a device with `node_id` and all that tells a device. */
+export interface ShownMember extends Omit<ShownDevice, 'id'> {
   user_id?: string;
   node_id?: string;
-  name: string;
 }
 export interface ShownGroup {
   id?: string;
   name: string;
+  description?: string;
   follows?: string;
   members: ShownMember[];
 }
@@ -91,9 +92,15 @@ export interface ShownAccess {
   expires_at?: string | null;
   hours: Hours | null;
 }
+export interface ShownRule {
+  id: string;
+  description: string | null;
+  action: string;
+  enabled: boolean;
+}
 interface ShownUses {
   services: { id: string; name: string }[];
-  rules: { id: string; description: string | null }[];
+  rules: ShownRule[];
   unseen: boolean;
 }
 

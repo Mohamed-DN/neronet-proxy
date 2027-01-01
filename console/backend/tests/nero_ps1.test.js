@@ -2,6 +2,7 @@
 // The key lies in a file here. In Windows it is made by CNG, which scripts/ci/windows-nero.ps1 tries with PowerShell 5.1.
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const https = require('node:https');
@@ -21,6 +22,11 @@ const there = spawnSync('pwsh', ['-NoProfile', '-Command', '1']).status === 0;
 // The runners of GitHub have it: there a missing one is a fault and not a reason to pass.
 const skip = there || process.env.CI ? false : 'PowerShell is not installed';
 
+it('nero.ps1 is the file whose sum stands beside it', () => {
+  const sum = crypto.createHash('sha256').update(fs.readFileSync(PROGRAM)).digest('hex');
+  assert.strictEqual(fs.readFileSync(`${PROGRAM}.sha256`, 'utf8'), `${sum}  nero.ps1\n`);
+});
+
 describe('nero.ps1', { skip }, () => {
   let db;
   let app;
@@ -30,13 +36,14 @@ describe('nero.ps1', { skip }, () => {
   let headers;
 
   /** Runs the program. `said` is called with all it wrote so far. */
-  const run = (args, { input, said = () => {} } = {}) =>
+  const run = (args, { input, said = () => {}, profile = '' } = {}) =>
     new Promise((resolve, reject) => {
       const env = {
         ...process.env,
         HOME: home,
         SSL_CERT_FILE: path.join(home, 'cert.pem'),
-        POWERSHELL_TELEMETRY_OPTOUT: '1'
+        POWERSHELL_TELEMETRY_OPTOUT: '1',
+        NERONET_PROFILE: profile
       };
       const child = spawn('pwsh', ['-NoProfile', '-File', PROGRAM, ...args], { env });
       let out = '';
@@ -112,7 +119,7 @@ describe('nero.ps1', { skip }, () => {
           .post('/api/manage-keys')
           .set(headers)
           .send({
-            name: 'Claude',
+            name: 'Automation',
             can: { devices: 'write', services: 'read' },
             days: 1,
             code,
@@ -130,6 +137,10 @@ describe('nero.ps1', { skip }, () => {
 
     const state = await run(['state']);
     assert.deepStrictEqual([state.code, json(state).state], [0, 'open']);
+    // Another name has a key of its own, and none yet.
+    const second = await run(['state'], { profile: 'second' });
+    assert.match(json(second).error, /^There is no key here/);
+    assert.match(json(await run(['state'], { profile: '../second' })).error, /^NERONET_PROFILE takes/);
     const devices = json(await run(['get', 'devices'])).devices;
     assert.deepStrictEqual(
       devices.map(({ id, name }) => [id, name]),

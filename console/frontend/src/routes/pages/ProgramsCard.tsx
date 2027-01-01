@@ -90,7 +90,11 @@ export function ProgramsCard({ user }: { user: ConsoleUser | null }) {
     <Row
       key={key.id}
       title={key.name}
-      meta={<span className="whitespace-normal">{words.join(' · ')}</span>}
+      meta={[words[0], words.slice(1).join(', ')].filter(Boolean).map((line) => (
+        <span key={line} className="block whitespace-normal">
+          {line}
+        </span>
+      ))}
       actions={
         key.ended_at ? undefined : (
           <>

@@ -60,19 +60,30 @@ const deviceShown = async (client, { id, name, overlay_ipv4: address, owner }) =
   ...(await wasCalled(client, id, name))
 });
 
-const MEMBERS = `SELECT m.user_id, m.node_id, COALESCE(u.username, n.name) AS name
-  FROM access_group_everybody m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN nodes n ON n.id = m.node_id
+/** A device tells in a group what it tells everywhere: a name alone can read like that of a person. */
+const MEMBERS = `SELECT m.user_id, u.username, n.id, n.name, n.overlay_ipv4, o.username AS owner
+  FROM access_group_everybody m LEFT JOIN users u ON u.id = m.user_id
+  LEFT JOIN nodes n ON n.id = m.node_id LEFT JOIN users o ON o.id = n.user_id
  WHERE m.group_id = $1 AND (n.id IS NULL OR NOT ${hiddenNode('n', '$2')})
  ORDER BY m.user_id IS NULL, LOWER(COALESCE(u.username, n.name)), m.user_id, m.node_id`;
 
-async function groupShown(client, { id, name, follows, provider_group: provider }) {
+async function groupShown(client, { id, name, description, follows, provider_group: provider }) {
   const { rows } = await client.query(MEMBERS, [id, NONE]);
+  const members = [];
+  for (const { user_id, username, ...node } of rows) {
+    if (user_id) members.push({ user_id, name: username });
+    else {
+      const { id: node_id, ...device } = await deviceShown(client, node);
+      members.push({ node_id, ...device });
+    }
+  }
   return {
     id,
     name,
+    ...(description && { description }),
     ...(follows && { follows }),
     ...(provider && { from_provider: true }),
-    members: rows.map((m) => (m.user_id ? { user_id: m.user_id, name: m.name } : { node_id: m.node_id, name: m.name }))
+    members
   };
 }
 
@@ -477,7 +488,8 @@ async function touchesNoAdministrator(client, organizationId, { subject, user_id
     const { rows } = await client.query(
       `SELECT m.user_id FROM access_group_everybody m WHERE m.group_id = $1 AND m.user_id IS NOT NULL
         UNION SELECT unnest(ARRAY[n.user_id, n.person_user_id]) FROM access_group_everybody m JOIN nodes n ON n.id = m.node_id
-               WHERE m.group_id = $1`,
+               WHERE m.group_id = $1
+        UNION SELECT s.user_id FROM access_group_everybody m JOIN app_sessions s ON s.node_id = m.node_id WHERE m.group_id = $1`,
       [group_id]
     );
     people = rows.map((r) => r.user_id);

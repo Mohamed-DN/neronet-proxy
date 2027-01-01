@@ -4,7 +4,7 @@
     "read": "Applicazione",
     "manage": "Gestione"
   },
-  "kindHint": "Applicazione legge lo stato della rete o invia notifiche. Gestione prepara modifiche al posto tuo, e sei tu ad approvarle.",
+  "kindHint": "Una chiave Applicazione legge lo stato della rete o invia notifiche. Una chiave Gestione prepara modifiche che approvi tu.",
   "code": "Codice del programma",
   "codeHint": "Avvia «nero.ps1 connect» sul PC. Il programma mostra un codice di otto caratteri, valido dieci minuti.",
   "words": "Parole di verifica",
@@ -22,7 +22,7 @@
   },
   "expiryHint": "Senza scadenza, la chiave termina dopo 90 giorni di inattività.",
   "may": "Autorizzazioni",
-  "mayHint": "Account, password, chiavi, segmenti nascosti e Nero Nuke non sono accessibili a nessuna chiave API.",
+  "mayHint": "Ogni modifica attende la tua approvazione, tranne la revoca dell'accesso di un utente: fino a 10 volte al giorno, mai per gli amministratori. Nessuna chiave API può modificare gli utenti né accedere a password, chiavi, segmenti nascosti o Nero Nuke.",
   "level": {
     "none": "Nessuno",
     "read": "Lettura",
@@ -46,28 +46,25 @@
     "alerts": "Solo quelli attivi. Sola lettura.",
     "log": "Chi ha fatto cosa e quando, senza indirizzi. Sola lettura."
   },
-  "waits": "Ogni modifica che apre un accesso attende la tua approvazione.",
-  "leaves": "Ciò che {{name}} legge esce dalla tua rete.",
-  "leavesProgram": "Ciò che il programma legge esce dalla tua rete.",
   "made": "{{name}} è connesso",
   "errors": {
     "no_such_code": "Codice errato o scaduto. Genera un nuovo codice sul PC.",
-    "another_program": "Questo codice ora è di un altro programma. Inseriscilo di nuovo e confronta le parole.",
+    "another_program": "Questo codice ora appartiene a un altro programma. Inseriscilo di nuovo e confronta le parole.",
     "name_in_use": "Esiste già una chiave API con questo nome.",
-    "too_many_keys": "Hai raggiunto il limite di 10 chiavi di gestione. Revocane una prima.",
+    "too_many_keys": "Hai raggiunto il limite di 10 chiavi API di gestione. Revocane una prima.",
     "invalid_name": "Usa almeno una lettera o un numero, senza NeroNet, NeroFS o NeroID.",
     "second_factor_setup": "Configura prima l'autenticazione a due fattori sul tuo account."
   },
   "list": {
-    "write": "modifica {{areas}}",
-    "read": "lettura {{areas}}",
+    "write": "può modificare {{areas}}",
+    "read": "può leggere {{areas}}",
     "noEnd": "senza scadenza",
     "signIn": "sospesa: accedi con NeroID per riattivarla",
     "needed": "Serve ancora?",
     "keep": "Mantieni",
     "keepLabel": "Mantieni la chiave API {{name}}",
     "ended": {
-      "password": "Revocata il {{when}}: la password dell'autore è cambiata",
+      "password": "Revocata il {{when}}: è cambiata la password di chi l'ha creata",
       "unused": "Terminata il {{when}} dopo 90 giorni di inattività"
     }
   },
@@ -140,14 +137,21 @@
     "members": "Membri: {{who}}",
     "noMembers": "Membri: nessuno",
     "added": "Aggiunti: {{who}}",
-    "removed": "Rimosso: {{who}}",
+    "removed": "Rimossi: {{who}}",
     "uses": "Vale anche per: {{what}}",
-    "rule": "regola «{{name}}»",
-    "ruleUnnamed": "una regola di accesso",
+    "rule": "regola «{{name}}» ({{does}})",
+    "ruleUnnamed": "una regola di accesso ({{does}})",
     "unseen": "elementi che non puoi vedere",
     "everyone": "Tutta la rete",
     "group": "gruppo {{name}} ({{members}})",
     "groupEmpty": "gruppo {{name}} (nessun membro)",
-    "former": "Rinominato di recente. Prima: {{was}}"
+    "former": "Rinominato di recente. Prima: {{was}}",
+    "memberDevice": "dispositivo {{device}}",
+    "opens": "Attenzione: una regola blocca questo gruppo. Chi viene rimosso non è più bloccato.",
+    "rules": {
+      "off": "non attiva",
+      "blocks": "blocca",
+      "allows": "consente"
+    }
   }
 }

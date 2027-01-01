@@ -83,7 +83,8 @@ function Plan({ plan, onRefused }: { plan: ManagePlan; onRefused: (why: string |
           );
         })}
       </RowList>
-      <div className="mt-4 flex flex-wrap justify-end gap-2">
+      {/* On a phone one under the other, what is asked for first and what cannot be undone last. */}
+      <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="ghost" disabled={busy} onClick={() => setRevoking(true)}>
           {t('plans.rejectRevoke')}
         </Button>

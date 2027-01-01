@@ -9,6 +9,7 @@ import type {
   ShownDevice,
   ShownGroup,
   ShownMember,
+  ShownRule,
   ShownService
 } from '../../../services/queries/manageKeys';
 import { lengthOf } from '../services/serviceModel';
@@ -71,7 +72,9 @@ export function planWords(t: TFunction, locale: string) {
     ];
   };
 
-  const member = (one: ShownMember) => one.name;
+  /** A device says that it is one: it may have the name of a person. */
+  const asDevice = (one: ShownDevice) => say('memberDevice', { device: device(one) });
+  const member = (one: ShownMember) => (one.node_id ? asDevice(one) : one.name);
   const group = (one: ShownGroup) =>
     one.members.length > 0
       ? say('group', { name: groupName(one), members: join(one.members.map(member)) })
@@ -84,7 +87,7 @@ export function planWords(t: TFunction, locale: string) {
             address: t(`glossary:roles.${one.user.role}.term`, { defaultValue: one.user.role })
           })
         : one.user.name;
-    if (one.device) return device(one.device);
+    if (one.device) return asDevice(one.device);
     if (one.group) return group(one.group);
     return one.subject === 'everyone' ? say('everyone') : one.subject;
   };
@@ -101,6 +104,11 @@ export function planWords(t: TFunction, locale: string) {
     join([who(one), end(one), ...(one.hours ? [hoursWords(locale, one.hours)] : [])]);
   const accesses = (key: string, list: ShownAccess[]) => list.map((one) => say(key, { who: access(one) }));
 
+  const rule = ({ description, action, enabled }: ShownRule) => {
+    const does = say(!enabled ? 'rules.off' : action === 'DROP' ? 'rules.blocks' : 'rules.allows');
+    return description ? say('rule', { name: description, does }) : say('ruleUnnamed', { does });
+  };
+
   const members = ({ members: all }: ShownGroup) =>
     all.length > 0 ? say('members', { who: join(all.map(member)) }) : say('noMembers');
   const same = (a: ShownMember, b: ShownMember) => a.user_id === b.user_id && a.node_id === b.node_id;
@@ -113,7 +121,7 @@ export function planWords(t: TFunction, locale: string) {
           title: title(step.service.name),
           lines: [
             where(step.service),
-            facts(step.service).join(' · '),
+            ...facts(step.service),
             ...(step.access.length > 0 ? accesses('access', step.access) : [say('nobody')])
           ]
         };
@@ -158,14 +166,22 @@ export function planWords(t: TFunction, locale: string) {
         };
       case 'group.create':
       case 'group.delete':
-        return { title: title(groupName(step.group)), lines: [members(step.group)] };
+        return {
+          title: title(groupName(step.group)),
+          lines: [
+            ...(step.group.description
+              ? [say('fact', { label: label('description'), value: step.group.description })]
+              : []),
+            members(step.group)
+          ]
+        };
       case 'group.add':
       case 'group.take': {
         const added = step.group.members.filter((one) => !step.before.members.some((was) => same(one, was)));
         const removed = step.before.members.filter((was) => !step.group.members.some((one) => same(one, was)));
         const uses = [
           ...step.uses.services.map((s) => s.name),
-          ...step.uses.rules.map((r) => (r.description ? say('rule', { name: r.description }) : say('ruleUnnamed'))),
+          ...step.uses.rules.map(rule),
           ...(step.uses.unseen ? [say('unseen')] : [])
         ];
         return {
@@ -174,6 +190,9 @@ export function planWords(t: TFunction, locale: string) {
             ...(added.length > 0 ? [say('added', { who: join(added.map(member)) })] : []),
             ...(removed.length > 0 ? [say('removed', { who: join(removed.map(member)) })] : []),
             members(step.group),
+            ...(removed.length > 0 && step.uses.rules.some((r) => r.enabled && r.action === 'DROP')
+              ? [say('opens')]
+              : []),
             ...(uses.length > 0 ? [say('uses', { what: join(uses) })] : [])
           ]
         };

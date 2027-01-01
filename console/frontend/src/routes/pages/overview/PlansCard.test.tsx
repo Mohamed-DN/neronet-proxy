@@ -33,7 +33,7 @@ const family = {
     name: 'Family',
     members: [
       { user_id: 'u-1', name: 'anna' },
-      { node_id: 'n-2', name: 'Tablet' }
+      { node_id: 'n-2', name: 'Bruno', address: '100.64.0.12', owner: 'anna', was: 'Tablet' }
     ]
   },
   hours: null
@@ -43,7 +43,7 @@ const plan = (fields: object = {}) => ({
   mark: 'm'.repeat(64),
   created_at: '2027-01-01T17:52:00Z',
   ends_at: '2027-01-02T17:52:00Z',
-  key: { id: 'mgk-1', name: 'Claude', made_by: 'marco' },
+  key: { id: 'mgk-1', name: 'Automation', made_by: 'marco' },
   steps: [
     {
       do: 'service.create',
@@ -96,13 +96,15 @@ describe('PlansCard', () => {
 
   it('tells where a service leads, who gets in and for how long, and every former name', async () => {
     const { container } = show([[plan()]]);
-    const list = await screen.findByRole('list', { name: 'Changes to approve: Claude' });
+    const list = await screen.findByRole('list', { name: 'Changes to approve: Automation' });
     const [made, renamed] = within(list).getAllByRole('listitem');
     expect(made).toHaveTextContent('Create the service "Photos"');
     expect(made).toHaveTextContent('192.168.7.60:443, through Home (100.64.0.9) of marco, port 20443');
-    expect(made).toHaveTextContent('Type: Web page with HTTPS · Network name: photos.home.internal');
+    expect(made).toHaveTextContent('Type: Web page with HTTPSNetwork name: photos.home.internal');
     expect(made).toHaveTextContent('Access: anna (User), no expiration');
-    expect(made).toHaveTextContent('Access: group Family (anna, Tablet), 1 day');
+    expect(made).toHaveTextContent(
+      'Access: group Family (anna, device Bruno, recently renamed from "Tablet" (100.64.0.12) of anna), 1 day'
+    );
     expect(renamed).toHaveTextContent('Rename the device "Home"Recently renamed. Before: Router');
     expect(renamed).toHaveTextContent('New name: Gate');
     await expectNoAxeViolations(container);
@@ -123,20 +125,54 @@ describe('PlansCard', () => {
               do: 'group.add',
               before: { ...family.group, members: [] },
               group: family.group,
-              uses: { services: [{ id: 's', name: 'NAS' }], rules: [{ id: 'r', description: null }], unseen: true }
+              uses: {
+                services: [{ id: 's', name: 'NAS' }],
+                rules: [{ id: 'r', description: null, action: 'ACCEPT', enabled: true }],
+                unseen: true
+              }
             }
           ]
         })
       ]
     ]);
-    const list = await screen.findByRole('list', { name: /Claude/ });
+    const list = await screen.findByRole('list', { name: /Automation/ });
     const [changed, added] = within(list).getAllByRole('listitem');
     expect(changed).toHaveTextContent(/Address: from 192\.168\.7\.60:443.* to 192\.168\.7\.99:443/);
     expect(changed).toHaveTextContent('Access on request: from no to yes');
     expect(changed).toHaveTextContent('tunnel: from a to b');
     expect(changed).toHaveTextContent('Already has access: The whole network');
-    expect(added).toHaveTextContent('Added: anna, Tablet');
-    expect(added).toHaveTextContent("Also applies to: NAS, an access rule, items you can't see");
+    expect(added).toHaveTextContent('Added: anna, device Bruno');
+    expect(added).toHaveTextContent("Also applies to: NAS, an access rule (allows), items you can't see");
+  });
+
+  it('warns that taking somebody out of a group opens what a rule blocks', async () => {
+    const take = (rule: object) => ({
+      do: 'group.take',
+      before: family.group,
+      group: { ...family.group, members: [] },
+      uses: { services: [], rules: [{ id: 'r', description: 'No guests', ...rule }], unseen: false }
+    });
+    show([
+      [
+        plan({
+          steps: [
+            take({ action: 'DROP', enabled: true }),
+            take({ action: 'DROP', enabled: false }),
+            take({ action: 'ACCEPT', enabled: true }),
+            { do: 'group.create', group: { name: 'Work', description: 'Only for work', members: [] } }
+          ]
+        })
+      ]
+    ]);
+    const [blocks, off, allows, made] = within(await screen.findByRole('list', { name: /Automation/ })).getAllByRole(
+      'listitem'
+    );
+    expect(blocks).toHaveTextContent('Warning: a rule blocks this group. Whoever is removed is no longer blocked.');
+    expect(blocks).toHaveTextContent('Also applies to: rule "No guests" (blocks)');
+    expect(off).toHaveTextContent('rule "No guests" (off)');
+    expect(off).not.toHaveTextContent('Warning');
+    expect(allows).not.toHaveTextContent('Warning');
+    expect(made).toHaveTextContent('Note: Only for work');
   });
 
   it('approves the very list that was read, by its mark', async () => {

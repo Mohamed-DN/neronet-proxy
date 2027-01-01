@@ -590,13 +590,13 @@ copia la chiave nel programma: si vede una volta sola.
 - Il ripristino di una copia chiude tutte le chiavi. Se rimetti un'istantanea di tutta la macchina, guarda l'elenco: una
   chiave che avevi chiuso dopo funziona di nuovo.
 
-#### Chiavi di gestione
+#### Chiavi API di gestione
 
-Con il tipo **Gestione** un programma, per esempio un'AI sul tuo PC, prepara le modifiche al posto tuo. Tu le leggi e le approvi con un solo
+Con il tipo **Gestione** un tuo programma, per esempio uno script, uno strumento o un assistente, prepara le modifiche al posto tuo. Tu le leggi e le approvi con un solo
 clic ([ADR 0108](../adr/0108-keys-that-prepare-changes.md)).
 
 1. Sul PC avvia `powershell -ExecutionPolicy Bypass -File nero.ps1 connect https://neronet.example.org`. Mostra un codice e quattro parole. Il
-   programma è `tools/nero.ps1`, un solo file, niente da installare.
+   programma è `tools/nero.ps1`, un solo file, niente da installare. Prima controllalo: `Get-FileHash nero.ps1` deve dare la somma scritta in `tools/nero.ps1.sha256`.
 2. In **Impostazioni > Chiavi API > Crea chiave API** scegli **Gestione** e scrivi il codice. Confronta le quattro parole: devono essere uguali.
 3. Scegli nome, scadenza e, per ogni area, **Nessuno**, **Lettura** o **Modifica**.
 
@@ -605,9 +605,16 @@ Non c'è nessun segreto da copiare. La parte privata della chiave nasce sul PC, 
 - **Le modifiche attendono in «Modifiche da approvare», nella panoramica**, al massimo un giorno, e ricevi un avviso. Ogni elenco si applica
   tutto o per niente. Se intanto cambia qualcosa su cui si basa, non viene applicato e il programma deve chiedere di nuovo.
 - Una sola cosa avviene subito: togliere un accesso a chi non gestisce la rete, al massimo dieci volte al giorno.
+- **Ogni amministratore può connettere più programmi**, ognuno con la sua chiave, il suo nome e le sue autorizzazioni, fino a 10 in
+  un'organizzazione. Per tenere più chiavi per lo stesso utente del computer, prima di ogni comando imposta `NERONET_PROFILE` con un nome a scelta.
+- **Per un altro programma tuo**, le richieste e il modo di firmarle sono in [api/openapi.yaml](../../api/openapi.yaml), sotto `/manage/v1`.
+- **Per un programma che decide da solo**, per esempio un assistente, lascia eseguire `can`, `get`, `try`, `plan` e `state` senza chiederti conferma ogni volta. Falla chiedere prima di `do`, `connect` e
+  `forget`.
+- Un elenco rifiutato non torna per un giorno, ma uno diverso anche solo di una lettera può tornare. Se non sai perché un programma chiede,
+  premi **Rifiuta e revoca la chiave**.
 - Nessuna chiave raggiunge account, password, altre chiavi, segmenti nascosti o Nero Nuke. Regole, utenti, avvisi e registro si possono solo
   leggere.
-- Ciò che legge un'AI nel cloud esce dalla tua rete.
+- Il programma riceve ciò che la sua chiave può leggere. Scegli solo le aree che gli servono.
 - Anche altri programmi dello stesso utente Windows possono far firmare quella chiave. Se un PC è perso o infetto, premi **Revoca**.
 - Funziona dalla rete di casa e attraverso NeroNet, mai da internet.
 - Finisce alla sua data, dopo 90 giorni senza utilizzo se non ne ha una, quando premi **Revoca**, quando chi l'ha creata cambia password, viene
