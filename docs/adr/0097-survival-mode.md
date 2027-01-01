@@ -80,7 +80,14 @@ still open, and `/wake` in Telegram. The block ends both.
 
 - A device closes for good only the keys that it knew. After a restore the server at home reads the list again, which closes the rest.
 
+- A judge that lost everything signs with another key, and the server cannot take what was blocked under the former one: nobody
+  vouches for it. The page names it, and it stays closed until the stand-in is replaced by one with a new key. The devices hear
+  which keys were retired, and let go of what such a stand-in closed and the server never read. They do so once the last grant of
+  the former judge is over, within an hour. A server loaded from a backup of before does not name the key, so nothing opens.
+- Switched off for good in that state, the mode leaves such a block on the devices. Switched on with a new key it ends.
+
 ## Not done
 
 - Profile devices know no stand-in: they go on through their gateway.
-- Tried with a judge and a stand-in of the tests, not yet with the real ones.
+- Not tried on Cloudflare, with the real Telegram, or from two places. Tried whole with the real server, judge, stand-in and four
+  devices on one machine, and a make-believe Telegram: `scripts/dev/test-survival.py`.
