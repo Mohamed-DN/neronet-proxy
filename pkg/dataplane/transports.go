@@ -96,6 +96,9 @@ func (d *Device) samplePaths(peers []PeerStatus) []PathStatus {
 		if fresh && d.mux != nil && d.mux.ConfirmAuthenticated(peer.PublicKey, peer.Endpoint) {
 			observed = time.Now()
 		}
+		if d.mux != nil && peer.LastHandshake.After(prior.LastHandshake) {
+			d.mux.ConfirmHandshake(peer.PublicKey)
+		}
 		d.noteSession(prior.PeerStatus, peer)
 		status := PathStatus{peer, observed}
 		current[peer.PublicKey] = status
