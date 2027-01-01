@@ -616,6 +616,19 @@ describe('the list of the stand-in', () => {
     assert.strictEqual(s().standIn.boxes.at(-1).survival_number, number + 1);
   });
 
+  it('goes on to a survival that the stand-in does not name yet, also when the judge has forgotten it', async () => {
+    const phone = await p.device('phone-14', 'member');
+    takeover([device(1, phone)], { over: { complete: false } });
+    const first = number;
+    await StandIn.tick();
+    again([device(1, phone)]);
+    Object.assign(s().standIn.state, { standing_in: false, stopped: true });
+    Object.assign(s().judge.state, { number: first + 1, grant: s().grant(first + 1, 'network'), oldest_unread: null });
+    await StandIn.tick();
+    await StandIn.tick();
+    assert.strictEqual(Number((await p.row()).unread_number), first + 1);
+  });
+
   for (const read of [false, true]) {
     it(`says that a list from before the judge was changed stays closed there, ${read ? 'but not of one that it had read' : 'and how it ends'}`, async () => {
       const { sendBox } = require('../services/StandInCalls');

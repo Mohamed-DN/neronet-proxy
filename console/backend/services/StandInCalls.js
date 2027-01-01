@@ -221,7 +221,10 @@ async function settle(number, body, row) {
   // The stand-in goes on until it hears that command is here again.
   const gaveBack = row.home_grant_number > number && body.standing_in === false;
   if (body.stopped !== true && later.length === 0 && !gaveBack) return;
-  const next = [...later, row.read_number].filter((one) => one > number && one <= row.read_number && one !== ended);
+  const { read_number: last, running_number: running } = await State.read();
+  const next = [...later, last].filter((one) => one > number && one <= last && one !== ended);
+  // One that the judge gave meanwhile, and that the stand-in does not name yet.
+  if (running > last) next.push(running);
   await State.readToEnd(number, next.length > 0 ? Math.min(...next) : null);
 }
 
