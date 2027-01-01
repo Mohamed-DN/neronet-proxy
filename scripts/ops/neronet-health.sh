@@ -27,6 +27,7 @@ CONNECT_TO=${NERONET_PUBLIC_CONNECT_TO:-}
 case $CONNECT_TO in *[!0-9A-Za-z.:-]*) echo "invalid NERONET_PUBLIC_CONNECT_TO" >&2; exit 1 ;; esac
 MEMINFO=${NERONET_MEMINFO:-/proc/meminfo}
 GATEWAY="${PROJECT}-gateway-1"
+DATABASE="${PROJECT}-postgres-1"
 FAILS=0
 
 case $PROJECT in *[!A-Za-z0-9_-]* | '') echo "invalid COMPOSE_PROJECT_NAME" >&2; exit 1 ;; esac
@@ -86,6 +87,18 @@ check_gateway() {
     ok gateway
   else
     fail gateway "not running"
+  fi
+}
+
+# 2b. Inside PostgreSQL: what "connected" does not tell (database-health.sql).
+check_database() {
+  if ! found=$(timeout 30 podman exec -i "$DATABASE" psql -XqAt -v ON_ERROR_STOP=1 -U neronet -d neronet_db \
+    <"$(dirname "$0")/database-health.sql" 2>/dev/null); then
+    fail database "could not be asked"
+  elif [ -n "$found" ]; then
+    fail database "$(printf '%s' "$found" | tr '\n' ';')"
+  else
+    ok database
   fi
 }
 
@@ -212,6 +225,7 @@ CONTAINERS=$(podman ps --all --filter "label=com.docker.compose.project=${PROJEC
 check_console
 check_containers
 check_gateway
+check_database
 check_wireguard_port
 
 if [ -n "$PUBLIC_URL" ]; then

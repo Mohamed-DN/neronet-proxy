@@ -276,6 +276,14 @@ jobs:
       - name: Overlay revocation
         run: sh scripts/dev/scenarios/overlay.sh revoke
 
+      # On the PostgreSQL the product ships; the server's own tests run on an older one.
+      - name: The health check finds nothing wrong in the database
+        run: |
+          found=$(docker exec -i "$COMPOSE_PROJECT_NAME-postgres-1" psql -XqAt -v ON_ERROR_STOP=1 \
+            -U neronet -d neronet_db < scripts/ops/database-health.sql)
+          echo "${found:-nothing}"
+          test -z "$found"
+
       - name: Service logs
         if: failure()
         run: sh scripts/dev/stack.sh logs
