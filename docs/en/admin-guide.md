@@ -569,6 +569,29 @@ program: it is shown once.
 - Restoring a backup ends all keys. After you put back a snapshot of the whole machine, look at the list: a key you had ended
   since then works again.
 
+#### Management keys
+
+With the type **Management** a program, such as an AI on your PC, prepares changes for you. You read them and approve them with one press
+([ADR 0108](../adr/0108-keys-that-prepare-changes.md)).
+
+1. On the PC, start `powershell -ExecutionPolicy Bypass -File nero.ps1 connect https://neronet.example.org`. It shows a code and four words. The
+   program is `tools/nero.ps1`, one file, nothing to install.
+2. In **Settings > API keys > Create API key** choose **Management** and type the code. Compare the four words: they must be the same.
+3. Give it a name, an expiration and, for each area, **None**, **Read** or **Edit**.
+
+There is no secret to copy. The private half of the key is made on the PC, in its TPM where there is one, and never leaves it.
+
+- **Changes wait under "Changes to approve" in the overview**, for a day at most, with an alert. Each list is done whole or not at all. If
+  something it was based on changes in the meantime, nothing is done and the program has to ask again.
+- One thing happens at once: taking an access away from somebody who does not run the network, ten times a day at most.
+- No key reaches accounts, passwords, other keys, hidden segments or Nero Nuke. Rules, users, alerts and the log can only be read.
+- What a program reads leaves your network when it is an AI in the cloud.
+- Other programs of the same Windows user can have that key sign too. If a PC is lost or infected, press **Revoke**.
+- It works from the home network and through NeroNet, never from the internet.
+- It ends on its date, after 90 days without use when it has none, when you press **Revoke**, when its creator changes the password, is
+  blocked or no longer runs the network, and after a restore.
+- While survival mode is on, nothing can be changed through a key.
+
 ### Services
 
 **Access > Services** gives a name to something that runs on a device: photos, a shared

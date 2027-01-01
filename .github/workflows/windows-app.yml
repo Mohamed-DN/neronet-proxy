@@ -76,6 +76,9 @@ jobs:
       - name: neronet-sign opens its page without a window, once, and closes
         run: ./scripts/ci/windows-sign-page.ps1
 
+      - name: nero.ps1 makes its key in Windows and signs as the server reads
+        run: ./scripts/ci/windows-nero.ps1
+
       - name: Kill switch marshalling tests with the collector always running
         run: |
           $env:GOGC = '1'

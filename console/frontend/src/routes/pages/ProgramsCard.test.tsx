@@ -34,18 +34,48 @@ const key = (fields: object) => ({
 });
 const SECRET = `nnk_${'a1B-'.repeat(10)}xyz`;
 
+const PROGRAM = {
+  fingerprint: 'f'.repeat(64),
+  program: 'nero.ps1',
+  from: '192.168.7.20',
+  ends_at: '2027-01-01T18:00:00Z',
+  words: ['lusab', 'babad', 'gutih', 'tugad']
+};
+const manageKey = (fields: object) => ({
+  id: 'mgk-1',
+  name: 'Claude',
+  can: { services: 'write', devices: 'read' },
+  created_at: '2026-12-26T10:00:00Z',
+  expires_at: null,
+  last_used_on: null,
+  asked_from: '192.168.7.20',
+  made_by: 'anna',
+  words: PROGRAM.words,
+  waits_for_sign_in: false,
+  still_needed: false,
+  ended_at: null,
+  ended_why: null,
+  ...fields
+});
+
 type Answer = { status: number; body: unknown };
 const answer = ({
   keys = [key({})] as unknown[],
   services = [] as unknown[],
   post = { status: 201, body: { key: { name: 'Dashboard', key: SECRET } } } as Answer,
   /** Undefined is an older server, which has no such route. */
-  bots = undefined as unknown[] | undefined
+  bots = undefined as unknown[] | undefined,
+  /** The same for the keys that manage the network. */
+  managing = undefined as unknown[] | undefined,
+  look = { status: 200, body: { program: PROGRAM } } as Answer
 } = {}) => {
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/look')) return new Response(JSON.stringify(look.body), { status: look.status });
     if (init?.method === 'POST') return new Response(JSON.stringify(post.body), { status: post.status });
     if (init?.method === 'DELETE') return new Response('{}', { status: 200 });
     if (url.endsWith('/bots')) return new Response(JSON.stringify({ bots }), { status: bots ? 200 : 404 });
+    if (url.endsWith('/manage-keys'))
+      return new Response(JSON.stringify({ keys: managing }), { status: managing ? 200 : 404 });
     return new Response(JSON.stringify(url.includes('/services') ? { services } : { keys }), { status: 200 });
   });
   vi.stubGlobal('fetch', fetch);
@@ -224,5 +254,100 @@ describe('ProgramsCard', () => {
     const dialog = await opened(user);
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith('/bots'))).toBe(true));
     expect(within(dialog).queryByRole('checkbox', { name: 'Send notifications' })).toBeNull();
+  });
+
+  describe('with keys that manage the network', () => {
+    const open = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole('button', { name: 'Create API key' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: 'Management' }));
+      expect(screen.getByRole('radio', { name: 'Management' })).toHaveFocus();
+      return dialog;
+    };
+
+    it('tells what each may do, and asks once a year whether it is still needed', async () => {
+      const user = userEvent.setup();
+      const fetch = answer({
+        managing: [
+          manageKey({ still_needed: true }),
+          manageKey({ id: 'mgk-2', name: 'Old', ended_at: '2026-12-20T10:00:00Z', ended_why: 'password' }),
+          manageKey({ id: 'mgk-3', name: 'Idle', ended_at: '2026-12-20T10:00:00Z', ended_why: 'unused' }),
+          manageKey({ id: 'mgk-4', name: 'Away', waits_for_sign_in: true })
+        ]
+      });
+      const { container } = show();
+      expect(
+        await screen.findByText('Management: edit services; read devices · no expiration · never used')
+      ).toBeInTheDocument();
+      expect(screen.getByText(/creator's password changed/)).toBeInTheDocument();
+      expect(screen.getByText(/after 90 days of inactivity/)).toBeInTheDocument();
+      expect(screen.getByText(/suspended: sign in with NeroID/)).toBeInTheDocument();
+      await expectNoAxeViolations(container);
+      await user.click(screen.getByRole('button', { name: 'Keep the API key Claude' }));
+      await waitFor(() => expect(sent(fetch, 'POST').map(([url]) => url)).toEqual(['/api/manage-keys/mgk-1/keep']));
+      await user.click(screen.getByRole('button', { name: 'Revoke the API key Claude' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke' }));
+      await waitFor(() => expect(sent(fetch, 'DELETE').map(([url]) => url)).toEqual(['/api/manage-keys/mgk-1']));
+    });
+
+    it('shows the words of the program before anything can be made, and gives only what was chosen', async () => {
+      const user = userEvent.setup();
+      const fetch = answer({ managing: [], post: { status: 201, body: { key: {} } } });
+      show();
+      const dialog = await open(user);
+      const make = within(dialog).getByRole('button', { name: 'Create API key' });
+      await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Claude');
+      await user.click(
+        within(within(dialog).getByRole('radiogroup', { name: 'Services' })).getByRole('radio', { name: 'Edit' })
+      );
+      // Nothing edits the rules, the users or the log.
+      for (const name of ['Access rules', 'Users', 'Alerts', 'Audit log'])
+        expect(
+          within(within(dialog).getByRole('radiogroup', { name })).queryByRole('radio', { name: 'Edit' })
+        ).toBeNull();
+      expect(make).toBeDisabled();
+      await user.type(within(dialog).getByRole('textbox', { name: /^Program code/ }), 'bdfg-hjkm');
+      expect(await within(dialog).findByText('lusab babad gutih tugad')).toBeInTheDocument();
+      expect(within(dialog).getByText('Requested from 192.168.7.20')).toBeInTheDocument();
+      expect(within(dialog).getByText(/waits for your approval. What Claude reads leaves your network/)).toBeVisible();
+      await expectNoAxeViolations(dialog);
+      await user.type(within(dialog).getByLabelText(/^Your password/), 'own password');
+      await user.click(make);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const made = sent(fetch, 'POST').find(([url]) => url === '/api/manage-keys');
+      expect(JSON.parse(String(made?.[1]?.body))).toEqual({
+        name: 'Claude',
+        can: { services: 'write' },
+        days: 90,
+        code: 'bdfg-hjkm',
+        fingerprint: PROGRAM.fingerprint,
+        current_password: 'own password'
+      });
+    });
+
+    it('takes the words away when the code is of another program by now', async () => {
+      const user = userEvent.setup();
+      answer({ managing: [], post: { status: 409, body: { error: 'x', code: 'another_program' } } });
+      show();
+      const dialog = await open(user);
+      await user.type(within(dialog).getByRole('textbox', { name: /^Program code/ }), 'BDFGHJKM');
+      await within(dialog).findByText('lusab babad gutih tugad');
+      await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Claude');
+      await user.click(
+        within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: 'Read' })
+      );
+      await user.click(within(dialog).getByRole('button', { name: 'Create API key' }));
+      expect(await within(dialog).findByText(/now belongs to another program/)).toBeInTheDocument();
+      expect(within(dialog).queryByText('lusab babad gutih tugad')).toBeNull();
+    });
+
+    it('says that a code is wrong', async () => {
+      const user = userEvent.setup();
+      answer({ managing: [], look: { status: 404, body: { error: 'x', code: 'no_such_code' } } });
+      show();
+      const dialog = await open(user);
+      await user.type(within(dialog).getByRole('textbox', { name: /^Program code/ }), 'BDFGHJKM');
+      expect(await within(dialog).findByText(/Wrong or expired code/)).toBeInTheDocument();
+    });
   });
 });

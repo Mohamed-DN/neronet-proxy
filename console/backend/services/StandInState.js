@@ -129,6 +129,13 @@ const listMissing = (row) => Boolean(row?.running_number) && !(row.read_whole &&
 const additionsWait = (row = last) =>
   Boolean(row?.on_since) && listMissing(row) && row.running_until !== null && row.running_until > new Date();
 
+/** Whether this server should change nothing for a program now: a stand-in may be in command, or its list is unread. */
+const mayBeElsewhere = (row) =>
+  Boolean(row?.on_since) &&
+  (['survival', 'return', 'closing'].includes(row.phase) ||
+    listMissing(row) ||
+    (row.running_until !== null && row.running_until > new Date()));
+
 /**
  * Remembers a grant that the judge signed, of whatever age. Answers whether it is one, and throws for one that is none.
  */
@@ -184,5 +191,6 @@ module.exports = {
   nextBoxNumber,
   listMissing,
   additionsWait,
+  mayBeElsewhere,
   rememberGrant
 };

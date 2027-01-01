@@ -78,6 +78,11 @@ const ALERTS = {
       'A certificate was issued for your domain. Verify it in NeroNet.'
     ],
     'key-ends': ['API key expiring soon', 'The application loses access when it expires. Create a new key in NeroNet.'],
+    'key-needed': ['Is this API key still needed?', 'It has been working for a year. Keep it or revoke it in NeroNet.'],
+    'plan-waits': [
+      'Changes to approve',
+      'An application has prepared changes to your network. Review them in NeroNet.'
+    ],
     'link-used': ['Shared link used for the first time', "If you don't recognize this, revoke the link in NeroNet."],
     'lists-silent': [
       'Certificate monitoring interrupted',
@@ -154,6 +159,11 @@ const ALERTS = {
       'Chiave API in scadenza',
       "Alla scadenza l'applicazione perde l'accesso. Crea una nuova chiave in NeroNet."
     ],
+    'key-needed': ['Questa chiave API serve ancora?', 'È attiva da un anno. Mantienila o revocala in NeroNet.'],
+    'plan-waits': [
+      'Modifiche da approvare',
+      "Un'applicazione ha preparato modifiche alla tua rete. Controllale in NeroNet."
+    ],
     'link-used': [
       'Primo utilizzo di un link di condivisione',
       "Se non riconosci l'accesso, revoca il link in NeroNet."
@@ -213,6 +223,8 @@ const PAGES = {
   page: '/services',
   'certificate-found': '/services',
   'key-ends': '/settings/programs',
+  'key-needed': '/settings/programs',
+  'plan-waits': '/',
   'link-used': '/services',
   'lists-silent': '/services',
   'role-tests': '/audit',

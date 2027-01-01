@@ -610,6 +610,35 @@ const connectBotLimiter = rateLimit({
   }
 });
 
+// A program that manages the network (ADR 0108): by address before a signature is checked, and then by its key.
+const manageAddressLimiter = rateLimit({
+  name: 'manage-address',
+  limit: 300,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests from this address',
+  keyFn: clientIp
+});
+
+const manageKeyLimiter = rateLimit({
+  name: 'manage-key',
+  limit: 60,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests with this key',
+  keyFn: (req) => (req.manageKey ? `key:${req.manageKey.id}` : null)
+});
+
+// Codes of programs that want to be connected, as somebody types them.
+const manageCodeLimiter = rateLimit({
+  name: 'manage-code',
+  limit: 5,
+  windowMs: 10 * 60_000,
+  failClosed: true,
+  message: 'too many codes were tried: wait ten minutes',
+  keyFn: (req) => (req.user ? `user:${req.user.id}` : null)
+});
+
 /**
  * Mounts the limiters for the node control API on an Express app.
  *
@@ -659,6 +688,9 @@ module.exports = {
   connectWakeLimiter,
   connectTellLimiter,
   connectBotLimiter,
+  manageAddressLimiter,
+  manageKeyLimiter,
+  manageCodeLimiter,
   ownPasswordLimiter,
   ownerCheckInLimiter,
   vaultUnlockLimiter,

@@ -51,6 +51,8 @@ const passesRoutes = require('./routes/passes');
 const linksRoutes = require('./routes/links');
 const connectRoutes = require('./routes/connect');
 const connectKeysRoutes = require('./routes/connectKeys');
+const manageRoutes = require('./routes/manage');
+const manageKeysRoutes = require('./routes/manageKeys');
 const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
@@ -100,6 +102,8 @@ function createApp() {
   // Other programs, with a key of their own (ADR 0084). Before everything that belongs to a browser or to a person: no page
   // of another site may read it, no cookie counts, and a body is read only where a program tells something.
   app.use('/api/connect', connectRoutes);
+  // And those that manage the network, with a key that signs (ADR 0108).
+  app.use('/api/manage', manageRoutes);
   app.use(corsMiddleware);
   app.use('/api', corsMiddleware.refuseForeignChanges);
   app.use(express.json({ limit: '1mb' }));
@@ -165,6 +169,7 @@ function createApp() {
   app.use('/api/passes', passesRoutes);
   app.use('/api/links', linksRoutes);
   app.use('/api/connect-keys', connectKeysRoutes);
+  app.use('/api/manage-keys', manageKeysRoutes);
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);

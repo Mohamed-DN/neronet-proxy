@@ -1066,6 +1066,208 @@ paths:
         "200":
           description: The program that uses it stops at once
 
+  /manage-keys:
+    get:
+      summary: The keys with which programs manage the network, and those that ended lately (ADR 0108)
+      responses:
+        "200":
+          description: id, name, can, created_at, expires_at (null for no end), last_used_on, asked_from, made_by, words, waits_for_sign_in, still_needed, ended_at, ended_why
+    post:
+      summary: Connect the program behind a code, and say what it may do
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, can, code, fingerprint, current_password]
+              properties:
+                name: { type: string, maxLength: 64 }
+                can:
+                  type: object
+                  minProperties: 1
+                  description: read or write for each area; write exists for services, devices and groups only
+                  properties:
+                    services: { type: string, enum: [read, write] }
+                    devices: { type: string, enum: [read, write] }
+                    groups: { type: string, enum: [read, write] }
+                    rules: { type: string, enum: [read] }
+                    users: { type: string, enum: [read] }
+                    alerts: { type: string, enum: [read] }
+                    log: { type: string, enum: [read] }
+                days: { type: [integer, "null"], minimum: 1, maximum: 365, default: 90, description: Null for no end - it then ends after 90 days without use }
+                code: { type: string, description: What the program shows }
+                fingerprint: { type: string, description: From /manage-keys/look - the program whose words were compared }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "201":
+          description: The program is connected
+        "404":
+          description: no_such_code - wrong or too old
+        "409":
+          description: another_program, name_in_use or too_many_keys
+
+  /manage-keys/look:
+    post:
+      summary: Which program shows this code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: program, with fingerprint, program (what it calls itself), from, ends_at and words (four, to compare)
+        "404":
+          description: no_such_code - wrong or too old
+
+  /manage-keys/plans:
+    get:
+      summary: The changes that wait for approval, in the words of the server
+      responses:
+        "200":
+          description: plans, each with id, steps, mark, created_at, ends_at and key
+
+  /manage-keys/plans/{id}/approve:
+    post:
+      summary: Do all of a list, as it was shown, or nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mark]
+              properties:
+                mark: { type: string, description: That of the steps the page showed }
+      responses:
+        "200":
+          description: All of it is done
+        "409":
+          description: not_what_was_shown, changed_meanwhile, stand_in_waits or policy_tests_failed - nothing was done
+
+  /manage-keys/plans/{id}/reject:
+    post:
+      summary: Reject a list. The same changes are refused for a day
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revoke: { type: boolean, default: false, description: End the key too }
+      responses:
+        "200":
+          description: Rejected
+
+  /manage-keys/{id}/keep:
+    post:
+      summary: Say that a key is still needed, a year after it was last said
+      responses:
+        "200":
+          description: Kept
+
+  /manage-keys/{id}:
+    delete:
+      summary: End a key and reject what it prepared
+      responses:
+        "200":
+          description: The program that uses it stops at once
+
+  # For a program with such a key. Private addresses only, https only, each request signed (RFC 9421).
+  /manage/v1/server:
+    get:
+      summary: The id of this server, which every signature names
+      security: []
+      responses:
+        "200":
+          description: server
+
+  /manage/v1/asks:
+    post:
+      summary: A program asks to be connected, signed with the key it asks for
+      security: [{ manageSignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key, program]
+              properties:
+                public_key: { type: string, description: "A point of P-256, not compressed, 65 bytes in base64" }
+                program: { type: string, description: What it calls itself }
+      responses:
+        "201":
+          description: code, words and ends_at, ten minutes from now
+
+  /manage/v1/me:
+    get:
+      summary: What this key may do
+      security: [{ manageSignature: [] }]
+      responses:
+        "200":
+          description: name, can, expires_at, words
+        "401":
+          description: The key does not work, for whatever reason, or clock_differs
+
+  /manage/v1/{area}:
+    get:
+      summary: Read an area - services, devices, groups, rules, users, alerts or log. Nothing of a hidden segment is in it, nor left out visibly
+      security: [{ manageSignature: [] }]
+      responses:
+        "200":
+          description: The area, under its name
+        "403":
+          description: not_for_this_key
+
+  /manage/v1/plans:
+    post:
+      summary: Prepare 1 to 20 changes, all or none
+      security: [{ manageSignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [act_id, steps]
+              properties:
+                act_id: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$", description: The same one again answers how it went and does nothing twice }
+                dry_run: { type: boolean, default: false }
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [do]
+                    properties:
+                      do:
+                        type: string
+                        enum: [service.create, service.update, service.delete, access.give, access.take, device.rename, group.create, group.add, group.take, group.delete]
+      responses:
+        "200":
+          description: Done at once - only accesses taken from people who do not run the network - or the answer to dry_run
+        "202":
+          description: It waits for an administrator, a day at most
+        "409":
+          description: act_used, rejected_today, stand_in_waits or policy_tests_failed
+
+  /manage/v1/plans/{id}:
+    get:
+      summary: How a list of this key went
+      security: [{ manageSignature: [] }]
+      responses:
+        "200":
+          description: plan, with state - waiting, applied, rejected, changed or expired
+
   /connect/v1/devices:
     get:
       summary: For another program - the devices and which are connected
@@ -2250,6 +2452,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    manageSignature:
+      type: apiKey
+      in: header
+      name: Signature
+      description: An HTTP message signature (RFC 9421, ecdsa-p256-sha256) with a management key (ADR 0108). It opens /manage/v1 and nothing else.
     connectKey:
       type: http
       scheme: bearer

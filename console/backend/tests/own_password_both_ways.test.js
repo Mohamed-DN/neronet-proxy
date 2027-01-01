@@ -170,6 +170,12 @@ describe('A route that asks again for the own password answers both ordinary ses
     ['delete', (w) => `/api/organizations/${w.org}`, {}, { status: 200 }],
     ['post', (w) => `/api/organizations/${w.org}/members/${w.id}-member/reset-authenticator`, { code: '123456' }],
     ['post', '/api/connect-keys', { name: 'Home', can: ['devices'] }, { status: 201 }],
+    [
+      'post',
+      '/api/manage-keys',
+      { name: 'Program', can: { devices: 'read' }, code: 'ABCDEFGH', fingerprint: '0'.repeat(64) },
+      { status: 404 }
+    ],
     ['put', '/api/server-watch', { node_id: 'no-such' }],
     ['delete', '/api/server-watch', {}],
     ['put', '/api/server-watch/telegram', { token: BOT }],

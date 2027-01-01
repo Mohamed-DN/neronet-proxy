@@ -188,12 +188,13 @@ async function end(organizationId, id, actor, { ipAddress } = {}) {
 
 /**
  * The names of the keys that ended in this transaction because their maker left or lost the role: who does that has to know
- * which programs stop. The triggers of migration 133 write the time of the transaction.
+ * which programs stop, those that manage the network among them (ADR 0108). The triggers of migrations 133 and 172 write the time of the transaction.
  */
 async function endedNow(client, organizationId, userId) {
   const { rows } = await client.query(
-    `SELECT name FROM connect_keys WHERE organization_id = $1 AND created_by = $2 AND ended_why = 'maker'
-        AND ended_at = NOW() ORDER BY LOWER(name)`,
+    `SELECT name FROM (SELECT name, organization_id, created_by, ended_why, ended_at FROM connect_keys
+                       UNION ALL SELECT name, organization_id, created_by, ended_why, ended_at FROM manage_keys) k
+      WHERE organization_id = $1 AND created_by = $2 AND ended_why = 'maker' AND ended_at = NOW() ORDER BY LOWER(name)`,
     [organizationId, userId]
   );
   return rows.map((r) => r.name);
