@@ -34,13 +34,33 @@ async function read(client = getPgPool()) {
   return row;
 }
 
+/** As `listMissing` below, of the row before a change. */
+const MISSING =
+  '(running_number IS NOT NULL AND (NOT read_whole OR read_number IS NULL OR read_number < running_number))';
+
+/** `unread_number` only falls here (see `readToEnd`). A list that is missing when the next survival is heard of goes into it. */
 async function change(fields, client = getPgPool()) {
   const names = Object.keys(fields);
   if (names.length === 0) return;
+  const place = (name) => `$${names.indexOf(name) + 1}`;
   const sets = names
-    .map((name, i) => `${name} = ${RISING.includes(name) ? `GREATEST(${name}, $${i + 1}::bigint)` : `$${i + 1}`}`)
-    .join(', ');
-  await client.query(`UPDATE stand_in SET ${sets}`, Object.values(fields));
+    .filter((name) => name !== 'unread_number')
+    .map((name) => `${name} = ${RISING.includes(name) ? `GREATEST(${name}, ${place(name)}::bigint)` : place(name)}`);
+  const numberOf = (name) => (names.includes(name) ? `${place(name)}::bigint` : 'NULL::bigint');
+  if (['unread_number', 'running_number', 'read_number'].some((name) => names.includes(name))) {
+    const next = `GREATEST(${numberOf('running_number')}, ${numberOf('read_number')})`;
+    // LEAST and GREATEST leave out what is null.
+    sets.push(
+      `unread_number = LEAST(unread_number, ${numberOf('unread_number')},
+                             CASE WHEN ${MISSING} AND ${next} > running_number THEN running_number END)`
+    );
+  }
+  await client.query(`UPDATE stand_in SET ${sets.join(', ')}`, Object.values(fields));
+}
+
+/** This server itself read that list to its end. `next` is the one after it that the stand-in still holds, or null. */
+async function readToEnd(number, next) {
+  await getPgPool().query('UPDATE stand_in SET unread_number = $2 WHERE unread_number = $1', [number, next]);
 }
 
 const seal = (secrets) => CryptoShreddingService.wrapDEK(Buffer.from(JSON.stringify(secrets)), SEALED_FOR);
@@ -154,6 +174,7 @@ async function rememberGrant(envelope, client = getPgPool()) {
 module.exports = {
   read,
   change,
+  readToEnd,
   seal,
   secretsOf,
   prepare,

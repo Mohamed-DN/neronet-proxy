@@ -99,15 +99,17 @@ async function takeJudge(body) {
   }
   const unread = whole(body.unread);
   wanted = unread;
+  const oldest = body.oldest_unread === undefined ? unread : whole(body.oldest_unread);
   // A judge from before this word says it only while this server commands.
-  if (body.oldest_unread !== undefined) oldest = whole(body.oldest_unread);
-  else if (phase === 'home') oldest = unread;
+  if (body.oldest_unread !== undefined || phase === 'home') heard = true;
   const fields = {
     phase,
     judge_heard_at: new Date(),
     judge_trouble: null,
     number: whole(body.number) ?? 0,
-    back_at: whole(body.back_at) ? new Date(body.back_at * 1000) : null
+    back_at: whole(body.back_at) ? new Date(body.back_at * 1000) : null,
+    // That it knows of none says nothing: it may have forgotten.
+    ...(oldest && { unread_number: oldest })
   };
   // The judge gave command back while nobody here had heard that it was gone.
   if (unread && unread > (row.away_number ?? 0)) {
@@ -136,8 +138,8 @@ async function forgetCodes(row) {
 /** The number of a list that the judge still counts as unread, and whether the stand-in said that its last one has ended. */
 let wanted = null;
 let ended = null;
-/** The first number that the judge counts as unread in any phase. Undefined until it has said so since the start. */
-let oldest;
+/** Whether the judge has said since the start what it counts as unread in any phase. */
+let heard = false;
 
 /** Says that this server is there. Answers the row with what the judge said, null when it said nothing of use. */
 async function hello(timeoutMs) {
@@ -151,15 +153,17 @@ async function hello(timeoutMs) {
 }
 
 /**
- * Reads the list of a survival before the last one, when the judge still misses it: home was away again before it had read
- * that. The judge hears of it at once, because this server remembers only the last list as read.
+ * Reads the list of a survival before the last one that this server or the judge still misses: home was away again before it
+ * had read that. The judge hears of it at once if it asked, because it is told otherwise only of the last list.
  */
 async function readEarlier(timeoutMs) {
   const row = await State.read();
-  const number = wanted;
+  const asked = wanted;
+  const number = row.unread_number ?? asked;
   if (!number || !row.read_number || number >= row.read_number) return false;
   const answer = await readList(timeoutMs, number);
   if (!answer?.list?.whole || answer.list.number !== number) return false;
+  if (number !== asked) return true;
   const read = { number, up_to: answer.list.up_to, stopped: answer.stopped };
   const body = await askJudge('hello', { number: row.number, read }, timeoutMs);
   if (body && !body.refused) await takeJudge(body);
@@ -198,6 +202,7 @@ async function readList(timeoutMs, number, again = true) {
     const grant = body.grant ? await State.rememberGrant(body.grant) : null;
     if (body.list) list = await List.apply(body.list, grant, number);
     if (list && !number) ended = body.stopped === true ? list.number : null;
+    if (list?.whole) await settle(list.number, body, row);
   } catch (err) {
     // Nothing of it was applied, or all of it: it is one transaction.
     await State.change({ stand_in_trouble: 'answers_wrong' });
@@ -207,6 +212,14 @@ async function readList(timeoutMs, number, again = true) {
   certificateEnds = Number.isSafeInteger(body.certificate_ends) ? body.certificate_ends * 1000 : null;
   await State.change(answered());
   return { standingIn: body.standing_in === true, stopped: body.stopped === true, list };
+}
+
+/** Takes a list that was read whole off what is missing, once nothing more can come into it. */
+async function settle(number, body, row) {
+  const later = (Array.isArray(body.numbers) ? body.numbers : []).filter((one) => whole(one) > number);
+  if (body.stopped !== true && later.length === 0 && row.home_grant_number <= number) return;
+  const before = later.filter((one) => one < row.read_number);
+  await State.readToEnd(number, before.length > 0 ? Math.min(...before) : null);
 }
 
 /** What the judge is given once, and again after every change of it. Null while there is nobody to write to. */
@@ -276,7 +289,7 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
   const row = await State.read();
   if (!row?.on_since || !row.settings_hash) return false;
   // Until the judge was heard the stand-in keeps the box it has: a number that is too high would make it forget.
-  if (oldest === undefined) return false;
+  if (!heard) return false;
   const secrets = await State.secretsOf(row);
   if (!secrets.shares) return false;
   const content = await Box.contentOf({
@@ -287,7 +300,7 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
   // Below this number the stand-in keeps what it closed, also in the next survival. One that was not read is not over.
   const read = State.listMissing(row) ? row.running_number : row.number;
   // The last list may be read while an earlier one is not.
-  const survivalNumber = Math.min(read, oldest ?? read);
+  const survivalNumber = Math.min(read, row.unread_number ?? read);
   // Somebody was erased: no box with them stays there. With the new halves (see setup) a copy opens no more either.
   const erased = await lastErasure();
   const digest = `${row.settings_hash}/${survivalNumber}/${erased}/${content.digest}`;
@@ -401,7 +414,7 @@ async function fingerprint() {
             (SELECT md5(string_agg(concat_ws('/', id, username, role, status), ',' ORDER BY id)) FROM users) AS people,
             (SELECT md5(string_agg(sha256, ',' ORDER BY sha256)) FROM stand_in_codes) AS codes,
             (SELECT MAX(id) FROM stand_in_erasures) AS erased,
-            (SELECT concat_ws('/', settings_hash, number, read_number, read_whole) FROM stand_in) AS settings`
+            (SELECT concat_ws('/', settings_hash, number, read_number, read_whole, unread_number) FROM stand_in) AS settings`
   );
   return JSON.stringify(rows[0]);
 }
@@ -425,6 +438,6 @@ module.exports = {
     certificateEnds = null;
     wanted = null;
     ended = null;
-    oldest = undefined;
+    heard = false;
   }
 };
