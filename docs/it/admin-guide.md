@@ -828,9 +828,13 @@ Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volt
 3. In **Accesso > Servizi** aggiungi un servizio, scegli il dispositivo, poi «Altrove nella sua rete locale», e scrivi quell'indirizzo.
 
 Si apre solo quella cosa, solo per le persone che scegli. Prima cambia la password con cui la
-telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso. Il telefono non
-trova la stampante da solo attraverso NeroNet: aggiungila una volta con l'indirizzo che vedi
-in **I miei dispositivi**.
+telecamera è arrivata: chi fai entrare raggiunge la sua pagina di accesso.
+
+Una stampante che funziona con AirPrint compare da sola nell'elenco di chi può usarla, con il nome
+del suo servizio, entro due minuti da quando è aggiunta e accesa. Deve rispondere sulla porta 631,
+e il dispositivo che la apre deve essere il gateway del telefono. Altrimenti aggiungila una volta con
+l'indirizzo che vedi in **I miei dispositivi**. Non è ancora stato provato con un iPhone e una
+stampante veri.
 
 **Lo stesso nome a casa e fuori.** Vale per ogni cosa della rete di casa: file, foto, pagine web, desktop.
 

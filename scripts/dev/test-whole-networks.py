@@ -175,6 +175,68 @@ while select.select([s], [], [], max(0, end - time.time()))[0]:
 '''
 
 
+# A printer: it says over IPP what it can do, and takes what is sent to it.
+PRINTER = '''
+import http.server, sys
+said = lambda tag, name, value: bytes([tag, 0, len(name)]) + name + bytes([0, len(value)]) + value
+ABLE = (b'\\2\\0\\0\\0\\0\\0\\0\\1\\1\\4' + said(0x41, b'printer-make-and-model', b'Acme Laser') + said(0x49, b'document-format-supported', b'image/urf')
+        + said(0x44, b'urf-supported', b'V1.4') + said(0x44, b'', b'W8') + said(0x22, b'color-supported', b'\\1') + b'\\3')
+class Printer(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        asked = self.rfile.read(int(self.headers['Content-Length']))
+        self.send_response(200 if self.path == '/ipp/print' else 404)
+        self.end_headers()
+        self.wfile.write(b'printed' if asked == b'a page' else ABLE)
+http.server.ThreadingHTTPServer((sys.argv[1], 631), Printer).serve_forever()
+'''
+
+# What a phone does to find a printer, and then to use it: PTR, SRV and TXT, the address, and one request.
+FIND = '''
+import json, socket, struct, sys, urllib.request
+where, ending = sys.argv[1:]
+def name_at(b, i):
+    labels, end = [], None
+    while b[i]:
+        if b[i] >= 192:
+            end, i = end or i + 2, struct.unpack('>H', b[i:i + 2])[0] & 16383
+        else:
+            labels.append(b[i + 1:i + 1 + b[i]].decode())
+            i += 1 + b[i]
+    return '.'.join(labels), end or i + 1
+def ask(name, kind):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    s.sendto(b'nn\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0' + b''.join(bytes([len(p)]) + p.encode() for p in name.split('.')) + struct.pack('>BHH', 0, kind, 1), (where, 53))
+    b = s.recv(4096)
+    i, out = name_at(b, 12)[1] + 4, []
+    for _ in range(struct.unpack('>H', b[6:8])[0]):
+        i = name_at(b, i)[1]
+        size = struct.unpack('>H', b[i + 8:i + 10])[0]
+        i += 10
+        if kind == 12:
+            out.append(name_at(b, i)[0])
+        elif kind == 33:
+            out.append((name_at(b, i + 6)[0], struct.unpack('>H', b[i + 4:i + 6])[0]))
+        elif kind == 1:
+            out.append(socket.inet_ntoa(b[i:i + 4]))
+        else:
+            at = i
+            while at < i + size:
+                out.append(b[at + 1:at + 1 + b[at]].decode())
+                at += 1 + b[at]
+        i += size
+    return out
+found = {}
+if ask('lb._dns-sd._udp.' + ending, 12) == [ending]:
+    for printer in ask('_universal._sub._ipp._tcp.' + ending, 12):
+        (host, port), = ask(printer, 33)
+        able = dict(t.split('=', 1) for t in ask(printer, 16))
+        request = urllib.request.Request(f"http://{ask(host, 1)[0]}:{port}/{able['rp']}", b'a page', {'Host': host})
+        found[printer] = [able['ty'], able['URF'], urllib.request.urlopen(request, timeout=5).read().decode()]
+print(json.dumps(found))
+'''
+
+
 def inside(place, *args):
     # The nodes need their own /sys, as in the test of the bridge.
     return ['ip', 'netns', 'exec', joint.netns(place), *map(str, args)]
@@ -518,7 +580,27 @@ def one_address(lab):
     check('and away again, with nothing touched but the tunnel', waited is not None)
     lab.api('DELETE', f"/services/{made['id']}")
     check('the address closes with the service', until(lambda: lab.ask('phone', NAS) == '', 30) is not None)
+    printed(lab)
     woken(lab)
+
+
+def printed(lab):
+    """A printer at home that the phone finds by itself, as it would at home (ADR 0110)."""
+    def finds():
+        ran = subprocess.run(inside('phone', sys.executable, '-c', FIND, '100.100.100.100', lab.search), capture_output=True, text=True)
+        return json.loads(ran.stdout) if ran.returncode == 0 else ran.stderr
+    lab.start('printer', inside('nas1', sys.executable, '-c', PRINTER, NAS))
+    made = lab.api('POST', '/services', {'name': 'Study printer', 'kind': 'other', 'lan_host': NAS, 'lan_port': 631,
+                                         'node_id': lab.node[1]['id'], 'access': []})['service']
+    time.sleep(10)
+    check('a printer is not told to who may not open it', (got := finds()) == {}, got)
+    lab.api('POST', f"/services/{made['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
+    want = {f'study-printer._ipp._tcp.{lab.search}': ['Acme Laser', 'V1.4,W8', 'printed']}
+    waited = until(lambda: finds() == want, 120)
+    check('once it may, the phone finds the printer by itself and prints', waited is not None, finds())
+    lab.stop('printer')
+    lab.api('DELETE', f"/services/{made['id']}")
+    check('and it is gone with the service', until(lambda: finds() == {}, 30) is not None, finds())
 
 
 def woken(lab):
