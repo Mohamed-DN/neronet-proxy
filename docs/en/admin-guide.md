@@ -393,6 +393,12 @@ account and that role for 24 hours before the request, and a password that nobod
 person with two accounts is not two. People who sign in through the company have no password here: they sign out, sign in
 again and do it within 5 minutes. The way they sign in must not have been changed in those 24 hours either.
 
+The same page erases **all network data**, which only platform administrators ask for and approve. Before the request and before the
+approval it shows what goes and what stays. The platform administrators stay, with their password, second factor and passkeys, and so
+does the audit log, which names people ([ADR 0107](../adr/0107-what-an-erasure-deletes-and-keeps.md)). Everybody is signed out.
+Survival mode has to be off, and an administrator who signs in only with NeroID sets a password here first. It is all or nothing: if
+the power goes in the middle, nothing was erased and the request is still there.
+
 The day starts again for an account that is opened again after a suspension. When somebody becomes an owner or
 administrator, or gets a password from another person, the other owners and administrators who turned on
 [alerts](#alerts-on-your-phone-or-computer) are told: that is the day in which to look into it.

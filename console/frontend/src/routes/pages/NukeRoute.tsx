@@ -5,6 +5,8 @@ import { Link, useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
 import { because, refusedSecret, changeFailed } from '../../services/because';
+import { ApiError } from '../../services/apiClient';
+import { setArrival } from '../../services/sharedSignIn';
 import { formatDateTime } from '../../i18n/format';
 import {
   useApproveDualAuthDestruction,
@@ -40,10 +42,14 @@ import {
 import { PageFrame } from '../PageFrame';
 import { ROUTES } from '../paths';
 import { PlatformSwitch } from './nuke/PlatformSwitch';
+import { WhatGoes } from './nuke/WhatGoes';
 import { WithHint } from '../../ui/Hint';
 
 /** What the backend's /owner-dms/trigger compares; the UI shows a translated phrase and sends this one. */
 const SERVER_PURGE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
+
+/** What has to be done before an erasure can go: the server names it with a code. */
+const FIRST = ['survival_mode_on', 'survival_mode_ending', 'administrator_without_password', 'erasure_busy'];
 
 const NO_HOLDS: LegalHold[] = [];
 const NO_REQUESTS: DualAuthRequest[] = [];
@@ -83,7 +89,8 @@ export default function NukeRoute() {
     }
   };
 
-  const orgId = useContext(AuthContext)?.user?.organization_id as string | undefined;
+  const auth = useContext(AuthContext);
+  const orgId = auth?.user?.organization_id as string | undefined;
 
   // Queries
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
@@ -210,7 +217,7 @@ export default function NukeRoute() {
       cell: (r) => (
         <div className="flex items-center gap-2">
           <Badge tone={r.target_type === 'global' ? 'danger' : 'accent'}>{scopeLabel(r.target_type)}</Badge>
-          <CodeText>{r.target_id}</CodeText>
+          {r.target_type === 'organization' && <CodeText>{r.target_id}</CodeText>}
         </div>
       )
     },
@@ -351,7 +358,7 @@ export default function NukeRoute() {
       return;
     }
 
-    if (!reqTargetId.trim()) {
+    if (reqTargetType === 'organization' && !reqTargetId.trim()) {
       setReqError(t('errors.targetRequired'));
       return;
     }
@@ -359,7 +366,7 @@ export default function NukeRoute() {
     try {
       await requestDestructionMutation.mutateAsync({
         target_type: reqTargetType,
-        target_id: reqTargetId.trim(),
+        target_id: reqTargetType === 'global' ? 'global' : reqTargetId.trim(),
         comment: reqComment.trim(),
         current_password: ownPassword
       });
@@ -389,9 +396,19 @@ export default function NukeRoute() {
         comment: approveComment.trim(),
         current_password: ownPassword
       });
+      const network = approveTarget.target_type === 'global';
       setApproveTarget(null);
+      if (network) {
+        // Every session went with the rest: the sign-in page says what happened.
+        setArrival({ problem: 'network_erased' });
+        await auth?.logout();
+      }
     } catch (err) {
-      setApproveError(because(t('errors.approve'), err));
+      const code = err instanceof ApiError ? err.code : null;
+      const names =
+        (err instanceof ApiError && (err.details as { administrators?: string[] } | null)?.administrators) || [];
+      if (code && FIRST.includes(code)) setApproveError(t(`errors.${code}`, { names: names.join(', ') }));
+      else setApproveError(changeFailed(t('errors.approve'), err));
     }
   };
 
@@ -738,7 +755,9 @@ export default function NukeRoute() {
                 variant="danger"
                 onClick={handleRequestSubmit}
                 loading={requestDestructionMutation.isPending}
-                disabled={reqConfirmation.trim() !== requestPhrase || !reqTargetId.trim()}
+                disabled={
+                  reqConfirmation.trim() !== requestPhrase || (reqTargetType === 'organization' && !reqTargetId.trim())
+                }
               >
                 {t('dualAuth.requestModal.submit')}
               </Button>
@@ -758,19 +777,23 @@ export default function NukeRoute() {
               />
             </FormField>
 
-            <FormField
-              label={t('dualAuth.requestModal.targetId')}
-              hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
-              required
-            >
-              <Input
-                placeholder={t('dualAuth.requestModal.targetIdPlaceholder')}
-                value={reqTargetId}
-                onChange={(e) => setReqTargetId(e.target.value)}
+            {reqTargetType === 'organization' && (
+              <FormField
+                label={t('dualAuth.requestModal.targetId')}
+                hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
                 required
-                mono
-              />
-            </FormField>
+              >
+                <Input
+                  placeholder={t('dualAuth.requestModal.targetIdPlaceholder')}
+                  value={reqTargetId}
+                  onChange={(e) => setReqTargetId(e.target.value)}
+                  required
+                  mono
+                />
+              </FormField>
+            )}
+
+            <WhatGoes scope={reqTargetType} />
 
             <FormField label={t('dualAuth.requestModal.comment')}>
               <Input
@@ -829,6 +852,8 @@ export default function NukeRoute() {
               <span>{t('dualAuth.approveModal.warning')}</span>
             </div>
 
+            {approveTarget && <WhatGoes scope={approveTarget.target_type === 'global' ? 'global' : 'organization'} />}
+
             {approveTargetHold && (
               <div className="p-3 rounded bg-warning-subtle/30 text-caption text-warning flex items-start gap-2">
                 <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
@@ -846,7 +871,8 @@ export default function NukeRoute() {
               <div>
                 <span className="text-subtle block">{t('dualAuth.approveModal.targetLabel')}</span>
                 <span className="font-mono text-content font-semibold">
-                  {approveTarget?.target_id} ({approveTarget ? scopeLabel(approveTarget.target_type) : ''})
+                  {approveTarget && scopeLabel(approveTarget.target_type)}
+                  {approveTarget?.target_type === 'organization' && ` (${approveTarget.target_id})`}
                 </span>
               </div>
             </div>
@@ -900,7 +926,8 @@ export default function NukeRoute() {
               <div className="flex justify-between py-1.5 border-b border-border">
                 <span className="text-subtle">{t('dualAuth.inspect.target')}</span>
                 <span className="font-mono font-semibold text-content">
-                  {scopeLabel(inspectTarget.target_type)}: {inspectTarget.target_id}
+                  {scopeLabel(inspectTarget.target_type)}
+                  {inspectTarget.target_type === 'organization' && `: ${inspectTarget.target_id}`}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-border">
@@ -933,6 +960,9 @@ export default function NukeRoute() {
                   {formatDateTime(i18n.language, inspectTarget.expires_at)}
                 </span>
               </div>
+              {inspectTarget.status === 'executed' && (
+                <WhatGoes scope={inspectTarget.target_type === 'global' ? 'global' : 'organization'} done />
+              )}
             </div>
           )}
         </Dialog>

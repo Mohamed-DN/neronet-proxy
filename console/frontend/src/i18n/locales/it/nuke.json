@@ -52,7 +52,7 @@
     "status": {
       "pending": "In attesa di approvazione",
       "approved": "Approvata, da eseguire",
-      "executed": "Eseguita: dati cancellati",
+      "executed": "Eseguita",
       "rejected": "Rifiutata",
       "cancelled": "Annullata",
       "expired": "Scaduta: richiedila di nuovo"
@@ -79,14 +79,14 @@
     },
     "approveModal": {
       "title": "Approva la cancellazione definitiva",
-      "warning": "Dispositivi, regole, chiavi e gruppi verranno eliminati, per l'organizzazione o per tutta la rete, come indicato in «Cosa cancellare». Gli utenti di un'organizzazione cancellata non potranno più accedere. L'operazione è irreversibile. Il registro attività resta. I backup già fatti conservano questi dati finché non scadono.",
+      "warning": "L'operazione è irreversibile.",
       "holdBlocked": "Un blocco legale attivo impedisce la cancellazione. Prima rimuovi il blocco.",
       "initiatorLabel": "Richiesta da",
       "targetLabel": "Cosa cancellare",
       "commentLabel": "Motivo della tua approvazione",
       "commentPlaceholder": "Motivo dell'approvazione",
       "confirmationPrompt": "Non sono l'amministratore che ha fatto la richiesta e autorizzo la cancellazione definitiva.",
-      "cancel": "Chiudi senza approvare",
+      "cancel": "Annulla",
       "execute": "Cancella i dati definitivamente"
     },
     "inspect": {
@@ -105,7 +105,44 @@
     },
     "rejectTitle": "Rifiutare questa richiesta di cancellazione?",
     "rejectDesc": "La richiesta viene chiusa e non viene cancellato nulla.",
-    "rejectDefaultReason": "Rifiutata da un amministratore dalla console."
+    "rejectDefaultReason": "Rifiutata da un amministratore dalla console.",
+    "what": {
+      "goes": "Dati eliminati",
+      "gone": "Dati eliminati",
+      "stays": "Dati conservati",
+      "organization": {
+        "goes": [
+          "Dispositivi, regole, chiavi, gruppi e servizi dell'organizzazione",
+          "Utenti che appartengono solo a questa organizzazione, amministratori compresi"
+        ],
+        "stays": [
+          "Utenti che appartengono anche a un'altra organizzazione",
+          "Amministratori della piattaforma",
+          "Registro attività, con i nomi degli utenti",
+          "File negli spazi, sui server dei file",
+          "Backup già fatti, finché non scadono"
+        ],
+        "now": "I dispositivi dell'organizzazione perdono subito l'accesso alla rete."
+      },
+      "global": {
+        "goes": [
+          "Tutte le organizzazioni e i loro utenti",
+          "Tutti i dispositivi, le regole, le chiavi, i gruppi e i servizi",
+          "Collegamenti a NeroID e Telegram",
+          "Sessioni di tutti gli amministratori. Dovranno accedere di nuovo."
+        ],
+        "stays": [
+          "Amministratori della piattaforma, con password, secondo fattore, passkey e Dead man switch",
+          "Registro attività, con i nomi degli utenti",
+          "Indirizzi a cui viene inviato il registro attività",
+          "Elenco delle chiavi rifiutate",
+          "Token di registrazione nella configurazione del server, se impostato. Può ancora aggiungere dispositivi. Per impedirlo, cambialo lì.",
+          "File negli spazi, sui server dei file",
+          "Backup già fatti, finché non scadono"
+        ],
+        "now": "Tutti i dispositivi perdono subito l'accesso alla rete, compreso il tuo."
+      }
+    }
   },
   "legalHolds": {
     "bannerTitle": "Blocchi legali",
@@ -180,7 +217,11 @@
     "phraseMismatch": "La frase non corrisponde. Scrivi esattamente {{phrase}}.",
     "targetRequired": "Inserisci l'ID dell'organizzazione.",
     "certifyRequired": "Conferma di non essere l'amministratore che ha fatto la richiesta.",
-    "reasonRequired": "Inserisci il motivo legale o il numero dell'ordine."
+    "reasonRequired": "Inserisci il motivo legale o il numero dell'ordine.",
+    "survival_mode_on": "La modalità sopravvivenza è attiva, quindi i suoi server conservano una copia dei dati. Prima disattivala.",
+    "survival_mode_ending": "La modalità sopravvivenza si sta ancora disattivando. Riprova quando è disattivata.",
+    "administrator_without_password": "Ognuno di questi amministratori deve prima impostare una password in NeroNet: {{names}}. Accedono solo con NeroID, che verrà scollegato.",
+    "erasure_busy": "Il server è occupato. Nessun dato è stato eliminato. Riprova."
   },
   "switch": {
     "title": "Dead man switch",

@@ -61,7 +61,10 @@ nodes before users, matching the account-wipe order. The concurrency tests use
 real PostgreSQL connections and scheduling latches, and verify rollback and
 visibility before commit as well as both operation orders.
 
-Audit events and notifications run after commit. Their delivery is best effort:
+The entry in the audit log that says what was erased is written in the same transaction. What is deleted and what stays is in
+[ADR 0107](adr/0107-what-an-erasure-deletes-and-keeps.md).
+
+Other audit events and the notifications run after commit. Their delivery is best effort:
 failure is logged and leaves the executed authorization durable; a process crash
 between commit and notification can lose delivery. There is no transactional
 outbox or exactly-once delivery promise. ACL/netmap epochs are already persisted
@@ -98,11 +101,9 @@ same identity return the address that is actually stored. Legacy accounts with n
 organization or membership retain the existing `org-default` enrollment behavior;
 this fallback grants no destruction-governance authority.
 
-Global shredding wipes the current fleet and pre-auth keys. It does not permanently
-disable the control plane or revoke every platform account: a fresh enrollment
-with the configured fleet token and an active owner in an available organization
-can follow the wipe. This is distinct from allowing an enrollment already in
-progress to survive it.
+The erasure of the network deletes every node and pre-auth key, and the key of the server's own configuration stays revoked. It does
+not disable the control plane: a platform administrator signs in again and makes a new key, and whoever holds the fleet token of the server's configuration
+(`SOVEREIGN_REGISTRATION_TOKEN`) can enrol a device at once. Change the token first where others may know it. This is distinct from allowing an enrolment already in progress to survive it.
 
 The lifecycle helper is part of the core and does not load the optional `nuke`
 module. Its exclusive lock currently serializes enrollment across organizations;

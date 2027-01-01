@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import NukeRoute from './NukeRoute';
 import { ShellProvider } from '../shell';
+import AuthContext, { type AuthValue } from '../../context/AuthContext';
+import { readArrival, setArrival } from '../../services/sharedSignIn';
 import { createQueryClient } from '../../services/queries/client';
 import type { DualAuthRequest, LegalHold, NukeGovernanceOverview } from '../../services/types';
 import type { ThemeName } from '../../ui/tokens';
@@ -76,7 +78,7 @@ function jsonResponse(data: unknown, status = 200) {
   );
 }
 
-function renderNuke(initialEntries = ['/nuke'], theme: ThemeName = 'light') {
+function renderNuke(initialEntries = ['/nuke'], theme: ThemeName = 'light', logout?: () => Promise<void>) {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({
     queries: { retry: false, refetchOnWindowFocus: false }
@@ -85,11 +87,13 @@ function renderNuke(initialEntries = ['/nuke'], theme: ThemeName = 'light') {
   return renderUI(
     <QueryClientProvider client={queryClient}>
       <ShellProvider>
-        <MemoryRouter initialEntries={initialEntries}>
-          <Routes>
-            <Route path="/nuke" element={<NukeRoute />} />
-          </Routes>
-        </MemoryRouter>
+        <AuthContext.Provider value={logout ? ({ logout } as unknown as AuthValue) : null}>
+          <MemoryRouter initialEntries={initialEntries}>
+            <Routes>
+              <Route path="/nuke" element={<NukeRoute />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
       </ShellProvider>
     </QueryClientProvider>,
     { theme }
@@ -278,6 +282,53 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /Permanently erase the data/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('says what an erasure of the network deletes and keeps, before and after, and signs out', async () => {
+    const user = userEvent.setup();
+    const logout = vi.fn(async () => {});
+    const sent: unknown[] = [];
+    let answer = () =>
+      jsonResponse({ error: 'no', code: 'administrator_without_password', administrators: ['ada', 'bo'] }, 409);
+    authState = [
+      { ...mockAuthorizations[0]!, id: 'auth-net', target_type: 'global', target_id: 'global', status: 'pending' }
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.includes('/nuke/status')) return jsonResponse(mockOverview);
+      if (url.includes('/nuke/legal-hold')) return jsonResponse({ legal_holds: [] });
+      if (init?.method === 'POST') {
+        sent.push([url, JSON.parse(String(init.body))]);
+        return url.includes('/approve/') ? answer() : jsonResponse({ authorization: {} }, 201);
+      }
+      if (url.includes('/nuke/dual-auth')) return jsonResponse({ authorizations: authState });
+      return jsonResponse({});
+    });
+    renderNuke(undefined, undefined, logout);
+
+    // Asking: no ID for the whole network, and what stays is in sight.
+    await user.click(await screen.findByRole('button', { name: /^Request erasure/i }));
+    await user.click(screen.getByRole('combobox', { name: /What to erase/i }));
+    await user.click(await screen.findByRole('option', { name: /network/i }));
+    expect(screen.queryByPlaceholderText(/org-123/)).not.toBeInTheDocument();
+    expect(screen.getByText(/The audit log, with users' names/)).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('CONFIRM DESTRUCTION'), 'CONFIRM DESTRUCTION');
+    await user.click(screen.getByRole('button', { name: /Send the erasure request/i }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual([expect.stringContaining('/request'), expect.objectContaining({ target_id: 'global' })]);
+
+    // Approving: first what is missing, by name, then the sign-in page with what happened.
+    await user.click(await screen.findByRole('button', { name: /Approve and erase the data/i }));
+    expect(screen.getByText(/Platform administrators, with their password/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: /Permanently erase the data/i }));
+    expect(await screen.findByText(/ada, bo/)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+    answer = () => jsonResponse({ success: true });
+    await user.click(screen.getByRole('button', { name: /Permanently erase the data/i }));
+    await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+    expect(readArrival().problem).toBe('network_erased');
+    setArrival();
   });
 
   it('4. Rejects a pending dual-authorization destruction request', async () => {

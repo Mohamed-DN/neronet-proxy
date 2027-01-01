@@ -129,9 +129,7 @@ describe('Crypto-shredding covers the secrets an organisation stores', () => {
     assert.strictEqual((await pool.query('SELECT 1 FROM space_providers')).rowCount, 0);
 
     await assert.rejects(() => CryptoShreddingService.openForOrg(ORG, backup.totp), KeyShreddedError);
-    const user = (await pool.query("SELECT status, totp_secret FROM users WHERE id = 'usr-shred-real'")).rows[0];
-    assert.strictEqual(user.status, 'revoked');
-    assert.strictEqual(user.totp_secret, null);
+    assert.strictEqual((await pool.query("SELECT 1 FROM users WHERE id = 'usr-shred-real'")).rowCount, 0);
     assert.strictEqual(
       (await pool.query('SELECT count(*)::int AS n FROM organization_oidc_configs WHERE organization_id = $1', [ORG]))
         .rows[0].n,

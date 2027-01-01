@@ -405,6 +405,13 @@ l'account e quel ruolo da almeno 24 ore prima della richiesta, e una password ch
 così una persona con due account non vale per due. Chi entra con l'accesso dell'azienda qui non ha una password: esce,
 accede di nuovo e lo fa entro 5 minuti. Anche il modo in cui accede non deve essere cambiato in quelle 24 ore.
 
+La stessa pagina cancella **tutti i dati della rete**: lo chiedono e lo approvano solo gli amministratori della piattaforma. Prima della
+richiesta e prima dell'approvazione mostra che cosa viene eliminato e che cosa resta. Restano gli amministratori della piattaforma,
+con password, secondo fattore e passkey, e il registro attività, che contiene i nomi delle persone
+([ADR 0107](../adr/0107-what-an-erasure-deletes-and-keeps.md), in inglese). Tutti devono accedere di nuovo. La modalità sopravvivenza
+deve essere disattivata, e un amministratore che accede solo con NeroID imposta prima una password qui. O tutto o niente: se manca la
+corrente a metà, nulla è stato cancellato e la richiesta è ancora lì.
+
 Il giorno riparte per un account riaperto dopo una sospensione. Quando qualcuno diventa owner o amministratore, o riceve
 una password da un'altra persona, gli altri owner e amministratori che hanno attivato gli
 [avvisi](#avvisi-sul-telefono-o-sul-computer) vengono avvertiti: è il giorno in cui controllare.

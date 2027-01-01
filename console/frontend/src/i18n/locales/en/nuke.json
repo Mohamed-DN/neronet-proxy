@@ -52,7 +52,7 @@
     "status": {
       "pending": "Waiting for approval",
       "approved": "Approved, pending execution",
-      "executed": "Completed: data erased",
+      "executed": "Completed",
       "rejected": "Rejected",
       "cancelled": "Cancelled",
       "expired": "Expired: request it again"
@@ -79,14 +79,14 @@
     },
     "approveModal": {
       "title": "Approve permanent erasure",
-      "warning": "Devices, rules, keys and groups will be deleted, for the organization or the whole network shown under “What to erase”. Users of an erased organization will no longer be able to sign in. This can't be undone. The audit log stays. Backups already made keep this data until they expire.",
+      "warning": "This can't be undone.",
       "holdBlocked": "An active legal hold blocks the erasure. Remove the hold first.",
       "initiatorLabel": "Requested by",
       "targetLabel": "What to erase",
       "commentLabel": "Reason for your approval",
       "commentPlaceholder": "Reason for approval",
       "confirmationPrompt": "I'm not the administrator who requested this, and I authorize the permanent erasure.",
-      "cancel": "Close without approving",
+      "cancel": "Cancel",
       "execute": "Permanently erase the data"
     },
     "inspect": {
@@ -105,7 +105,44 @@
     },
     "rejectTitle": "Reject this erasure request?",
     "rejectDesc": "The request is closed and nothing is erased.",
-    "rejectDefaultReason": "Rejected by an administrator in the console."
+    "rejectDefaultReason": "Rejected by an administrator in the console.",
+    "what": {
+      "goes": "Will be deleted",
+      "gone": "Deleted",
+      "stays": "Kept",
+      "organization": {
+        "goes": [
+          "Devices, rules, keys, groups and services of the organization",
+          "Users who belong only to this organization, including administrators"
+        ],
+        "stays": [
+          "Users who also belong to another organization",
+          "Platform administrators",
+          "The audit log, with users' names",
+          "Files in spaces, on the file servers",
+          "Backups already made, until they expire"
+        ],
+        "now": "The organization's devices lose access to the network immediately."
+      },
+      "global": {
+        "goes": [
+          "Every organization and its users",
+          "All devices, rules, keys, groups and services",
+          "The connections to NeroID and Telegram",
+          "All administrators' sessions. They'll have to sign in again."
+        ],
+        "stays": [
+          "Platform administrators, with their password, second factor, passkeys and Dead man's switch",
+          "The audit log, with users' names",
+          "The addresses the audit log is sent to",
+          "The list of rejected keys",
+          "The registration token in the server configuration, if set. It can still add devices. To prevent this, change it there.",
+          "Files in spaces, on the file servers",
+          "Backups already made, until they expire"
+        ],
+        "now": "All devices lose access to the network immediately, including yours."
+      }
+    }
   },
   "legalHolds": {
     "bannerTitle": "Legal holds",
@@ -180,7 +217,11 @@
     "phraseMismatch": "The phrase doesn't match. Type exactly {{phrase}}.",
     "targetRequired": "Enter the organization ID.",
     "certifyRequired": "Confirm that you're not the administrator who made the request.",
-    "reasonRequired": "Enter the legal reason or order number."
+    "reasonRequired": "Enter the legal reason or order number.",
+    "survival_mode_on": "Survival mode is on, so its servers keep a copy of the data. Turn it off first.",
+    "survival_mode_ending": "Survival mode is still turning off. Try again when it is off.",
+    "administrator_without_password": "Each of these administrators must first set a password in NeroNet: {{names}}. They sign in only with NeroID, which will be disconnected.",
+    "erasure_busy": "The server is busy. Nothing was deleted. Try again."
   },
   "switch": {
     "title": "Dead man's switch",

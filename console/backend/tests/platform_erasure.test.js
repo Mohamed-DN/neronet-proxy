@@ -8,7 +8,7 @@ const { createApp } = require('../server');
 const { initValkey, closeValkey, blacklistToken, isTokenBlacklisted } = require('../db/valkey');
 const config = require('../config/env');
 const NukeEngine = require('../modules/nuke/NukeEngine');
-const { KEPT, ERASED, ERASED_LAST } = require('../modules/nuke/platformTables');
+const { KEPT, ERASED, ERASED_LAST } = require('../services/erasureTables');
 const { bootstrapPostgresAdmin } = require('../db/seed');
 const { settleAuditWrites } = require('../utils/audit');
 
@@ -66,11 +66,7 @@ describe('The erasure of the platform', () => {
   it('knows every table of the schema, and is told by whoever adds one', async () => {
     const known = [...KEPT, ...ERASED, ...ERASED_LAST];
     assert.deepStrictEqual([...known].sort(), [...new Set(known)].sort(), 'none is there twice');
-    assert.deepStrictEqual(
-      await tables(),
-      [...known].sort(),
-      'say in modules/nuke/platformTables.js what happens to it'
-    );
+    assert.deepStrictEqual(await tables(), [...known].sort(), 'say in services/erasureTables.js what happens to it');
   });
 
   it('leaves what a new server has', async () => {

@@ -150,6 +150,16 @@ describe('WP-302: Crypto-Shredding with Governance (NeroNuke v2)', () => {
   });
 
   it('5. validates Governance REST API endpoints for legal holds and dual-authorization', async () => {
+    // Their organization is gone, so both work in the one of the server now and signed in again.
+    const again = (id, username) =>
+      issueConsoleTestToken({ id, username, role: 'super-admin', organization_id: 'org-default' }, { expiresIn: '1h' });
+    assert.strictEqual(
+      (await request(app).get('/api/nuke/legal-hold').set('Authorization', `Bearer ${admin1Token}`)).status,
+      401
+    );
+    admin1Token = await again(admin1Id, 'initiator');
+    admin2Token = await again(admin2Id, 'approver');
+
     // 1. Impose legal hold via API
     const holdRes = await request(app).post('/api/nuke/legal-hold').set('Authorization', `Bearer ${admin1Token}`).send({
       organization_id: testOrg2Id,
