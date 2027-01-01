@@ -19,14 +19,15 @@ could invent an answer. Others call the remedy split DNS.
 - **A device hears only of what it may open**, as with the names of the mesh ([ADR 0034](0034-mesh-names-for-profiles.md)). An
   address of the home becomes that of its service ([ADR 0067](0067-home-address-from-outside.md)), or stays if the device
   may use the whole network ([ADR 0061](0061-whole-home-networks.md)). Any other address that is not of the Internet is
-  left out. If nothing is left, the answer has the same bytes as for a name that is not there. Addresses of the Internet pass.
+  left out. If nothing is left, the answer has the same bytes as for a name that is not there, costs the home as many questions, and
+  comes after the same time, half a second. Addresses of the Internet pass.
 - **Only addresses are asked for:** A, and AAAA where A says nothing of the home. Everything else is answered with "nothing of
   this kind" without asking, because lists of services, zone transfers and the like name other things. What the resolver says
   besides the answer is cut off.
 - **The names of NeroNet come first.** A domain that holds the address of the console or of a gateway, or the network's own, is
-  refused, so the way in never hangs on one home.
+  refused, so the way in never hangs on one home. Where such a name moves below a domain later, that domain no longer counts.
 - **Some domains are refused:** an ending of one word unless it is private (`internal`, `lan`, `home` and a few more), because `com`
-  would send half the Internet home; the names of addresses (`arpa`, but for `home.arpa`), because asked backwards they list a
+  would send half the Internet home, as would `co.uk`; the names of addresses (`arpa`, but for `home.arpa`), because asked backwards they list a
   home; and `local`, which devices never ask a resolver for.
 - **It holds whatever exit a device has.** The gateway answers these names before they leave for an exit elsewhere.
 - **A pass hears none of them** ([ADR 0090](0090-a-pass-for-a-visitor.md)), as before.

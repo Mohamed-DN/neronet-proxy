@@ -62,6 +62,11 @@ function Device({ device, mayChange }: { device: SplitDevice; mayChange: boolean
           />
         )}
       </div>
+      {device.in_use && (
+        <p role="status" className="text-body text-danger">
+          {t('split.domain_in_use', { name: device.in_use })}
+        </p>
+      )}
       {!device.ready && <p className="text-caption text-subtle">{t('filter.tooOld')}</p>}
       <form
         aria-label={device.name}

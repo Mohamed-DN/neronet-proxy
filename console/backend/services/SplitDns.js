@@ -21,6 +21,9 @@ const MAX_DOMAINS = 16;
 /** Endings of one word that nobody has on the Internet. Any other would send the names of a whole country home. */
 const OWN_ENDINGS = ['internal', 'lan', 'home', 'intranet', 'private', 'corp', 'localdomain'];
 
+/** As `com`, but of two words in some countries: co.uk. */
+const OF_A_COUNTRY = /^(co|com|net|org|gov|gob|edu|ac|or|ne|go|mil|ltd|plc)\.[a-z]{2}$/;
+
 const refuse = (status, code, message, more) => Object.assign(new Error(message), { status, code, ...more });
 
 const under = (name, ending) => name === ending || name.endsWith(`.${ending}`);
@@ -36,7 +39,8 @@ function parseDomains(value) {
       !(NameLists.isName(name) || OWN_ENDINGS.includes(name)) ||
       // Asked backwards, addresses list a home. And devices ask for .local by themselves, never a server.
       (under(name, 'arpa') && name !== 'home.arpa') ||
-      under(name, 'local')
+      under(name, 'local') ||
+      OF_A_COUNTRY.test(name)
   );
   if (wrong >= 0) {
     const name = String(value[wrong]).slice(0, 100);
@@ -45,11 +49,27 @@ function parseDomains(value) {
   return [...new Set(names)];
 }
 
-/** For the network map of a device; null when it asks no home. */
+/** The names that lead to NeroNet itself: the way in must not hang on a resolver of one home. */
+async function neededBy(organizationId) {
+  const { rows } = await getPgPool().query('SELECT search_domain, slug FROM organizations WHERE id = $1', [
+    organizationId
+  ]);
+  return [
+    ...(await require('./OrgService').outsideHosts(organizationId)),
+    ...rows.map((r) => effectiveSearchDomain(r.search_domain, r.slug))
+  ];
+}
+/** The first of these names that one of the domains would take, or null. */
+const takenBy = (domains, needed) => needed.find((host) => domains.some((domain) => under(host, domain))) ?? null;
+
+/** For the network map of a device; null when it asks no home. A name of NeroNet can have moved below a domain since. */
 async function forNode(node) {
   if (!isPostgres() || node.is_quarantined || !(node.node_capabilities || []).includes(CAPABILITY)) return null;
   const { rows } = await getPgPool().query('SELECT domains, resolver FROM split_dns WHERE node_id = $1', [node.id]);
-  return rows[0] ? { domains: rows[0].domains, resolver: rows[0].resolver } : null;
+  if (!rows[0]) return null;
+  const needed = await neededBy(node.organization_id || DEFAULT_ORG);
+  const domains = rows[0].domains.filter((domain) => !takenBy([domain], needed));
+  return domains.length > 0 ? { domains, resolver: rows[0].resolver } : null;
 }
 
 /** Keeps what a device says of its resolver. */
@@ -70,6 +90,7 @@ async function overview(organizationId, { sight }) {
       ORDER BY (n.profile_gateway_endpoint IS NULL), LOWER(n.name), n.id`,
     [organizationId, CAPABILITY, EXIT_ROLES, sight]
   );
+  const needed = rows.some((r) => r.domains) ? await neededBy(organizationId) : [];
   return {
     devices: rows.map((r) => ({
       id: r.id,
@@ -78,6 +99,8 @@ async function overview(organizationId, { sight }) {
       ready: Boolean(r.ready),
       domains: (r.domains || []).map(domainToUnicode),
       resolver: r.resolver ?? null,
+      // One of its domains does not count, because NeroNet needs this name.
+      in_use: takenBy(r.domains || [], needed),
       state: r.state ?? null
     }))
   };
@@ -96,15 +119,7 @@ async function choose(organizationId, nodeId, { domains, resolver }, actor) {
     throw refuse(409, 'device_too_old', shown('the NeroNet on this device can not do this yet: update it first'));
   }
   const now = { domains: parseDomains(domains), resolver: parseResolver(resolver) };
-  // The way to the network itself must not hang on a resolver of one home.
-  const { rows } = await getPgPool().query('SELECT search_domain, slug FROM organizations WHERE id = $1', [
-    organizationId
-  ]);
-  const needed = [
-    ...(await require('./OrgService').outsideHosts(organizationId)),
-    effectiveSearchDomain(rows[0].search_domain, rows[0].slug)
-  ];
-  const taken = needed.find((host) => now.domains.some((domain) => under(host, domain)));
+  const taken = takenBy(now.domains, await neededBy(organizationId));
   if (taken) {
     throw refuse(409, 'domain_in_use', shown('NeroNet needs this domain itself: choose a narrower one'), {
       domain: taken

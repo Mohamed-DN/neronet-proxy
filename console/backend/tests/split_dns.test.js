@@ -156,8 +156,25 @@ describe('split DNS', () => {
     const { rows } = await pool.query('SELECT search_domain, slug FROM organizations WHERE id = $1', [ORG]);
     const mesh = rows[0].search_domain || `${rows[0].slug}.neronet`;
     await refused({ domains: [mesh] }, 409, 'domain_in_use', mesh);
+    for (const domain of ['co.uk', 'com.au']) await refused({ domains: [domain] }, 400, 'not_a_domain', domain);
     assert.strictEqual(await mapOf(gateway), undefined);
     assert.strictEqual((await choose(gateway, { ...HOME, domains: ['home.arpa', 'lan'] })).status, 200);
+  });
+
+  it('leaves out a domain below which a name of NeroNet moved later, and says so', async () => {
+    const move = (to) => pool.query('UPDATE nodes SET profile_gateway_endpoint = $1 WHERE id = $2', [to, old.id]);
+    assert.strictEqual((await choose(gateway, { ...HOME, domains: ['home.example.net', 'internal'] })).status, 200);
+    await move('gw.home.example.net:51820');
+    assert.deepStrictEqual((await mapOf(gateway)).domains, ['internal']);
+    const shown = shownOf(await send('admin', 'get', SPLIT), gateway);
+    assert.deepStrictEqual([shown.in_use, shown.domains.length], ['gw.home.example.net', 2]);
+    await move('gw.internal:51820');
+    await choose(gateway, { ...HOME, domains: ['home.example.net'] });
+    await move('gw.home.example.net:51820');
+    assert.strictEqual(await mapOf(gateway), undefined);
+    await move('gw.example.net:51820');
+    assert.deepStrictEqual((await mapOf(gateway)).domains, ['home.example.net']);
+    assert.strictEqual(shownOf(await send('admin', 'get', SPLIT), gateway).in_use, null);
   });
 
   it('shows what the device says, and forgets it with a new choice', async () => {

@@ -14,6 +14,8 @@ export interface SplitDevice {
   domains: string[];
   /** The address of the DNS server, with its port. */
   resolver: string | null;
+  /** A name that NeroNet needs and that one of the domains would take: that domain does not count. */
+  in_use?: string | null;
   /** What the device last said; null until it does. */
   state: 'on' | 'loading' | 'silent' | 'refused' | null;
 }

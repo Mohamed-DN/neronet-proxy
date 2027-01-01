@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/sovereign/proxy/v4/pkg/dns"
 )
@@ -16,7 +17,8 @@ import (
 // else's business and a stranger's answer for it would be believed.
 //
 // A device learns of it only what it may open. Anything else is answered as a name that is not there, in the same
-// bytes, so that nobody can find out what stands in the home by asking.
+// bytes, after as many questions to the home and after the same time, so that nobody can find out what stands in the home
+// by asking.
 
 // HomeNames are the endings that the resolver At answers, each in small letters and without a dot around it.
 type HomeNames struct {
@@ -46,6 +48,10 @@ func (m *MeshDNS) homeNamesNow() *HomeNames {
 	return m.Home()
 }
 
+// homeNothingAfter is when a device hears that there is nothing under a name that it may not know of, or that is not there.
+// A resolver answers its own names sooner than one that it has to ask others for. Slower than this, the next multiple counts.
+var homeNothingAfter = 500 * time.Millisecond
+
 var errNoHomeAnswer = errors.New("dataplane: the resolver of the home gave no answer")
 
 // answerHome is the answer for a name of the home, as the device at src may have it.
@@ -54,7 +60,12 @@ func (e *egressStack) answerHome(h *HomeNames, query []byte, network string, src
 	if end == 0 {
 		return refusal(query)
 	}
+	asked := time.Now()
 	nothing := func() []byte { return noAddress(query[:end], homeNameTTL) }
+	unknown := func() []byte {
+		time.Sleep(homeNothingAfter - time.Since(asked)%homeNothingAfter)
+		return nothing()
+	}
 	// Other kinds tell of other names: a list of services, a whole zone, or what comes next.
 	if kind != dnsTypeA && kind != dnsTypeAAAA && kind != dnsTypeHTTPS {
 		return nothing()
@@ -75,16 +86,21 @@ func (e *egressStack) answerHome(h *HomeNames, query []byte, network string, src
 	}
 	there, inside := onlyWhatMay(answer, find, may)
 	if kind != dnsTypeA {
-		if kind == dnsTypeHTTPS || inside {
+		if there && (kind == dnsTypeHTTPS || inside) {
 			return nothing() // it could name another address of the thing, which would lead past the mesh
 		}
+		if kind == dnsTypeHTTPS {
+			return unknown()
+		}
+		// Asked also for a name that the device may not know of: one question less would tell.
 		if answer, err = e.askHome(h, network, query); err != nil {
 			return servfail(query)
 		}
 		there, _ = onlyWhatMay(answer, find, may)
+		there = there && !inside
 	}
 	if !there {
-		return nothing()
+		return unknown()
 	}
 	if answer = answersAlone(answer); answer == nil {
 		return servfail(query)

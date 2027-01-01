@@ -49,6 +49,12 @@ const save = () => screen.getByRole('button', { name: 'Save' });
 describe('SplitDnsCard', () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it('says when NeroNet needs a name that moved below a domain', async () => {
+    serve({ ...ON, in_use: 'gw.home.example.com' });
+    show();
+    expect(await screen.findByText(/^NeroNet needs gw\.home\.example\.com/)).toBeInTheDocument();
+  });
+
   it('sends the domains and the address, and shows them as they were kept', async () => {
     const sent = serve(HOME, [200, { devices: [{ ...ON, state: null }] }]);
     const { container } = show();

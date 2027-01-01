@@ -24,7 +24,8 @@ type homeDNS struct {
 	has   map[string][]dnsmessage.ResourceBody
 	code  atomic.Uint32 // for every name, when it is not 0
 	mute  atomic.Bool
-	cut   atomic.Bool // answers over UDP that they are cut off
+	cut   atomic.Bool   // answers over UDP that they are cut off
+	slow  time.Duration // for a name that it does not have
 	mu    sync.Mutex
 	heard []string
 }
@@ -98,6 +99,7 @@ func (h *homeDNS) answer(query []byte, cut bool) []byte {
 	if m.RCode = dnsmessage.RCode(h.code.Load()); m.RCode == 0 && !cut {
 		bodies, there := h.has[strings.ToLower(q.Name.String())]
 		if !there {
+			time.Sleep(h.slow)
 			m.RCode = dnsmessage.RCodeNameError
 		}
 		for _, b := range bodies {
@@ -235,6 +237,8 @@ func TestADeviceHearsOnlyTheNamesOfWhatItMayOpen(t *testing.T) {
 	six := func(a string) *dnsmessage.AAAAResource {
 		return &dnsmessage.AAAAResource{AAAA: netip.MustParseAddr(a).As16()}
 	}
+	homeNothingAfter = time.Millisecond
+	t.Cleanup(func() { homeNothingAfter = 500 * time.Millisecond })
 	home := newHomeDNS(t, map[string][]dnsmessage.ResourceBody{
 		"files.home.example.":  {aRecord(homeAt), six("2001:db8::9")},
 		"router.home.example.": {aRecord("192.168.7.1"), six("2001:db8::1"), &dnsmessage.TXTResource{TXT: []string{"v2"}}},
@@ -310,6 +314,33 @@ func TestADeviceHearsOnlyTheNamesOfWhatItMayOpen(t *testing.T) {
 	may.UpdatePolicy(devicePolicy(deviceAddr, []acl.CompiledFilterRule{rule("100.64.0.9", acl.ProtocolTCP, 22, acl.ActionAccept)}, nil))
 	if got := aOf(t, tell(t, e, "mesh.home.example.", dnsmessage.TypeA, false)); len(got) != 1 || got[0].String() != "100.64.0.9" {
 		t.Errorf("mesh: %v", got)
+	}
+}
+
+// A name that the device may not know of costs the home as many questions as one that is not there, and both take the same
+// time, however much sooner the resolver answers the one that it has.
+func TestTheTimeOfAnAnswerDoesNotTellWhatStandsInTheHome(t *testing.T) {
+	home := newHomeDNS(t, map[string][]dnsmessage.ResourceBody{"files.home.example.": {aRecord(homeAt)}, "router.home.example.": {aRecord("192.168.7.1")}})
+	home.slow = 120 * time.Millisecond
+	f, _ := homeGateway(t, NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", meshAddr+":4451")}), netip.MustParseAddr(meshAddr), 4451)
+	e := homeStack(t, netip.AddrPort{}, home, f)
+	for _, kind := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA, dnsTypeHTTPS} {
+		asked := map[string]int{}
+		for _, name := range []string{"router", "ghost"} {
+			before, start := len(home.was()), time.Now()
+			tell(t, e, name+".home.example.", kind, false)
+			if took := time.Since(start); took < homeNothingAfter || took > 2*homeNothingAfter {
+				t.Errorf("%s, %v: after %v", name, kind, took)
+			}
+			asked[name] = len(home.was()) - before
+		}
+		if asked["router"] != asked["ghost"] {
+			t.Errorf("%v: %v questions", kind, asked)
+		}
+		start := time.Now()
+		if tell(t, e, "files.home.example.", kind, false); time.Since(start) > homeNothingAfter {
+			t.Errorf("files, %v: it may be opened and is held up for %v", kind, time.Since(start))
+		}
 	}
 }
 
