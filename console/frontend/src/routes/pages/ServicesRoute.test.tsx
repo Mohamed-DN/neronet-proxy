@@ -858,11 +858,22 @@ describe('ServicesRoute', () => {
         expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Stop automatic certificates' }));
         const dialog = within(await screen.findByRole('dialog'));
-        expect(dialog.getByText(/pages close when the current certificate expires/)).toBeInTheDocument();
+        expect(dialog.getByText(/works until (March 1|1 March|Mar 1|1 Mar)/)).toBeInTheDocument();
         expect(screen.queryByText(/You can now delete these records/)).toBeNull();
         await userEvent.click(dialog.getByRole('button', { name: 'Stop automatic certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
         expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+      });
+
+      it('names no date when it is stopped before there is a certificate', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED };
+        renderPage();
+        await part();
+        await userEvent.click(screen.getByRole('button', { name: 'Stop automatic certificates' }));
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getByText(/pages that need a certificate can't be opened/)).toBeInTheDocument();
+        expect(dialog.queryByText(/works until/)).toBeNull();
       });
 
       it('looks in the public lists only when asked to, and shows what somebody else got', async () => {
