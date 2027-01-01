@@ -20,13 +20,15 @@ const refuse = (status, code, message) => Object.assign(new Error(message), { st
 
 // --- What a page tells ------------------------------------------------------------
 
+/** The name that `id` had before the first change of these days. */
+const firstName = (id) =>
+  `SELECT before FROM manage_renames WHERE target_id = ${id} AND at > NOW() - INTERVAL '${RENAMED_DAYS} days' ORDER BY at LIMIT 1`;
+const differs = (before, name) => (before && before !== name ? { was: before } : {});
+
 /** What something was called before a key gave it another name lately. */
 async function wasCalled(client, id, name) {
-  const { rows } = await client.query(
-    `SELECT before FROM manage_renames WHERE target_id = $1 AND at > NOW() - INTERVAL '${RENAMED_DAYS} days' ORDER BY at LIMIT 1`,
-    [id]
-  );
-  return rows[0] && rows[0].before !== name ? { was: rows[0].before } : {};
+  const { rows } = await client.query(firstName('$1'), [id]);
+  return differs(rows[0]?.before, name);
 }
 
 async function renamed(client, organizationId, id, before, after) {
@@ -52,16 +54,17 @@ async function deviceOf(client, organizationId, id, { lock = false } = {}) {
   return rows[0];
 }
 
-const deviceShown = async (client, { id, name, overlay_ipv4: address, owner }) => ({
+const asDevice = ({ id, name, overlay_ipv4: address, owner }, was) => ({
   id,
   name,
   address: address && String(address).split('/')[0],
   owner,
-  ...(await wasCalled(client, id, name))
+  ...was
 });
+const deviceShown = async (client, device) => asDevice(device, await wasCalled(client, device.id, device.name));
 
-/** A device tells in a group what it tells everywhere: a name alone can read like that of a person. */
-const MEMBERS = `SELECT m.user_id, u.username, n.id, n.name, n.overlay_ipv4, o.username AS owner
+/** A device tells in a group what it tells everywhere: a name alone can read like that of a person. One question for all. */
+const MEMBERS = `SELECT m.user_id, u.username, n.id, n.name, n.overlay_ipv4, o.username AS owner, (${firstName('n.id')}) AS before
   FROM access_group_everybody m LEFT JOIN users u ON u.id = m.user_id
   LEFT JOIN nodes n ON n.id = m.node_id LEFT JOIN users o ON o.id = n.user_id
  WHERE m.group_id = $1 AND (n.id IS NULL OR NOT ${hiddenNode('n', '$2')})
@@ -69,14 +72,11 @@ const MEMBERS = `SELECT m.user_id, u.username, n.id, n.name, n.overlay_ipv4, o.u
 
 async function groupShown(client, { id, name, description, follows, provider_group: provider }) {
   const { rows } = await client.query(MEMBERS, [id, NONE]);
-  const members = [];
-  for (const { user_id, username, ...node } of rows) {
-    if (user_id) members.push({ user_id, name: username });
-    else {
-      const { id: node_id, ...device } = await deviceShown(client, node);
-      members.push({ node_id, ...device });
-    }
-  }
+  const members = rows.map(({ user_id, username, before, ...node }) => {
+    if (user_id) return { user_id, name: username };
+    const { id: node_id, ...device } = asDevice(node, differs(before, node.name));
+    return { node_id, ...device };
+  });
   return {
     id,
     name,
