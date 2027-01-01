@@ -52,6 +52,11 @@ jobs:
           # The backend image loads a copy of the schemas; it must match the generated ones.
           diff -r --exclude=fixtures api/contract/v4 console/backend/api/contract/v4
 
+      - name: icon and manifest of neronet-sign
+        run: |
+          go generate ./cmd/neronet-sign
+          git diff --exit-code cmd/neronet-sign
+
       # A software TPM for the tests of the sealed key store; without it they would skip.
       - name: install swtpm
         run: sudo apt-get update -qq && sudo apt-get install -y -qq swtpm

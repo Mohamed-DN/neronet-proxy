@@ -52,6 +52,8 @@ other.
   stored list with it and refuses while a device is missing from it, because every phone would be shut out at once.
 - A list of more than about 700 KB does not fit in an address and goes as a file.
 
+How the program opens and ends, and where people get it: [ADR 0104](0104-the-signing-program-opens-like-any-other.md).
+
 ## What a session is given (28 December 2026)
 
 The list names every device, those in hidden groups ([ADR 0098](0098-hidden-groups-belong-to-opening-passwords.md)) too.

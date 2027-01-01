@@ -6,6 +6,8 @@
  * this page needs no permission to talk to it.
  */
 const SIGNER = 'http://127.0.0.1:7643/';
+/** Never from this server: whoever took it over could hand out a program of their own. */
+export const SIGNER_DOWNLOAD = 'https://github.com/Mohamed-DN/neronet-proxy/releases';
 const PENDING = 'neronet-signing';
 const RETURNED = 'signed-list=';
 /** Firefox takes no longer address. A list of this length goes as a file. */

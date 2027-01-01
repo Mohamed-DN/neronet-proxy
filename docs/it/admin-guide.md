@@ -207,7 +207,7 @@ ora vale solo per `sovereign-node`.
 1. Sul tuo computer apri `neronet-sign`. Nel browser si apre una pagina che crea la chiave
    ([dove trovare il programma](rilasci.md)). Salva una seconda copia su una chiavetta. La chiave e la sua frase segreta
    non vanno mai sul server.
-2. Nella console apri **Impostazioni > Firma dei dispositivi** e premi **Firma su questo computer**. Il programma
+2. Nella console apri **Impostazioni > Firma dei dispositivi** e premi **Firma su questo computer**, poi **Continua**. Il programma
    mostra ogni cambiamento dall'ultimo elenco che hai firmato. Confronta il codice di un dispositivo nuovo con quello che
    mostra lui, lascia fuori quello che non conosci, e firma. L'elenco firmato torna da solo nella console.
 3. Fallo rispettare al gateway. Su un server gestito da `neronet-server` apri la sua guida e dai `owner-public.json` a «Solo
@@ -233,7 +233,7 @@ neronet-sign devices.json
 `--organization <id>` indica un'altra organizzazione, e `--out <file>` scrive un file per il solo utente che lo crea. Il file
 contiene anche i nomi dei dispositivi nascosti: custodiscilo come la chiave.
 
-- Senza la pagina: scarica l'elenco nella console, lancia `neronet-sign devices.json` e consegna `devices-signed.json`. Il
+- Con un file: scarica l'elenco nella console e trascinalo su `neronet-sign`. Oppure, in un terminale, lancia `neronet-sign devices.json` e consegna `devices-signed.json`. Il
   programma conserva una copia di ogni elenco vicino alla chiave; su un altro computer indica l'ultimo con
   `neronet-sign members -devices devices.json -previous FILE`. Lo stesso è a `GET`, `PUT` `{"bundle":"..."}` e `DELETE`
   `/api/organizations/{id}/device-list`.

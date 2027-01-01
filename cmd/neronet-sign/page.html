@@ -11,6 +11,7 @@ ul.changes li { padding:.9rem 0; border-top:1px solid var(--rule); overflow-wrap
 ul.changes li.out b, ul.changes li.out .kind { color:var(--muted); text-decoration:line-through }
 .kind { font-size:.8rem; font-weight:700; border:1px solid var(--strong); border-radius:4px; padding:.05rem .45rem; margin-right:.5rem }
 .kind.new { color:var(--good); border-color:currentColor } .kind.changed { color:var(--warn); border-color:currentColor } .kind.removed { color:var(--bad); border-color:currentColor }
+.plate label.field:first-child, .plate form > label.field:first-child { margin-top:0 }
 code { font:600 .95rem/1.4 ui-monospace, Consolas, monospace }
 li button { min-height:2rem; padding:.2rem .7rem; margin-top:.5rem; font-size:.9rem }
 </style>
@@ -39,6 +40,7 @@ en: {
   differs: { name:"name", public_key_hex:"code", addresses:"IP address", routes:"routed networks", exit:"exit node", profile:"type", gateway:"type", vless_sha256:"VLESS ID", pages:"web pages", homes:"local network addresses" },
   sign: "Sign", signBack: "Sign and go back to {d}", signing: "Signing…", cancel: "Cancel",
   doneTitle: "List signed", doneBack: "Sending to {d}…", doneFile: "Upload this file on the same page of the NeroNet console.", save: "Save signed list", notKept: ["Local copy not saved","Save the signed list yourself, or all devices will appear as new next time."],
+  close: "Close neronet-sign", closed: "neronet-sign is closed", closedBody: "You can close this tab.",
   p: {
     short:["Passphrase too short","Use at least 12 characters."], passphrase:["Incorrect passphrase","Nothing was signed."], not_a_list:["The file isn't a device list","Download it again from Settings in the NeroNet console."],
     bad_list:["Couldn't sign the list","{d}"], shown_again:["List out of date","Another list was opened in the meantime. Start again from the NeroNet console."], no_key:["No key",""],
@@ -68,6 +70,7 @@ it: {
   differs: { name:"nome", public_key_hex:"codice", addresses:"indirizzo IP", routes:"reti instradate", exit:"nodo di uscita", profile:"tipo", gateway:"tipo", vless_sha256:"ID VLESS", pages:"pagine web", homes:"indirizzi della rete locale" },
   sign: "Firma", signBack: "Firma e torna a {d}", signing: "Firma in corso…", cancel: "Annulla",
   doneTitle: "Elenco firmato", doneBack: "Invio a {d}…", doneFile: "Carica questo file nella stessa pagina della console di NeroNet.", save: "Salva elenco firmato", notKept: ["Copia locale non salvata","Salva tu l'elenco firmato, altrimenti la prossima volta tutti i dispositivi risultano nuovi."],
+  close: "Chiudi neronet-sign", closed: "neronet-sign è chiuso", closedBody: "Puoi chiudere questa scheda.",
   p: {
     short:["Passphrase troppo corta","Usa almeno 12 caratteri."], passphrase:["Passphrase errata","Nessuna firma effettuata."], not_a_list:["Il file non è un elenco dei dispositivi","Scaricalo di nuovo da Impostazioni nella console di NeroNet."],
     bad_list:["Impossibile firmare l'elenco","{d}"], shown_again:["Elenco non più attuale","Nel frattempo ne è stato aperto un altro. Ricomincia dalla console di NeroNet."], no_key:["Nessuna chiave",""],
@@ -106,6 +109,16 @@ function save(name, text) {
 const secret = (label, help, props) => { const input = el("input", { type: "password", autocomplete: "off", ...props }); return [el("label", { className: "field" }, label, input, help && el("small", {}, help)), input]; };
 // A public half that is missing can also show only when the key is opened.
 const fail = (box) => (err) => err && err.code === "no_public" ? publicAgain(err) : box.replaceChildren(note(err && err.code ? err : { code: "other", detail: String(err) }));
+
+// The program ends by itself when no page is open any more, so an open one says that it is there.
+const here = setInterval(async () => {
+  try { await call("GET", "/api/here"); } catch (err) { clearInterval(here); show(note(err)); }
+}, 60000);
+const closing = () => el("button", { type: "button", onclick: async () => {
+  clearInterval(here);
+  try { await call("POST", "/api/close"); } catch { /* it is closed already */ }
+  show(el("h1", {}, T.closed), el("p", {}, T.closedBody));
+} }, T.close);
 
 // What the console sent: the list, and the page to take the signed one back to.
 let given = null, key = null;
@@ -170,7 +183,8 @@ function ready(problem) {
   show(el("h1", {}, T.readyTitle), key.test && el("div", { className: "note warn" }, T.test), el("p", {}, T.readyBody), bad,
     el("div", { className: "plate" }, el("label", { className: "field" }, T.readyFile, file)),
     el("div", { className: "plate" }, info(T.yourKey, T.publicBody), el("p", {}, key.name), el("p", { className: "muted" }, el("code", {}, key.path)),
-      el("div", { className: "row" }, el("button", { onclick: () => save("owner-public.json", JSON.stringify(key.public, null, 2) + "\n") }, T.publicSave))));
+      el("div", { className: "row" }, el("button", { onclick: () => save("owner-public.json", JSON.stringify(key.public, null, 2) + "\n") }, T.publicSave))),
+    el("div", { className: "row" }, closing()));
 }
 
 function facts(d) {
@@ -216,7 +230,7 @@ async function review(except = []) {
 function done(signed) {
   const to = given.back;
   show(el("h1", {}, T.doneTitle), !signed.kept && el("div", { className: "note bad", role: "alert" }, el("b", {}, T.notKept[0]), T.notKept[1]), el("p", {}, to ? T.doneBack.replace("{d}", () => to.host) : T.doneFile),
-    el("div", { className: "row" }, el("button", { className: to ? "" : "main", onclick: () => save("devices-signed.json", signed.bundle) }, T.save)));
+    el("div", { className: "row" }, el("button", { className: to ? "" : "main", onclick: () => save("devices-signed.json", signed.bundle) }, T.save), !to && closing()));
   given = null;
   if (to && signed.kept) {
     const bytes = new TextEncoder().encode(signed.bundle);
@@ -230,6 +244,8 @@ function done(signed) {
 const next = () => (given ? review() : ready());
 async function begin() {
   arrived();
+  // A list dropped on the program, or opened with it.
+  if (!given) try { given = await call("GET", "/api/given"); } catch (err) { return show(note(err)); }
   try { key = await call("GET", "/api/key"); } catch (err) { return err.code === "no_public" ? publicAgain(err) : show(note(err)); }
   key ? next() : makeKey();
 }

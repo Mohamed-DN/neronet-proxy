@@ -201,7 +201,7 @@ a device ([ADR 0047](../adr/0047-signed-device-list.md)). It is optional, per no
 1. On your own computer open `neronet-sign`. A page opens in the browser and makes your key
    ([where to get the program](releasing.md)). Save a second copy on a USB stick. The key and its passphrase never go to the
    server.
-2. In the console open **Settings > Device signing** and press **Sign on this computer**. The program shows every
+2. In the console open **Settings > Device signing** and press **Sign on this computer**, then **Continue**. The program shows every
    change since the last list you signed. Compare the code of a new device with the one the device shows, leave out what you
    do not know, and sign. The signed list goes back to the console by itself.
 3. Let the gateway obey it. On a server that `neronet-server` looks after, open its guide and give `owner-public.json` to
@@ -227,7 +227,7 @@ neronet-sign devices.json
 `--organization <id>` names another organisation, and `--out <file>` writes a file for its user alone. The file has the names of
 the hidden devices too: keep it like the key.
 
-- Without the page: download the list in the console, run `neronet-sign devices.json`, and hand in `devices-signed.json`. The
+- With a file: download the list in the console and drop it on `neronet-sign`. Or, in a terminal, run `neronet-sign devices.json`, and hand in `devices-signed.json`. The
   program keeps a copy of each list next to the key; on another computer, name the last one with
   `neronet-sign members -devices devices.json -previous FILE`. The same is at `GET`, `PUT` `{"bundle":"..."}` and `DELETE`
   `/api/organizations/{id}/device-list`.

@@ -75,6 +75,29 @@ describe('SignedListCard', () => {
     await waitFor(() => expect(JSON.parse(String(sent(fetch)[0]?.[1]?.body)).bundle).toBe('{"signed":1}'));
   });
 
+  it('leads to neronet-sign only after saying that it has to be open', async () => {
+    answer(() => new Response('{}', { status: 200 }));
+    const assign = vi.fn();
+    vi.stubGlobal('location', {
+      ...window.location,
+      hash: '',
+      search: '',
+      pathname: '/settings',
+      origin: 'https://net.example',
+      assign
+    });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign on this computer' }));
+    expect(await screen.findByText(/Open neronet-sign on this computer/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /from GitHub/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/releases')
+    );
+    expect(assign).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(assign).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/127\.0\.0\.1:7643\/#/));
+  });
+
   it('is absent for whoever may not decide it', () => {
     answer(() => new Response('{}', { status: 200 }));
     show('user');

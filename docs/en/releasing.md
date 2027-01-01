@@ -9,17 +9,20 @@ release that a client accepts.
 ## Once: make the release key
 
 You need the program `neronet-sign`. Every release has it, ready to open. Before the first release, build it from the
-folder of this repository; that needs [Go](https://go.dev/dl/), which fetches the exact version it wants by itself.
+folder of this repository (`go build ./cmd/neronet-sign`); that needs [Go](https://go.dev/dl/), which fetches the exact
+version it wants by itself.
 
-### Windows (PowerShell)
+### Windows
 
-```powershell
-go build -o neronet-sign.exe .\cmd\neronet-sign
-.\neronet-sign.exe setup
-```
+1. Double-click `neronet-sign.exe`. Windows may say that it does not know the program, because it carries no certificate that
+   Microsoft recognises: choose **More info**, then **Run anyway**. Do this only with a file whose checksum is the one in
+   `SHA256SUMS`, or that you built yourself.
+2. A page opens in the browser. Choose a passphrase and press **Create key**.
+3. Press **Save backup**, put the file on a USB stick, and check it with **Verify backup**.
+4. Press **Close neronet-sign** when you are done. Closing only the tab is enough too: the program ends half an hour later.
 
-Or double-click `neronet-sign.exe`: a page opens and makes it. The key is in `%AppData%\NeroNet\signing`. On a work
-account Windows may copy that folder to the company's server; the key in it stays encrypted.
+The key is in `%AppData%\NeroNet\signing`. On a work account Windows may copy that folder to the company's server; the key in
+it stays encrypted.
 
 ### macOS (Terminal)
 
@@ -41,7 +44,7 @@ The key is in `~/.config/NeroNet/signing`.
 
 ### On all three
 
-The program asks for a passphrase and for the folder of a USB stick, puts a second copy of the key there and checks
+In a terminal the program asks for a passphrase and for the folder of a USB stick, puts a second copy of the key there and checks
 that it opens. Keep the stick apart from the computer. A lost key cannot be recovered, and a new one has to reach
 every client through an update that the old one cannot vouch for.
 

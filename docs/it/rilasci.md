@@ -10,17 +10,20 @@ che i client accettano.
 ## Una volta sola: creare la chiave
 
 Serve il programma `neronet-sign`. Ogni versione pubblicata lo contiene, già pronto. Prima della prima versione si
-costruisce dalla cartella di questo repository; serve [Go](https://go.dev/dl/), che scarica da solo la versione esatta.
+costruisce dalla cartella di questo repository (`go build ./cmd/neronet-sign`); serve [Go](https://go.dev/dl/), che scarica
+da solo la versione esatta.
 
-### Windows (PowerShell)
+### Windows
 
-```powershell
-go build -o neronet-sign.exe .\cmd\neronet-sign
-.\neronet-sign.exe setup
-```
+1. Doppio clic su `neronet-sign.exe`. Windows può dire che non conosce il programma, perché non ha un certificato
+   riconosciuto da Microsoft: scegli **Ulteriori informazioni**, poi **Esegui comunque**. Fallo solo con un file il cui
+   codice di controllo è quello scritto in `SHA256SUMS`, o che hai costruito tu.
+2. Nel browser si apre una pagina. Scegli una passphrase e premi **Crea chiave**.
+3. Premi **Salva backup**, metti il file su una chiavetta USB e controllalo con **Verifica backup**.
+4. Alla fine premi **Chiudi neronet-sign**. Basta anche chiudere la scheda: il programma termina mezz'ora dopo.
 
-Oppure doppio clic su `neronet-sign.exe`: si apre una pagina che la crea. La chiave è in `%AppData%\NeroNet\signing`. Con un
-account di lavoro Windows può copiare quella cartella sul server dell'azienda; la chiave dentro resta cifrata.
+La chiave è in `%AppData%\NeroNet\signing`. Con un account di lavoro Windows può copiare quella cartella sul server
+dell'azienda; la chiave dentro resta cifrata.
 
 ### macOS (Terminale)
 
@@ -42,7 +45,7 @@ La chiave è in `~/.config/NeroNet/signing`.
 
 ### Su tutti e tre
 
-Il programma chiede una frase segreta e la cartella di una chiavetta USB, vi mette una seconda copia e controlla che si
+In un terminale il programma chiede una frase segreta e la cartella di una chiavetta USB, vi mette una seconda copia e controlla che si
 apra. Tieni la chiavetta lontana dal computer. Una chiave persa non si recupera, e quella nuova va portata a ogni
 client senza che la vecchia possa garantirla.
 
