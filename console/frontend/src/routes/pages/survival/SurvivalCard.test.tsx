@@ -128,6 +128,16 @@ describe('survival mode', () => {
     expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull();
   });
 
+  it('says that the standby server keeps old blocks, and how that ends', async () => {
+    const old = /^The standby server still has blocks from before the witness server was changed/;
+    const { unmount } = show({ ...ready, list: { missing: false, trouble: 'other_judge' } });
+    expect(await screen.findByText(old)).toBeVisible();
+    unmount();
+    show({ ...ready, list: { missing: false, trouble: null } });
+    expect(await screen.findByText('8 left')).toBeVisible();
+    expect(screen.queryByText(old)).toBeNull();
+  });
+
   it('says that the chat for the questions is gone, and how to use another', async () => {
     show({ ...ready, telegram: false });
     expect(await screen.findByText(/^The chat that gets the questions is no longer connected/)).toBeVisible();

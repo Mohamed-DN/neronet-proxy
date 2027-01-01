@@ -24,8 +24,10 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
 5. **The list** of what was closed is applied here once, in one transaction with how far it was read. Without a grant of the second kind
    it closes nothing. While it is not read to its end nobody can be added, and command does not come back by itself. A list counts only for a number that the
    judge gave, also an empty one. What the stand-in closed stays closed there until this server has read it, also when a later list
-   was read first. The first one that is not read stands in the database here, until it is read. After a start no box goes out before
-   the judge has said which lists are not read.
+   was read first. The first one that is not read stands in the database here, until it is read and over: the stand-in said that it
+   ended, or that it stands in no more while command is here. After a start no box goes out before the judge has said which lists
+   are not read. A list from before the judge was changed cannot be applied here. It stays closed there, the page says so, and a new
+   key of the stand-in ends it.
 6. **What a blocked person made here meanwhile waits**: devices, people, roles, rules, access. An administrator of the platform says yes
    to each. What cannot be stopped is listed. A person lifts what was closed, entry by entry; nothing lifts itself.
 7. **After a restore** the list is read again from its start, and the higher number counts.

@@ -34,11 +34,10 @@ async function read(client = getPgPool()) {
   return row;
 }
 
-/** As `listMissing` below, of the row before a change. */
-const MISSING =
-  '(running_number IS NOT NULL AND (NOT read_whole OR read_number IS NULL OR read_number < running_number))';
-
-/** `unread_number` only falls here (see `readToEnd`). A list that is missing when the next survival is heard of goes into it. */
+/**
+ * `unread_number` is the first list that is not read to its end or not over, and only `readToEnd` raises it. A survival goes
+ * into it as soon as it is heard of.
+ */
 async function change(fields, client = getPgPool()) {
   const names = Object.keys(fields);
   if (names.length === 0) return;
@@ -52,13 +51,13 @@ async function change(fields, client = getPgPool()) {
     // LEAST and GREATEST leave out what is null.
     sets.push(
       `unread_number = LEAST(unread_number, ${numberOf('unread_number')},
-                             CASE WHEN ${MISSING} AND ${next} > running_number THEN running_number END)`
+                             CASE WHEN ${next} > COALESCE(running_number, 0) THEN ${next} END)`
     );
   }
   await client.query(`UPDATE stand_in SET ${sets.join(', ')}`, Object.values(fields));
 }
 
-/** This server itself read that list to its end. `next` is the one after it that the stand-in still holds, or null. */
+/** This server itself read that list to its end, and it is over. `next` is the one after it that may not be, or null. */
 async function readToEnd(number, next) {
   await getPgPool().query('UPDATE stand_in SET unread_number = $2 WHERE unread_number = $1', [number, next]);
 }

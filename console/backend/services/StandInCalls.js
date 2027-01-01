@@ -199,8 +199,9 @@ async function readList(timeoutMs, number, again = true) {
   const { body } = answer;
   let list = null;
   try {
-    const grant = body.grant ? await State.rememberGrant(body.grant) : null;
-    if (body.list) list = await List.apply(body.list, grant, number);
+    const old = await ofAnotherJudge(body, row);
+    const grant = body.grant && !old ? await State.rememberGrant(body.grant) : null;
+    if (body.list && !old) list = await List.apply(body.list, grant, number);
     if (list && !number) ended = body.stopped === true ? list.number : null;
     if (list?.whole) await settle(list.number, body, row);
   } catch (err) {
@@ -217,9 +218,29 @@ async function readList(timeoutMs, number, again = true) {
 /** Takes a list that was read whole off what is missing, once nothing more can come into it. */
 async function settle(number, body, row) {
   const later = (Array.isArray(body.numbers) ? body.numbers : []).filter((one) => whole(one) > number);
-  if (body.stopped !== true && later.length === 0 && row.home_grant_number <= number) return;
-  const before = later.filter((one) => one < row.read_number);
-  await State.readToEnd(number, before.length > 0 ? Math.min(...before) : null);
+  // The stand-in goes on until it hears that command is here again.
+  const gaveBack = row.home_grant_number > number && body.standing_in === false;
+  if (body.stopped !== true && later.length === 0 && !gaveBack) return;
+  const next = [...later, row.read_number].filter((one) => one > number && one <= row.read_number && one !== ended);
+  await State.readToEnd(number, next.length > 0 ? Math.min(...next) : null);
+}
+
+/**
+ * Whether the list is one from before the judge was changed: nothing here can say that somebody asked for what it closed. The
+ * stand-in keeps that closed, and the page says so unless this server had read it.
+ */
+async function ofAnotherJudge({ list, grant }, row) {
+  const known = (type, envelope, key) => {
+    try {
+      return Envelope.open(type, envelope, key);
+    } catch {
+      return null;
+    }
+  };
+  const number = list && grant ? known('list', list, row.server_key)?.number : null;
+  if (!number || number >= (row.running_number ?? row.number) || known('grant', grant, row.judge_key)) return false;
+  if (number === row.unread_number) await State.change({ list_trouble: 'other_judge' });
+  return true;
 }
 
 /** What the judge is given once, and again after every change of it. Null while there is nobody to write to. */
@@ -299,7 +320,7 @@ async function sendBox({ onlyIfChanged = false, timeoutMs, again = true } = {}) 
   });
   // Below this number the stand-in keeps what it closed, also in the next survival. One that was not read is not over.
   const read = State.listMissing(row) ? row.running_number : row.number;
-  // The last list may be read while an earlier one is not.
+  // The last list may be read while an earlier one is not, or while more can still come into it.
   const survivalNumber = Math.min(read, row.unread_number ?? read);
   // Somebody was erased: no box with them stays there. With the new halves (see setup) a copy opens no more either.
   const erased = await lastErasure();

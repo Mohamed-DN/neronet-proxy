@@ -525,7 +525,7 @@ describe('the list of the stand-in', () => {
     takeover([device(1, one)], { over: { complete: false } });
     const first = number;
     await StandIn.tick();
-    assert.strictEqual(await missing(), null, 'the one that runs is known as such');
+    assert.strictEqual(await missing(), first);
     takeover([device(1, two)], { over: { complete: false } });
     const second = number;
     await StandIn.tick();
@@ -554,6 +554,9 @@ describe('the list of the stand-in', () => {
     assert.strictEqual(await missing(), second, 'the stand-in holds another one');
     s().standIn.earlier[second] = whole(second, [device(1, two)], { stopped: true });
     s().judge.state.oldest_unread = null;
+    await StandIn.tick();
+    assert.strictEqual(await missing(), number, 'the last one is read and goes on');
+    s().standIn.state.stopped = true;
     await StandIn.tick();
     assert.strictEqual(await missing(), null);
     assert.ok(
@@ -592,6 +595,49 @@ describe('the list of the stand-in', () => {
     assert.deepStrictEqual(lastRead(), { number, up_to: 1, stopped: true });
     assert.strictEqual(await over(), number + 1);
   });
+
+  it('takes a list that was read for over only once the stand-in says that it stands in no more', async () => {
+    const { sendBox } = require('../services/StandInCalls');
+    const phone = await p.device('phone-13', 'member');
+    takeover([]);
+    await StandIn.tick();
+    // The judge lost everything and was set up again: command is here, and the stand-in has not heard of it.
+    s().judge.state = { phase: 'home', commands: true, number: number + 1, grant: s().grant(number + 1, 'home') };
+    await StandIn.tick();
+    await StandIn.tick();
+    assert.strictEqual(await sendBox(), true);
+    assert.strictEqual(s().standIn.boxes.at(-1).survival_number, number, 'more may be closed there');
+    again([device(1, phone)]);
+    s().judge.state = { phase: 'home', commands: true, number: number + 1, grant: s().grant(number + 1, 'home') };
+    s().standIn.state.standing_in = false;
+    await StandIn.tick();
+    assert.strictEqual(await blocked('phone-13'), true);
+    assert.strictEqual(await sendBox(), true);
+    assert.strictEqual(s().standIn.boxes.at(-1).survival_number, number + 1);
+  });
+
+  for (const read of [false, true]) {
+    it(`says that a list from before the judge was changed stays closed there, ${read ? 'but not of one that it had read' : 'and how it ends'}`, async () => {
+      const { sendBox } = require('../services/StandInCalls');
+      takeover([device(1, await p.device(`old-judge-${read}`, 'member'))], { over: { complete: read } });
+      const first = number;
+      await StandIn.tick();
+      Object.assign(s().standIn.state, { standing_in: false, stopped: read });
+      s().judge.state = { phase: 'home', commands: true, number: first + 1, grant: s().grant(first + 1, 'home') };
+      await StandIn.tick();
+      assert.strictEqual(Number((await p.row()).unread_number) || null, read ? null : first);
+      // Another judge from here on. What the stand-in shows is still signed by the one before.
+      Object.assign(s().keys.judge, Envelope.newPair());
+      s().judge.state = { phase: 'home', commands: true, number: first + 2, grant: s().grant(first + 2, 'home') };
+      const res = await p.call('boss', 'put', '/stand-in', { ...p.settings(), ...p.own() });
+      assert.strictEqual(res.status, 200, res.text);
+      await StandIn.tick();
+      const shown = await page();
+      assert.deepStrictEqual([shown.stand_in.trouble, shown.list.trouble], [null, read ? null : 'other_judge']);
+      assert.strictEqual(await sendBox(), true);
+      assert.strictEqual(s().standIn.boxes.at(-1).survival_number, read ? first + 2 : first);
+    });
+  }
 
   it('blocks a person with their session and their devices', async () => {
     await p.person('leaver');
