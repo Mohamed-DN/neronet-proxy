@@ -228,6 +228,9 @@ async function settle(number, body, row) {
   await State.readToEnd(number, next.length > 0 ? Math.min(...next) : null);
 }
 
+/** What the stand-in closed for a judge that is gone, and nobody here read. */
+let leftThere = [];
+
 /**
  * Whether the list is one from before the judge was changed: nothing here can say that somebody asked for what it closed. The
  * stand-in keeps that closed, and the page says so unless this server had read it. It may also never have heard of that
@@ -244,7 +247,9 @@ async function ofAnotherJudge({ list, grant }, row) {
   const theirs = list && grant ? known('list', list, row.server_key) : null;
   const number = theirs?.number;
   if (!number || number >= (row.running_number ?? row.number) || known('grant', grant, row.judge_key)) return false;
-  if (number === row.unread_number || (await List.hasNews(theirs))) {
+  const news = await List.newsOf(theirs);
+  if (number === row.unread_number || news.length > 0) {
+    leftThere = news;
     // Until it is settled it is unread, so that the stand-in gets no box that says that it is over.
     await State.change({ unread_number: number, list_trouble: 'other_judge' });
   }
@@ -423,6 +428,8 @@ async function netmapPart(nodeId) {
   if (!row?.on_since || !row.home_grant) return undefined;
   const { credentials } = await State.secretsOf(row);
   const lifted = await List.lifted();
+  // One that is used again keeps what it closed.
+  const retired = row.retired_keys.filter((key) => key !== row.server_key);
   return {
     url: row.url,
     server_key: row.server_key,
@@ -432,6 +439,7 @@ async function netmapPart(nodeId) {
     grant: JSON.parse(row.home_grant),
     read: row.read_number === null ? null : { number: row.read_number, up_to: row.read_up_to },
     ...(lifted.length > 0 && { lifted }),
+    ...(retired.length > 0 && { retired }),
     backup_days: row.backup_days
   };
 }
@@ -459,6 +467,7 @@ module.exports = {
   settingsOf,
   netmapPart,
   fingerprint,
+  leftThere: () => leftThere,
   boxAge: () => Date.now() - sentAt,
   setFetch(replacement) {
     fetch = replacement;
@@ -468,5 +477,6 @@ module.exports = {
     wanted = null;
     ended = null;
     heard = false;
+    leftThere = [];
   }
 };

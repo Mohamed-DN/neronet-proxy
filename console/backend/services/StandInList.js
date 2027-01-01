@@ -51,12 +51,12 @@ function readable({ last, entries, complete }) {
   return { good, trouble: whole ? null : 'cut_short' };
 }
 
-/** Whether something in it was never applied here. */
-async function hasNews({ number, entries }) {
-  if (!Array.isArray(entries) || entries.length === 0) return false;
+/** What is in it and was never applied here. */
+async function newsOf({ number, entries }) {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
   const { rows } = await getPgPool().query('SELECT n FROM stand_in_entries WHERE number = $1', [number]);
   const here = new Set(rows.map((r) => Number(r.n)));
-  return entries.some((entry) => !here.has(entry?.n));
+  return entries.filter((entry) => !here.has(entry?.n));
 }
 
 /**
@@ -358,4 +358,25 @@ async function view(sight) {
   }));
 }
 
-module.exports = { BLOCKED, BY, apply, hasNews, readable, lift, lifted, isHidden, view };
+/** The names of those of them that are not blocked here either. One that is hidden is left out, as in `view`. */
+async function namesOf(entries, sight) {
+  const good = entries.map(understood).filter(Boolean);
+  if (good.length === 0) return [];
+  const pool = getPgPool();
+  const people = good.filter(({ kind }) => kind === 'person').map(({ subject }) => subject);
+  const keys = good.filter(({ kind }) => kind === 'device').map(({ subject }) => subject);
+  const untold = await aboutHidden(pool, sight);
+  const { rows: users } = await pool.query(
+    "SELECT username AS name FROM users WHERE id = ANY($1::text[]) AND status = 'active'",
+    [people]
+  );
+  const { rows: nodes } = await pool.query(
+    'SELECT id, COALESCE(name, id) AS name FROM nodes WHERE id = ANY($1::text[]) AND NOT is_quarantined',
+    [await ofKeys(pool, keys)]
+  );
+  return [...users, ...nodes.filter(({ id }) => !untold({ target_id: id, message: '' }))]
+    .map(({ name }) => name)
+    .sort();
+}
+
+module.exports = { BLOCKED, BY, apply, namesOf, newsOf, readable, lift, lifted, isHidden, view };

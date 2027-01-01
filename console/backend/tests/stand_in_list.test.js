@@ -647,6 +647,7 @@ describe('the list of the stand-in', () => {
       await StandIn.tick();
       const shown = await page();
       assert.deepStrictEqual([shown.stand_in.trouble, shown.list.trouble], [null, read ? null : 'other_judge']);
+      assert.strictEqual(Number((await p.row()).read_number), first, 'the devices go on hearing what was read');
       assert.strictEqual(await sendBox(), true);
       assert.strictEqual(s().standIn.boxes.at(-1).survival_number, read ? first + 2 : first);
     });
@@ -665,11 +666,37 @@ describe('the list of the stand-in', () => {
     assert.strictEqual((await p.row()).unread_number, null);
     s().standIn.silent = false;
     await StandIn.tick();
-    assert.strictEqual((await page()).list.trouble, 'other_judge');
+    assert.deepStrictEqual([(await page()).list.trouble, (await page()).list.left], ['other_judge', ['unheard-of']]);
+    await p.pool.query('UPDATE nodes SET is_quarantined = TRUE WHERE id = $1', [phone.id]);
+    assert.deepStrictEqual((await page()).list.left, [], 'blocked here by now');
+    await p.pool.query('UPDATE nodes SET is_quarantined = FALSE WHERE id = $1', [phone.id]);
     assert.strictEqual(await sendBox(), true);
     assert.strictEqual(s().standIn.boxes.at(-1).survival_number, first, 'the stand-in keeps it closed');
     assert.strictEqual(await blocked(phone.id), false, 'nothing here can say that somebody asked for it');
-    number = first + 1;
+    const told = async () => (await NetmapService.buildNetmap(phone.id)).stand_in;
+    assert.strictEqual((await told()).retired, undefined);
+
+    // The way out: a new stand-in. Whatever the former one alone closed is over.
+    const former = s().keys.standIn;
+    const use = async (keys) => {
+      s().keys.standIn = keys;
+      Object.assign(s().standIn.state, { number: 0, list: null, grant: null, standing_in: false, numbers: [] });
+      number += 1;
+      s().judge.state = { phase: 'home', commands: true, number, grant: s().grant(number, 'home') };
+      const answer = await p.call('boss', 'put', '/stand-in', { ...p.settings(), ...p.own() });
+      assert.strictEqual(answer.status, 200, answer.text);
+      await StandIn.tick();
+    };
+    await use(Envelope.newPair());
+    assert.strictEqual((await p.row()).unread_number, null);
+    assert.deepStrictEqual([(await told()).retired, (await told()).read], [[former.publicKey], null]);
+    assert.ok(validators.get('NetmapResponse')(await NetmapService.buildNetmap(phone.id)));
+    assert.strictEqual((await page()).list.trouble, null);
+    const second = s().keys.standIn;
+    await use(former);
+    assert.deepStrictEqual((await told()).retired, [second.publicKey], 'not the one in use');
+    await use(second);
+    assert.deepStrictEqual((await told()).retired, [former.publicKey]);
   });
 
   it('blocks a person with their session and their devices', async () => {
