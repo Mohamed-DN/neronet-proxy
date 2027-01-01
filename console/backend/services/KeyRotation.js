@@ -126,6 +126,7 @@ async function rotate(node, body, ip) {
       `SELECT 1 FROM nodes WHERE public_key = ANY($1::text[])
        UNION ALL SELECT 1 FROM node_key_history WHERE public_key_hex = $2
        UNION ALL SELECT 1 FROM revoked_keys WHERE public_key_hex = $2
+       UNION ALL SELECT 1 FROM removed_node_keys WHERE public_key_hex = $2
        UNION ALL SELECT 1 FROM app_key_bans WHERE installation_public_key = $2`,
       [publicKeyForms(newKey), newKey]
     );

@@ -339,6 +339,10 @@ function startSweeper(intervalMs = 60_000) {
   if (sweepTimer) return;
   sweepTimer = setInterval(() => {
     sweepExpired().catch((err) => logger.warn(`[ADMISSION] key expiry check failed: ${err.message}`));
+    // A revocation that is over tells nobody anything any more, but its row still says who knew the device.
+    require('./RevocationEngine')
+      .purgeExpired()
+      .catch((err) => logger.warn(`Old revocations were not removed: ${err.message}`));
   }, intervalMs);
   sweepTimer.unref();
 }

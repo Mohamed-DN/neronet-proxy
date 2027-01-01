@@ -174,7 +174,7 @@ describe('A session is not its owner, and one person is not two', () => {
       const others = "role = 'super-admin' AND id <> 'sp-locked'";
       await query(`UPDATE users SET status = 'suspended' WHERE ${others}`);
       await query("UPDATE users SET status = 'revoked' WHERE id = 'sp-locked'");
-      assert.ok(await unlock('sp-locked'));
+      assert.ok((await unlock('sp-locked')).password);
       const { rows } = await query(
         "SELECT authority_since > NOW() - INTERVAL '1 minute' AS now FROM users WHERE id = 'sp-locked'"
       );

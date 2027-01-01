@@ -168,13 +168,14 @@ describe('Accounts that end by their own hand', () => {
     };
     await mark(pool, 'la-root', [['password_hash', false]]);
     assert.strictEqual(await marked(), true);
-    const password = await unlock('la-root');
+    const { password } = await unlock('la-root');
     assert.strictEqual(await marked(), false, 'the new password is their own');
     assert.strictEqual((await signIn('la-root', password)).status, 200, 'whoever runs the server opens it again');
     await pool.query("UPDATE users SET status = 'revoked' WHERE id = 'la-root'");
 
     await person('la-second', 'org-default', 'owner', 'super-admin');
-    assert.strictEqual(await unlock('la-root'), null, 'not while another administrator can do it in the console');
+    assert.deepStrictEqual(await unlock('la-root'), { others: ['la-second'] }, 'they can do it in the console');
+    assert.strictEqual((await one("SELECT status FROM users WHERE id = 'la-root'")).status, 'revoked');
     await person('la-third', 'org-default', 'owner', 'super-admin');
     await pool.query("UPDATE users SET password_hash_nuclear_wipe = $1 WHERE id = 'la-third'", [duress]);
     assert.strictEqual((await signIn('la-third', DURESS)).status, 401);
@@ -287,5 +288,53 @@ describe('Accounts that end by their own hand', () => {
     await CryptoShreddingService.executeGlobalShred({ initiatorId: 'la-second', approverId: 'la-second' });
     await Keys.ensureBootstrapKey(secret, 'la-second');
     assert.strictEqual(await bootstrapWorks(secret), false);
+  });
+
+  it('whoever runs the server takes an account back from somebody else who chose its password', async () => {
+    await pool.query("UPDATE users SET status = 'suspended' WHERE role = 'super-admin'");
+    const session = await person('la-taken', 'org-default', 'owner', 'super-admin');
+    const theirs = bcrypt.hashSync('Their-Pass-9!', 4);
+    await pool.query(
+      `UPDATE users SET password_hash = $1, password_hash_root = $1, password_hash_stealth_wipe = $1, password_hash_nuclear_wipe = $1,
+              oidc_sub = 'somebody', oidc_idp_id = 'idp-la', oidc_linked_at = NOW() WHERE id = 'la-taken'`,
+      [theirs]
+    );
+    await pool.query(
+      `INSERT INTO organization_oidc_configs (id, organization_id, issuer_url, client_id, client_secret, enabled)
+       VALUES ('idp-la', 'org-default', 'https://idp.example.test', 'x', 'x', TRUE)`
+    );
+    await pool.query(
+      `INSERT INTO passkeys (id, user_id, credential_id, public_key, uses, host, name, handle)
+       VALUES (gen_random_uuid(), 'la-taken', 'cred-la', 'x', 0, 'example.test', 'theirs', 'h')`
+    );
+    await mark(pool, 'la-taken', [['password_hash', false]]);
+    assert.strictEqual((await as(session, 'get', '/api/auth/me')).status, 200);
+
+    await person('la-puppet', 'org-default', 'owner', 'super-admin');
+    assert.deepStrictEqual(await unlock('la-taken'), { others: ['la-puppet'] });
+    assert.strictEqual((await as(session, 'get', '/api/auth/me')).status, 200, 'a refusal changes nothing');
+
+    const { password } = await unlock('la-taken', { anyway: true });
+    const account = await one("SELECT * FROM users WHERE id = 'la-taken'");
+    assert.deepStrictEqual(
+      [
+        account.password_hash_root,
+        account.password_hash_stealth_wipe,
+        account.password_hash_nuclear_wipe,
+        account.oidc_sub
+      ],
+      [null, null, null, null]
+    );
+    assert.ok(account.password_set_by_other_at, 'the page asks for a password of their own');
+    assert.strictEqual(countsFor(account, 'password_hash'), true);
+    assert.strictEqual(await one("SELECT 1 AS yes FROM passkeys WHERE user_id = 'la-taken'"), undefined);
+    assert.strictEqual((await as(session, 'get', '/api/auth/me')).status, 401, 'no session outlives it');
+    const signIn = (secret) => request(app).post('/api/auth/login').send({ username: 'la-taken', password: secret });
+    assert.strictEqual((await signIn('Their-Pass-9!')).status, 401);
+    assert.strictEqual((await signIn(password)).status, 200);
+    const event = await one(
+      "SELECT event_type, actor_username FROM audit_events WHERE target_id = 'la-taken' AND severity = 'critical' ORDER BY created_at DESC LIMIT 1"
+    );
+    assert.deepStrictEqual(event, { event_type: 'USER_PASSWORD_CHANGE', actor_username: 'server operator' });
   });
 });

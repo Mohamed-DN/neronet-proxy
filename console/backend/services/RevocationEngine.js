@@ -251,7 +251,7 @@ async function activeRevocations(node = null) {
   return rows.map((r) => r.public_key_hex);
 }
 
-/** Drop entries past the retention window so the heartbeat payload stays bounded. */
+/** Drops entries past the retention window. A removed device stays known by its key (migration 100). */
 async function purgeExpired() {
   await query(
     'DELETE FROM revoked_keys WHERE expires_at <= NOW()',

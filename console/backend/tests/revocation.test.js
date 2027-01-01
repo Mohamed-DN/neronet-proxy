@@ -117,6 +117,25 @@ describe('Key revocation', () => {
     assert.strictEqual(count, 0);
   });
 
+  it('a revocation that is over is removed while the server runs', async () => {
+    const DeviceAdmission = require('../services/DeviceAdmission');
+    await dbHelper.pool.query(
+      `INSERT INTO revoked_keys (public_key_hex, node_id, reason, expires_at, known_to)
+       VALUES (repeat('ab', 32), 'gone', 'node_revoked', NOW() - INTERVAL '1 minute', '{secret-device}'),
+              (repeat('ac', 32), 'cut', 'app_suspended:x', 'infinity', NULL)`
+    );
+    DeviceAdmission.startSweeper(20);
+    try {
+      const left = async () =>
+        (await dbHelper.pool.query("SELECT node_id FROM revoked_keys WHERE node_id IN ('gone', 'cut') ORDER BY 1"))
+          .rows;
+      for (let i = 0; i < 100 && (await left()).length > 1; i += 1) await new Promise((r) => setTimeout(r, 20));
+      assert.deepStrictEqual(await left(), [{ node_id: 'cut' }]);
+    } finally {
+      DeviceAdmission.stopSweeper();
+    }
+  });
+
   it('revokes every node a user owns', async () => {
     const ownerRes = await dbHelper.pool.query('SELECT user_id FROM nodes WHERE id = $1', [beta.assigned_node_id]);
     const owner = ownerRes.rows[0].user_id;

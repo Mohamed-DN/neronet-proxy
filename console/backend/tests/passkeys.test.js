@@ -475,7 +475,7 @@ describe('Signing in with a passkey (ADR 0099)', () => {
     assert.equal(status, 'revoked');
     assert.equal(await count(three.id), 0);
     await plant(three.id);
-    assert.ok(await unlock(three.id));
+    assert.ok((await unlock(three.id, { anyway: true })).password);
     assert.equal(await count(three.id), 0);
 
     // Blocked for good, with the password as it was.

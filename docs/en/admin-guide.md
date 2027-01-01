@@ -336,15 +336,28 @@ platform administrator turns it on, and NeroNet works the same without it.
   signed in to NeroID gets there without pressing anything on the way. Good for a mail or a page of NeroID.
 - **Turning it off** ends the sessions that came through it. People without a password here need one from you.
 
-### When the last administrator is locked
+### When the last administrator cannot sign in
 
-The only active platform administrator cannot be deleted or suspended. If their duress password is used, the account is
-locked and its devices are gone ([ADR 0060](../adr/0060-the-last-administrator.md)). Whoever runs the server opens it
-again there; the command prints a new password, to be changed after signing in. The authenticator stays the same.
+The password was forgotten, somebody else changed it, or the account is locked: the duress password of the only active
+platform administrator locks it and removes its devices ([ADR 0060](../adr/0060-the-last-administrator.md)). Whoever runs
+the server lets them in again there:
 
 ```
 docker compose exec backend node scripts/unlock-administrator.js <user name>
 ```
+
+The command prints a new password. Everything else that opened the account ends: additional passwords, passkeys, API keys,
+the connection to the shared sign-in and all sessions. After signing in:
+
+1. Choose a password of your own, then set up again what you need.
+2. If somebody else had the account, look at **Users**, the devices and the linked Telegram chats for what they left.
+3. Hidden groups open again for a new opening password with `scripts/hidden-groups.js`.
+
+The authenticator stays the same. If that was lost or changed too, take it away with
+[`scripts/reset-authenticator.js`](#when-somebody-loses-the-phone-with-their-codes).
+
+While another administrator is active the command names them and does nothing: they can set the password in the console.
+Where that account is not in good hands, add `--anyway`.
 
 If the dead man's switch of the whole platform is armed, it went on running meanwhile and erases everything when it runs
 out. The command says until when: sign in and check in to it straight away, or set it again.
