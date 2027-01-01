@@ -39,3 +39,5 @@ Wait-For 'the end' { (Running).Count -eq 0 }
 & $exe verify -manifest no-such-file.json $exe
 if ($LASTEXITCODE -eq 0) { throw 'a command that fails says that it went well' }
 Write-Host 'neronet-sign opens, stays one, and closes'
+# The command above failed as it has to, and the step would end with its exit code.
+exit 0
