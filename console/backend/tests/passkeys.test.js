@@ -97,11 +97,12 @@ describe('Signing in with a passkey (ADR 0099)', () => {
     // This account can open more with another password: a passkey does not, and does not say so.
     await q('UPDATE users SET password_hash_root = $2 WHERE id = $1', [id, OWN_PASSWORD_HASH.replace(/.$/, '.')]);
     process.env.SOVEREIGN_MFA_MANDATORY = 'all';
-    const token = await signedIn(id, { totp_code: TotpService.generateTotp(secret, { time: Date.now() - 30000 }) });
+    const token = await signedIn(id, { totp_code: TotpService.generateTotp(secret) });
 
     refused(await askToAdd(token), 400, 'second_factor_required');
     refused(await askToAdd(token, { totp_code: '000000' }), 400, 'second_factor_invalid');
-    const code = TotpService.generateTotp(secret);
+    // The next one and never the one before: that is too old when thirty seconds end between two lines.
+    const code = TotpService.generateTotp(secret, { time: Date.now() + 30_000 });
     const asked = await askToAdd(token, { totp_code: code });
     assert.equal(asked.status, 200);
     assert.equal(asked.body.rp.id, 'localhost');
