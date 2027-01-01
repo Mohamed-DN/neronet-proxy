@@ -55,7 +55,12 @@
     "signed_list": "In questa rete ogni dispositivo richiede la firma del proprietario. Un link non può averla, quindi qui i link non sono disponibili.",
     "no_door": "Nessun dispositivo pubblica le pagine HTTPS. Prima scegline uno.",
     "no_entrance": "I link non sono attivi. Per usarli, scegli un gateway dei link.",
-    "unfit_entrance": "Il dispositivo scelto ora non può fare da gateway dei link. È bloccato, oppure ci passano i telefoni. Scegline un altro.",
+    "unfit": {
+      "blocked": "Il dispositivo scelto è bloccato. Sbloccalo o scegline un altro.",
+      "gateway": "I telefoni si connettono tramite il dispositivo scelto, quindi non può fare da gateway dei link. Scegline un altro.",
+      "no_address": "Il dispositivo scelto non ha ancora un indirizzo nella rete. Attendi che si connetta o scegline un altro.",
+      "other": "Il dispositivo scelto ora non può fare da gateway dei link. Scegline un altro."
+    },
     "same_machine": "Il gateway dei link deve essere un computer diverso da questo server e da quello che pubblica le pagine. Scegline un altro.",
     "old_program": "NeroNet non è aggiornato sul gateway dei link o sul computer che pubblica le pagine. Aggiornali entrambi.",
     "foreign_certificates": "Il tuo dominio consente anche ad altri di ottenere un certificato, e potrebbero leggere il traffico. Rimuovi dal dominio i record CAA che non sono di NeroNet e controlla che il suo sia presente.",

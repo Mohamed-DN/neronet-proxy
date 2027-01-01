@@ -66,8 +66,10 @@ type standInNotes struct {
 	Taken     []takenAway `json:"taken,omitempty"`
 }
 
-// takenAway is an entry of a stand-in's list. Number and N name it, and are never used twice.
+// takenAway is an entry of a stand-in's list. Number and N name it, and no stand-in uses them twice.
 type takenAway struct {
+	// Server is the key of that stand-in.
+	Server string   `json:"server"`
 	Number uint64   `json:"number"`
 	N      uint64   `json:"n"`
 	Keys   []string `json:"keys"`
@@ -242,43 +244,51 @@ func (m *netmapManager) hearHome(doc *control.NetmapResponse) {
 	}
 }
 
-// settleTaken drops what home has lifted, and what it has read so long ago that no backup of it is older. Only home's clock
-// counts for that, not the one here.
+// settleTaken drops what home has lifted, what it has read so long ago that no backup of it is older, and what only a
+// stand-in knew that an administrator has replaced since. Only home's clock counts for that, not the one here.
 func (m *netmapManager) settleTaken(doc *control.NetmapResponse) {
 	n := &m.standIn.notes
 	if len(n.Taken) == 0 {
 		return
 	}
-	var read control.StandInRead
-	var lifted []control.StandInEntry
-	days := maxNoteDays
-	if in := doc.StandIn; in != nil {
-		lifted = in.Lifted
-		if in.Read != nil {
-			read = *in.Read
-		}
-		if in.BackupDays > 0 {
-			days = min(days, in.BackupDays)
-		}
+	var in control.StandIn
+	if doc.StandIn != nil {
+		in = *doc.StandIn
+	} else if over := doc.StandInOver; over != nil {
+		in.Retired, in.Lifted, in.BackupDays = over.Retired, over.Lifted, over.BackupDays
 	}
+	var read control.StandInRead
+	if in.Read != nil {
+		read = *in.Read
+	}
+	days := maxNoteDays
+	if in.BackupDays > 0 {
+		days = min(days, in.BackupDays)
+	}
+	// Home reads the list of the stand-in it names, and one that was retired is named no more.
+	retired := func(t takenAway) bool { return t.Server != in.ServerKey && slices.Contains(in.Retired, t.Server) }
 	n.Taken = slices.DeleteFunc(n.Taken, func(t takenAway) bool {
-		unread := t.Number > read.Number || t.Number == read.Number && t.N > read.UpTo
-		return !unread && slices.Contains(lifted, control.StandInEntry{Number: t.Number, N: t.N})
+		known := t.Server == in.ServerKey && (t.Number < read.Number || t.Number == read.Number && t.N <= read.UpTo)
+		return (known || retired(t)) && slices.Contains(in.Lifted, control.StandInEntry{Number: t.Number, N: t.N})
 	})
 	for i := range n.Taken {
 		t := &n.Taken[i]
 		switch {
-		case t.Number == read.Number && t.N <= read.UpTo:
+		case retired(*t):
+		case t.Server == in.ServerKey && t.Number == read.Number && t.N <= read.UpTo:
 			if t.ReadAt == 0 {
 				t.ReadAt = doc.GeneratedAtUnix
 			}
-		case read.Number <= t.Number:
+		case t.Server != in.ServerKey || read.Number <= t.Number:
 			// A home that was loaded from a backup has forgotten it.
 			t.ReadAt = 0
 		}
 	}
 	n.Taken = slices.DeleteFunc(n.Taken, func(t takenAway) bool {
-		return t.ReadAt > 0 && doc.GeneratedAtUnix-t.ReadAt >= int64(days)*24*3600
+		if t.ReadAt == 0 {
+			return retired(t)
+		}
+		return doc.GeneratedAtUnix-t.ReadAt >= int64(days)*24*3600
 	})
 	if len(n.Taken) == 0 {
 		n.Taken = nil
@@ -486,7 +496,7 @@ func (m *netmapManager) takeBeat(where *control.StandIn, asked standin.BeatReque
 	if n.State == nil || state.MadeAt > n.State.MadeAt {
 		n.State = &state
 	}
-	m.takeList(&list)
+	m.takeList(where.ServerKey, &list)
 	m.standIn.live = make(map[string]standin.Live, len(beat.Live))
 	for _, l := range beat.Live {
 		m.standIn.live[normaliseKey(l.PublicKey)] = l
@@ -522,7 +532,7 @@ func (m *netmapManager) takeGrant(judge string, grant standin.Grant) error {
 }
 
 // takeList adds what is new. Nothing in a list takes a note back.
-func (m *netmapManager) takeList(list *standin.List) {
+func (m *netmapManager) takeList(server string, list *standin.List) {
 	n := &m.standIn.notes
 	n.Taken = slices.Clone(n.Taken)
 	for _, e := range list.Entries {
@@ -534,10 +544,10 @@ func (m *netmapManager) takeList(list *standin.List) {
 		if e.ID == "" { // of a device that this node does not know
 			continue
 		}
-		i := slices.IndexFunc(n.Taken, func(t takenAway) bool { return t.Number == list.Number && t.N == e.N })
+		i := slices.IndexFunc(n.Taken, func(t takenAway) bool { return t.Server == server && t.Number == list.Number && t.N == e.N })
 		if i < 0 {
 			i = len(n.Taken)
-			n.Taken = append(n.Taken, takenAway{Number: list.Number, N: e.N})
+			n.Taken = append(n.Taken, takenAway{Server: server, Number: list.Number, N: e.N})
 		}
 		t := &n.Taken[i]
 		t.Person = cmp.Or(t.Person, person)

@@ -17,9 +17,9 @@
     "type": "Tipo",
     "checks": "Conformità",
     "risk": "Rischio",
-    "actions": "Azioni",
     "location": "Posizione",
-    "response": "Tempo di risposta"
+    "response": "Tempo di risposta",
+    "state": "Stato"
   },
   "row": {
     "openDetails": "Apri dettagli"
@@ -239,7 +239,8 @@
     "fingerprintApp": "L'app WireGuard non la mostra. Controlla che nome e utente siano quelli che ti aspetti.",
     "fingerprintTitle": "Impronta della chiave",
     "check": "Confrontala con quella sul dispositivo.",
-    "checkApp": "Controlla il nome e l'utente."
+    "checkApp": "Controlla il nome e l'utente.",
+    "checkAll": "Confronta l'impronta della chiave con quella sul dispositivo."
   },
   "key": {
     "title": "Chiave del dispositivo",
@@ -294,7 +295,7 @@
     "failed": "Impossibile salvare l'utente. Riprova."
   },
   "pass": {
-    "new": "Nuovo accesso temporaneo",
+    "new": "Crea accesso temporaneo",
     "badge": "Temporaneo",
     "hint": "Per un ospite, senza account. Apre solo i servizi che scegli e scade da solo.",
     "name": "Nome",

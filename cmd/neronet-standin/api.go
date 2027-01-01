@@ -212,6 +212,10 @@ func (a *api) giveList(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "signature")
 		return
 	}
+	if a.homeIsThere() != nil {
+		fail(w, http.StatusInsufficientStorage, "disk")
+		return
+	}
 	if !a.homeSpoke(q.Counter) {
 		// Home signed it, so it may hear how far it had counted: its clock went back, or its database did.
 		answer(w, http.StatusConflict, map[string]any{"error": "counter", "counter": a.lastCounter()})

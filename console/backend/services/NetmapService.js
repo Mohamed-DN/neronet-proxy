@@ -998,10 +998,9 @@ async function compileNetmap(nodeId) {
     ? await SignedDeviceList.forNode(self.organization_id || 'org-default', parseJsonColumn(self.node_capabilities, []))
     : null;
 
-  const standIn =
-    isPostgres() && !self.is_quarantined && knows('stand-in-v1')
-      ? await require('./StandInCalls').netmapPart(self.id)
-      : undefined;
+  const hearsStandIn = isPostgres() && !self.is_quarantined && knows('stand-in-v1');
+  const standIn = hearsStandIn ? await require('./StandInCalls').netmapPart(self.id) : undefined;
+  const standInOver = hearsStandIn ? await require('./StandInCalls').netmapOver() : undefined;
 
   const asking = new Set([self.overlay_ipv4]);
   for (const row of sorted) if (devicePolicies.has(row.id)) asking.add(row.overlay_ipv4);
@@ -1034,6 +1033,7 @@ async function compileNetmap(nodeId) {
     ...(signedList ? { membership_list: signedList } : {}),
     ...(identities.length > 0 ? { identities } : {}),
     ...(standIn ? { stand_in: standIn } : {}),
+    ...(standInOver ? { stand_in_over: standInOver } : {}),
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document
   };

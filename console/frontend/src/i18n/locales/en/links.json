@@ -55,7 +55,12 @@
     "signed_list": "On this network, every device needs the owner's signature. A link can't have one, so links aren't available here.",
     "no_door": "No device serves HTTPS pages. Choose one first.",
     "no_entrance": "Links are off. To use them, choose a link gateway.",
-    "unfit_entrance": "The chosen device can't be the link gateway now. It's blocked, or phones connect through it. Choose another.",
+    "unfit": {
+      "blocked": "The chosen device is blocked. Unblock it or choose another.",
+      "gateway": "Phones connect through the chosen device, so it can't be the link gateway. Choose another.",
+      "no_address": "The chosen device has no address on the network yet. Wait until it connects, or choose another.",
+      "other": "The chosen device can't be the link gateway now. Choose another."
+    },
     "same_machine": "The link gateway must be a different computer from this server and the one serving the pages. Choose another.",
     "old_program": "NeroNet is out of date on the link gateway or on the computer serving the pages. Update both.",
     "foreign_certificates": "Your domain also lets others get a certificate, and they could read the traffic. Remove the CAA records that aren't NeroNet's from the domain, and check that NeroNet's is there.",

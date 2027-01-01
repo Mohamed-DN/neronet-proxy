@@ -162,6 +162,7 @@
     "trouble": {
       "title": "Risoluzione dei problemi",
       "body": "Copia il testo e incollalo nell'app che hai installato, oppure scarica il file.",
+      "bodyCopy": "Copia il testo e incollalo nell'app che hai installato.",
       "file": "Scarica di nuovo il file"
     },
     "linux": {
@@ -202,7 +203,8 @@
       "copy": "Copia il comando",
       "copyFor": "Copia il comando per {{shell}}",
       "copied": "Comando copiato.",
-      "import": "Importa questo secondo file nell'app WireGuard e attivalo al posto del primo. Usa le stesse chiavi, ma passa dal comando qui sopra.",
+      "importOnly": "Importa questo file nell'app WireGuard, poi attiva la connessione. Funziona solo mentre il comando qui sopra è in esecuzione.",
+      "import": "Importa questo secondo file nell'app WireGuard e attivalo al posto del primo. Funziona solo mentre il comando qui sopra è in esecuzione.",
       "download": "Scarica il file per la porta 443",
       "secret": "Il comando contiene un indirizzo riservato alla tua organizzazione. Non pubblicarlo e non condividerlo fuori dal team.",
       "phones": "Su iPhone e Android l'app WireGuard non può usare questo metodo."

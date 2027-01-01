@@ -91,7 +91,7 @@
     "default": "Segmento principale"
   },
   "live": {
-    "locationUnknown": "Posizione sconosciuta",
+    "locationUnknown": "Sconosciuta",
     "locationDeclared": "{{country}}, impostata da un amministratore",
     "locationAgent": "{{country}}, impostata da chi gestisce il dispositivo",
     "responseValue": "{{rtt}} ms, {{when}}",

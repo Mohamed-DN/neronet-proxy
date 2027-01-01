@@ -2048,7 +2048,7 @@ paths:
         "200":
           description: >-
             on, prepared; home, stand_in and judge, each with key and print, the last two with heard_at and trouble; number,
-            phase, back_at, additions_wait, list (missing, trouble, read), box, drill_until, telegram, codes, devices, closed, held. Nothing hidden from the caller
+            phase, back_at, additions_wait, list (missing, trouble, read, and the names left of blocks that are only on the stand-in), box, drill_until, telegram, codes, devices, closed, held. Nothing hidden from the caller
             is named or counted, and nothing says that it was left out
     put:
       summary: Switch it on, or change with whom. The caller's own chat with the bot from outside is told

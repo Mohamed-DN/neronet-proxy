@@ -1118,6 +1118,12 @@
           },
           "type": "array"
         },
+        "retired": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "backup_days": {
           "type": "integer",
           "minimum": 0
@@ -1148,6 +1154,33 @@
       "required": [
         "number",
         "n"
+      ]
+    },
+    "StandInOver": {
+      "properties": {
+        "retired": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "lifted": {
+          "items": {
+            "$ref": "#/$defs/StandInEntry"
+          },
+          "type": "array"
+        },
+        "backup_days": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "retired",
+        "lifted",
+        "backup_days"
       ]
     },
     "StandInRead": {
@@ -1277,6 +1310,9 @@
     },
     "stand_in": {
       "$ref": "#/$defs/StandIn"
+    },
+    "stand_in_over": {
+      "$ref": "#/$defs/StandInOver"
     }
   },
   "additionalProperties": false,

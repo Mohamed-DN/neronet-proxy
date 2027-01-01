@@ -290,10 +290,16 @@ async function turnOn(body, actor, { proof, ipAddress }) {
     if (other) {
       await client.query(
         `UPDATE stand_in SET home_grant_number = 0, running_number = NULL, people_number = NULL, away_number = NULL,
-                away_since = NULL, read_number = NULL, read_up_to = 0, read_whole = FALSE, list_trouble = NULL, codes_number = 0`
+                away_since = NULL, list_trouble = NULL, codes_number = 0`
       );
-      // The same stand-in still holds a list that was not read, whoever judges now.
-      if (row.server_key !== choice.server_key) await client.query('UPDATE stand_in SET unread_number = NULL');
+      // The same stand-in still holds a list that was not read, whoever judges now, and the devices have to hear how far the
+      // others were. With another one the person has settled it: what the former alone closed is over for the devices.
+      if (row.server_key && row.server_key !== choice.server_key) {
+        await client.query(
+          'UPDATE stand_in SET read_number = NULL, read_up_to = 0, read_whole = FALSE, unread_number = NULL'
+        );
+        await State.retire(row.server_key, client);
+      }
     }
     await AclEngine.bumpNetmap(client);
     return event(actor, ipAddress, 'STAND_IN_ON', `${actor.username} switched survival mode on`, {
@@ -321,6 +327,8 @@ async function turnOff(actor, ipAddress) {
   refuseWhileAway(before);
   const audit = await EnrollmentService.transaction(async (client) => {
     await State.change({ on_since: null, ending: true, settings_hash: null, drill_until: null, phase: null }, client);
+    // Nobody could read what it alone closed any more.
+    await State.retire(before.server_key, client);
     await client.query('DELETE FROM stand_in_codes');
     await client.query('DELETE FROM stand_in_erasures');
     await AclEngine.bumpNetmap(client);
@@ -445,6 +453,7 @@ async function view(actor) {
     list: {
       missing: State.listMissing(row),
       trouble: row.list_trouble,
+      left: row.list_trouble === 'other_judge' ? await List.namesOf(Calls.leftThere(), sight) : [],
       read: row.read_number === null ? null : { number: row.read_number, whole: row.read_whole }
     },
     box: { ready: Boolean(row.settings_hash), sent_at: row.box_at },

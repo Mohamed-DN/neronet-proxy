@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FileServer, ManagedSpace } from '../../../services/queries/spaces';
 import { actionButtons, expectNoAxeViolations, renderUI } from '../../../test/harness';
-import FileServers, { PasswordsWanted, SpaceRequests } from './FileServers';
+import FileServers from './FileServers';
+import { WaitingRequests } from './WaitingRequests';
 
 const TOKEN = `nfs_${'a'.repeat(43)}`;
 const SPACE: ManagedSpace = {
@@ -43,15 +44,16 @@ let held: () => number;
 
 function renderWith(providers: FileServer[], mayDecide = true, answer: unknown = { token: TOKEN }, status = 200) {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
-    init?.method && init.method !== 'GET' ? json(answer, status) : json({ providers })
+    init?.method && init.method !== 'GET'
+      ? json(answer, status)
+      : json(String(_input).includes('open-requests') ? { requests: [] } : { providers })
   );
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   held = () => client.getMutationCache().getAll().length;
   const { container } = renderUI(
     <QueryClientProvider client={client}>
-      <SpaceRequests mayDecide={mayDecide} />
-      <PasswordsWanted mayDecide={mayDecide} />
+      <WaitingRequests services={[]} mayDecide={mayDecide} />
       <FileServers services={[]} people={[{ id: 'usr-ben', username: 'ben' }]} mayDecide={mayDecide} />
     </QueryClientProvider>
   );
@@ -115,15 +117,15 @@ describe('FileServers', () => {
 
   it('answers a request', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, status: 'waiting', reason: 'photos' }] }]);
-    expect(await screen.findByText('anna requests the 20 GB space anna on Home')).toBeInTheDocument();
-    expect(screen.getByText('«photos»')).toBeInTheDocument();
+    expect(await screen.findByText('anna, “anna”, 20 GB on Home')).toBeInTheDocument();
+    expect(screen.getByText('photos')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Approve space anna for anna' }));
     await waitFor(() => expect(sent()).toEqual([['POST', '/spc-1/decision', { approve: true }]]));
   });
 
   it('shows who waits for a new password, with the command that makes it', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, password_asked_at: '2026-12-25T10:00:00Z' }] }]);
-    expect(await screen.findByText('anna is waiting for a new password for space anna on Home')).toBeInTheDocument();
+    expect(await screen.findByText('anna, space “anna” on Home')).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs-smb-bridge space-password anna')).toBeInTheDocument();
     await expectNoAxeViolations(sent.container);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -239,7 +241,7 @@ describe('FileServers', () => {
     const { container } = renderWith([{ ...SERVER, last_seen_at: null }], false);
     expect(await screen.findByText('Not connected yet.')).toBeInTheDocument();
     expect(actionButtons()).toEqual([]);
-    expect(screen.getByText('Administrators and the users you choose can make requests.')).toBeInTheDocument();
+    expect(screen.getByText(/Administrators and selected users/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 });

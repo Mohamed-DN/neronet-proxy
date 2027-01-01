@@ -47,7 +47,10 @@ type memory struct {
 	// People is the last number under which codes could be used, PeopleBefore the one before it.
 	People       uint64 `json:"people"`
 	PeopleBefore uint64 `json:"people_before"`
-	Counter      int64  `json:"counter"` // of home's requests, written now and then
+	// SheetBox is the SHA-256 of the box whose codes still count in the next survival: home has said nothing since they first
+	// could be used, so it has not forgotten them. Empty once it did.
+	SheetBox string `json:"sheet_box,omitempty"`
+	Counter  int64  `json:"counter"` // of home's requests, written now and then
 }
 
 type usedCode struct {

@@ -23,6 +23,7 @@ import { Input } from '../ui/Input';
 import { isAboutPassword, OwnPasswordField } from '../ui/OwnPasswordField';
 import { Select } from '../ui/Select';
 import { StatusBadge } from '../ui/StatusBadge';
+import { Notice } from '../ui/Notice';
 
 const REASONS = ['last_administrator', 'last_owner'];
 
@@ -67,9 +68,7 @@ export default function DeleteAccountCard({ className }: { className?: string })
               {t('deletion.on', { date: formatDateTime(i18n.language, data.scheduled_deletion_at ?? undefined) })}
             </p>
           )}
-          {data.active && reason && (
-            <p className="border-l-2 border-warning pl-3">{t([`dms.${reason}`, 'dms.refused'])}</p>
-          )}
+          {data.active && reason && <Notice>{t([`dms.${reason}`, 'dms.refused'])}</Notice>}
           <p role="status" className="font-medium text-success empty:hidden">
             {done}
           </p>

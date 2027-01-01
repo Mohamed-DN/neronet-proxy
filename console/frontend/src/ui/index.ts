@@ -39,6 +39,7 @@ export { StickyActionBar, type StickyActionBarProps } from './StickyActionBar';
 export { StationRow, StationRowList, type StationRowProps, type StationRowListProps } from './StationRow';
 export { useLayoutSize, PHONE_QUERY, TABLET_QUERY, type LayoutSize } from './useLayoutSize';
 export { OwnPasswordField, isAboutPassword } from './OwnPasswordField';
+export { Notice, type NoticeProps } from './Notice';
 export { Unsaved, type UnsavedProps } from './Unsaved';
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
 export { Tooltip, TooltipProvider, type TooltipProps } from './Tooltip';

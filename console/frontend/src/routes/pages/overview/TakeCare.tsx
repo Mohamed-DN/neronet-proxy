@@ -4,8 +4,9 @@ import { Link } from 'react-router';
 import { useWhoHears } from '../../../services/queries/alerts';
 import { formatBytes, formatDateTime } from '../../../i18n/format';
 import { useErasesAt, useServerDisk, useServerStop, useWatchBrief } from '../../../services/queries/storage';
-import { cn } from '../../../ui/cn';
+import { Card } from '../../../ui/Card';
 import { Hint } from '../../../ui/Hint';
+import { Notice } from '../../../ui/Notice';
 import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 import { AlertsHere } from './AlertsHere';
 
@@ -18,27 +19,22 @@ export function TakeCare() {
   const { data: stop } = useServerStop();
   const { data: erasesAt } = useErasesAt();
   const reach = anybody === false ? 'nobody' : 'noPhone';
+  const silent = anybody === false || phone === false;
+  if (!erasesAt && !disk && !stop && !watch?.ended && !silent) return null;
+  const link = (to: string, words: string) => (
+    <Link to={to} className="underline underline-offset-4 focus-visible:outline-focus">
+      {words}
+    </Link>
+  );
   return (
-    <>
+    <Card className="divide-y divide-border-subtle py-1 md:py-1 [&>*]:py-3" data-testid="take-care">
       {erasesAt && (
-        <div role="alert" className="border-l-2 border-danger pl-3 text-body text-ink">
+        <Notice role="alert" tone="danger" action={link(`${ROUTES.nuke}?tab=countdown`, t('care.erasesAction'))}>
           <p className="font-medium">{t('care.erases', { date: formatDateTime(i18n.language, erasesAt) })}</p>
-          <Link
-            to={`${ROUTES.nuke}?tab=countdown`}
-            className="underline underline-offset-4 focus-visible:outline-focus"
-          >
-            {t('care.erasesAction')}
-          </Link>
-        </div>
+        </Notice>
       )}
       {disk && (
-        <div
-          role="alert"
-          className={cn(
-            'border-l-2 pl-3 text-body text-ink',
-            disk.level === 'full' ? 'border-danger' : 'border-warning'
-          )}
-        >
+        <Notice role="alert" tone={disk.level === 'full' ? 'danger' : 'warning'}>
           <p className="font-medium">
             {t(`care.${disk.level}`)}{' '}
             {t('care.room', {
@@ -47,10 +43,10 @@ export function TakeCare() {
             })}
           </p>
           <p className="max-w-[70ch] text-ink-muted">{t('care.diskBody')}</p>
-        </div>
+        </Notice>
       )}
       {stop && (
-        <div className="border-l-2 border-line pl-3 text-body text-ink">
+        <Notice tone="info" action={watch === null && link(ALERTS_WHERE_PATH, t('care.watchAction'))}>
           <p>
             {t(stop.seen_by ? 'care.wasAway' : 'care.wasOff', {
               name: stop.seen_by,
@@ -58,29 +54,27 @@ export function TakeCare() {
               to: formatDateTime(i18n.language, stop.back_at)
             })}
           </p>
-          {watch === null && (
-            <Link to={ALERTS_WHERE_PATH} className="underline underline-offset-4 focus-visible:outline-focus">
-              {t('care.watchAction')}
-            </Link>
-          )}
-        </div>
+        </Notice>
       )}
       {watch?.ended && (
-        <div className="border-l-2 border-warning pl-3 text-body text-ink">
+        <Notice action={link(ALERTS_WHERE_PATH, t('care.watchAgain'))}>
           <p className="font-medium">{t('care.watchEnded')}</p>
-          <Link to={ALERTS_WHERE_PATH} className="underline underline-offset-4 focus-visible:outline-focus">
-            {t('care.watchAgain')}
-          </Link>
-        </div>
+        </Notice>
       )}
-      {(anybody === false || phone === false) && (
-        <div className={cn('border-l-2 pl-3 text-body text-ink', anybody ? 'border-line' : 'border-warning')}>
+      {silent && (
+        <Notice
+          tone={anybody ? 'info' : 'warning'}
+          action={
+            <div>
+              <AlertsHere />
+            </div>
+          }
+        >
           <p className="font-medium">
             {t(`care.${reach}`)} <Hint about={t(`care.${reach}`)}>{t(`care.${reach}Body`)}</Hint>
           </p>
-          <AlertsHere />
-        </div>
+        </Notice>
       )}
-    </>
+    </Card>
   );
 }

@@ -9,6 +9,7 @@ import { Button, Card, CardHeader, ConfirmDialog, FormField, Hint, Input, Select
 import { useShell } from '../shell';
 import { FormDialog, Refusal, useProof } from './FormDialog';
 import { failure as nameFailure } from './nodes/DeviceNameCard';
+import { Notice } from '../../ui/Notice';
 
 function ChooseDialog({
   devices,
@@ -72,9 +73,7 @@ function ChooseDialog({
         </FormField>
       )}
       {(near || beside.length > 0) && (
-        <p role="status" className="border-l-2 border-warning pl-3 text-body text-content">
-          {near ? t('watch.sameHouse') : t('watch.beside', { names: beside.join(', ') })}
-        </p>
+        <Notice role="status">{near ? t('watch.sameHouse') : t('watch.beside', { names: beside.join(', ') })}</Notice>
       )}
       {proof.fields}
       {choose.isError && !proof.told && (
@@ -149,9 +148,7 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
           </div>
         )}
         {telegram && !telegram.in_use && (
-          <p role="alert" className="border-l-2 border-warning pl-3">
-            {t('watch.botRevoke', { name: telegram.username })}
-          </p>
+          <Notice role="alert">{t('watch.botRevoke', { name: telegram.username })}</Notice>
         )}
         {(!watch || watch.state === 'ended') &&
           (devices.length > 0 ? (
@@ -171,19 +168,15 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
           ))}
         {watch?.beside_server && (
           <div className="flex flex-wrap items-center gap-3">
-            <p role="alert" className="mr-auto border-l-2 border-warning pl-3">
+            <Notice role="alert" className="mr-auto">
               {t('watch.sameHouse')}
-            </p>
+            </Notice>
             <Button variant="primary" size="sm" onClick={devices.length > 0 ? () => setOpen('choose') : openEnroll}>
               {t(devices.length > 0 ? 'watch.choose' : 'watch.addDevice')}
             </Button>
           </div>
         )}
-        {watch && !heard && (
-          <p role="alert" className="border-l-2 border-warning pl-3">
-            {t('watch.nobody')}
-          </p>
-        )}
+        {watch && !heard && <Notice role="alert">{t('watch.nobody')}</Notice>}
         {refusal ? (
           <Refusal>{refusal}</Refusal>
         ) : (

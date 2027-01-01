@@ -56,6 +56,7 @@ async function overview({ serverWide }) {
     may_change: serverWide,
     keeps: {
       sessions_days: SESSION_DAYS,
+      apps_days: require('./AppAuthService').ENDED_APP_DAYS,
       requests_days: REQUEST_DAYS,
       decoys_days: require('./DecoyService').KEEP_DAYS,
       alerts_days: require('./AlertLog').KEEP_DAYS,

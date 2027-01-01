@@ -327,10 +327,17 @@ describe('the entrance for links', () => {
     const first = renderPage();
     expect(within(await card()).getByText(/no link opens/)).toBeInTheDocument();
     first.unmount();
-    links = { ...ON, entrance, can_make: false, reason: 'no_entrance' };
-    const second = renderPage();
-    expect(within(await card()).getByText(/The chosen device can't be the link gateway now/)).toBeInTheDocument();
-    second.unmount();
+    for (const [unfit, text] of [
+      ['blocked', /is blocked\. Unblock it/],
+      ['gateway', /Phones connect through/],
+      ['no_address', /no address on the network yet/],
+      [undefined, /can't be the link gateway now/]
+    ] as const) {
+      links = { ...ON, entrance: { ...entrance, unfit }, can_make: false, reason: 'no_entrance' };
+      const second = renderPage();
+      expect(within(await card()).getByText(text)).toBeInTheDocument();
+      second.unmount();
+    }
     links = { ...ON, entrance: { ...ON.entrance!, same_as_console: null } };
     renderPage();
     expect(within(await card()).getByText(/check it yourself/)).toBeInTheDocument();

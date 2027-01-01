@@ -90,6 +90,7 @@ export function AddResult({ result }: { result: AddResultData }) {
   // A profile that Settings installs, with the tunnel and when it is on. A phone has to be holding it.
   const apple =
     method === 'wireguard' && (platform === 'macos' || (platform === 'ios' && sameDevice)) ? platform : null;
+  const fileAgain = (showQr || apple !== null) && !isVless;
   const fileName = isWss
     ? strictConfigFileName(result.name)
     : isAwg
@@ -241,7 +242,11 @@ export function AddResult({ result }: { result: AddResultData }) {
           )
         ) : isWss && result.strict ? (
           <>
-            <StrictNetworkSteps strict={result.strict.info} onDownload={() => saveTextFile(result.config, fileName)} />
+            <StrictNetworkSteps
+              only
+              strict={result.strict.info}
+              onDownload={() => saveTextFile(result.config, fileName)}
+            />
             <li>
               {isLinux ? (
                 <>
@@ -377,14 +382,16 @@ export function AddResult({ result }: { result: AddResultData }) {
       <details className="mt-8 border-t border-border-subtle pt-2" data-trouble="">
         <summary className={SUMMARY}>{t('add.trouble.title')}</summary>
         <div className="mt-2 space-y-4">
-          <p className="max-w-prose text-body text-muted">{t('add.trouble.body')}</p>
+          <p className="max-w-prose text-body text-muted">
+            {t(fileAgain ? 'add.trouble.body' : 'add.trouble.bodyCopy')}
+          </p>
           {apple && (
             <p className="max-w-prose text-body text-muted">
               {t('add.apple.byHand')} {t(`add.how.${apple}.import`)} {t(`add.how.${apple}.activate`)}
             </p>
           )}
           <div className="flex flex-col gap-3 sm:flex-row">
-            {(showQr || apple) && !isVless && (
+            {fileAgain && (
               <Button
                 variant="secondary"
                 size="lg"

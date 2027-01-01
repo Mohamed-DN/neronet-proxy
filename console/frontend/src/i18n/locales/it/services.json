@@ -122,7 +122,11 @@
       "unable": "Non si può riattivare. {{device}} deve avere Linux e l'ultima versione di NeroNet."
     },
     "signAgain": "Questo indirizzo locale non è nell'elenco firmato dei dispositivi. L'amministratore della rete deve firmare di nuovo l'elenco.",
-    "signAfterUpdate": "Questo indirizzo locale non è nell'elenco firmato dei dispositivi. Aggiorna NeroNet su {{devices}}, poi chiedi all'amministratore della rete di firmare di nuovo l'elenco."
+    "signAfterUpdate": "Questo indirizzo locale non è nell'elenco firmato dei dispositivi. Aggiorna NeroNet su {{devices}}, poi chiedi all'amministratore della rete di firmare di nuovo l'elenco.",
+    "service": "Servizio",
+    "address": "Indirizzo",
+    "all": "Mostra tutti ({{count}})",
+    "fewer": "Mostra meno"
   },
   "same": {
     "lead": "Usa un tuo nome di dominio che punta a {{address}}. Funziona in casa e fuori.",
@@ -146,17 +150,18 @@
     "noDeviceBody": "Questo accesso non apre ancora nulla. Concedi invece l'accesso al dispositivo dell'utente."
   },
   "requests": {
-    "title_one": "Richieste di accesso",
-    "title_other": "Richieste di accesso ({{count}})",
-    "line": "{{who}} chiede di usare {{name}} per {{length}}",
+    "title_one": "Richieste",
+    "title_other": "Richieste ({{count}})",
+    "line": "{{who}}, «{{name}}», {{length}}",
     "approve": "Approva",
     "deny": "Rifiuta",
     "approveNamed": "Approva {{who}} per {{name}}",
     "denyNamed": "Rifiuta {{who}} per {{name}}",
-    "open": "{{who}} chiede accesso a «{{wanted}}»",
+    "open": "{{who}}, «{{wanted}}»",
     "answer": "Concedi accesso",
     "answerNamed": "Concedi accesso a {{who}}: {{wanted}}",
-    "denyOpen": "Rifiuta {{who}}: {{wanted}}"
+    "denyOpen": "Rifiuta {{who}}: {{wanted}}",
+    "access": "Accesso"
   },
   "remove": {
     "title": "Rimuovere {{name}}?",
@@ -297,7 +302,7 @@
     "title": "Pagine HTTPS",
     "body": "Apri le pagine web dei tuoi servizi con HTTPS, senza avvisi del browser.",
     "away": "{{device}} non ha più il programma per le pagine HTTPS. Per ora le tue pagine sono chiuse.",
-    "private": "{{ending}} esiste solo nella tua rete.",
+    "private": "{{ending}}, solo nella tua rete",
     "settings": "Cambia suffisso",
     "none": "Nessun dispositivo ha ancora il programma per le pagine HTTPS.",
     "device": "Dispositivo",
@@ -306,7 +311,9 @@
     "close": "Disattiva HTTPS",
     "hidden": "Queste pagine sono su un dispositivo che non puoi vedere. Se ne scegli un altro, quello smette.",
     "nobody": "sconosciuto",
-    "privateBody": "I tuoi nomi terminano così. I browser si fidano solo di un dominio pubblico."
+    "privateBody": "I tuoi nomi terminano così. I browser si fidano solo di un dominio pubblico.",
+    "off": "Disattivate",
+    "setUp": "Configura"
   },
   "page": {
     "closed": "Non si apre con HTTPS. Manca il dispositivo per le pagine HTTPS, oppure i nomi non sono in un dominio pubblico.",
@@ -358,7 +365,8 @@
     "accept": "Continua comunque",
     "stop": "Interrompi certificati automatici",
     "stopTitle": "Interrompere i certificati automatici?",
-    "stopBody": "Quando scade il certificato attuale, le pagine si chiudono. Per ricominciare serve un nuovo token di deSEC.",
+    "stopBody": "Il certificato attuale è valido fino al {{date}}. Dopo, le pagine che lo usano non si potranno più aprire. Per ricominciare serve un nuovo token di deSEC.",
+    "stopNone": "Le pagine che hanno bisogno di un certificato non si potranno aprire. Per ricominciare serve un nuovo token di deSEC.",
     "left": "NeroNet non ottiene più certificati. Le pagine restano aperte fino alla scadenza di quello attuale. Ora puoi eliminare questi record e l'account deSEC.",
     "said": "Messaggio originale: {{detail}}",
     "problem": {

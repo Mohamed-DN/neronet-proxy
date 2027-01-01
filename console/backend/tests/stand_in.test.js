@@ -545,7 +545,11 @@ describe('survival mode at home', () => {
       const res = await off();
       assert.strictEqual(res.status, 200, res.text);
       assert.deepStrictEqual([res.body.on, res.body.judge_still_on], [false, true]);
-      assert.strictEqual((await mapOf('laptop')).stand_in, undefined);
+      const { stand_in: now, stand_in_over: over } = await mapOf('laptop');
+      assert.deepStrictEqual(
+        [now, over],
+        [undefined, { retired: [p.settings().stand_in_key], lifted: [], backup_days: over.backup_days }]
+      );
       s().judge.silent = false;
       await StandIn.tick();
       assert.strictEqual(s().judge.asked.at(-1).event, 'off');

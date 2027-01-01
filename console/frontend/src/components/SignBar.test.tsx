@@ -192,7 +192,9 @@ describe('the status in the band', () => {
 describe('who waits for a yes', () => {
   const answers: Record<string, unknown> = {
     '/api/services': { services: [{ requests: [{ id: 'r1' }] }, { requests: [] }] },
-    '/api/spaces': { providers: [{ spaces: [{ status: 'waiting' }, { status: 'open' }] }] }
+    '/api/spaces': {
+      providers: [{ spaces: [{ status: 'waiting' }, { status: 'open' }, { status: 'open', password_asked_at: 'x' }] }]
+    }
   };
   const stub = () => {
     const fetchMock = vi.fn(
@@ -209,9 +211,11 @@ describe('who waits for a yes', () => {
     const stops = screen.getByRole('navigation', { name: label('nav.stops') });
     expect(
       await within(stops).findByRole('link', {
-        name: `${item('services')} ${label('nav.requestCount', { count: 2 })}`
+        name: `${item('services')} ${label('nav.requestCount', { count: 3 })}`
       })
-    ).toHaveTextContent('2');
+    ).toHaveTextContent('3');
+    // The line that says how the network is doing counts the same ones.
+    expect(screen.getByRole('link', { name: '3 requests' })).toHaveAttribute('href', '/services');
   });
 
   it.each(['auditor', 'network_admin'])('counts nothing and asks for nothing for the role %s', (role) => {

@@ -18,6 +18,7 @@ export interface PrivacyData extends PrivacySettings {
   may_change: boolean;
   keeps: {
     sessions_days: number;
+    apps_days: number;
     requests_days: number;
     decoys_days: number;
     alerts_days: number;

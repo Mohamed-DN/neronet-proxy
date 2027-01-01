@@ -306,12 +306,32 @@ describe('ServicesRoute', () => {
     expect(screen.getByText(/Update NeroNet on gate, nas\. Until then/)).toBeInTheDocument();
   });
 
+  it('shows a few of many people, and always whoever cannot get in', async () => {
+    const people = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) =>
+      access({
+        id: `g-${name}`,
+        username: `user-${name}`,
+        devices: name === 'f' ? 0 : 1,
+        devices_open: name === 'f' ? 0 : 1
+      })
+    );
+    services = [{ ...PHOTOS, access: people }];
+    renderPage();
+    expect(await screen.findByText('user-c')).toBeInTheDocument();
+    expect(screen.queryByText('user-d')).toBeNull();
+    expect(screen.getByText('user-f')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all (6)' }));
+    expect(screen.getByText('user-d')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+    expect(screen.queryByText('user-d')).toBeNull();
+  });
+
   it("says where a thing of the home network is, and when it isn't responding", async () => {
     services = [
       { ...PHOTOS, name: 'Printer', kind: 'printer', lan_host: '192.168.7.60', lan_port: 631, lan_state: 'no_answer' }
     ];
     renderPage();
-    expect(await screen.findByText('192.168.7.60:631, through nas')).toBeInTheDocument();
+    expect(await screen.findByText(/192\.168\.7\.60:631, through nas$/)).toBeInTheDocument();
     expect(screen.getByText(/Not responding\. Check that it's on/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit Printer' }));
     const address = screen.getByRole('textbox', { name: /^Local address/ });
@@ -547,7 +567,7 @@ describe('ServicesRoute', () => {
     const request = { id: 'req-1', user_id: 'u-anna', username: 'anna', minutes: 1440, reason: 'For the album' };
     services = [{ ...PHOTOS, requests: [{ ...request, created_at: new Date().toISOString(), devices: 1 }] }];
     renderPage();
-    expect(await screen.findByText('anna is requesting Photos for 1 day')).toBeInTheDocument();
+    expect(await screen.findByText('anna, “Photos”, 1 day')).toBeInTheDocument();
     expect(screen.getByText('For the album').parentElement).toHaveTextContent('«For the album»');
     await userEvent.click(screen.getByRole('button', { name: 'Approve anna for Photos' }));
     await waitFor(() => expect(sent[0]).toMatchObject({ method: 'POST', path: '/services/requests/req-1/approve' }));
@@ -566,7 +586,7 @@ describe('ServicesRoute', () => {
       }
     ];
     renderPage();
-    expect(await screen.findByText(`anna requests access to “${wanted}”`)).toBeInTheDocument();
+    expect(await screen.findByText(`anna, “${wanted}”`)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: `Reject anna: ${wanted}` }));
     await waitFor(() => expect(sent[0]).toMatchObject({ path: '/services/open-requests/orq-1/deny' }));
     await userEvent.click(screen.getByRole('button', { name: `Grant access to anna: ${wanted}` }));
@@ -701,7 +721,7 @@ describe('ServicesRoute', () => {
     it('says what is missing before a device can open them', async () => {
       door = { ...DOOR, ending: 'casa.neronet', ending_public: false };
       const { unmount } = renderPage();
-      expect(within(await card()).getByText(/exists only in your network/)).toBeInTheDocument();
+      expect(within(await card()).getByText(/only in your network/)).toBeInTheDocument();
       expect(within(await card()).getByRole('link', { name: /Change suffix/ })).toHaveAttribute(
         'href',
         '/settings/ending'
@@ -716,6 +736,7 @@ describe('ServicesRoute', () => {
     it('asks for the password to choose the device, and says who can read what passes', async () => {
       door = { ...DOOR, devices: [{ id: 'n-nas', name: 'nas', owner: 'anna' }] };
       const { container } = renderPage();
+      await userEvent.click(within(await card()).getByRole('button', { name: /^Set up/ }));
       expect(within(await card()).getByText(/can read the traffic and act as the/)).toBeInTheDocument();
       // Also the only device is chosen by hand, seeing whose it is.
       expect(screen.getByRole('button', { name: 'Turn on HTTPS' })).toBeDisabled();
@@ -737,6 +758,7 @@ describe('ServicesRoute', () => {
       door = { ...DOOR, hidden: true };
       renderPage();
       expect(within(await card()).getByText(/A device you can't see serves these pages/)).toBeInTheDocument();
+      await userEvent.click(within(await card()).getByRole('button', { name: /^Set up/ }));
       await choose(/^Device/, 'nas (unknown)');
     });
 
@@ -858,11 +880,22 @@ describe('ServicesRoute', () => {
         expect(screen.queryByText('_acme-challenge.neronet-1.dedyn.io')).toBeNull();
         await userEvent.click(screen.getByRole('button', { name: 'Stop automatic certificates' }));
         const dialog = within(await screen.findByRole('dialog'));
-        expect(dialog.getByText(/pages close when the current certificate expires/)).toBeInTheDocument();
+        expect(dialog.getByText(/works until (March 1|1 March|Mar 1|1 Mar)/)).toBeInTheDocument();
         expect(screen.queryByText(/You can now delete these records/)).toBeNull();
         await userEvent.click(dialog.getByRole('button', { name: 'Stop automatic certificates' }));
         expect(await screen.findByText(/You can now delete these records/)).toBeInTheDocument();
         expect(screen.getByText('_acme-challenge.neronet-1.dedyn.io')).toBeInTheDocument();
+      });
+
+      it('names no date when it is stopped before there is a certificate', async () => {
+        door = OPEN;
+        certificate = { ...ORDERED };
+        renderPage();
+        await part();
+        await userEvent.click(screen.getByRole('button', { name: 'Stop automatic certificates' }));
+        const dialog = within(await screen.findByRole('dialog'));
+        expect(dialog.getByText(/pages that need a certificate can't be opened/)).toBeInTheDocument();
+        expect(dialog.queryByText(/works until/)).toBeNull();
       });
 
       it('looks in the public lists only when asked to, and shows what somebody else got', async () => {

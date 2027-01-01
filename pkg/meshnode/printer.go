@@ -68,14 +68,18 @@ func askPrinter(ctx context.Context, s control.LANShare, dial func(context.Conte
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	at := net.JoinHostPort(s.Host, strconv.Itoa(int(s.HostPort)))
-	err := errNoPrinter
+	no := errNoPrinter
 	for _, path := range printerPaths {
-		var attributes map[string][]string
-		if attributes, err = printerAttributes(ctx, client, at, path); err == nil {
+		attributes, err := printerAttributes(ctx, client, at, path)
+		if err == nil {
 			return printerTXT(path, attributes)
 		}
+		// One that starts can say "later" at the right place and "nothing here" at the other: then it is no answer yet.
+		if !errors.Is(err, errNoPrinter) {
+			no = err
+		}
 	}
-	return nil, err
+	return nil, no
 }
 
 func printerAttributes(ctx context.Context, client *http.Client, at, path string) (map[string][]string, error) {

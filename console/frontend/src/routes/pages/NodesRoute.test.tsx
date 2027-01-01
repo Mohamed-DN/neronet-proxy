@@ -329,8 +329,8 @@ describe('Devices page', () => {
     const row = within(table).getByText('Rome Gateway Alpha').closest('tr') as HTMLElement;
     const firstCell = row.querySelector('td') as HTMLElement;
     expect(firstCell.firstElementChild?.firstElementChild).toHaveAttribute('data-station', 'service');
-    expect(within(firstCell).getByText('Connected')).toBeInTheDocument();
-    expect(row).toHaveClass('h-[60px]');
+    expect(within(row).getByText('Connected')).toBeInTheDocument();
+    expect(row).toHaveClass('h-[52px]');
     // 15 is a plain number, with its band beside it and no coloured box around either.
     const risk = within(row).getByText('15');
     expect(risk.parentElement).toHaveTextContent('15low');
@@ -339,6 +339,27 @@ describe('Devices page', () => {
     const blocked = within(table).getByText('Paris Client Charlie').closest('tr') as HTMLElement;
     expect(blocked.querySelector('svg[data-station]')).toHaveAttribute('data-station', 'blocked');
     expect(within(blocked).getByText('Blocked')).toBeInTheDocument();
+  });
+
+  it('puts what is connected first and what waits last, and opens a device from anywhere on its row', async () => {
+    const [alpha, bravo, charlie] = mockNodes;
+    const held = { is_quarantined: true, quarantine_reason: 'admission:pending_approval' };
+    vi.stubGlobal(
+      'fetch',
+      fleetFetch([{ ...bravo!, ...held, admission_hold: 'pending_approval' }, charlie!, alpha!] as typeof mockNodes)
+    );
+    renderNodes();
+    const table = await screen.findByRole('table');
+    const names = within(table)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(names).toEqual(['Rome Gateway Alpha', 'Paris Client Charlie', 'Berlin Relay Bravo']);
+    // The copy button of the address is not a way in.
+    await userEvent.click(within(table).getAllByRole('button', { name: /copy/i })[0]!);
+    const opened = () => vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith(`/api/nodes/${alpha!.id}`));
+    expect(opened()).toBe(false);
+    await userEvent.click(within(table).getByText('Connected'));
+    await waitFor(() => expect(opened()).toBe(true));
   });
 
   it('filters by search and by block status', async () => {

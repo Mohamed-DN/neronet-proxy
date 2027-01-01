@@ -35,7 +35,8 @@ func TestHomesWordAboutTheStandInWaitsForTheEndOfTheGrant(t *testing.T) {
 			doc := homeDoc(t, version)
 			doc.StandIn = &control.StandIn{URL: "https://other.example", ServerKey: standin.PublicKey(strangerKey), JudgeKey: standin.PublicKey(strangerKey),
 				HomeKey: standin.PublicKey(strangerKey), Credential: "nso1_" + strings.Repeat("cd", 32), Grant: grant, BackupDays: 1,
-				Read: &control.StandInRead{Number: 12, UpTo: 1}, Lifted: []control.StandInEntry{{Number: 12, N: 1}}}
+				Retired: []string{before.StandIn.ServerKey},
+				Read:    &control.StandInRead{Number: 12, UpTo: 1}, Lifted: []control.StandInEntry{{Number: 12, N: 1}}}
 			return doc
 		}
 		byStranger := func(number uint64) *standin.Envelope {

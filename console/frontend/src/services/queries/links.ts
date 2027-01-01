@@ -26,6 +26,8 @@ export interface Entrance {
   /** Null where it cannot be told. */
   same_as_door?: boolean | null;
   same_as_console?: boolean | null;
+  /** What keeps it from taking visitors now. */
+  unfit?: string | null;
 }
 
 export interface Links {

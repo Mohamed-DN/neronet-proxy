@@ -108,6 +108,7 @@
     "programName": "Usa da 1 a 64 caratteri, con almeno una lettera o un numero. NeroNet, NeroFS e NeroID non sono consentiti.",
     "inUse": "NeroNet usa già questo bot. Scegline un altro.",
     "tooMany": "Hai raggiunto il limite di 20 bot. Prima rimuovine uno.",
+    "removeWatch": "{{name}} non invierà più avvisi.",
     "removeKeys_one": "{{count}} chiave API smetterà di funzionare.",
     "removeKeys_other": "{{count}} chiavi API smetteranno di funzionare.",
     "revoke": "Per revocare il token di @{{name}} apri BotFather in Telegram e invia /revoke.",

@@ -7,6 +7,7 @@ import { useChangeStandIn, type StandIn } from '../../../services/queries/standI
 import { Button, CodeText, FormField, Input, Unsaved, WithHint } from '../../../ui';
 import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 import { codeOf, Refusal, useProof } from '../FormDialog';
+import { Notice } from '../../../ui/Notice';
 
 const KEY = /^[0-9a-f]{64}$/;
 const isAddress = (text: string) => /^https:\/\/[^\s/?#@]+/.test(text) && URL.canParse(text);
@@ -91,9 +92,9 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
     <form onSubmit={submit} className="space-y-6">
       {/* While the mode is on this speaks of the chat of whoever switched it on, and saving takes one's own. */}
       {!view.on && view.telegram === false && (
-        <p role="alert" className="border-l-2 border-warning pl-3">
+        <Notice role="alert">
           {t('noChat')} <Way to={ALERTS_WHERE_PATH}>{t('toChannels')}</Way>
-        </p>
+        </Notice>
       )}
       {view.home && (
         <div className="space-y-1.5">
@@ -146,6 +147,11 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
       </FormField>
       {/* The same for everybody, whether hidden segments exist or not (ADR 0097, point 8). */}
       <p>{t('hidden')}</p>
+      {KEY.test(before.stand_in_key) && KEY.test(keys.stand_in) && keys.stand_in !== before.stand_in_key && (
+        <p role="alert" className="border-l-2 border-warning pl-3">
+          {t('newKey')} <OnlyThere names={view.list?.left} />
+        </p>
+      )}
       {proof.fields}
       {save.isError && !proof.told && (
         <Refusal>
@@ -175,6 +181,14 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
       </div>
     </form>
   );
+}
+
+/** Who is blocked on the standby server and not here, as far as it is known. */
+export function OnlyThere({ names = [] }: { names?: string[] }) {
+  const { t } = useTranslation('survival');
+  return names.length > 0 ? (
+    <strong className="break-words">{t('onlyThere', { names: names.join(', ') })}</strong>
+  ) : null;
 }
 
 export function Way({ to, children }: { to: string; children: React.ReactNode }) {

@@ -19,6 +19,9 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
 3. **The box.** Every five minutes, and soon after each change, the stand-in gets what it needs in two sealed parts, one for each kind of
    grant. Half of each key is at the judge. What goes in is named field by field in `StandInBox.js`. A device shows the stand-in a
    credential that counts nowhere else. After a person or a group was erased no older box stays there, and the halves are new.
+   A code opens the page of the stand-in once. This server forgets all codes of a survival once it commands again, because it is not
+   told which were used. While it has said nothing at all since then, the unused ones count in the next survival too: whoever
+   ended one by mistake can still block. The message on Telegram says so, because a sheet that was lost counts on as well.
 4. **After each start** this server asks the judge and the stand-in who commands before it answers anybody, for 60 seconds at most, also
    without internet.
 5. **The list** of what was closed is applied here once, in one transaction with how far it was read. Without a grant of the second kind
@@ -77,7 +80,15 @@ still open, and `/wake` in Telegram. The block ends both.
 
 - A device closes for good only the keys that it knew. After a restore the server at home reads the list again, which closes the rest.
 
+- A judge that lost everything signs with another key, and the server cannot take what was blocked under the former one: nobody
+  vouches for it. The page names it, and it stays closed until the stand-in is replaced by one with a new key. The devices hear
+  which keys were retired, and let go of what such a stand-in closed and the server never read. They do so once the last grant of
+  the former judge is over, within an hour. A server loaded from a backup of before does not name the key, so nothing opens.
+- Switching the mode off ends such blocks in the same way, and the page says so before. The devices go on hearing which keys were
+  retired and what was unblocked, because they keep what the server had read for as long as a backup may be old.
+
 ## Not done
 
 - Profile devices know no stand-in: they go on through their gateway.
-- Tried with a judge and a stand-in of the tests, not yet with the real ones.
+- Not tried on Cloudflare, with the real Telegram, or from two places. Tried whole with the real server, judge, stand-in and four
+  devices on one machine, and a make-believe Telegram: `scripts/dev/test-survival.py`.

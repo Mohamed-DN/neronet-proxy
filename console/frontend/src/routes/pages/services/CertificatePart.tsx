@@ -75,7 +75,7 @@ function Trouble({ error }: { error: unknown }) {
 
 /** The certificate of the door (ADR 0066): how to have NeroNet get it, and how that stands. */
 export function CertificatePart({ device }: { device: string }) {
-  const { t } = useTranslation('services');
+  const { t, i18n } = useTranslation('services');
   const { data } = useDoorCertificate();
   const start = useStartCertificate();
   const stop = useStopCertificate();
@@ -105,7 +105,11 @@ export function CertificatePart({ device }: { device: string }) {
             onOpenChange={setStopping}
             tone="danger"
             title={t('certificate.stopTitle')}
-            description={t('certificate.stopBody')}
+            description={
+              data.in_use && data.until
+                ? t('certificate.stopBody', { date: formatDate(i18n.language, data.until) })
+                : t('certificate.stopNone')
+            }
             confirmLabel={t('certificate.stop')}
             onConfirm={() => {
               setStopping(false);

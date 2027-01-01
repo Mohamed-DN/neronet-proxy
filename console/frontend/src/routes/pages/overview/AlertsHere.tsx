@@ -19,7 +19,7 @@ export function AlertsHere() {
   const address = `${window.location.origin}${ALERTS_WHERE_PATH}`;
   return (
     <>
-      <div className="mt-1.5 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {!here && support === 'ready' && (
           <Button
             size="sm"

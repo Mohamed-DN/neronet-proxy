@@ -198,6 +198,7 @@ function finish(s, now) {
   const missing = lent(s) && !(s.stopped && readAll(s));
   if (missing) s.unread.push({ number: s.number, last: s.last, final: s.stopped });
   const here = homeHere(s, now);
+  const codes = s.kind === 'people';
   enter(s, now, 'home', 'ended');
   s.number += 1;
   s.grant = homeGrant(s, now);
@@ -207,7 +208,7 @@ function finish(s, now) {
     s.returns.push(now);
     say(s, now, missing ? 'home_unread' : 'home');
   } else if (s.declined) {
-    say(s, now, 'nobody');
+    say(s, now, 'nobody', { codes });
   }
 }
 

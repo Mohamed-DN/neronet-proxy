@@ -14,22 +14,31 @@ import {
   type ServiceAccess
 } from '../../services/queries/services';
 import { mayDecideAccess } from '../../services/roles';
-import { Button, ConfirmDialog, EmptyState, ErrorState, PageHeader, ReloadFailed, Skeleton, useToast } from '../../ui';
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  ReloadFailed,
+  Skeleton,
+  cn,
+  useToast
+} from '../../ui';
 import { DoorCard } from './services/DoorCard';
 import { GiveAccessDialog } from './services/GiveAccessDialog';
 import { HomeNetworks } from './services/HomeNetworks';
 import { EntranceCard, NewLinkDialog, ServiceLinks } from './services/Links';
 import { NetworkDialog } from './services/NetworkDialog';
 import { Refusal } from './services/Refusal';
-import { ServiceCard, accessName } from './services/ServiceCard';
+import { SERVICE_COLUMNS, ServiceCard, accessName } from './services/ServiceCard';
 import { ServiceDialog } from './services/ServiceDialog';
 import { Troubles } from './services/Troubles';
 import { WaitingRequests } from './services/WaitingRequests';
 import { isHome, type Offer } from './services/homeModel';
 
 const FileServers = lazy(() => import('./services/FileServers'));
-const PasswordsWanted = lazy(() => import('./services/FileServers').then((m) => ({ default: m.PasswordsWanted })));
-const SpaceRequests = lazy(() => import('./services/FileServers').then((m) => ({ default: m.SpaceRequests })));
 
 type Open =
   | { what: 'add' }
@@ -71,11 +80,11 @@ export default function ServicesRoute() {
   );
   const list = services.data ?? [];
   const homes = mayDecide && services.isSuccess && (
-    <>
+    <Card className="divide-y divide-border-subtle py-2 md:py-2">
       <HomeNetworks nodes={nodes} services={list} onOpen={(offer) => ask({ what: 'network', offer })} />
       <DoorCard />
       <EntranceCard />
-    </>
+    </Card>
   );
   // A whole network has a form of its own.
   const home = open?.what === 'edit' && isHome(open.service) ? open.service : null;
@@ -88,28 +97,20 @@ export default function ServicesRoute() {
     <div className="space-y-6">
       <PageHeader title={t('title')} hint={t('description')} primaryAction={list.length > 0 ? add : undefined} />
 
-      <Suspense fallback={null}>
-        <SpaceRequests mayDecide={mayDecide} />
-        <PasswordsWanted mayDecide={mayDecide} />
-      </Suspense>
-
       {services.isError && services.data && (
         <ReloadFailed title={t('loadFailed')} error={services.error} onRetry={() => void services.refetch()} />
       )}
 
-      {services.data && <WaitingRequests services={list} mayDecide={mayDecide} />}
+      <WaitingRequests services={list} mayDecide={mayDecide} />
 
       {services.isPending ? (
         <Skeleton lines={6} />
       ) : services.isError && !services.data ? (
         <ErrorState title={t('loadFailed')} error={services.error} onRetry={() => void services.refetch()} />
       ) : list.length === 0 ? (
-        <div className="space-y-4">
-          <EmptyState title={t('empty.title')} body={t('empty.body')} action={add || undefined} />
-          {homes}
-        </div>
+        <EmptyState title={t('empty.title')} body={t('empty.body')} action={add || undefined} />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {outdated.length > 0 && (
             <p className="flex max-w-prose items-start gap-2 text-body text-warning">
               <TriangleAlert aria-hidden="true" className="symbol-line" />
@@ -117,22 +118,31 @@ export default function ServicesRoute() {
             </p>
           )}
           <Troubles services={list} mayDecide={mayDecide} />
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            {list.map((service) => (
-              <ServiceCard
-                key={service.id}
-                service={service}
-                mayDecide={mayDecide}
-                onGive={() => ask({ what: 'give', service })}
-                onEdit={() => ask({ what: 'edit', service })}
-                onRemove={() => ask({ what: 'remove', service })}
-                onWithdraw={(access) => ask({ what: 'withdraw', service, access })}
-                onLink={links && (() => ask({ what: 'link', service }))}
-                links={links && <ServiceLinks service={service} links={links} />}
-              />
-            ))}
-          </div>
-          {homes}
+          <Card className="py-2 md:py-3">
+            <p
+              aria-hidden="true"
+              className={cn(SERVICE_COLUMNS, 'border-b-2 border-ink py-2 text-caption text-ink-muted max-xl:hidden')}
+            >
+              <span>{t('card.service')}</span>
+              <span>{t('card.address')}</span>
+              <span>{t('card.who')}</span>
+            </p>
+            <ul className="divide-y divide-border-subtle">
+              {list.map((service) => (
+                <ServiceCard
+                  key={service.id}
+                  service={service}
+                  mayDecide={mayDecide}
+                  onGive={() => ask({ what: 'give', service })}
+                  onEdit={() => ask({ what: 'edit', service })}
+                  onRemove={() => ask({ what: 'remove', service })}
+                  onWithdraw={(access) => ask({ what: 'withdraw', service, access })}
+                  onLink={links && (() => ask({ what: 'link', service }))}
+                  links={links && <ServiceLinks service={service} links={links} />}
+                />
+              ))}
+            </ul>
+          </Card>
         </div>
       )}
 
@@ -141,6 +151,8 @@ export default function ServicesRoute() {
           <FileServers services={list} people={people} mayDecide={mayDecide} />
         </Suspense>
       )}
+
+      {homes}
 
       {(open?.what === 'network' || home) && (
         <NetworkDialog

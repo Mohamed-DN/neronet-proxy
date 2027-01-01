@@ -96,7 +96,7 @@ async function reasonOf(state, client = getPgPool()) {
     return 'no_door';
   }
   // A gateway sends the packets of other devices too: it cannot be a device that reaches nothing.
-  if (!state.entrance_id || state.entrance_blocked || !state.address || state.entrance_gateway) return 'no_entrance';
+  if (!state.entrance_id || unfit(state)) return 'no_entrance';
   if (state.entrance_id === state.door_id || state.same_as_door === true) return 'same_machine';
   if (!has(state.door_capabilities, DOOR_CAPABILITY) || !has(state.entrance_capabilities, ENTRANCE_CAPABILITY)) {
     return 'old_program';
@@ -107,6 +107,10 @@ async function reasonOf(state, client = getPgPool()) {
   if (state.caa_too_old) return 'records_unread';
   return null;
 }
+
+/** What keeps the chosen device from being the entrance now, or null. */
+const unfit = (state) =>
+  state.entrance_blocked ? 'blocked' : state.entrance_gateway ? 'gateway' : !state.address ? 'no_address' : null;
 
 const LINKS = `
   SELECT l.id, l.service_id, l.secret_sha256, l.ends_at, s.name AS service, s.dns_label, s.page, s.mesh_address,
@@ -306,6 +310,7 @@ async function shownEntrance(state, sight) {
     name: state.entrance_name,
     online: !state.entrance_blocked && Date.now() - heard.get(state.entrance_id) < GONE_AFTER_MS,
     same_as_door: state.same_as_door,
+    unfit: unfit(state),
     same_as_console: await sameAsConsole(state.endpoints)
   };
 }
