@@ -1,5 +1,5 @@
 /** What this server remembers of survival mode (ADR 0097): one row, with its secrets sealed. */
-const { getPgPool, isPostgres } = require('../db/index');
+const { getPgPool, isPostgres, transaction } = require('../db/index');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
 const Envelope = require('./StandInEnvelope');
 
@@ -139,7 +139,13 @@ const mayBeElsewhere = (row) =>
 /**
  * Remembers a grant that the judge signed, of whatever age. Answers whether it is one, and throws for one that is none.
  */
-async function rememberGrant(envelope, client = getPgPool()) {
+async function rememberGrant(envelope) {
+  return transaction((client) => rememberWith(client, envelope));
+}
+
+async function rememberWith(client, envelope) {
+  // The judge and the stand-in are heard at once: without this an older grant takes away what the newer one just said.
+  await client.query('SELECT 1 FROM stand_in FOR UPDATE');
   const row = await read(client);
   const grant = Envelope.openGrant(envelope, row.judge_key);
   const { number, kind, server_key: server, not_after: until } = grant;
