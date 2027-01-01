@@ -51,7 +51,9 @@ router.get('/state', authenticateToken, async (req, res, next) => {
     const isOwner = req.user.role === 'super-admin';
 
     const [userStatus, personalStatus, ownerStatus, canary] = await Promise.all([
-      NukeEngine.getUserNukeStatus(req.user.id).catch((err) => ({ error: err.message })),
+      NukeEngine.getUserNukeStatus(req.user.id, req.sessionAuthority?.sessionId).catch((err) => ({
+        error: err.message
+      })),
       personalStatusOf(req.user.id).catch((err) => ({ error: err.message })),
       isOwner
         ? NukeEngine.getOwnerDMSStatus(req.user.id).catch((err) => ({ error: err.message }))
@@ -117,6 +119,21 @@ router.post(
   }
 );
 
+/** A line in the log for what a person decides about the end of their own account. */
+const notePersonalSwitch = (req, eventType, message) =>
+  logAuditEvent({
+    eventType,
+    // About the platform, no single tenant.
+    organizationId: null,
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: req.user.id,
+    targetType: 'user',
+    message,
+    ipAddress: req.ip
+  });
+
 /**
  * A timer is accepted although nothing would let it delete the account today: that can change before it runs out. The
  * person is told, or they would rely on it.
@@ -145,7 +162,14 @@ router.post('/user/schedule', authenticateToken, confirmSelfDestruct, async (req
       });
     }
 
-    const result = await NukeEngine.scheduleUserDestruction(req.user.id, scheduled_deletion_at);
+    const result = await NukeEngine.scheduleUserDestruction(req.user.id, scheduled_deletion_at, {
+      counts: req.confirmationCounts
+    });
+    notePersonalSwitch(
+      req,
+      'USER_DELETION_SET',
+      `${req.user.username} set the deletion of their account for ${result.scheduled_deletion_at}`
+    );
     return res.status(200).json(await withTimerWarning(result, req.user.id));
   } catch (err) {
     next(err);
@@ -153,9 +177,21 @@ router.post('/user/schedule', authenticateToken, confirmSelfDestruct, async (req
 });
 
 // 3. Cancel Scheduled Kill
-router.post('/user/cancel-scheduled', authenticateToken, async (req, res, next) => {
+// A session alone must not take away what its owner set.
+const confirmCallOff = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_SELF_DESTRUCT_REJECTED',
+  what: 'Deletion of the account not called off',
+  freshSignIn: true
+});
+router.post('/user/cancel-scheduled', authenticateToken, confirmCallOff, async (req, res, next) => {
   try {
-    const result = await NukeEngine.cancelScheduledUserDestruction(req.user.id);
+    const result = await NukeEngine.cancelScheduledUserDestruction(req.user.id, {
+      counts: req.confirmationCounts
+    });
+    if (result.was_set) {
+      notePersonalSwitch(req, 'USER_DELETION_OFF', `${req.user.username} called off the deletion of their account`);
+    }
     return res.status(200).json(result);
   } catch (err) {
     next(err);
@@ -165,8 +201,8 @@ router.post('/user/cancel-scheduled', authenticateToken, async (req, res, next) 
 // 4. User Nuke Status
 router.get('/user/status', authenticateToken, async (req, res, next) => {
   try {
-    const status = await NukeEngine.getUserNukeStatus(req.user.id);
-    return res.status(200).json(status);
+    const status = await NukeEngine.getUserNukeStatus(req.user.id, req.sessionAuthority?.sessionId);
+    return res.status(200).json(status.active ? await withTimerWarning(status, req.user.id) : status);
   } catch (err) {
     next(err);
   }
@@ -175,21 +211,6 @@ router.get('/user/status', authenticateToken, async (req, res, next) => {
 // =============================================================================
 // TIER 1b: Per-User Personal Dead Man's Switch (Auth Required)
 // =============================================================================
-
-/** A line in the log for a person's own switch: who turned it on or off. */
-const notePersonalSwitch = (req, eventType, message) =>
-  logAuditEvent({
-    eventType,
-    // About the platform, no single tenant.
-    organizationId: null,
-    severity: 'warn',
-    actorUserId: req.user.id,
-    actorUsername: req.user.username,
-    targetId: req.user.id,
-    targetType: 'user',
-    message,
-    ipAddress: req.ip
-  });
 
 // 1. Setup Personal DMS
 router.post('/personal-dms/setup', authenticateToken, confirmSelfDestruct, async (req, res, next) => {

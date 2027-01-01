@@ -219,6 +219,7 @@ describe('A route that asks again for the own password answers both ordinary ses
     ['put', `${shared}/groups/no-such`, {}],
     ['post', `${shared}/people/no-such/disconnect`, {}],
     ['post', '/api/nuke/user/schedule', { scheduled_deletion_at: FAR }, { status: 200 }],
+    ['post', '/api/nuke/user/cancel-scheduled', {}, { status: 200 }],
     ['post', '/api/nuke/personal-dms/setup', timer, { status: 200 }],
     ['post', '/api/nuke/personal-dms/off', {}, { status: 200 }],
     ['post', '/api/audit/siem', destination, { field: 'password', status: 201 }],

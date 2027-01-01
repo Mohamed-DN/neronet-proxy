@@ -135,8 +135,9 @@ The NeroNuke system provides irreversible data sanitization for high-risk operat
 - **Trigger Action:** When expired, the system empties all its PostgreSQL tables but four that hold nothing of anybody, clears the Valkey cache (its own keys only: the server may be shared), sends an optional canary alert webhook. The switch goes last: a wipe that is interrupted, or could not empty a table, starts again within a minute.
 
 #### Tier 3: Warrant Canary
-- At each successful owner heartbeat, the system publishes a cryptographically signed declaration at `/.well-known/canary.txt` signed with the owner's Ed25519 private key.
-- If the DMS triggers, canary updates cease immediately, signalling network compromise to external auditors.
+- `/.well-known/canary.txt` serves a signed statement that a person put into `warrant_canaries`, and answers 404 while there is none.
+- The server never writes or signs one: a canary that a machine renews by itself says nothing. The console has no page to publish one and
+  does not speak of it. Whoever wants one signs it on their own computer, with a key that is not on the server.
 
 ### 3.3 Sovereign Cloud PC WebRTC Native Control Plane (Selkies-GStreamer)
 - **Architecture:** Replaces legacy Apache Guacamole with **Selkies-GStreamer** GPU-accelerated WebRTC streaming.

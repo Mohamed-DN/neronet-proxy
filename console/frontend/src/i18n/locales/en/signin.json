@@ -41,7 +41,8 @@
     "passkey_unknown": "This passkey isn't linked to an account here. Sign in with your password.",
     "passkey_copied": "This passkey may have been copied. Sign in with your password and remove it.",
     "passkey_question_over": "More than 5 minutes have passed. Try again.",
-    "network_erased": "All network data was deleted. Platform administrators and the audit log were kept. Sign in again."
+    "network_erased": "All network data was deleted. Platform administrators and the audit log were kept. Sign in again.",
+    "account_deleted": "Your account was deleted."
   },
   "account": {
     "title": "Your account and NeroID",

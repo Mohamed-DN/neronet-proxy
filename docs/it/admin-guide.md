@@ -398,6 +398,16 @@ inglese).
 - Non elimina l'ultimo amministratore di piattaforma, né l'owner di un'organizzazione che altri usano. Il tempo in cui il server
   è rimasto spento viene restituito.
 
+### Eliminare il proprio account
+
+In **Il mio account > Eliminazione dell'account**, e nella pagina dei propri dispositivi, ogni utente elimina il proprio account con la
+propria password: subito, o all'inizio di un giorno che sceglie. Fino ad allora la pagina mostra la data; per cambiarla o
+annullarla serve di nuovo la password. La password di coercizione, e ciò che viene creato con quella, cambia solo ciò che mostra la
+pagina: una data precedente resta valida
+([ADR 0101](../adr/0101-emergency-passwords-and-a-person-s-own-switch-on-a-page.md), in inglese). Chi programma e chi annulla resta nel registro attività. L'ultimo amministratore della piattaforma e l'unico
+proprietario di un'organizzazione usata da altri non vengono eliminati: la pagina lo dice già quando si imposta la data. Se dopo una
+mancanza di corrente l'orologio può essere sbagliato, non viene eliminato nessuno.
+
 ### Per cancellare un'organizzazione servono due persone
 
 Un owner o un amministratore lo chiede e un altro approva, ognuno con la propria password. Entrambi devono avere
@@ -418,7 +428,8 @@ una password da un'altra persona, gli altri owner e amministratori che hanno att
 
 La propria password viene chiesta allo stesso modo prima che un owner elimini tutta la sua organizzazione, cosa che un
 blocco legale impedisce, e prima che chiunque elimini il proprio account, subito o con un timer o un controllo di
-presenza. Per annullare la cancellazione fissata a una data non serve mai; per spegnere il proprio controllo di presenza sì.
+presenza. Serve anche per annullare la cancellazione fissata a una data e per
+spegnere il proprio controllo di presenza.
 
 Un server rimasto spento più a lungo di quel tempo cancella tutto un minuto dopo l'avvio: prima di riaccenderlo leggete
 [Backup e ripristino](backup-restore.md).

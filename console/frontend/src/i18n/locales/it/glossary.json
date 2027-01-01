@@ -181,10 +181,6 @@
       "term": "Dead man switch",
       "body": "Se nessun amministratore della piattaforma conferma in tempo la propria presenza, il server cancella da solo tutti i suoi dati."
     },
-    "warrantCanary": {
-      "term": "Segnale di trasparenza",
-      "body": "Una dichiarazione firmata e rinnovata. Se i rinnovi si fermano, qualcosa può essere successo. NeroNet non ne pubblica da solo."
-    },
     "splitTunneling": {
       "term": "Esclusioni VPN (split tunneling)",
       "body": "App che si connettono a Internet direttamente, senza passare dalla rete protetta."

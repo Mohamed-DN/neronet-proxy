@@ -185,7 +185,7 @@ describe("The dead man's switch fails loudly and destroys once", () => {
     const setting = { passphrase: 'a-phrase', heartbeat_interval_seconds: 7 * 86_400 };
     const realQuery = pool.query.bind(pool);
     pool.query = (text, ...rest) =>
-      /^\s*(UPDATE users SET scheduled|INSERT INTO dead_man)/.test(text)
+      /^\s*(UPDATE users u SET scheduled|INSERT INTO dead_man)/.test(text)
         ? Promise.reject(new Error('connection lost'))
         : realQuery(text, ...rest);
     try {

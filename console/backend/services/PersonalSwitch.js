@@ -38,6 +38,36 @@ function checkInPersonal(db, userId, counts) {
   );
 }
 
+/** The day that acts on which a person's account is deleted: like the deadline of the switch it can differ from the one shown. */
+const DELETION_DAY = 'LEAST(scheduled_deletion_at, kept_deletion_at)';
+
+/**
+ * Sets the day on which a person's account is deleted, or with null calls it off. Without `counts` the page shows just that, and
+ * an earlier day that was set goes on: nothing may tell. Answers whether there was one to call off, as this caller sees it;
+ * undefined when there is no such account. `deletion_writes` tells our writes from those of an older server (migration 171).
+ */
+async function setDeletionDay(db, userId, day, counts) {
+  const { rows } = await db.query(
+    `UPDATE users u SET scheduled_deletion_at = $2::timestamptz, deletion_writes = u.deletion_writes + 1,
+            kept_deletion_at = CASE WHEN $3 THEN NULL ELSE before.acts END
+       FROM (SELECT id, scheduled_deletion_at AS shown, ${DELETION_DAY} AS acts FROM users WHERE id = $1 FOR UPDATE) before
+      WHERE u.id = before.id
+      RETURNING (CASE WHEN $3 THEN before.acts ELSE before.shown END) IS NOT NULL AS was_set`,
+    [userId, day, counts]
+  );
+  return rows[0]?.was_set;
+}
+
+/** The day as a session may see it: the one that acts where the session counts, else the one that is shown. */
+async function deletionDayFor(db, userId, sessionId) {
+  const { rows } = await db.query(
+    `SELECT CASE WHEN COALESCE((SELECT checks_in FROM console_sessions WHERE id::text = $2), FALSE)
+                 THEN ${DELETION_DAY} ELSE scheduled_deletion_at END AS day FROM users WHERE id = $1`,
+    [userId, sessionId ?? '']
+  );
+  return rows[0]?.day ?? null;
+}
+
 /**
  * What was made with something that does not count does not count either: else whoever forces a person would make a
  * password, a passkey or a link to the shared sign-in of their own and put the deadline off with it for ever. A passkey
@@ -71,4 +101,16 @@ async function mark(client, userId, made) {
   await client.query('UPDATE users SET does_not_count = $2 WHERE id = $1', [userId, [...others, ...marks]]);
 }
 
-module.exports = { CHECK_IN, SHARED, apart, checkInPersonal, counted, countsFor, keeping, mark };
+module.exports = {
+  CHECK_IN,
+  DELETION_DAY,
+  SHARED,
+  apart,
+  checkInPersonal,
+  counted,
+  countsFor,
+  deletionDayFor,
+  keeping,
+  mark,
+  setDeletionDay
+};
