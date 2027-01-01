@@ -70,7 +70,12 @@ function CodeAppForm({ enrolled, onEnd }: { enrolled: boolean; onEnd: (done: boo
       {setup ? (
         <>
           <AuthenticatorSetup enrolment={setup} saved={saved} onSaved={setSaved} intro={t('app.scan')} />
-          <FormField label={t('app.newCode')} hint={t('app.newCodeHint')} error={codeError} required>
+          <FormField
+            label={t('app.newCode')}
+            hint={enrolled ? t('app.newCodeHint') : undefined}
+            error={codeError}
+            required
+          >
             <Input
               inputMode="numeric"
               autoComplete="one-time-code"

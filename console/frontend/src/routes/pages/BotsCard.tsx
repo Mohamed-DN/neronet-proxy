@@ -244,10 +244,12 @@ function RemoveDialog({ bot, codes, onClose }: { bot: Bot; codes: boolean; onClo
       onSubmit={() => remove.mutate(proof.sent, { onSuccess: onClose })}
       onClose={onClose}
     >
-      <p>
-        {t('bots.removeKeys', { count: bot.keys })}
-        {!bot.through && ` ${t('bots.revoke', { name: bot.username })}`}
-      </p>
+      {(Boolean(bot.keys) || !bot.through) && (
+        <p>
+          {Boolean(bot.keys) && `${t('bots.removeKeys', { count: bot.keys })} `}
+          {!bot.through && t('bots.revoke', { name: bot.username })}
+        </p>
+      )}
       {proof.fields}
       {remove.isError && !proof.told && <Refusal>{because(t('bots.failed'), remove.error)}</Refusal>}
     </FormDialog>
@@ -515,7 +517,7 @@ function Bots({
           title={t('bots.removeTitle', { name: chosen?.name })}
           description={
             chosen?.kind === 'watch'
-              ? t('settings:watch.botRevoke', { name: chosen.username })
+              ? `${t('bots.removeWatch', { name: chosen.name })} ${t('settings:watch.botRevoke', { name: chosen.username })}`
               : `${t('settings:telegram.removeBody')} ${t('bots.revokeHome', { name: chosen?.username })}`
           }
           confirmLabel={t('bots.remove')}

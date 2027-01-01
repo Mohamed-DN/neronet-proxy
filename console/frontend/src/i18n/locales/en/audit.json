@@ -70,7 +70,7 @@
     "unattributedCount": "Global or unattributed events: {{count}}",
     "attributionUnavailable": "Organization attribution is unavailable or incomplete in this server report.",
     "tamperedHeadline": "Possible tampering: integrity check failed",
-    "tamperedDesc": "An entry doesn't match its hash. Don't use this log as evidence until the cause is known. Tell the security lead.",
+    "tamperedDesc": "Some entries are missing or don't match their hash. Don't use this log as evidence until the cause is known. Tell the security lead.",
     "eventsCount": "Entries checked: {{count}}",
     "range": "From entry no. {{first}} to no. {{last}}",
     "brokenSeq": "First mismatched entry: no. {{seq}}",

@@ -270,6 +270,7 @@ describe('a link', () => {
       name: 'entrance',
       online: false,
       same_as_door: false,
+      unfit: null,
       same_as_console: null
     });
     // Whoever comes from there is no ordinary visitor, also while there is no link.
@@ -609,10 +610,13 @@ describe('a link', () => {
       change('nodes', "node_capabilities = array_remove(node_capabilities, 'signed-membership-v1')", 'laptop')
     );
     await change('nodes', "is_quarantined = TRUE, quarantine_reason = 'x'", 'entrance');
+    assert.strictEqual((await list()).entrance.unfit, 'blocked');
     await isRefused('no_entrance', () =>
       change('nodes', 'is_quarantined = FALSE, quarantine_reason = NULL', 'entrance')
     );
+    assert.strictEqual((await list()).entrance.unfit, null);
     await change('nodes', "profile_gateway_endpoint = 'vpn.example.org:51820'", 'entrance');
+    assert.strictEqual((await list()).entrance.unfit, 'gateway');
     await isRefused('no_entrance', () => change('nodes', 'profile_gateway_endpoint = NULL', 'entrance'));
     const { rows } = await pool.query('SELECT endpoints FROM nodes WHERE id = $1', [idOf('entrance')]);
     await pool.query('UPDATE nodes SET endpoints = (SELECT endpoints FROM nodes WHERE id = $2) WHERE id = $1', [

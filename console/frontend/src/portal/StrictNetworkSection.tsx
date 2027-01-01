@@ -23,9 +23,14 @@ export interface StrictNetworkSectionProps {
 /**
  * The steps of the way through a network that drops every UDP packet, as list items for
  * the caller's ordered list: the wstunnel client carries the device's WireGuard packets
- * over port 443, and a second profile points WireGuard at it.
+ * over port 443, and a second profile points WireGuard at it. With `only` it is the one
+ * profile of this device, and not a second beside the ordinary one.
  */
-export function StrictNetworkSteps({ strict, onDownload }: StrictNetworkSectionProps) {
+export function StrictNetworkSteps({
+  strict,
+  onDownload,
+  only = false
+}: StrictNetworkSectionProps & { only?: boolean }) {
   const { t } = useTranslation('portal');
   const { notify } = useToast();
 
@@ -79,7 +84,7 @@ export function StrictNetworkSteps({ strict, onDownload }: StrictNetworkSectionP
         </div>
       </li>
       <li>
-        <p>{t('add.strict.import')}</p>
+        <p>{t(only ? 'add.strict.importOnly' : 'add.strict.import')}</p>
         <Button variant="secondary" size="lg" icon={Download} onClick={onDownload} className="mt-3 w-full sm:w-auto">
           {t('add.strict.download')}
         </Button>
