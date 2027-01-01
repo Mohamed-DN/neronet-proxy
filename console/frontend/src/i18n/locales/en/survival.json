@@ -47,7 +47,7 @@
   "cancel": "Cancel",
   "noChat": "Connect your chat to Oracle bot first.",
   "chatGone": "The chat that gets the questions is no longer connected to Oracle bot. To use yours, connect it, then press Edit and Save.",
-  "oldBlocks": "The standby server still has blocks from before the witness server was changed. They don't reach this server, and there they stay active. To remove them, generate a new key on the standby server, press Edit and enter it. Then block here whoever has to stay blocked.",
+  "oldBlocks": "The standby server still has blocks from before the witness server was changed. They don't reach this server, and there they stay active. To remove them, first read them on the standby server and block here whoever has to stay blocked. Then generate a new key there, press Edit and enter it.",
   "toChannels": "Notification channels",
   "noApp": "Turn on two-factor authentication first.",
   "toAccount": "My account",

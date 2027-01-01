@@ -47,7 +47,7 @@
   "cancel": "Annulla",
   "noChat": "Connetti prima la tua chat a Oracle bot.",
   "chatGone": "La chat che riceve le domande non è più connessa a Oracle bot. Per usare la tua, connettila, poi premi Modifica e Salva.",
-  "oldBlocks": "Il server di riserva ha ancora blocchi creati prima del cambio del server di controllo. Qui non arrivano, e lì restano attivi. Per eliminarli genera una nuova chiave sul server di riserva, premi Modifica e inseriscila. Poi blocca da qui chi deve restare bloccato.",
+  "oldBlocks": "Il server di riserva ha ancora blocchi creati prima del cambio del server di controllo. Qui non arrivano, e lì restano attivi. Per eliminarli, prima leggili sul server di riserva e blocca da qui chi deve restare bloccato. Poi genera lì una nuova chiave, premi Modifica e inseriscila.",
   "toChannels": "Canali di notifica",
   "noApp": "Attiva prima l’autenticazione a due fattori.",
   "toAccount": "Il mio account",
