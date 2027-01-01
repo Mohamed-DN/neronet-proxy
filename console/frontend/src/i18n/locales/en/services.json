@@ -152,7 +152,7 @@
   "requests": {
     "title_one": "Requests",
     "title_other": "Requests ({{count}})",
-    "line": "{{who}}, {{name}} for {{length}}",
+    "line": "{{who}}, “{{name}}”, {{length}}",
     "approve": "Approve",
     "deny": "Reject",
     "approveNamed": "Approve {{who}} for {{name}}",

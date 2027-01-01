@@ -272,7 +272,10 @@ function Server({
       )}
 
       <div className="mt-4 space-y-3">
-        <p className="text-body text-content">{t(server.everyone_may_ask ? 'right.everyone' : 'right.few')}</p>
+        <p className="text-body text-content">
+          <span className="mr-2 text-caption text-ink-muted">{t('right.label')}</span>{' '}
+          {t(server.everyone_may_ask ? 'right.all' : 'right.few')}
+        </p>
         {server.rights.length > 0 && (
           <ul className="flex flex-wrap gap-2" aria-label={t('right.list')}>
             {server.rights.map((r) => (

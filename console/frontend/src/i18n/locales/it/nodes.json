@@ -295,7 +295,7 @@
     "failed": "Impossibile salvare l'utente. Riprova."
   },
   "pass": {
-    "new": "Nuovo accesso temporaneo",
+    "new": "Crea accesso temporaneo",
     "badge": "Temporaneo",
     "hint": "Per un ospite, senza account. Apre solo i servizi che scegli e scade da solo.",
     "name": "Nome",

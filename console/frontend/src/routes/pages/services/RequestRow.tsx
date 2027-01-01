@@ -18,7 +18,7 @@ export interface RequestRowProps {
 export function RequestRow({ kind, words, when, reason, note, actions, children }: RequestRowProps) {
   const { i18n } = useTranslation();
   return (
-    <li className="grid min-h-14 items-center gap-x-6 gap-y-2 py-2 max-lg:py-4 lg:grid-cols-[7rem_minmax(0,1fr)_auto]">
+    <li className="grid min-h-14 items-center gap-x-6 gap-y-2 py-2 max-lg:py-4 lg:grid-cols-[9rem_minmax(0,1fr)_auto]">
       <p className="flex items-center gap-1 text-caption text-ink-muted">{kind}</p>
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-3 text-caption text-ink-muted">

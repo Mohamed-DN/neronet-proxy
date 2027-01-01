@@ -74,8 +74,10 @@
     "free_other": "{{who}}: {{count}} spaces without approval, up to {{size}}",
     "take": "Revoke permission for {{who}}",
     "add": "Add user",
-    "few": "Administrators and the users you choose can make requests.",
-    "half": "Enter 0 in both fields, or in neither."
+    "few": "Administrators and selected users",
+    "half": "Enter 0 in both fields, or in neither.",
+    "label": "Who can request a space",
+    "all": "Everyone"
   },
   "size": {
     "title": "Size of space {{name}}",
@@ -84,7 +86,7 @@
     "changeNamed": "Change size of space {{name}}"
   },
   "requests": {
-    "line": "{{who}}, {{size}} space {{name}} on {{server}}",
+    "line": "{{who}}, “{{name}}”, {{size}} on {{server}}",
     "deny": "Reject",
     "approve": "Approve",
     "denyNamed": "Reject space {{name}} for {{who}}",
@@ -92,9 +94,9 @@
     "space": "Space"
   },
   "lost": {
-    "title": "Password",
+    "title": "New password",
     "body": "Create the password on the file server and give it only to the user who requested it. Then press “Done”.",
-    "line": "{{who}}, space {{name}} on {{server}}"
+    "line": "{{who}}, space “{{name}}” on {{server}}"
   },
   "mine": {
     "title": "Spaces",

@@ -7,8 +7,7 @@ import { formatNumber, mibToMb } from '../i18n/format';
 import { ROUTES } from '../routes/paths';
 import { useStatsOverview } from '../services/queries';
 import { useDecoys } from '../services/queries/decoys';
-import { useOpenRequests } from '../services/queries/openRequests';
-import { useServices } from '../services/queries/services';
+import { useWaitingRequests } from '../services/queries/waitingRequests';
 import { mayDecideAccess } from '../services/roles';
 import { StationSymbol, cn } from '../ui';
 
@@ -58,13 +57,10 @@ function Throughput() {
   );
 }
 
-/** Somebody is waiting to be let into a service: shown to whoever can answer. */
-function ServiceRequestsWaiting() {
+/** Somebody is waiting for an answer: shown to whoever can give it, with the same number as beside Services. */
+function RequestsWaiting() {
   const { t } = useTranslation('chrome');
-  const mayDecide = mayDecideAccess(useAuth().user);
-  const { data = [] } = useServices(mayDecide);
-  const { data: open = [] } = useOpenRequests(mayDecide);
-  const count = mayDecide ? data.reduce((sum, service) => sum + service.requests.length, open.length) : 0;
+  const count = useWaitingRequests(mayDecideAccess(useAuth().user));
   if (count === 0) return null;
   return (
     <Link
@@ -130,7 +126,7 @@ export function StatusLine({
       </span>
 
       <DecoysTouched />
-      <ServiceRequestsWaiting />
+      <RequestsWaiting />
 
       {waitingCount > 0 && (
         <Link

@@ -14,13 +14,13 @@ afterEach(async () => {
 });
 
 describe('location', () => {
-  it('says Location unknown when nobody stated a country, in English and in Italian', async () => {
+  it('says Unknown when nobody stated a country, in English and in Italian', async () => {
     const { unmount } = renderUI(<LocationValue countryCode={null} />);
-    expect(screen.getByText('Location unknown')).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
     unmount();
     await setLanguage('it');
     renderUI(<LocationValue countryCode={undefined} />);
-    expect(screen.getByText('Posizione sconosciuta')).toBeInTheDocument();
+    expect(screen.getByText('Sconosciuta')).toBeInTheDocument();
   });
 
   it('shows a stated country with who stated it, never a default', () => {

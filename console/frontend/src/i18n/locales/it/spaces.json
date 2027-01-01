@@ -74,8 +74,10 @@
     "free_other": "{{who}}: {{count}} spazi senza approvazione, fino a {{size}}",
     "take": "Revoca l'autorizzazione a {{who}}",
     "add": "Aggiungi utente",
-    "few": "Possono fare richiesta gli amministratori e gli utenti che scegli.",
-    "half": "Inserisci 0 in entrambi i campi, o in nessuno."
+    "few": "Amministratori e utenti selezionati",
+    "half": "Inserisci 0 in entrambi i campi, o in nessuno.",
+    "label": "Chi può richiedere uno spazio",
+    "all": "Tutti"
   },
   "size": {
     "title": "Dimensione dello spazio {{name}}",
@@ -84,7 +86,7 @@
     "changeNamed": "Cambia dimensione dello spazio {{name}}"
   },
   "requests": {
-    "line": "{{who}}, spazio {{name}} da {{size}} su {{server}}",
+    "line": "{{who}}, «{{name}}», {{size}} su {{server}}",
     "deny": "Rifiuta",
     "approve": "Approva",
     "denyNamed": "Rifiuta lo spazio {{name}} di {{who}}",
@@ -92,9 +94,9 @@
     "space": "Spazio"
   },
   "lost": {
-    "title": "Password",
+    "title": "Nuova password",
     "body": "Crea la password sul file server e consegnala solo all'utente che l'ha richiesta. Poi premi «Fatto».",
-    "line": "{{who}}, spazio {{name}} su {{server}}"
+    "line": "{{who}}, spazio «{{name}}» su {{server}}"
   },
   "mine": {
     "title": "Spazi",

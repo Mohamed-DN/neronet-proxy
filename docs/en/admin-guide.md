@@ -918,7 +918,7 @@ server does all that for you.
 A visitor wants to print, or to look at the photos of a party for a week. With **temporary access** (a "pass" below) they need no account
 ([ADR 0090](../adr/0090-a-pass-for-a-visitor.md)). An owner or an administrator makes it.
 
-1. Under **Devices** press **New temporary access**. Write a name, tick 1 to 20 services and choose the **Duration**: from 3 hours to a week, or
+1. Under **Devices** press **Create temporary access**. Write a name, tick 1 to 20 services and choose the **Duration**: from 3 hours to a week, or
    another date, from 15 minutes to 30 days.
 2. Press **Create**. **The code is shown only once.**
 3. The visitor installs the free app "WireGuard", presses +, chooses the entry for a QR code and points the camera at the first
