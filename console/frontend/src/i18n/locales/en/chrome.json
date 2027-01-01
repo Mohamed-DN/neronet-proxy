@@ -52,8 +52,8 @@
     "highRisk_other": "{{count}} devices at high risk",
     "waiting_one": "{{count}} device to approve",
     "waiting_other": "{{count}} devices to approve",
-    "requests_one": "{{count}} access request",
-    "requests_other": "{{count}} access requests",
+    "requests_one": "{{count}} request",
+    "requests_other": "{{count}} requests",
     "decoys_one": "{{count}} honeypot alert",
     "decoys_other": "{{count}} honeypot alerts"
   },

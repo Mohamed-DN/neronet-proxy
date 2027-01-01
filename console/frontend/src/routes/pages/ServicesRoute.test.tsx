@@ -567,7 +567,7 @@ describe('ServicesRoute', () => {
     const request = { id: 'req-1', user_id: 'u-anna', username: 'anna', minutes: 1440, reason: 'For the album' };
     services = [{ ...PHOTOS, requests: [{ ...request, created_at: new Date().toISOString(), devices: 1 }] }];
     renderPage();
-    expect(await screen.findByText('anna, Photos for 1 day')).toBeInTheDocument();
+    expect(await screen.findByText('anna, “Photos”, 1 day')).toBeInTheDocument();
     expect(screen.getByText('For the album').parentElement).toHaveTextContent('«For the album»');
     await userEvent.click(screen.getByRole('button', { name: 'Approve anna for Photos' }));
     await waitFor(() => expect(sent[0]).toMatchObject({ method: 'POST', path: '/services/requests/req-1/approve' }));

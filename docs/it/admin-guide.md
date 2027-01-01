@@ -951,7 +951,7 @@ del server fa tutto questo per te.
 Un ospite vuole stampare, o guardare le foto della festa per una settimana. Con un **accesso temporaneo** (qui sotto «pass») non gli serve un account
 ([ADR 0090](../adr/0090-a-pass-for-a-visitor.md), in inglese). Lo crea un proprietario o un amministratore.
 
-1. In **Dispositivi** premi **Nuovo accesso temporaneo**. Scrivi un nome, spunta da 1 a 20 servizi e scegli la **Durata**: da 3 ore a una
+1. In **Dispositivi** premi **Crea accesso temporaneo**. Scrivi un nome, spunta da 1 a 20 servizi e scegli la **Durata**: da 3 ore a una
    settimana, oppure un'altra data, da 15 minuti a 30 giorni.
 2. Premi **Crea**. **Il codice si vede una volta sola.**
 3. L'ospite installa l'app gratuita «WireGuard», tocca +, sceglie il codice QR e inquadra il primo codice.

@@ -152,7 +152,7 @@
   "requests": {
     "title_one": "Richieste",
     "title_other": "Richieste ({{count}})",
-    "line": "{{who}}, {{name}} per {{length}}",
+    "line": "{{who}}, «{{name}}», {{length}}",
     "approve": "Approva",
     "deny": "Rifiuta",
     "approveNamed": "Approva {{who}} per {{name}}",

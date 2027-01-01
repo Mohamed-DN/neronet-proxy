@@ -295,7 +295,7 @@
     "failed": "Couldn't save the user. Try again."
   },
   "pass": {
-    "new": "New temporary access",
+    "new": "Create temporary access",
     "badge": "Temporary",
     "hint": "For a guest, without an account. It opens only the services you choose and expires on its own.",
     "name": "Name",

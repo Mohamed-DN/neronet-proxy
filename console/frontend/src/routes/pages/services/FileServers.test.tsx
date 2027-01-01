@@ -117,7 +117,7 @@ describe('FileServers', () => {
 
   it('answers a request', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, status: 'waiting', reason: 'photos' }] }]);
-    expect(await screen.findByText('anna, 20 GB space anna on Home')).toBeInTheDocument();
+    expect(await screen.findByText('anna, “anna”, 20 GB on Home')).toBeInTheDocument();
     expect(screen.getByText('photos')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Approve space anna for anna' }));
     await waitFor(() => expect(sent()).toEqual([['POST', '/spc-1/decision', { approve: true }]]));
@@ -125,7 +125,7 @@ describe('FileServers', () => {
 
   it('shows who waits for a new password, with the command that makes it', async () => {
     const sent = renderWith([{ ...SERVER, spaces: [{ ...SPACE, password_asked_at: '2026-12-25T10:00:00Z' }] }]);
-    expect(await screen.findByText('anna, space anna on Home')).toBeInTheDocument();
+    expect(await screen.findByText('anna, space “anna” on Home')).toBeInTheDocument();
     expect(screen.getByText('sudo nerofs-smb-bridge space-password anna')).toBeInTheDocument();
     await expectNoAxeViolations(sent.container);
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -241,7 +241,7 @@ describe('FileServers', () => {
     const { container } = renderWith([{ ...SERVER, last_seen_at: null }], false);
     expect(await screen.findByText('Not connected yet.')).toBeInTheDocument();
     expect(actionButtons()).toEqual([]);
-    expect(screen.getByText('Administrators and the users you choose can make requests.')).toBeInTheDocument();
+    expect(screen.getByText(/Administrators and selected users/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 });

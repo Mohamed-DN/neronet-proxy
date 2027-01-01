@@ -119,7 +119,7 @@ function renderPage(at = '/nodes', role = 'admin') {
 }
 
 const openDialog = async () => {
-  await userEvent.click(await screen.findByRole('button', { name: 'New temporary access' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Create temporary access' }));
   return screen.findByRole('dialog');
 };
 
@@ -196,7 +196,7 @@ describe('a pass for a visitor', () => {
     unmount();
     renderPage('/nodes', 'network_admin');
     await screen.findByText(/expires in 2 hours/);
-    expect(screen.queryByRole('button', { name: 'New temporary access' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create temporary access' })).toBeNull();
   });
 
   it('is removed, and not taken back, once the visitor came in', async () => {
@@ -230,6 +230,6 @@ describe('a pass for a visitor', () => {
     const confirm = await screen.findByRole('dialog', { name: "Revoke Plumber's access?" });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Revoke' }));
     await waitFor(() => expect(sent[1]).toMatchObject({ method: 'DELETE', path: '/passes/n-pass' }));
-    expect(await screen.findByRole('button', { name: 'New temporary access' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Create temporary access' })).toBeInTheDocument();
   });
 });

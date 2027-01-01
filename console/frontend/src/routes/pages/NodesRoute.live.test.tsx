@@ -140,11 +140,11 @@ describe('device page: location, response time and the connection test', () => {
     return page;
   };
 
-  it('says Location unknown for a device nobody placed, and never a country', async () => {
+  it('says Unknown for a device nobody placed, and never a country', async () => {
     mount('member', plane());
     const page = await screen.findByTestId('device-page');
     await within(page).findByRole('heading', { level: 1, name: 'Maria phone' });
-    expect(within(page).getAllByText('Location unknown').length).toBeGreaterThan(0);
+    expect(within(page).getAllByText('Unknown').length).toBeGreaterThan(0);
     expect(within(page).queryByText(/United States/)).not.toBeInTheDocument();
   });
 
@@ -254,7 +254,7 @@ describe('device page: location, response time and the connection test', () => {
     await setLanguage('it');
     mount('member', plane({ probe: { first: { state: 'gateway_unreachable' }, reads: [] } }));
     const page = await screen.findByTestId('device-page');
-    expect((await within(page).findAllByText('Posizione sconosciuta')).length).toBeGreaterThan(0);
+    expect((await within(page).findAllByText('Sconosciuta')).length).toBeGreaterThan(0);
     await userEvent.setup().click(await within(page).findByRole('button', { name: /Prova|Verifica|Test/ }));
     expect(await within(page).findByRole('alert')).toHaveTextContent('Il gateway del dispositivo non risponde');
   });

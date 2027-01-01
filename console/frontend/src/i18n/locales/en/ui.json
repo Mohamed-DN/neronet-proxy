@@ -91,7 +91,7 @@
     "default": "Main segment"
   },
   "live": {
-    "locationUnknown": "Location unknown",
+    "locationUnknown": "Unknown",
     "locationDeclared": "{{country}}, set by an administrator",
     "locationAgent": "{{country}}, set by the device's operator",
     "responseValue": "{{rtt}} ms, {{when}}",
