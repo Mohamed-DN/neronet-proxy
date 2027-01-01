@@ -6,7 +6,7 @@
 #   neronet-443-swap plan                 checks only; prints what apply would do
 #   neronet-443-swap apply [--yes]        without --yes this is a dry run and changes nothing
 #   neronet-443-swap rollback [--dry-run] give 443 back to the other service, at once
-#   neronet-443-swap status               who answers on 443, for both names
+#   neronet-443-swap status               who answers on 443, for every name
 #
 # Before apply, the operator has done ONE thing, which this tool never does: the other service
 # listens on a loopback address as well (OTHER_BACKEND), while it still owns public 443.
@@ -513,7 +513,7 @@ rollback)
 	;;
 status)
 	say "state: $(cat "$STATE_FILE" 2>/dev/null || echo 'no swap recorded')"
-	for sni in "$NERONET_SNI" "$OTHER_SNI" ${STANDIN_SNI:+"$STANDIN_SNI"} "$UNKNOWN_SNI"; do
+	for sni in "$NERONET_SNI" "$OTHER_SNI" ${RELAY_SNI:+"$RELAY_SNI"} ${STANDIN_SNI:+"$STANDIN_SNI"} "$UNKNOWN_SNI"; do
 		fp=$(handshake "$PUBLIC_ADDR" "$PUBLIC_PORT" "$sni")
 		say "  $PUBLIC_ADDR:$PUBLIC_PORT sni=$sni -> ${fp:-no TLS answer}"
 	done

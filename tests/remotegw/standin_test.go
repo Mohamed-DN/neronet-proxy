@@ -351,6 +351,9 @@ ROUTER_START_CMD="if [ -f %[1]s/router.pid ]; then kill -TERM \$(cat %[1]s/route
 			shows(relayName, relay.fp)
 		}
 		all()
+		if out, _ := rig.run("status"); !strings.Contains(out, "sni="+relayName+" -> "+relay.fp) {
+			t.Fatalf("status does not say who answers for the relay:\n%s", out)
+		}
 		failing := func(name, more string) {
 			t.Helper()
 			standIn := newSite(t, standInAt, standInName)
