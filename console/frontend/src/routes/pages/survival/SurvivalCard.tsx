@@ -298,6 +298,11 @@ export default function SurvivalCard({ user }: { user: ConsoleUser | null }) {
         passwordError={turnOff.error}
         onConfirm={(password) => turnOff.mutate({ current_password: password }, { onSuccess: () => setOpen(null) })}
       >
+        {ending === 'turnOff' && (view.list?.missing || view.list?.trouble) && (
+          <p role="alert" className="border-l-2 border-warning pl-3">
+            {t('offEnds')} <OnlyThere names={view.list.left} />
+          </p>
+        )}
         {turnOff.isError && !isAboutPassword(turnOff.error) && <Refused error={turnOff.error} />}
       </ConfirmDialog>
     </div>

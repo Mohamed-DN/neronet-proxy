@@ -62,6 +62,10 @@ async function readToEnd(number, next) {
   await getPgPool().query('UPDATE stand_in SET unread_number = $2 WHERE unread_number = $1', [number, next]);
 }
 
+/** What this stand-in alone closed is over for the devices. One that is used again is not told to them as retired. */
+const retire = (key, client) =>
+  client.query('UPDATE stand_in SET retired_keys = array_append(array_remove(retired_keys, $1), $1)', [key]);
+
 const seal = (secrets) => CryptoShreddingService.wrapDEK(Buffer.from(JSON.stringify(secrets)), SEALED_FOR);
 
 /** The secrets of the row. Sealed with a retiring key of the server, they are sealed again with the new. */
@@ -140,7 +144,10 @@ const mayBeElsewhere = (row) =>
  * Remembers a grant that the judge signed, of whatever age. Answers whether it is one, and throws for one that is none.
  */
 async function rememberGrant(envelope) {
-  return transaction((client) => rememberWith(client, envelope));
+  const grant = await transaction((client) => rememberWith(client, envelope));
+  // For whoever cannot wait for the database.
+  await read();
+  return grant;
 }
 
 async function rememberWith(client, envelope) {
@@ -187,6 +194,7 @@ module.exports = {
   read,
   change,
   readToEnd,
+  retire,
   seal,
   secretsOf,
   prepare,

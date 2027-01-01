@@ -444,6 +444,13 @@ async function netmapPart(nodeId) {
   };
 }
 
+/** While it is off, for the devices that hold something of an earlier time: what is over, and what somebody lifted here. */
+async function netmapOver() {
+  const row = await State.read();
+  if (!row || row.on_since || row.retired_keys.length === 0) return undefined;
+  return { retired: row.retired_keys, lifted: await List.lifted(), backup_days: row.backup_days };
+}
+
 /** What has to have changed before another box is worth making. */
 async function fingerprint() {
   const { rows } = await getPgPool().query(
@@ -466,6 +473,7 @@ module.exports = {
   emptyBeforeErasure,
   settingsOf,
   netmapPart,
+  netmapOver,
   fingerprint,
   leftThere: () => leftThere,
   boxAge: () => Date.now() - sentAt,
