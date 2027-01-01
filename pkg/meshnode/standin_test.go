@@ -488,6 +488,11 @@ func TestWhatAReplacedStandInTookAwayEnds(t *testing.T) {
 		home("home has read the first", none, func(in *control.StandIn) { in.Read = &control.StandInRead{Number: 12, UpTo: 1} })
 		home("changed, and not said that it is over", none, func(in *control.StandIn) { in.ServerKey = next })
 		home("home has read the first", none, func(in *control.StandIn) { in.Read = &control.StandInRead{Number: 12, UpTo: 1} })
+		home("lifted under that number, by a home that does not know this stand-in", none, func(in *control.StandIn) {
+			in.ServerKey, in.Read = next, &control.StandInRead{Number: 14, UpTo: 1}
+			in.Lifted = []control.StandInEntry{{Number: 12, N: 1}, {Number: 12, N: 2}}
+		})
+		home("home has read the first", none, func(in *control.StandIn) { in.Read = &control.StandInRead{Number: 12, UpTo: 1} })
 		retired := func(in *control.StandIn) { in.ServerKey, in.Retired = next, []string{other, former} }
 		home("retired: what nobody read is over, and what was read stays", withPhone, retired)
 		home("also later", withPhone, retired)
@@ -499,6 +504,41 @@ func TestWhatAReplacedStandInTookAwayEnds(t *testing.T) {
 			retired(in)
 			in.Lifted = []control.StandInEntry{{Number: 12, N: 1}}
 		})
+	})
+}
+
+// Switched off, home still says what is over and what was lifted.
+func TestWhatAStandInTookAwayAfterTheModeIsOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		former := standin.PublicKey(oracleKey)
+		g := newDarkNode(t)
+		g.apply(t, homeDoc(t, 95))
+		g.mustHear(standInSays(t, grantNow(12, standin.KindPeople), homeWord(g.stored.Netmap), listOf(12, laptopKey, phoneKey)))
+		doc := homeDoc(t, 96)
+		doc.StandIn.Grant, doc.StandIn.Read = homeGrant(t, 13), &control.StandInRead{Number: 12, UpTo: 1}
+		g.apply(t, doc)
+		version := uint64(96)
+		off := func(when, want string, over *control.StandInOver) {
+			t.Helper()
+			version++
+			doc := homeDoc(t, version)
+			doc.StandIn, doc.StandInOver = nil, over
+			g.apply(t, doc)
+			g.expect(when, want)
+			g = g.again()
+			g.load(true)
+			g.expect(when+", restarted", want)
+		}
+		const withPhone = "server+192.168.7.0/24:80,443 phone:443"
+		over := &control.StandInOver{Retired: []string{former}, BackupDays: 30}
+		off("off: what nobody read is over", withPhone, over)
+		off("what was read stays", withPhone, over)
+		time.Sleep(31 * 24 * time.Hour)
+		off("until no backup is older", allOpen, over)
+
+		g.standIn.notes.Taken = []takenAway{{Server: former, Number: 14, N: 1, Keys: []string{keyOf(phoneKey)}, ReadAt: time.Now().Unix()}}
+		off("a home that does not say so lifts nothing", "server+192.168.7.0/24:80,443 laptop:80,443", nil)
+		off("lifted", allOpen, &control.StandInOver{Retired: []string{former}, Lifted: []control.StandInEntry{{Number: 14, N: 1}}, BackupDays: 30})
 	})
 }
 

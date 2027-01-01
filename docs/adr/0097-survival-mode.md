@@ -84,7 +84,8 @@ still open, and `/wake` in Telegram. The block ends both.
   vouches for it. The page names it, and it stays closed until the stand-in is replaced by one with a new key. The devices hear
   which keys were retired, and let go of what such a stand-in closed and the server never read. They do so once the last grant of
   the former judge is over, within an hour. A server loaded from a backup of before does not name the key, so nothing opens.
-- Switched off for good in that state, the mode leaves such a block on the devices. Switched on with a new key it ends.
+- Switching the mode off ends such blocks in the same way, and the page says so before. The devices go on hearing which keys were
+  retired and what was unblocked, because they keep what the server had read for as long as a backup may be old.
 
 ## Not done
 

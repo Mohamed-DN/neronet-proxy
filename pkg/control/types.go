@@ -1135,6 +1135,15 @@ type NetmapResponse struct {
 
 	// StandIn is the server that may stand in while this one is dark, for a node that announces standin.Capability.
 	StandIn *StandIn `json:"stand_in,omitempty"`
+	// StandInOver is there while the mode is off, for what an earlier stand-in took away.
+	StandInOver *StandInOver `json:"stand_in_over,omitempty"`
+}
+
+// StandInOver says what is over of it. The fields are those of StandIn.
+type StandInOver struct {
+	Retired    []string       `json:"retired"`
+	Lifted     []StandInEntry `json:"lifted"`
+	BackupDays int            `json:"backup_days" jsonschema:"minimum=0"`
 }
 
 // StandIn is what a node has to know beforehand of the server that may stand in, and of the judge that lets it. The keys
