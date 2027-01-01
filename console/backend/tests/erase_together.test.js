@@ -23,6 +23,7 @@ const OWN = {
   access_group_members: { user_id: 'usr-only-x' },
   bots: { kind: 'programs' },
   connect_keys: { can: ['devices'] },
+  manage_keys: { can: { services: 'write' } },
   console_browser_contexts: { id: crypto.randomUUID() },
   console_browser_operations: { successor_issuance_id: ISSUANCE },
   console_browser_issuances: { id: ISSUANCE },
