@@ -459,6 +459,73 @@ func TestWhatWasTakenAwayStaysUntilHomeKnowsIt(t *testing.T) {
 	})
 }
 
+// Home never read one of them, because the judge lost everything before home was back. A new stand-in is the way out.
+func TestWhatAReplacedStandInTookAwayEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const none, withPhone = "server+192.168.7.0/24:80,443", "server+192.168.7.0/24:80,443 phone:443"
+		former, next, other := standin.PublicKey(oracleKey), strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+		g := newDarkNode(t)
+		g.apply(t, homeDoc(t, 95))
+		g.mustHear(standInSays(t, grantNow(12, standin.KindPeople), homeWord(g.stored.Netmap), listOf(12, laptopKey, phoneKey)))
+		version := uint64(95)
+		home := func(when, want string, says func(*control.StandIn)) {
+			t.Helper()
+			version++
+			doc := homeDoc(t, version)
+			doc.StandIn.Grant = homeGrant(t, 13)
+			says(doc.StandIn)
+			g.apply(t, doc)
+			g.expect(when, want)
+			g = g.again()
+			g.load(true)
+			g.expect(when+", restarted", want)
+		}
+		home("not while its grant runs", none, func(in *control.StandIn) {
+			in.ServerKey, in.Retired, in.Grant = next, []string{former}, nil
+		})
+		home("another one was retired", none, func(in *control.StandIn) { in.Retired = []string{other} })
+		home("it was retired once, and is used again", none, func(in *control.StandIn) { in.Retired = []string{former} })
+		home("home has read the first", none, func(in *control.StandIn) { in.Read = &control.StandInRead{Number: 12, UpTo: 1} })
+		home("changed, and not said that it is over", none, func(in *control.StandIn) { in.ServerKey = next })
+		home("home has read the first", none, func(in *control.StandIn) { in.Read = &control.StandInRead{Number: 12, UpTo: 1} })
+		retired := func(in *control.StandIn) { in.ServerKey, in.Retired = next, []string{other, former} }
+		home("retired: what nobody read is over, and what was read stays", withPhone, retired)
+		home("also later", withPhone, retired)
+		home("the next one's list does not speak of it", withPhone, func(in *control.StandIn) {
+			retired(in)
+			in.Read = &control.StandInRead{Number: 14, UpTo: 1}
+		})
+		home("until it is lifted", allOpen, func(in *control.StandIn) {
+			retired(in)
+			in.Lifted = []control.StandInEntry{{Number: 12, N: 1}}
+		})
+	})
+}
+
+// A new judge may begin below the numbers of the former one. Then one number names an entry of each of two stand-ins.
+func TestTheSameNumberOfAnotherStandIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		former, next := standin.PublicKey(oracleKey), strings.Repeat("ab", 32)
+		g := newDarkNode(t)
+		g.apply(t, homeDoc(t, 95))
+		g.standIn.notes.Taken = []takenAway{
+			{Server: former, Number: 2, N: 1, Keys: []string{keyOf(laptopKey)}},
+			{Server: next, Number: 2, N: 1, Keys: []string{keyOf(phoneKey)}},
+		}
+		doc := homeDoc(t, 96)
+		doc.StandIn.ServerKey, doc.StandIn.Retired = next, []string{former}
+		g.apply(t, doc)
+		g.expect("the block of the new one stays until it is read", "server+192.168.7.0/24:80,443 laptop:80,443")
+		doc = homeDoc(t, 97)
+		doc.StandIn.ServerKey, doc.StandIn.Retired, doc.StandIn.Read = next, []string{former}, &control.StandInRead{Number: 2, UpTo: 1}
+		g.standIn.notes.Taken = append(g.standIn.notes.Taken, takenAway{Server: former, Number: 2, N: 1, Keys: []string{keyOf(laptopKey)}})
+		g.apply(t, doc)
+		if taken := g.standIn.notes.Taken; len(taken) != 1 || taken[0].Server != next || taken[0].ReadAt == 0 {
+			t.Errorf("a device that was off holds %+v", taken)
+		}
+	})
+}
+
 func TestNotesNoOneCanReadKeepTheNodeClosed(t *testing.T) {
 	for name, content := range map[string]string{"cut": `{"format":1,"taken":[{`, "of a later version": `{"format":2}`} {
 		g := newDarkNode(t)

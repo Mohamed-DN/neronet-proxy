@@ -130,8 +130,17 @@ describe('survival mode', () => {
 
   it('says that the standby server keeps old blocks, and how that ends', async () => {
     const old = /^The standby server still has blocks from before the witness server was changed/;
-    const { unmount } = show({ ...ready, list: { missing: false, trouble: 'other_judge' } });
+    const { unmount } = show({ ...ready, list: { missing: false, trouble: 'other_judge', left: ['laptop', 'phone'] } });
     expect(await screen.findByText(old)).toBeVisible();
+    expect(screen.getByText('Blocked only there: laptop, phone.')).toBeVisible();
+    // Before the password, and only once the key is another one.
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const keys = await screen.findAllByLabelText(/^Key/);
+    const ends = /^With the new key, blocks on the standby server/;
+    expect(screen.queryByText(ends)).toBeNull();
+    await userEvent.clear(keys[1]!);
+    await userEvent.type(keys[1]!, 'ab'.repeat(32));
+    expect(screen.getByText(ends)).toBeVisible();
     unmount();
     show({ ...ready, list: { missing: false, trouble: null } });
     expect(await screen.findByText('8 left')).toBeVisible();

@@ -1118,6 +1118,12 @@
           },
           "type": "array"
         },
+        "retired": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "backup_days": {
           "type": "integer",
           "minimum": 0

@@ -51,7 +51,8 @@ export interface StandIn {
   backup_days?: number;
   phase?: Phase | null;
   additions_wait?: boolean;
-  list?: { missing: boolean; trouble?: string | null };
+  /** `left` are names of what is blocked on the stand-in alone. */
+  list?: { missing: boolean; trouble?: string | null; left?: string[] };
   box?: { ready: boolean; sent_at: string | null };
   drill_until?: string | null;
   telegram?: boolean;

@@ -1152,6 +1152,8 @@ type StandIn struct {
 	Read *StandInRead `json:"read,omitempty" jsonschema:"nullable"`
 	// Lifted are entries, of any list that was read, that somebody has lifted here.
 	Lifted []StandInEntry `json:"lifted,omitempty"`
+	// Retired are the keys of stand-ins that an administrator replaced. What they closed and nobody read here is over.
+	Retired []string `json:"retired,omitempty"`
 	// BackupDays is how old the oldest backup is that this server could be loaded from.
 	BackupDays int `json:"backup_days" jsonschema:"minimum=0"`
 }

@@ -146,6 +146,11 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
       </FormField>
       {/* The same for everybody, whether hidden segments exist or not (ADR 0097, point 8). */}
       <p>{t('hidden')}</p>
+      {KEY.test(before.stand_in_key) && KEY.test(keys.stand_in) && keys.stand_in !== before.stand_in_key && (
+        <p role="alert" className="border-l-2 border-warning pl-3">
+          {t('newKey')} <OnlyThere names={view.list?.left} />
+        </p>
+      )}
       {proof.fields}
       {save.isError && !proof.told && (
         <Refusal>
@@ -175,6 +180,14 @@ export function SurvivalForm({ view, codes, onClose }: { view: StandIn; codes: b
       </div>
     </form>
   );
+}
+
+/** Who is blocked on the standby server and not here, as far as it is known. */
+export function OnlyThere({ names = [] }: { names?: string[] }) {
+  const { t } = useTranslation('survival');
+  return names.length > 0 ? (
+    <strong className="break-words">{t('onlyThere', { names: names.join(', ') })}</strong>
+  ) : null;
 }
 
 export function Way({ to, children }: { to: string; children: React.ReactNode }) {

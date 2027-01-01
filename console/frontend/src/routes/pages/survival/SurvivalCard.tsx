@@ -33,7 +33,7 @@ import {
 import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 import { codeOf, FormDialog, Refusal, useProof } from '../FormDialog';
 import { AfterSurvival } from './AfterSurvival';
-import { SurvivalForm, Way } from './SurvivalForm';
+import { OnlyThere, SurvivalForm, Way } from './SurvivalForm';
 
 const TONE: Record<StandInState, Status> = {
   off: 'not-measured',
@@ -192,7 +192,7 @@ function On({
       {endTest.isError && <Refusal>{because(t('failed'), endTest.error)}</Refusal>}
       {view.list?.trouble === 'other_judge' && (
         <p role="alert" className="border-l-2 border-warning pl-3">
-          {t('oldBlocks')}
+          {t('oldBlocks')} <OnlyThere names={view.list.left} />
         </p>
       )}
       {view.telegram === false && (
