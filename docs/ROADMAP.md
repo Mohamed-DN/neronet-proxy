@@ -113,7 +113,7 @@ direction, within the DarkNero product family. [ADR 0027](adr/0027-graph-console
 records the interaction model, provenance and authorization boundaries. This
 supersedes the earlier fixed radial/straight-edge preference while retaining its
 history. Authenticated peer-path telemetry and real overlay validation remain
-prerequisites for an observed-path view. The intended `neronet.darknero.com`
+prerequisites for an observed-path view. The intended `neronet.example.com`
 service name does not imply that DNS, TLS or a deployment is available.
 
 ## Earlier engineering plan
@@ -362,7 +362,7 @@ This needs, in order:
 | Feature | Claimed | Actual |
 |---|---|---|
 | NeroDrop | P2P encrypted transfer, 64 KB chunks, BLAKE3 | `routes/nerodrop.js:68` emits a fabricated SDP string. No `RTCPeerConnection` in the frontend. |
-| Cloud PC | Selkies WebRTC streaming, multi-monitor, USB/IP | Rows pointing at `wss://signal.internal.darknero.com`, a host that does not exist. |
+| Cloud PC | Selkies WebRTC streaming, multi-monitor, USB/IP | Rows pointing at `wss://signal.internal.example.com`, a host that does not exist. |
 | App Bundles | Provisioning for Nextcloud, Immich, Seafile, Guacamole | CRUD on `app_bundles`. No container orchestration. |
 
 Interface without implementation. The console presents all three as active.
@@ -400,8 +400,8 @@ routes, the client methods, the fixtures and the seeded rows are removed; the
 labelled "Sovereign Cloud PC" rendered `components/AppBundles.jsx`, which despite its
 filename calls `/cloud-pc`; that component is Cloud PC and is handled separately.
 
-Cloud PC is frozen (D4, [ADR 0010](adr/0010-freeze-cloud-pc.md)). Its instances still point at `wss://signal.internal.
-darknero.com`, which does not resolve, so streaming cannot connect: the listing and
+Cloud PC is frozen (D4, [ADR 0010](adr/0010-freeze-cloud-pc.md)). Its instances still point at
+`wss://signal.internal.example.com`, which does not resolve, so streaming cannot connect: the listing and
 the custom-domain management are real, the session is not. The code stays behind the
 server-side flag `SOVEREIGN_FEATURE_CLOUD_PC`, off by default. With the flag off every
 `/api/cloud-pc` path answers 404, including the public custom-domain gateway, and the

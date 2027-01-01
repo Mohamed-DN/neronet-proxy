@@ -19,7 +19,7 @@ class ProfileSummaryTest {
     private val otherPublicKey = fakeKey(120)
 
     private val header = "# NeroNet-Profile: 1\n" +
-        "# NeroNet-Console: https://console.darknero.com/me\n" +
+        "# NeroNet-Console: https://console.example.com/me\n" +
         "# NeroNet-Device: dev-0123abcd\n"
 
     private fun iface(addresses: String = "100.64.12.34/32") =
@@ -42,7 +42,7 @@ class ProfileSummaryTest {
 
     @Test
     fun titleIsConsoleHostWithoutConsolePrefix() {
-        assertEquals("darknero.com", summary().title)
+        assertEquals("example.com", summary().title)
     }
 
     @Test

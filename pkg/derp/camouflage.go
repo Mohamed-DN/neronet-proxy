@@ -53,7 +53,7 @@ func (h *DecoyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
         <p>This edge cluster node provides high-availability distributed object delivery and secure telemetry proxy services for multi-region infrastructure fabrics.</p>
         <p>All ingress traffic is monitored and rate-limited. Unauthorized vulnerability scans or brute force probing attempts are automatically scrubbed by edge mitigation filters.</p>
         <footer>
-            &copy; 2026 NeroNet / DARKNERO.COM. All rights reserved. Generated: HTTP/1.1 200 OK.
+            &copy; 2026 NeroNet. All rights reserved. Generated: HTTP/1.1 200 OK.
         </footer>
     </div>
 </body>

@@ -398,7 +398,7 @@ describe('Milestone 2: Advanced Engines & Policy Integration Suite', () => {
         .post('/api/peering/request')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          initiator_endpoint: 'https://remote-partner.darknero.com:8443',
+          initiator_endpoint: 'https://remote-partner.example.com:8443',
           scope_mode: 'SPECIFIC_SUBNETS',
           shared_subnets: ['100.64.10.0/24', '100.64.20.0/24'],
           expires_at: new Date(Date.now() + 30 * 86400000).toISOString()
@@ -599,7 +599,7 @@ describe('Milestone 2: Advanced Engines & Policy Integration Suite', () => {
         .post('/api/peering/request')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          initiator_endpoint: 'https://peer-all.darknero.com:8443',
+          initiator_endpoint: 'https://peer-all.example.com:8443',
           scope_mode: 'ALL'
         });
       assert.strictEqual(allScopeRes.status, 201);
@@ -610,7 +610,7 @@ describe('Milestone 2: Advanced Engines & Policy Integration Suite', () => {
         .post('/api/peering/request')
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
-          initiator_endpoint: 'https://peer-dev.darknero.com:8443',
+          initiator_endpoint: 'https://peer-dev.example.com:8443',
           scope_mode: 'SPECIFIC_DEVICES',
           shared_device_ids: ['svrn-node-dev1', 'svrn-node-dev2']
         });
@@ -751,7 +751,7 @@ describe('Milestone 2: Advanced Engines & Policy Integration Suite', () => {
     });
 
     it('should register custom domain with FQDN validation and prevent duplicate registration', async () => {
-      customDomainName = `cloud-${crypto.randomBytes(4).toString('hex')}.corp.darknero.com`;
+      customDomainName = `cloud-${crypto.randomBytes(4).toString('hex')}.corp.example.com`;
 
       // Bad FQDN
       const badFqdn = await request(app)

@@ -91,7 +91,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
     victimUsername = `victim_${crypto.randomBytes(4).toString('hex')}`;
     const victimReg = await request(app)
       .post('/api/auth/register')
-      .send({ username: victimUsername, password: 'Password123!', email: `${victimUsername}@darknero.com` });
+      .send({ username: victimUsername, password: 'Password123!', email: `${victimUsername}@example.com` });
     assert.strictEqual(victimReg.status, 201, 'Victim registration should succeed');
     victimToken = victimReg.body.token;
     victimUserId = victimReg.body.user.id;
@@ -276,7 +276,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
           passphrase: 'super_secret_owner_passphrase_2026',
           heartbeat_interval_seconds: 86400 * 30,
           password: 'admin_password',
-          webhook_url: 'https://matrix.internal.darknero.com/webhook'
+          webhook_url: 'https://matrix.internal.example.com/webhook'
         });
 
       assert.strictEqual(res.status, 200);
@@ -366,7 +366,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       const set = await request(app)
         .post('/api/nuke/owner-dms/setup')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ ...again, password: 'admin_password', webhook_url: 'https://matrix.internal.darknero.com/webhook' });
+        .send({ ...again, password: 'admin_password', webhook_url: 'https://matrix.internal.example.com/webhook' });
       assert.strictEqual(set.status, 200);
     });
 
@@ -409,7 +409,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       const drillUser = `drill_${crypto.randomBytes(4).toString('hex')}`;
       await request(app)
         .post('/api/auth/register')
-        .send({ username: drillUser, password: 'Password123!', email: `${drillUser}@darknero.com` });
+        .send({ username: drillUser, password: 'Password123!', email: `${drillUser}@example.com` });
 
       // A history that was shortened, with its signed start and a checkpoint.
       const { AuditChainService } = require('../services/AuditChainService');

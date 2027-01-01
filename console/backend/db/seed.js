@@ -109,7 +109,7 @@ async function seedPostgresDatabase(pool) {
     if (parseInt(cpcCount.rows[0].count, 10) === 0) {
       await pool.query(`
         INSERT INTO cloud_pcs (id, name, user_id, device_id, specs, status, signaling_url, custom_domain)
-        VALUES ('cpc-0001', 'Admin GPU Workstation', 'usr-admin', 'svrn-node-seed1', '{"vcpus": 8, "ram_gb": 32, "gpu": "RTX 4090"}'::jsonb, 'active', 'wss://signal.internal.darknero.com/ws/selkies', 'desktop.admin.darknero.com')
+        VALUES ('cpc-0001', 'Admin GPU Workstation', 'usr-admin', 'svrn-node-seed1', '{"vcpus": 8, "ram_gb": 32, "gpu": "RTX 4090"}'::jsonb, 'active', 'wss://signal.internal.example.com/ws/selkies', 'desktop.admin.example.com')
         ON CONFLICT (id) DO NOTHING
       `);
     }
@@ -122,7 +122,7 @@ async function seedPostgresDatabase(pool) {
       await pool.query(
         `
         INSERT INTO custom_domains (id, domain_name, cloud_pc_id, user_id, sso_gateway_enabled, otp_secret)
-        VALUES ('cdom-0001', 'desktop.admin.darknero.com', 'cpc-0001', 'usr-admin', true, $1)
+        VALUES ('cdom-0001', 'desktop.admin.example.com', 'cpc-0001', 'usr-admin', true, $1)
         ON CONFLICT (id) DO NOTHING
       `,
         [require('crypto').randomBytes(20).toString('hex')]

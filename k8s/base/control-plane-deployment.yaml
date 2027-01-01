@@ -33,7 +33,7 @@ spec:
               protocol: TCP
           env:
             - name: MESH_DOMAIN
-              value: "neronet.darknero.com"
+              value: "neronet.example.com"
             - name: CLUSTER_NAME
               value: "neronet-global-mesh-prod"
           livenessProbe:

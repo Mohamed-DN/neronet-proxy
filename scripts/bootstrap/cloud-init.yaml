@@ -70,9 +70,9 @@ write_files:
     owner: root:root
     content: |
       NODE_ID=${NODE_ID:-sovereign-node-auto}
-      CLUSTER_DOMAIN=${CLUSTER_DOMAIN:-neronet.darknero.com}
+      CLUSTER_DOMAIN=${CLUSTER_DOMAIN:-neronet.example.com}
       NODE_ROLE=${NODE_ROLE:-relay}
-      CONTROL_PLANE_ENDPOINT=${CONTROL_PLANE_ENDPOINT:-https://cp.darknero.com:8443}
+      CONTROL_PLANE_ENDPOINT=${CONTROL_PLANE_ENDPOINT:-https://cp.example.com:8443}
       REGISTRATION_TOKEN=${REGISTRATION_TOKEN:-""}
       NOISE_PRIVATE_KEY=${NOISE_PRIVATE_KEY:-""}
       DECOY_TARGET=${DECOY_TARGET:-aws.amazon.com}

@@ -6,6 +6,8 @@
 const { describe, test, before, after, mock } = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');
+const path = require('path');
+const { execFileSync } = require('child_process');
 const request = require('supertest');
 const QRCode = require('qrcode');
 
@@ -41,7 +43,15 @@ describe('D21 placeholders are never served', () => {
   });
 
   test('config default endpoint is not a made-up relay host', () => {
-    assert.ok(!/neronet\.darknero/.test(String(savedEndpoint)));
+    // In a process of its own: the tests here run with an address that a helper has set.
+    const { SOVEREIGN_SERVER_ENDPOINT: _, ...env } = process.env;
+    const script = "process.stdout.write('=' + require('./config/env').SERVER_ENDPOINT + '=')";
+    const said = execFileSync(process.execPath, ['-e', script], {
+      cwd: path.join(__dirname, '..'),
+      env,
+      stdio: 'pipe'
+    });
+    assert.match(said.toString(), /==$/);
   });
 
   test('buildWireGuardConfig refuses without a server endpoint', () => {

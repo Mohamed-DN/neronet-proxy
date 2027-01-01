@@ -383,7 +383,7 @@ When residential egress is requested by a client:
 - **Operator Action**:
   ```bash
   # Force unregister node from Control Plane API
-  curl -X DELETE https://control.neronet.darknero.com/api/v1/nodes/node-aws-us-east-1-stale
+  curl -X DELETE https://control.neronet.example.com/api/v1/nodes/node-aws-us-east-1-stale
   ```
 
 ---

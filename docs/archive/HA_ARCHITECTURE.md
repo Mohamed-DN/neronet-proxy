@@ -173,7 +173,7 @@ To provision a new standby replica from a running Primary:
 ```bash
 # Execute on Standby Node host
 pg_basebackup \
-  -h postgres-primary.internal.darknero.com \
+  -h postgres-primary.internal.example.com \
   -p 5432 \
   -U replicator \
   -D /var/lib/postgresql/data \

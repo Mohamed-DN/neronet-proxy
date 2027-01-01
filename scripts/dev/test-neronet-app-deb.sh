@@ -21,8 +21,9 @@ OUT=$REPO_ROOT/dist/app-deb
 rm -rf "$OUT"
 mkdir -p "$OUT/stage" "$OUT/pkg"
 
+# NERONET_TEST_IGNORE: a container of this machine, by part of its name, that has nothing to do with the tests.
 quiet() {
-  $ENGINE ps --format '{{.Names}} {{.Image}}' | grep -v darknero-web | grep -v 'neronet-gateway-systemd-test' \
+  $ENGINE ps --format '{{.Names}} {{.Image}}' | grep -v -e "${NERONET_TEST_IGNORE:-^$}" | grep -v 'neronet-gateway-systemd-test' \
     | grep -c -E 'node:22|golang|postgres|valkey|xray|debian' || true
 }
 wait_quiet() {

@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS cloud_pcs (
     device_id VARCHAR(64) NOT NULL,
     specs JSONB NOT NULL DEFAULT '{"vcpus": 4, "ram_gb": 16}'::jsonb,
     status VARCHAR(32) NOT NULL DEFAULT 'active' CHECK (status IN ('provisioning', 'active', 'stopped', 'error')),
-    signaling_url VARCHAR(255) NOT NULL DEFAULT 'wss://signal.internal.darknero.com/ws/selkies',
+    signaling_url VARCHAR(255) NOT NULL DEFAULT 'wss://signal.internal.example.com/ws/selkies',
     custom_domain VARCHAR(255),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

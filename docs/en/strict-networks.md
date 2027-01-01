@@ -90,7 +90,7 @@ On the NeroNet host:
    users on the "Add device" result page in `/me`, and nowhere else.
 
 In Nginx Proxy Manager, on the **existing** proxy host for the console's name (for example
-`neronet.darknero.com`):
+`neronet.example.com`):
 
 1. Open the host, tab **Custom locations**, **Add location**.
 2. **Define location**: `/` followed by the value of `NERONET_WSS_PATH_PREFIX` from `.env`, for
@@ -106,7 +106,7 @@ In Nginx Proxy Manager, on the **existing** proxy host for the console's name (f
 The router needs **no change**: TCP 443 already reaches Nginx Proxy Manager, and the tunnel
 rides on it. Do not forward port 8444 on the router: only NPM should reach it.
 
-Check from any machine: `curl -s -o /dev/null -w '%{http_code}\n' https://neronet.darknero.com/`
+Check from any machine: `curl -s -o /dev/null -w '%{http_code}\n' https://neronet.example.com/`
 still answers as before (the console), and a laptop with UDP blocked connects with the
 command from `/me`.
 
@@ -137,7 +137,7 @@ that user (under rootless Podman, mode 0640 or 0644 for a key owned by the host 
 
   ```sh
   wstunnel client --tls-verify-certificate -P <secret> \
-    -L 'udp://127.0.0.1:51820:gateway:51820?timeout_sec=0' wss://neronet.darknero.com
+    -L 'udp://127.0.0.1:51820:gateway:51820?timeout_sec=0' wss://neronet.example.com
   ```
 
 - a second WireGuard file, `<name>-443.conf`: the same keys and address, but

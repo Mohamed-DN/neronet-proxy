@@ -278,7 +278,7 @@ else
     # Stage all files
     git add .
 
-    COMMIT_MSG="feat(v4.0): NeroNet v4.0 Enterprise Decentralized Anti-Censorship Mesh Network (neronet.darknero.com)
+    COMMIT_MSG="feat(v4.0): NeroNet v4.0 Enterprise Decentralized Anti-Censorship Mesh Network (neronet.example.com)
 
 - Proprietary decentralized P2P mesh network with Noise_IKpsk2 zero-trust cryptography
 - DirectFrame SVRN binary wire framing with replay protection and userspace socket bridge
@@ -314,10 +314,10 @@ else
 
     # Create v4.0.0 release tag
     if [ "$FORCE_MIGRATION" = true ]; then
-      git tag -f -a "${V4_RELEASE_TAG}" -m "Release: NeroNet v4.0 Enterprise Decentralized Mesh (DARKNERO.COM)"
+      git tag -f -a "${V4_RELEASE_TAG}" -m "Release: NeroNet v4.0 Enterprise Decentralized Mesh"
       log_succ "Tagged production release '${V4_RELEASE_TAG}' (forced)."
     elif ! git rev-parse "${V4_RELEASE_TAG}" &>/dev/null; then
-      git tag -a "${V4_RELEASE_TAG}" -m "Release: NeroNet v4.0 Enterprise Decentralized Mesh (DARKNERO.COM)"
+      git tag -a "${V4_RELEASE_TAG}" -m "Release: NeroNet v4.0 Enterprise Decentralized Mesh"
       log_succ "Tagged production release '${V4_RELEASE_TAG}'."
     fi
   fi
