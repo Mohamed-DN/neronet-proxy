@@ -88,6 +88,24 @@
     "provider_group_blocks": "Un gruppo sincronizzato da NeroID non può stare in una regola che blocca. Chi perde il ruolo otterrebbe l'accesso.",
     "invalid_provider_group": "Usa da 2 a 31 lettere minuscole e numeri, con una lettera all'inizio.",
     "not_enabled": "Prima connetti NeroID a questa organizzazione in «Impostazioni».",
-    "local_sign_in_needed": "Per farlo, accedi qui con la tua password, non con NeroID."
+    "local_sign_in_needed": "Per farlo, accedi qui con la tua password, non con NeroID.",
+    "group_follows_role": "Questo gruppo segue il ruolo. Cambia il ruolo dell'utente.",
+    "role_group_blocks": "Questo gruppo segue un ruolo e non può stare in una regola di blocco: chi perde il ruolo otterrebbe l'accesso."
+  },
+  "follows": {
+    "admins": "Amministratori",
+    "users": "Tutti gli utenti",
+    "adminsHint": "Chi ha il ruolo Proprietario o Amministratore. Gli amministratori della piattaforma che non sono membri dell'organizzazione sono esclusi.",
+    "usersHint": "Tutti i membri dell'organizzazione, anche chi accede con NeroID per la prima volta. Gli account che non sono membri sono esclusi."
+  },
+  "change": {
+    "title": "Confermare le modifiche agli accessi?",
+    "body": "Modificando l'utente cambia anche ciò che può aprire.",
+    "opens": "Accessi concessi",
+    "closes": "Accessi revocati",
+    "rule": "Regola: {{name}}",
+    "unseen": "Elementi che non puoi vedere",
+    "confirm": "Conferma",
+    "tests": "Nessuna modifica apportata: un test delle regole non verrebbe superato. Controlla i test in Regole di accesso."
   }
 }

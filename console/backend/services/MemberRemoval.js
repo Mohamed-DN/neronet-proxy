@@ -15,6 +15,7 @@ const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { INFRASTRUCTURE_ROLES } = require('./DeviceAdmission');
 const { nodeVisibility } = require('./FleetVisibility');
+const RoleGroups = require('./RoleGroups');
 const { NONE, sightOf } = require('./HiddenGroups');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
@@ -112,110 +113,117 @@ async function removeMember(orgId, userId, actor) {
   // Cutting a person off must not fail because somebody was editing one of their devices.
   return retryDeadlock(() =>
     EnrollmentService.transaction(async (client, afterCommit) => {
-      const owners = await client.query(
-        `SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
-          WHERE m.organization_id = $1 AND m.role = 'owner' AND (u.status = 'active' OR u.id = $2)
-          ORDER BY m.created_at, m.id FOR UPDATE OF m`,
-        [orgId, userId]
+      const { result, broken } = await RoleGroups.changing(client, { organizationId: orgId, userId }, () =>
+        takeOut(client, afterCommit, { orgId, userId, actor })
       );
-      const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
-      const isOwner = owners.rows.length > others.length;
-      // Read after the lock: whoever asks may have stopped being an owner while this waited.
-      if (isOwner && actor?.role !== 'super-admin' && !owners.rows.some((r) => r.user_id === actor?.id)) {
-        throw new RemovalError('owner_only', 'Only an owner can remove an owner', 403);
-      }
-      if (isOwner && others.length === 0) {
-        throw new Error('Cannot remove the last owner of the organization');
-      }
-      const unblocked = await blockingGroupsOf(client, orgId, userId);
-      const removed = await client.query(
-        'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING role',
-        [orgId, userId]
-      );
-      if (!removed.rowCount) return null;
-      // Whoever is added again starts without the hidden groups they had open.
-      await client.query(
-        `DELETE FROM hidden_openings o USING compartments c, users u
-          WHERE c.id = o.compartment_id AND c.organization_id = $1 AND u.id = $2 AND o.place = u.hidden_place`,
-        [orgId, userId]
-      );
-      // Their devices stop standing for them: an assignment left behind would count again if the account ever came
-      // back to the organisation. It is told to the nodes, whose services ask them who is calling.
-      const forget = () =>
-        client.query(
-          `UPDATE nodes SET person_user_id = NULL, person_source = NULLIF(person_source, 'declared')
-            WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
-          [orgId, userId]
-        );
-
-      const result = {
-        ended_keys: await ConnectKeys.endedNow(client, orgId, userId),
-        role: removed.rows[0].role,
-        held: [],
-        kept: [],
-        hidden: [],
-        unseen: [],
-        account_suspended: false,
-        left_blocking: unblocked
-      };
-      const user = (
-        await client.query(
-          'SELECT role, status, organization_id, blocked_in_organization_id FROM users WHERE id = $1 FOR UPDATE',
-          [userId]
-        )
-      ).rows[0];
-      // An administrator of the platform has every organisation with or without a membership.
-      if (!user || user.role === 'super-admin') {
-        await forget();
-        await AclEngine.bumpEpoch('acl', client);
-        return result;
-      }
-
-      const { spaces: _, ...taken } = await takeEverythingInUse(client, afterCommit, {
-        orgId,
-        userId,
-        actor,
-        heirs: others
-      });
-      Object.assign(result, taken);
-      await forget();
-      if (isOwner) await client.query('UPDATE users SET owner_until = NOW() WHERE id = $1', [userId]);
-
-      if ((user.organization_id || 'org-default') === orgId) {
-        const other = (
-          await client.query(
-            'SELECT organization_id FROM memberships WHERE user_id = $1 ORDER BY created_at, id LIMIT 1',
-            [userId]
-          )
-        ).rows[0];
-        if (other) {
-          await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [userId, other.organization_id]);
-        } else if (user.status === 'active') {
-          await client.query("UPDATE users SET status = 'suspended', removed_from_organization_id = $2 WHERE id = $1", [
-            userId,
-            orgId
-          ]);
-          result.account_suspended = true;
-        } else if (user.blocked_in_organization_id === orgId) {
-          // Blocked here before: still to be found among the removed people, and still blocked once put back.
-          await client.query(
-            'UPDATE users SET removed_from_organization_id = $2, suspended_before_removal = TRUE WHERE id = $1',
-            [userId, orgId]
-          );
-        }
-      }
-      // Sessions belong to the organisation the person works in. If that is another one, they are not this one's to end.
-      if ((user.organization_id || 'org-default') === orgId) {
-        await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
-      } else {
-        await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
-      }
-      result.ended_keys = await ConnectKeys.endedNow(client, orgId, userId);
-      // Last, after every node: the lock order in AppAuthService.
-      await AclEngine.bumpEpoch('acl', client);
+      afterCommit.push(() => RoleGroups.tellBroken(orgId, userId, broken));
       return result;
     })
   );
+}
+
+async function takeOut(client, afterCommit, { orgId, userId, actor }) {
+  const owners = await client.query(
+    `SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id
+          WHERE m.organization_id = $1 AND m.role = 'owner' AND (u.status = 'active' OR u.id = $2)
+          ORDER BY m.created_at, m.id FOR UPDATE OF m`,
+    [orgId, userId]
+  );
+  const others = owners.rows.map((r) => r.user_id).filter((id) => id !== userId);
+  const isOwner = owners.rows.length > others.length;
+  // Read after the lock: whoever asks may have stopped being an owner while this waited.
+  if (isOwner && actor?.role !== 'super-admin' && !owners.rows.some((r) => r.user_id === actor?.id)) {
+    throw new RemovalError('owner_only', 'Only an owner can remove an owner', 403);
+  }
+  if (isOwner && others.length === 0) {
+    throw new Error('Cannot remove the last owner of the organization');
+  }
+  const unblocked = await blockingGroupsOf(client, orgId, userId);
+  const removed = await client.query(
+    'DELETE FROM memberships WHERE organization_id = $1 AND user_id = $2 RETURNING role',
+    [orgId, userId]
+  );
+  if (!removed.rowCount) return null;
+  // Whoever is added again starts without the hidden groups they had open.
+  await client.query(
+    `DELETE FROM hidden_openings o USING compartments c, users u
+          WHERE c.id = o.compartment_id AND c.organization_id = $1 AND u.id = $2 AND o.place = u.hidden_place`,
+    [orgId, userId]
+  );
+  // Their devices stop standing for them: an assignment left behind would count again if the account ever came
+  // back to the organisation. It is told to the nodes, whose services ask them who is calling.
+  const forget = () =>
+    client.query(
+      `UPDATE nodes SET person_user_id = NULL, person_source = NULLIF(person_source, 'declared')
+            WHERE person_user_id = $2 AND COALESCE(organization_id, 'org-default') = $1`,
+      [orgId, userId]
+    );
+
+  const result = {
+    ended_keys: await ConnectKeys.endedNow(client, orgId, userId),
+    role: removed.rows[0].role,
+    held: [],
+    kept: [],
+    hidden: [],
+    unseen: [],
+    account_suspended: false,
+    left_blocking: unblocked
+  };
+  const user = (
+    await client.query(
+      'SELECT role, status, organization_id, blocked_in_organization_id FROM users WHERE id = $1 FOR UPDATE',
+      [userId]
+    )
+  ).rows[0];
+  // An administrator of the platform has every organisation with or without a membership.
+  if (!user || user.role === 'super-admin') {
+    await forget();
+    await AclEngine.bumpEpoch('acl', client);
+    return result;
+  }
+
+  const { spaces: _, ...taken } = await takeEverythingInUse(client, afterCommit, {
+    orgId,
+    userId,
+    actor,
+    heirs: others
+  });
+  Object.assign(result, taken);
+  await forget();
+  if (isOwner) await client.query('UPDATE users SET owner_until = NOW() WHERE id = $1', [userId]);
+
+  if ((user.organization_id || 'org-default') === orgId) {
+    const other = (
+      await client.query('SELECT organization_id FROM memberships WHERE user_id = $1 ORDER BY created_at, id LIMIT 1', [
+        userId
+      ])
+    ).rows[0];
+    if (other) {
+      await client.query('UPDATE users SET organization_id = $2 WHERE id = $1', [userId, other.organization_id]);
+    } else if (user.status === 'active') {
+      await client.query("UPDATE users SET status = 'suspended', removed_from_organization_id = $2 WHERE id = $1", [
+        userId,
+        orgId
+      ]);
+      result.account_suspended = true;
+    } else if (user.blocked_in_organization_id === orgId) {
+      // Blocked here before: still to be found among the removed people, and still blocked once put back.
+      await client.query(
+        'UPDATE users SET removed_from_organization_id = $2, suspended_before_removal = TRUE WHERE id = $1',
+        [userId, orgId]
+      );
+    }
+  }
+  // Sessions belong to the organisation the person works in. If that is another one, they are not this one's to end.
+  if ((user.organization_id || 'org-default') === orgId) {
+    await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
+  } else {
+    await AppAuthService.suspendUserApps(client, userId, 'sessions_revoked', orgId);
+  }
+  result.ended_keys = await ConnectKeys.endedNow(client, orgId, userId);
+  // Last, after every node: the lock order in AppAuthService.
+  await AclEngine.bumpEpoch('acl', client);
+  return result;
 }
 
 module.exports = { RemovalError, heirOf, removeMember, takeEverythingInUse };

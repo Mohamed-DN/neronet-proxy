@@ -4,6 +4,8 @@ const { invitationAcceptLimiter } = require('../middleware/rateLimit');
 const { readPageParams, pageEnvelope } = require('../utils/pagination');
 const { logAuditEvent } = require('../utils/audit');
 const Invitations = require('../services/InvitationService');
+const RoleGroups = require('../services/RoleGroups');
+const { sightOf } = require('../services/HiddenGroups');
 
 /**
  * Invitations into an organisation. See services/InvitationService.js for the rules.
@@ -29,7 +31,12 @@ adminRouter.use(authenticateToken);
 
 adminRouter.post('/', async (req, res, next) => {
   try {
-    const result = await Invitations.create({ actorId: req.user.id, orgId: req.params.orgId, body: req.body || {} });
+    const result = await Invitations.create({
+      actorId: req.user.id,
+      orgId: req.params.orgId,
+      body: req.body || {},
+      sight: sightOf(req.user)
+    });
     const inv = result.invitation;
     logAuditEvent({
       eventType: 'INVITATION_CREATE',
@@ -47,6 +54,7 @@ adminRouter.post('/', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     return res.status(201).json(result);
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     return sendError(res, next, err);
   }
 });

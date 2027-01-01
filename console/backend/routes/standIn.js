@@ -2,6 +2,8 @@
 const express = require('express');
 const router = express.Router();
 const StandIn = require('../services/StandIn');
+const RoleGroups = require('../services/RoleGroups');
+const { sightOf } = require('../services/HiddenGroups');
 const { authenticateToken } = require('../middleware/auth');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
@@ -12,6 +14,7 @@ const route = (handler) => async (req, res, next) => {
   try {
     await handler(req, res);
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return;
     if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
   }

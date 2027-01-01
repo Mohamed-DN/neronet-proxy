@@ -60,6 +60,8 @@ export function tooMany(error: unknown): string {
  * next. Refusals with a code of their own keep the sentence written for them; this is for all the others.
  */
 export function because(what: string, error: unknown): string {
+  // The same refusal wherever something opens more than the tests of the rules allow.
+  if (error instanceof ApiError && error.code === 'policy_tests_failed') return i18n.t('groups:change.tests');
   const cause = causeOf(error);
   return `${what} ${cause === 'many' ? tooMany(error) : i18n.t(`ui:why.${cause}`)}`.trim();
 }

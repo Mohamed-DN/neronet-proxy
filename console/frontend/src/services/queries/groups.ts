@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tan
 
 import { apiRequest } from '../apiClient';
 import type { AclImpact } from '../types';
+import { groupName } from '../groupName';
 import { queryKeys } from './keys';
 
 /** One person or one device. A person stands for the devices that are theirs (ADR 0082). */
@@ -29,6 +30,8 @@ export interface AccessGroup {
   description: string;
   members: GroupMember[];
   uses: GroupUses;
+  /** It holds whoever has this role in the organisation, by itself (ADR 0106): nobody puts anybody in or takes anybody out. */
+  follows?: 'admins' | 'users';
   /** NeroID fills it (ADR 0089): by which group there, and whether it says of late who is in it. */
   provider?: {
     name: string;
@@ -44,7 +47,10 @@ export function useGroups(): UseQueryResult<AccessGroup[], Error> {
   return useQuery({
     queryKey: queryKeys.aclGroups,
     queryFn: async ({ signal }) =>
-      (await apiRequest<{ groups?: AccessGroup[] } | null>('/groups', { signal }))?.groups ?? [],
+      ((await apiRequest<{ groups?: AccessGroup[] } | null>('/groups', { signal }))?.groups ?? []).map((group) => ({
+        ...group,
+        name: groupName(group)
+      })),
     staleTime: 15_000
   });
 }

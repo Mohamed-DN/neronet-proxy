@@ -35,6 +35,7 @@ const HELP: Record<string, [string, Help]> = {
   'link-used': [ROUTES.services, 'look'],
   'key-ends': [settingsPath('programs'), 'look'],
   'keys-silent': [settingsPath('connection'), 'look'],
+  'role-tests': [ROUTES.audit, 'look'],
   administrator: [ROUTES.users, 'look'],
   password: [ROUTES.account, 'look'],
   connected: [ROUTES.account, 'look'],

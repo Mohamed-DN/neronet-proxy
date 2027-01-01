@@ -111,7 +111,9 @@ describe('groups of people and devices', () => {
   const bruno = { user_id: 'usr-grp-bruno' };
   const tv = { node_id: 'node-tv' };
   const group = async (name, ...members) => (await ok(call('post', '/groups', { name, members }))).group.id;
-  const groups = async (who = 'admin') => (await ok(call('get', '/groups', undefined, who), 200)).groups;
+  // Without the two that follow the roles (role_groups.test.js).
+  const groups = async (who = 'admin') =>
+    (await ok(call('get', '/groups', undefined, who), 200)).groups.filter((g) => !g.follows);
   const rule = async (body) => (await ok(call('post', '/acl/rules', body))).rule;
   const service = async (access) =>
     (await ok(call('post', '/services', { node_id: 'node-nas', name: 'Photos', kind: 'web', port: 2342, access })))

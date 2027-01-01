@@ -2,6 +2,7 @@ import React, { useContext, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { wasDeclined } from '../../services/accessChange';
 import { because, changeFailed } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
@@ -764,11 +765,13 @@ export default function UsersRoute() {
           {newRole === 'super-admin' && (
             <OwnPasswordField value={ownPassword} onChange={setOwnPassword} error={createUserMutation.error} />
           )}
-          {createUserMutation.error && (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
-            <p role="alert" className="text-caption text-danger">
-              {createFailure(createUserMutation.error)}
-            </p>
-          )}
+          {createUserMutation.error &&
+            !wasDeclined(createUserMutation.error) &&
+            (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
+              <p role="alert" className="text-caption text-danger">
+                {createFailure(createUserMutation.error)}
+              </p>
+            )}
 
           {orgs.length > 0 && (
             <FormField label={t('provisionDialog.org')}>

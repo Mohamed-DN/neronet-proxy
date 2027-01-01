@@ -5,6 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import AuthContext from '../../../context/AuthContext';
 import { formatRelativeTime } from '../../../i18n/format';
 import { because } from '../../../services/because';
+import { groupName } from '../../../services/groupName';
 import { usePeople } from '../../../services/queries/members';
 import { useServiceCheck, useWake, type PersonsWay } from '../../../services/queries/serviceCheck';
 import { useGiveAccess, useServices } from '../../../services/queries/services';
@@ -146,7 +147,10 @@ function Way({ person, service, name, onMark }: Marking & { person: string; serv
   const who = way.person.name;
   const label: Record<Stop, string> = {
     device: device?.name ?? t('none'),
-    access: way.access.map((a) => t(`from.${a.subject}`, { name: a.name })).join(', ') || t('none'),
+    access:
+      way.access
+        .map((a) => t(`from.${a.subject}`, { name: groupName({ name: a.name ?? '', follows: a.follows }) }))
+        .join(', ') || t('none'),
     computer: way.computer.name,
     program: name
   };
@@ -257,7 +261,7 @@ function Way({ person, service, name, onMark }: Marking & { person: string; serv
         returnFocus={() => again.current}
         onConfirm={() =>
           give.mutate(
-            { service, subject: 'user', id: person, minutes: LENGTHS.week },
+            { service, access: [{ subject: 'user', id: person, minutes: LENGTHS.week }] },
             {
               onSuccess: () => {
                 setAsking(false);

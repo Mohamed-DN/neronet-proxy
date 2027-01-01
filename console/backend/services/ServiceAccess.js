@@ -614,21 +614,34 @@ async function answered(client, organizationId, { answers, id: userId }, by) {
   await require('./OpenRequests').close(organizationId, { id: answers, userId, status: 'approved', by }, client);
 }
 
-async function grant(organizationId, serviceId, wanted, actor) {
+/** Lets several in at once: all of them, or nobody where one of them cannot be. */
+async function grantAll(organizationId, serviceId, list, actor) {
   return change(organizationId, async (client) => {
     const service = await requireService(client, organizationId, serviceId, actor.sight);
-    const granted = await writeGrant(client, service, wanted, actor);
-    if (wanted.subject === 'user') {
-      // Whoever has just been let in is not waiting any more, and an earlier no is not what they read afterwards.
-      await settle(client, service.id, wanted.id, 'approved', actor.actorId);
-      await client.query("DELETE FROM service_requests WHERE service_id = $1 AND user_id = $2 AND status = 'denied'", [
-        service.id,
-        wanted.id
-      ]);
+    const grants = [];
+    for (const [at, wanted] of list.entries()) {
+      grants.push(
+        await writeGrant(client, service, wanted, actor).catch((err) => {
+          throw list.length > 1 ? Object.assign(err, { at }) : err;
+        })
+      );
+      if (wanted.subject === 'user') {
+        // Whoever has just been let in is not waiting any more, and an earlier no is not what they read afterwards.
+        await settle(client, service.id, wanted.id, 'approved', actor.actorId);
+        await client.query(
+          "DELETE FROM service_requests WHERE service_id = $1 AND user_id = $2 AND status = 'denied'",
+          [service.id, wanted.id]
+        );
+      }
+      await answered(client, organizationId, wanted, actor.actorId);
     }
-    await answered(client, organizationId, wanted, actor.actorId);
-    return { service, grant: granted };
+    return { service, grants };
   });
+}
+
+async function grant(organizationId, serviceId, wanted, actor) {
+  const { service, grants } = await grantAll(organizationId, serviceId, [wanted], actor);
+  return { service, grant: grants[0] };
 }
 
 /** Taken away by hand from somebody, no file space gives it back. */
@@ -691,7 +704,7 @@ async function list(organizationId, { sight }) {
   const ids = services.rows.map((s) => s.id);
   const grants = await pool.query(
     `SELECT g.id, g.service_id, g.subject, g.user_id, g.node_id, g.expires_at, u.username, n.name AS device_name,
-            g.group_id, c.name AS group_name, g.hours_days, g.hours_from, g.hours_to, g.time_zone, g.outside_hours
+            g.group_id, c.name AS group_name, c.follows AS group_follows, g.hours_days, g.hours_from, g.hours_to, g.time_zone, g.outside_hours
        FROM service_grants g LEFT JOIN users u ON u.id = g.user_id LEFT JOIN nodes n ON n.id = g.node_id
        LEFT JOIN access_groups c ON c.id = g.group_id
       WHERE g.service_id = ANY($1) AND (n.id IS NULL OR NOT ${hiddenNode('n', '$2')})
@@ -1195,6 +1208,7 @@ module.exports = {
   visibleOf,
   remove,
   grant,
+  grantAll,
   withdraw,
   list,
   listFor,

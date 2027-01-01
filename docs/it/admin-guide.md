@@ -529,6 +529,18 @@ dopo è già dentro, e chi togli è subito fuori.
 - Un server dei file che dà spazi alle persone non accetta gruppi: gli spazi si danno uno per uno.
 - Limiti: 100 gruppi, 200 fra persone e dispositivi in ognuno, 500 dispositivi in tutto dietro un gruppo.
 
+#### Amministratori e Tutti gli utenti
+
+Due gruppi ci sono sempre e seguono i ruoli di questa organizzazione ([ADR 0106](../adr/0106-groups-that-follow-a-role.md)).
+**Amministratori** contiene proprietari e amministratori, **Tutti gli utenti** ogni membro. Nessuno si aggiunge o si toglie a mano.
+
+- Quando cambi un ruolo, inviti, aggiungi o sblocchi qualcuno, la pagina dice prima che cosa si apre e che cosa si chiude.
+- Un test delle regole può rifiutare ciò che si apre, mai ciò che si chiude. Se un test fallisce dopo una chiusura ricevi un avviso.
+- Con NeroID, chi accede per la prima volta diventa membro, quindi **Tutti gli utenti** gli si apre subito. Se un test delle regole
+  non ammette il ruolo dato da NeroID, entra come membro, e un avviso dice perché.
+- Gli amministratori della piattaforma che non sono membri dell'organizzazione non fanno parte di nessuno dei due.
+- Non possono stare in una regola che blocca.
+
 #### Un gruppo riempito da NeroID
 
 Un amministratore di piattaforma può lasciar decidere a NeroID chi fa parte di un gruppo
@@ -560,7 +572,7 @@ copia la chiave nel programma: si vede una volta sola.
 
 - La chiave va nell'intestazione `Authorization: Bearer nnk_...`, solo con https, al massimo 60 volte al minuto.
 - Possono comparire campi e tipi nuovi: il programma deve ignorare quello che non conosce.
-- Una chiave con **Inviare notifiche** non fa altro e scrive con un solo bot, al massimo 30 volte in un'ora. Uptime Kuma e
+- Una chiave con **Invio di notifiche** non fa altro e scrive con un solo bot, al massimo 30 volte in un'ora. Uptime Kuma e
   Apprise possono usare l'indirizzo come webhook JSON, con la stessa intestazione `Authorization`.
 - Una chiave non apre nessun dispositivo e non cambia niente. Quello che sta in un segmento nascosto non si dice a
   nessuna chiave.
@@ -577,13 +589,17 @@ copia la chiave nel programma: si vede una volta sola.
 cartella condivisa, un desktop remoto. Scegli il dispositivo, che cos'è, chi può usarlo e
 fino a quando.
 
+In «Assegna a» scegli gruppi, utenti o dispositivi, quanti ne servono. Un gruppo è la via più rapida: dai le foto a «Casa», e chi
+entra in «Casa» più avanti le ha anche lui. «Tutta la rete» lo apre a ogni dispositivo. L'accesso va a tutti quelli che hai scelto,
+oppure a nessuno se per uno di loro non è possibile.
+
 - Appena salvi, solo chi hai scelto può usare quella porta del dispositivo. Tutti gli altri
   restano fuori, anche in una rete aperta.
 - Un accesso con una scadenza si toglie da solo in pochi secondi.
 - Una regola che blocca vince sempre. Se qualcuno dell'elenco non riesce a entrare, la
   pagina dice perché: una regola, un altro segmento, un dispositivo bloccato, o nessun
   dispositivo che risulti suo.
-- Spunta «Su richiesta» per ricevere richieste. Tutti nell'organizzazione vedono allora che esiste.
+- Spunta «Consenti richieste» per ricevere richieste. Tutti nell'organizzazione vedono allora che esiste.
   Le richieste compaiono in cima alla pagina.
 
 Le persone trovano quello che possono usare in **I miei dispositivi**, con un pulsante per
@@ -632,7 +648,7 @@ che dai al servizio, e puoi scriverne un altro.
 
 Un accesso può valere solo in certi giorni e orari, per esempio il computer dell'ufficio dal lunedì al venerdì, dalle 9 alle 17
 ([ADR 0091](../adr/0091-hours-of-an-access.md), in inglese). Quando dai un accesso, o accetti una richiesta, alla voce
-**Quando** scegli «In giorni e orari specifici», poi i **Giorni**, **Dalle** e **Alle**. Se non scegli niente vale sempre.
+**Quando** scegli «Personalizzato», poi i **Giorni**, **Dalle** e **Alle**. Se non scegli niente vale sempre.
 
 - Conta l'orologio del posto dove sei quando dai l'accesso, anche con il cambio dell'ora.
 - Se «Alle» viene prima di «Dalle», si va oltre la mezzanotte e vale il giorno di inizio: domenica 22:00-06:00 finisce lunedì
@@ -663,15 +679,15 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    Con `-certificates` dai a `neronet-door` una cartella che solo il suo utente può aprire.
 2. In **Accesso > Servizi**, alla voce «Pagine HTTPS», scegli il dispositivo e conferma con la tua password. Chi lo
    amministra può leggere quello che passa: scegline uno a casa tua, non un server in affitto.
-3. Lì sotto premi **Ottieni automaticamente** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), solo per questo, dove
+3. Lì sotto premi **Ottieni certificato** per il certificato. Ti servono un account gratuito su [deSEC](https://desec.io), solo per questo, dove
    NeroNet scrive la prova che i nomi sono tuoi, e un suo token con «Can create domains» e «Can manage tokens». NeroNet usa
    il token una volta e lo annulla; quello che conserva può scrivere solo la prova. Poi ti mostra due record da aggiungere al
    tuo dominio, una volta sola. Dopo qualche minuto il certificato c'è, e si rinnova quando gli resta un terzo del tempo.
    NeroNet non ne vede mai la chiave e non ha mai bisogno di una chiave del tuo dominio. Se per tre giorni non riesce a
    rinnovarlo, o il dispositivo non fa la sua parte, ti avvisa.
-   Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Non richiedere più certificati**, altrimenti
+   Se metti dei file tuoi nella cartella della porta vengono usati quelli: allora premi **Interrompi certificati automatici**, altrimenti
    ricevi avvisi per un certificato che nessuno usa.
-4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Apri con HTTPS, senza avvisi del browser». Si apre con
+4. Aggiungi una pagina web su quel dispositivo o nella sua rete di casa, o modificane una, e spunta «Apri con HTTPS». Si apre con
    `https://foto.casa.example.com`, e non più alla porta del suo programma. Chi scrive il nome senza `https` arriva lì lo stesso.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
@@ -686,7 +702,7 @@ per un nome lì sotto viene rifiutato al prossimo rinnovo. Un dispositivo che pr
 ha finché non scade. Se cambi la parte finale dei nomi, aggiungi i due record per quella nuova e togli i vecchi. I nomi dei
 tuoi servizi non finiscono mai negli elenchi pubblici dei certificati, la parte finale sì.
 
-Con **Controlla ogni giorno**, sotto il certificato, NeroNet cerca in quegli elenchi un certificato per i tuoi nomi che non ha
+Con **Attiva**, sotto il certificato, NeroNet cerca in quegli elenchi un certificato per i tuoi nomi che non ha
 chiesto lui, e ti avvisa ([ADR 0070](../adr/0070-look-in-the-certificate-lists.md)). È spento finché non lo vuoi, perché lo chiede a Cert
 Spotter, un servizio esterno, che così vede la parte finale dei tuoi nomi e l'indirizzo del tuo server. Se quel certificato lo hai
 preso tu, premi **Li riconosco**. Altrimenti qualcuno può scrivere nel tuo dominio: per prima cosa cambia lì la password.
@@ -713,7 +729,7 @@ affitto, che passa i dati senza poterli leggere.
 
 **Che cosa serve.**
 
-- Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Ottieni automaticamente**. Con un
+- Un dispositivo con le pagine con https e il certificato che NeroNet prende da solo, con **Ottieni certificato**. Con un
   certificato tuo non ci sono link.
 - Nel tuo dominio, nessun record CAA che lasci prendere un certificato ad altri: potrebbero leggere quello che passa. NeroNet guarda una volta
   al giorno finché c'è un link, e finché ne trova uno nessun link si apre. Lo stesso se
@@ -780,7 +796,7 @@ in **I miei dispositivi**.
 
 1. Nel tuo DNS crea un nome che porta all'indirizzo che ha in casa, per esempio `file.example.org` a `192.168.7.62`. Ogni
    servizio può avere il suo.
-2. Modifica il servizio e spunta «Stesso nome anche fuori dalla rete locale». È spento finché non lo fai.
+2. Modifica il servizio e spunta «Stesso indirizzo in casa e fuori». È spento finché non lo fai.
 
 A casa, con la VPN spenta, il nome porta dritto lì. Fuori, con la VPN accesa, NeroNet porta lo stesso nome al servizio. Sui
 dispositivi con l'app WireGuard non cambi nulla, nemmeno quando aggiungi un servizio. Più servizi sulla stessa macchina
@@ -801,7 +817,7 @@ possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'el
   fermo sull'indirizzo di lì.
 - Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver messo la spunta o cambiato indirizzo o dispositivo.
 
-**Un computer che va a dormire.** Modifica il suo servizio e spunta «Riattiva con Wake-on-LAN quando viene aperto». Da quel momento chi può
+**Un computer che va a dormire.** Modifica il suo servizio e spunta «Riattiva all'apertura». Da quel momento chi può
 aprirlo lo sveglia aprendolo. È spento finché non metti la spunta.
 
 1. Sul computer consenti il Wake-on-LAN: nelle impostazioni del BIOS o UEFI, e in Windows sulla scheda di rete, alla voce
@@ -1015,7 +1031,7 @@ o non è più tuo, scrivi `/revoke` a @BotFather e scegli quel bot: il vecchio t
 
 **Altri programmi.** Nella stessa pagina, **Aggiungi bot** dà un nome con cui i tuoi programmi scrivono tramite il bot del server,
 in un argomento tutto loro ([ADR 0102](../adr/0102-bots-for-other-programs.md), in inglese). Per gli argomenti attivali per quel bot in @BotFather; senza, i messaggi
-stanno nella chat con quel nome davanti. Poi crea una chiave API con **Inviare notifiche** e mettila nel programma. Gli altri owner e
+stanno nella chat con quel nome davanti. Poi crea una chiave API con **Invio di notifiche** e mettila nel programma. Gli altri owner e
 amministratori premono **Connetti chat** per riceverli anche loro. **Crea bot separato** crea invece un bot a parte, con la sua chat.
 Gli indirizzi web nei messaggi vengono tolti, se non li consenti in **Modifica**. Telegram può leggere quello che inviano i
 programmi. Rimuovendo un bot terminano le sue chiavi; la pagina prima dice quante.

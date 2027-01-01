@@ -6,6 +6,7 @@ import { installStaleBundleReload } from './routes/staleBundle';
 import { initI18n } from './i18n';
 import { ThemeProvider } from './theme/ThemeProvider';
 import { ToastProvider } from './ui/Toast';
+import { AccessChangeDialog } from './components/AccessChangeDialog';
 import { TooltipProvider } from './ui/Tooltip';
 import './index.css';
 
@@ -23,7 +24,10 @@ function mount(children: React.ReactNode) {
     <React.StrictMode>
       <ThemeProvider>
         <TooltipProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            {children}
+            <AccessChangeDialog />
+          </ToastProvider>
         </TooltipProvider>
       </ThemeProvider>
     </React.StrictMode>

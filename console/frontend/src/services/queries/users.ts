@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { agreeing } from '../accessChange';
 import { apiRequest } from '../apiClient';
 import type {
   CreateOrgPayload,
@@ -51,10 +52,9 @@ export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CreateUserPayload) => {
-      const res = await apiRequest<{ user: UserAccount }>('/users', {
-        method: 'POST',
-        body: payload
-      });
+      const res = await agreeing((agreed) =>
+        apiRequest<{ user: UserAccount }>('/users', { method: 'POST', body: { ...payload, ...agreed } })
+      );
       return res.user;
     },
     onSuccess: () => {

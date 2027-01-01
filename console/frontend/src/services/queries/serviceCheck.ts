@@ -22,7 +22,7 @@ export type PersonsWay = ServiceCheck & {
   devices: { id: string; name: string; connected: boolean; heard?: string; held?: 'isolated' | 'waiting' }[];
   /** The device the way starts from: the one that gets furthest. */
   via: string | null;
-  access: { subject: 'user' | 'device' | 'group' | 'everyone'; id?: string; name?: string }[];
+  access: { subject: 'user' | 'device' | 'group' | 'everyone'; id?: string; name?: string; follows?: string }[];
   /** Why it is closed although there is an access. A newer server may know more reasons. */
   reason?: string;
   rule?: { id: string; description: string | null };

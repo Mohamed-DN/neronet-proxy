@@ -4,6 +4,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
+const RoleGroups = require('../services/RoleGroups');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const SignedDeviceList = require('../services/SignedDeviceList');
 const OidcService = require('../services/OidcService');
@@ -304,6 +305,9 @@ router.delete('/:id', requireOrgRole('owner'), requireOwnOrganization, confirmCl
   }
 });
 
+/** The mark of what the caller was shown that this opens and closes (RoleGroups). */
+const agreedIn = (req) => (typeof req.body?.agreed === 'string' ? req.body.agreed : undefined);
+
 // 6. List Organization Members
 router.get('/:id/members', requireOrgRole('owner', 'admin', 'network_admin', 'auditor'), async (req, res, next) => {
   try {
@@ -340,12 +344,13 @@ router.post('/:id/members', requireOrgRole('owner', 'admin'), async (req, res, n
       return res.status(403).json({ error: 'Forbidden: only an owner can add an owner' });
     }
 
-    const membership = await OrgService.addMember(req.params.id, user_id, newRole, req.user);
+    const membership = await OrgService.addMember(req.params.id, user_id, newRole, req.user, { agreed: agreedIn(req) });
     if (!membership) {
       return res.status(409).json({ error: 'Already a member; change the role with PUT' });
     }
     return res.status(201).json({ membership });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     if (/^(belongs|blocked)_elsewhere$/.test(err.code))
       return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
@@ -360,6 +365,7 @@ const standing = (work) => async (req, res, next) => {
     }
     return res.status(200).json(await work(req));
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     return next(err);
   }
@@ -372,7 +378,9 @@ router.post(
 router.post(
   '/:id/members/:userId/unblock',
   requireOrgRole('owner', 'admin'),
-  standing((req) => MemberStanding.unblock(req.params.id, req.params.userId, req.user, { ipAddress: req.ip }))
+  standing((req) =>
+    MemberStanding.unblock(req.params.id, req.params.userId, req.user, { ipAddress: req.ip, agreed: agreedIn(req) })
+  )
 );
 router.post(
   '/:id/members/:userId/reset-authenticator',
@@ -421,7 +429,9 @@ router.put('/:id/members/:userId', requireOrgRole('owner'), async (req, res, nex
       return res.status(400).json({ error: 'role is required' });
     }
 
-    const updated = await OrgService.updateMemberRole(req.params.id, req.params.userId, role, req.user);
+    const updated = await OrgService.updateMemberRole(req.params.id, req.params.userId, role, req.user, {
+      agreed: agreedIn(req)
+    });
     if (!updated) {
       return res.status(404).json({ error: 'Member not found' });
     }
@@ -429,6 +439,7 @@ router.put('/:id/members/:userId', requireOrgRole('owner'), async (req, res, nex
     const { ended_keys: endedKeys, ...membership } = updated;
     return res.status(200).json({ membership, ended_keys: endedKeys });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     if (err.message && err.message.includes('last owner')) {
       return res.status(400).json({ error: err.message });
     }

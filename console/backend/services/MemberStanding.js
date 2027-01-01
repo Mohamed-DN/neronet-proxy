@@ -15,6 +15,7 @@ const { nodeVisibility } = require('./FleetVisibility');
 const { sightOf } = require('./HiddenGroups');
 const MfaSessionService = require('./MfaSessionService');
 const { RemovalError, takeEverythingInUse } = require('./MemberRemoval');
+const RoleGroups = require('./RoleGroups');
 const { recordAuditEvent, forwardAuditEvent, logAuditEvent } = require('../utils/audit');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 
@@ -150,19 +151,68 @@ async function suspendWithClient(client, afterCommit, userId, actor, status = 's
     taken.places.set(place, part);
     for (const list of ['held', 'kept', 'hidden', 'unseen', 'spaces']) taken[list].push(...part[list]);
   }
-  await client.query('UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1', [userId, status]);
+  await goingOff(client, afterCommit, userId, () =>
+    client.query('UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1', [userId, status])
+  );
   await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
   // Last, after every node: the lock order in AppAuthService.
   await AclEngine.bumpEpoch('acl', client);
   return taken;
 }
 
+/** What changes with the whole account is looked at in every organisation it belongs to, around the one `work`. */
+async function everywhere(client, userId, changing, work) {
+  const { rows } = await client.query('SELECT organization_id FROM memberships WHERE user_id = $1 ORDER BY 1', [
+    userId
+  ]);
+  await rows.reduceRight(
+    (inner, { organization_id: place }) =>
+      () =>
+        changing(place, inner),
+    work
+  )();
+}
+
+/** Turns an account off with `work`. Never refused; tests that fail because of it are told after the commit. */
+const goingOff = (client, afterCommit, userId, work) =>
+  everywhere(
+    client,
+    userId,
+    async (organizationId, inner) => {
+      const { broken } = await RoleGroups.changing(client, { organizationId, userId }, inner);
+      afterCommit.push(() => RoleGroups.tellBroken(organizationId, userId, broken));
+    },
+    work
+  );
+
+/**
+ * Turns an account on again with `work`, for a caller that holds the policy lock: the groups that follow their role open in
+ * every organisation they belong to, and each may refuse it (RoleGroups). What it opens is shown of the one at hand.
+ */
+async function backAgain(client, userId, { orgId, actor, agreed }, work) {
+  const changing = (organizationId, inner) =>
+    RoleGroups.changing(
+      client,
+      { organizationId, userId, asks: organizationId === orgId, agreed, sight: sightOf(actor) },
+      inner
+    );
+  try {
+    await everywhere(client, userId, changing, work);
+  } catch (err) {
+    // The tests of another organisation are its own business.
+    if (err.failures && orgId && actor.role !== 'super-admin') {
+      err.failures = err.failures.filter((f) => f.organization_id === orgId);
+    }
+    throw err;
+  }
+}
+
 /**
  * Lets a blocked person sign in again. Nothing else comes back by itself: their devices wait for an approval, their
  * apps sign in again, and a closed file space is opened on the file server. The names of those spaces are the answer.
  */
-function unblock(orgId, userId, actor, { ipAddress } = {}) {
-  return decide(async (client) => {
+function unblock(orgId, userId, actor, { ipAddress, agreed } = {}) {
+  const work = async (client) => {
     const { person, platform, role } = await subject(client, orgId, userId, actor);
     if (person.status !== 'suspended') refuse('not_blocked', 'This account is not blocked');
     if (!platform && person.blocked_in_organization_id !== orgId) {
@@ -171,10 +221,12 @@ function unblock(orgId, userId, actor, { ipAddress } = {}) {
     if (!platform && role !== 'owner' && person.blocked_by_role === 'owner') {
       refuse('blocked_by_owner', 'An owner blocked this account: an owner unblocks it', 403);
     }
-    await client.query(
-      `UPDATE users SET status = 'active', blocked_in_organization_id = NULL, blocked_by_role = NULL,
-              updated_at = NOW() WHERE id = $1`,
-      [userId]
+    await backAgain(client, userId, { orgId, actor, agreed }, () =>
+      client.query(
+        `UPDATE users SET status = 'active', blocked_in_organization_id = NULL, blocked_by_role = NULL,
+                updated_at = NOW() WHERE id = $1`,
+        [userId]
+      )
     );
     const { rows: spaces } = await client.query(
       `SELECT s.name FROM spaces s JOIN space_providers p ON p.id = s.provider_id
@@ -190,7 +242,8 @@ function unblock(orgId, userId, actor, { ipAddress } = {}) {
     );
     const audit = await recordUnblock(client, actor, orgId, person, ipAddress);
     return { audit, waiting: waiting.length, spaces: spaces.map((s) => s.name) };
-  });
+  };
+  return RoleGroups.locked(() => decide(work));
 }
 
 /** Takes the authenticator away and ends every session. The password alone then opens nothing but a new enrolment. */
@@ -264,6 +317,8 @@ module.exports = {
   block,
   unblock,
   suspendWithClient,
+  goingOff,
+  backAgain,
   recordBlock,
   recordUnblock,
   resetAuthenticator,

@@ -88,6 +88,24 @@
     "provider_group_blocks": "A group synced from NeroID can't be in a block rule. Anyone who loses the role would get in.",
     "invalid_provider_group": "Use 2 to 31 lowercase letters and numbers, starting with a letter.",
     "not_enabled": "First connect NeroID to this organization in “Settings”.",
-    "local_sign_in_needed": "To do this, sign in here with your password, not with NeroID."
+    "local_sign_in_needed": "To do this, sign in here with your password, not with NeroID.",
+    "group_follows_role": "This group follows the role. Change the user's role instead.",
+    "role_group_blocks": "This group follows a role and can't be in a block rule: whoever loses the role would get in."
+  },
+  "follows": {
+    "admins": "Administrators",
+    "users": "All users",
+    "adminsHint": "Everyone with the Owner or Administrator role. Platform administrators who aren't members of this organization are not included.",
+    "usersHint": "Every member of this organization, also anyone who signs in with NeroID for the first time. Accounts that aren't members are not included."
+  },
+  "change": {
+    "title": "Confirm access changes?",
+    "body": "Changing the user also changes what they can open.",
+    "opens": "Access granted",
+    "closes": "Access revoked",
+    "rule": "Rule: {{name}}",
+    "unseen": "Items you can't see",
+    "confirm": "Confirm",
+    "tests": "No changes were made: a policy test would fail. Check the tests in Access rules."
   }
 }

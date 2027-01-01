@@ -79,13 +79,9 @@
     "giveTitle": "Concedi accesso a {{name}}",
     "giveBody": "L'accesso termina da solo alla scadenza che scegli.",
     "who": "Assegna a",
-    "whoHint": "Scegli un utente, un dispositivo, un gruppo o tutta la rete.",
     "choose": "Seleziona…",
-    "nobody": "Nessuno",
     "everyone": "Tutta la rete",
     "group": "Gruppo {{name}}",
-    "person": "{{name}} (utente)",
-    "device": "{{name}} (dispositivo)",
     "howLong": "Durata",
     "howLongHint": "Puoi revocare l'accesso in qualsiasi momento."
   },
@@ -504,6 +500,49 @@
     "levels": "Ora imposta che cosa può fare {{who}} in {{name}}.",
     "shut": "{{who}} non può ancora aprire {{name}}. {{why}}",
     "check": "Verifica accesso",
-    "loadFailed": "Impossibile caricare i dati di {{who}}."
+    "loadFailed": "Impossibile caricare i dati di {{who}}.",
+    "groups": {
+      "title": "Gruppi",
+      "none": "Nessun gruppo",
+      "add": "Aggiungi a un gruppo",
+      "choose": "Seleziona…",
+      "addConfirm": "Aggiungi",
+      "remove": "Rimuovi",
+      "removeNamed": "Rimuovi {{who}} da {{name}}",
+      "byRole": "Dal ruolo",
+      "opens": "Dà accesso a {{names}}",
+      "opensNothing": "Non usato da nessun servizio"
+    },
+    "deviceUnread": "Impossibile caricare i dettagli. Chiudi questa finestra e riprova."
+  },
+  "who": {
+    "hint": "Scegli un gruppo, un utente o un dispositivo.",
+    "chosen": "Solo selezionati",
+    "search": "Cerca",
+    "groups": "Gruppi",
+    "users": "Utenti",
+    "devices": "Dispositivi",
+    "members_one": "{{count}} membro",
+    "members_other": "{{count}} membri",
+    "count_one": "{{count}} selezionato",
+    "count_other": "{{count}} selezionati",
+    "synced": "Sincronizzato con NeroID",
+    "create": "Crea gruppo",
+    "notFound": "Nessun risultato",
+    "none": {
+      "groups": "Nessun gruppo",
+      "users": "Nessun utente",
+      "devices": "Nessun dispositivo"
+    },
+    "later": "Anche chi entra più avanti in un gruppo selezionato avrà accesso.",
+    "all": "Può aprirlo ogni dispositivo della rete, anche quelli nuovi.",
+    "nobody": "Nessuno ha ancora accesso."
+  },
+  "section": {
+    "what": "Servizio",
+    "access": "Accesso",
+    "more": "Opzioni avanzate",
+    "requestable": "Consenti richieste",
+    "requestableHint": "Tutti nella rete vedono questo servizio e possono chiedere l'accesso."
   }
 }

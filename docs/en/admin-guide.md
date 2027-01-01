@@ -510,6 +510,18 @@ is in there too, and whoever you take out is out at once.
 - A file server that gives spaces to people takes no groups: its spaces are given one by one.
 - Limits: 100 groups, 200 people and devices in each, 500 devices in all behind one group.
 
+#### Administrators and All users
+
+Two groups are always there and follow the roles of this organization ([ADR 0106](../adr/0106-groups-that-follow-a-role.md)).
+**Administrators** holds every owner and administrator, **All users** every member. Nobody is put in or taken out by hand.
+
+- When you change a role, invite, add or unblock somebody, the page first names what that opens and closes.
+- A policy test can refuse what it opens, never what it closes. If a test fails after something was closed, you get an alert.
+- With NeroID, whoever signs in for the first time becomes a member, so **All users** opens to them at once. If a policy test does not
+  allow the role NeroID gives, they come in as a member, and an alert says why.
+- Platform administrators who are not members of the organization are in neither.
+- They cannot be in a rule that blocks.
+
 #### A group filled from NeroID
 
 A platform administrator can let NeroID decide who is in a group ([ADR 0089](../adr/0089-groups-from-neroid.md)). First run
@@ -556,12 +568,16 @@ program: it is shown once.
 **Access > Services** gives a name to something that runs on a device: photos, a shared
 folder, a remote desktop. Choose the device, what it is, who may use it and until when.
 
+Under "Assign to" choose groups, users or devices, as many as you need. A group is the quickest: put the photos under "Home", and
+whoever joins "Home" later has them too. "Everyone on the network" opens it to every device. Everyone you chose gets access, or
+nobody does when one of them cannot.
+
 - From the moment you save, only the people you chose can use that port of the device.
   Everyone else is kept out, also on an open network.
 - An access with an end is removed by itself within seconds.
 - A rule that blocks always wins. If somebody on the list still cannot get in, the page
   says why: a rule, another segment, a blocked device, or no device known to be theirs.
-- Tick "On request" to receive requests. Everybody in the organization then sees that it exists. The requests wait at the
+- Tick "Allow requests" to receive requests. Everybody in the organization then sees that it exists. The requests wait at the
   top of the page.
 
 People find what they may use under **My devices**, with a button that opens it. For a shared folder it shows the address
@@ -606,7 +622,7 @@ is made from the name you give the service, and you can write another.
 #### Hours of an access
 
 An access can hold only on chosen days and hours, for example the office computer from Monday to Friday, 9 to 17
-([ADR 0091](../adr/0091-hours-of-an-access.md)). When you give an access, or approve a request, choose **Specific days and hours**
+([ADR 0091](../adr/0091-hours-of-an-access.md)). When you give an access, or approve a request, choose **Custom**
 under **When**, then the **Days**, **From** and **To**. Choose nothing and it holds always.
 
 - The clock of the place where you are when you give it counts, also across the change to summer time.
@@ -638,15 +654,15 @@ by itself, as below, or whoever runs the device puts the files there.
    Give `neronet-door` a directory that only its user can open, with `-certificates`.
 2. In **Access > Services**, under "HTTPS pages", choose the device and confirm with your password. Whoever
    administers it can read what passes: choose one in your home, not a rented server.
-3. Below, press **Get automatically** for the certificate. You need a free account at [deSEC](https://desec.io), one for this alone, where NeroNet
+3. Below, press **Get certificate** for the certificate. You need a free account at [deSEC](https://desec.io), one for this alone, where NeroNet
    writes the proof that the names are yours, and a token of it with "Can create domains" and "Can manage tokens". NeroNet
    uses the token once and ends it; what it keeps can write only the proof. It then shows two records to add to your domain,
    once. Within a few minutes the certificate is there, and it is renewed when a third of its time is left. NeroNet never
    sees its key and never needs a key of your domain. If it cannot be renewed for three days, or
    the device does not take part for as long, you get an alert.
-   With files of your own in the directory of the door those are used: press **Stop getting certificates** then, or you get
+   With files of your own in the directory of the door those are used: press **Stop automatic certificates** then, or you get
    alerts for one that nobody uses.
-4. Add a web page on that device or in its home network, or change one, and tick "Open over HTTPS, without browser warnings". It opens at
+4. Add a web page on that device or in its home network, or change one, and tick "Open with HTTPS". It opens at
    `https://photos.casa.example.com`; no longer at the port of its program. Who types the name without `https` is sent there.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
@@ -661,7 +677,7 @@ renewal. A device that had the door before keeps the certificate it has until th
 When you change the ending of the names, add the two records for the new one and delete the old ones. The names of your
 services never appear in the public lists of certificates, the ending does.
 
-**Check daily**, under the certificate, has NeroNet look in those lists for a certificate for your names that it did not
+**Turn on**, under the certificate, has NeroNet look in those lists for a certificate for your names that it did not
 ask for, and alert you ([ADR 0070](../adr/0070-look-in-the-certificate-lists.md)). It is off until you want it, because it asks Cert
 Spotter, an outside service, which then sees the ending of your names and the address of your server. If you got that certificate
 yourself, press **I recognize these**. If not, somebody can write in your domain: change the password there first.
@@ -687,7 +703,7 @@ cannot read it.
 
 **What it takes.**
 
-- A device with pages with https and the certificate that NeroNet gets by itself, with **Get automatically**. With a
+- A device with pages with https and the certificate that NeroNet gets by itself, with **Get certificate**. With a
   certificate of your own there are no links.
 - In your domain, no CAA record that lets others get a certificate: they could read what passes. NeroNet looks once a day while a
   link runs, and while there is one no link opens. The same holds when the name servers of the domain do not answer for three days.
@@ -754,7 +770,7 @@ printer by itself through NeroNet; add it once by the address that **My devices*
 
 1. In your DNS, make a name that leads to the address it has at home, for example `files.example.org` to `192.168.7.62`.
    Each service can have its own.
-2. Change the service and tick "Use the same name away from home too". It is off until you do.
+2. Change the service and tick "Same address at home and away". It is off until you do.
 
 At home, with the VPN off, the name leads straight there. Away, with the VPN on, NeroNet leads the same name to the
 service. Nothing changes on the devices with the WireGuard app, also when you add a service. Several services on one machine
@@ -775,7 +791,7 @@ can have one name, each with its own port. Only the people on the list of each g
   hold on to the address there.
 - If you use the signed list of devices, sign it again after you tick the box or change the address or the device.
 
-**A computer that goes to sleep.** Change its service and tick "Wake-on-LAN when someone opens it". From then on, whoever may
+**A computer that goes to sleep.** Change its service and tick "Wake when opened". From then on, whoever may
 open it wakes it by opening it. It is off until you tick the box.
 
 1. On the computer, allow Wake-on-LAN: in the BIOS or UEFI settings, and in Windows on the network card, under Power

@@ -252,6 +252,12 @@ const OPEN = `
     FROM audit_events a
    WHERE a.event_type IN ('NUKE_SWITCH_SET', 'NUKE_SWITCH_OFF') AND a.created_at > NOW() - INTERVAL '1 day'
   UNION ALL
+  -- A change of a role went against a policy test, or was held back by one while nobody was at the page (ADR 0106).
+  SELECT 'role-tests:' || a.id, 'role-tests', a.organization_id, 'role-tests-of:' || md5(a.organization_id), NULL, FALSE,
+         CASE WHEN a.target_id IS NULL THEN NULL ELSE 'person:' || a.target_id END, NULL
+    FROM audit_events a
+   WHERE a.event_type = 'ACCESS_TESTS_FAILED' AND a.created_at > NOW() - INTERVAL '1 day'
+  UNION ALL
   -- This server was off (ServerStops.js). Told once the devices had time to come back, so that it can say whether they did;
   -- at once when the administrators know from the watch that it did not answer (ADR 0085), and wait for this.
   SELECT CASE WHEN o.seen_by IS NULL THEN 'server-off' ELSE 'server-away' END || ':' || EXTRACT(EPOCH FROM o.stopped_at)::bigint,

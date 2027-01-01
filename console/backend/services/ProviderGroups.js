@@ -212,6 +212,7 @@ async function tie(organizationId, groupId, name) {
   }
   return require('./ServiceAccess').change(organizationId, async (client) => {
     const group = await require('./AccessGroups').requireGroup(client, organizationId, groupId);
+    require('./AccessGroups').refuseFollowing(group);
     if (name === null) {
       await client.query('DELETE FROM provider_group_people WHERE group_id = $1', [groupId]);
       // Whatever a release that does not know of the tie may have put in.
@@ -268,15 +269,18 @@ async function stateOf(organizationId) {
   };
 }
 
-/** A key taken away would open what such a rule keeps shut. */
+/** A key or a role taken away would open what such a rule keeps shut. */
 async function refuseBlocking(client, action, groupIds) {
   const ids = groupIds.filter(Boolean);
   if (action !== 'DROP' || ids.length === 0) return;
-  const { rowCount } = await (client || getPgPool()).query(
-    'SELECT 1 FROM access_groups WHERE id = ANY($1) AND provider_group IS NOT NULL',
+  const { rows } = await (client || getPgPool()).query(
+    'SELECT provider_group, follows FROM access_groups WHERE id = ANY($1)',
     [ids]
   );
-  if (rowCount > 0) {
+  if (rows.some((g) => g.follows)) {
+    throw refuse(409, 'role_group_blocks', 'a group that follows a role cannot stand in a rule that blocks');
+  }
+  if (rows.some((g) => g.provider_group)) {
     throw refuse(409, 'provider_group_blocks', shown('a group filled from NeroID cannot stand in a rule that blocks'));
   }
 }

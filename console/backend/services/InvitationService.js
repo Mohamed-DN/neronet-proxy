@@ -23,6 +23,7 @@ const crypto = require('crypto');
 const { promisify } = require('util');
 const bcrypt = require('bcryptjs');
 const { getPgPool } = require('../db/index');
+const RoleGroups = require('./RoleGroups');
 const { passwordProblem } = require('../utils/passwordRule');
 const AccountEmail = require('./AccountEmail');
 const AccountName = require('./AccountName');
@@ -191,7 +192,7 @@ function readEmail(body) {
   return email;
 }
 
-async function create({ actorId, orgId, body = {} }) {
+async function create({ actorId, orgId, body = {}, sight }) {
   const pool = getPgPool();
   const rank = await issuerRank(pool, actorId, orgId);
 
@@ -217,6 +218,12 @@ async function create({ actorId, orgId, body = {} }) {
     }
     throw new InvitationError(409, 'email_taken', 'An account already uses that email address');
   }
+
+  // Nobody is at the page of the administrator when the person comes: what the role opens is said now.
+  await RoleGroups.askForRole(orgId, role, {
+    agreed: typeof body.agreed === 'string' ? body.agreed : undefined,
+    sight
+  });
 
   const token = crypto.randomBytes(32).toString('base64url');
   const code = deriveCode(token);
@@ -334,6 +341,17 @@ async function accept(body) {
   const column = kind === 'token' ? 'token_hash' : 'code_hash';
 
   const pool = getPgPool();
+  // A guess does not get in the way of whoever changes a rule.
+  const open = await pool.query(
+    `SELECT 1 FROM invitations WHERE ${column} = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > now()`,
+    [hash]
+  );
+  if (open.rowCount === 0) throw invalid();
+  return RoleGroups.locked(() => join({ username, password, hash, column }));
+}
+
+async function join({ username, password, hash, column }) {
+  const pool = getPgPool();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -378,16 +396,22 @@ async function accept(body) {
       await client.query('ROLLBACK');
       throw (await AccountName.isTaken(pool, username)) ? nameInUse() : unavailable();
     }
-    await client.query('INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, $4)', [
-      `mem-${crypto.randomBytes(8).toString('hex')}`,
+    const became = await RoleGroups.comeIn(client, {
+      organizationId: invitation.organization_id,
       userId,
-      invitation.organization_id,
-      invitation.role
-    ]);
+      username,
+      role: invitation.role
+    });
     await client.query('UPDATE invitations SET used_by = $2 WHERE id = $1', [invitation.id, userId]);
     await client.query('COMMIT');
-    return { invitation, user: { id: userId, username } };
+    await became.tell();
+    return { invitation: { ...invitation, role: became.role }, user: { id: userId, username } };
   } catch (err) {
+    if (err.notLetIn) {
+      await client.query('ROLLBACK');
+      await err.notLetIn();
+      throw unavailable();
+    }
     if (!(err instanceof InvitationError)) await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {

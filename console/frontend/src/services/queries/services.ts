@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { groupName } from '../groupName';
 import { apiRequest } from '../apiClient';
 import type { Hours } from '../../i18n/hours';
 import { queryKeys } from './keys';
@@ -33,6 +34,7 @@ export interface ServiceAccess {
   /** For a group (ADR 0082); `devices` are then those of all who are in it. */
   group_id?: string | null;
   group_name?: string | null;
+  group_follows?: string | null;
   /** Null when it has no end. */
   expires_at: string | null;
   /** The days and hours it holds on, and whether it rests now because of them (ADR 0091). */
@@ -252,7 +254,12 @@ export function useServices(enabled = true, poll = true): UseQueryResult<Network
     enabled,
     queryFn: async ({ signal }) => {
       const res = await apiRequest<{ services?: NetworkService[] }>('/services', { signal });
-      return Array.isArray(res?.services) ? res.services : [];
+      return (Array.isArray(res?.services) ? res.services : []).map((service) => ({
+        ...service,
+        access: service.access?.map((one) =>
+          one.group_name ? { ...one, group_name: groupName({ name: one.group_name, follows: one.group_follows }) } : one
+        )
+      }));
     },
     staleTime: 10_000,
     refetchInterval: poll && REFRESH_MS
@@ -368,8 +375,8 @@ export const useChangeCarrier = () =>
   );
 
 export const useGiveAccess = () =>
-  useServiceMutation(({ service, ...body }: AccessToGive & { service: string }) =>
-    apiRequest(`${pathOf(service)}/access`, { method: 'POST', body })
+  useServiceMutation(({ service, access }: { service: string; access: AccessToGive[] }) =>
+    apiRequest(`${pathOf(service)}/access`, { method: 'POST', body: { access } })
   );
 
 export const useWithdrawAccess = () =>

@@ -22,6 +22,7 @@ import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { ROUTES, reachPath } from '../../paths';
 import { accessOf, type AccessChoice } from './AccessFields';
 import { HoursFields } from './HoursFields';
+import { PersonGroups } from './PersonGroups';
 import { Refusal } from './Refusal';
 import { AssignDevice } from './AssignDevice';
 import { troubleOf } from './accessTrouble';
@@ -104,7 +105,7 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
   const host = isNew ? way : devices.find((n) => n.id === service?.node_id);
   const thing = isNew ? name.trim() : (service?.name ?? '');
 
-  const access = accessOf({ who: `user:${person.id}`, length, hours });
+  const [access] = accessOf({ who: [`user:${person.id}`], length, hours });
   const ready = Boolean(access && (isNew ? place && !same && way && thing : service));
   const saving = give.isPending || create.isPending;
 
@@ -128,7 +129,7 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
         })) as { service: { id: string } };
         setDone({ id: made.service.id, name: thing });
       } else if (service) {
-        await give.mutateAsync({ service: service.id, ...grant });
+        await give.mutateAsync({ service: service.id, access: [grant] });
         setDone({ id: service.id, name: service.name });
       }
     } catch {
@@ -283,7 +284,12 @@ export default function GrantDialog({ person, request, onClose }: GrantDialogPro
               <Refusal error={withdraw.error} />
             </section>
           )}
-          <form id={formId} className="space-y-4" onSubmit={(event) => void submit(event)}>
+          <PersonGroups person={person} />
+          <form
+            id={formId}
+            className="space-y-4 border-t border-border-subtle pt-4"
+            onSubmit={(event) => void submit(event)}
+          >
             {offered.length > 0 && (
               <FormField label={t('grant.what')} required>
                 <Select

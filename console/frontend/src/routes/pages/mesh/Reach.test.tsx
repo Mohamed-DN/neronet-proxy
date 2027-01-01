@@ -240,7 +240,7 @@ describe('whether a person gets to a service', () => {
     await user.click(within(question).getByRole('button', { name: 'Allow' }));
     expect(await screen.findByText('Access allowed')).toBeInTheDocument();
     expect(posted('/services/svc-1/access').map((c) => c.body)).toEqual([
-      { subject: 'user', id: 'usr-anna', minutes: 10_080 }
+      { access: [{ subject: 'user', id: 'usr-anna', minutes: 10_080 }] }
     ]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus());
@@ -310,7 +310,7 @@ describe('whether a person gets to a service', () => {
     refused = null;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Access allowed')).toBeInTheDocument();
-    expect(screen.queryByText(/could not be checked/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't test access/)).not.toBeInTheDocument();
   });
 
   it('takes the answer of an older server, which is about somebody else, for none', async () => {

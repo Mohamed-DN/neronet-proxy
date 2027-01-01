@@ -10,6 +10,7 @@ const Envelope = require('./StandInEnvelope');
 const EnrollmentService = require('./EnrollmentService');
 const RevocationEngine = require('./RevocationEngine');
 const State = require('./StandInState');
+const RoleGroups = require('./RoleGroups');
 const StandInHeld = require('./StandInHeld');
 const { forwardAuditEvent, recordAuditEvent } = require('../utils/audit');
 const { publicKeyForms } = require('../utils/crypto');
@@ -240,7 +241,7 @@ async function lifted() {
 
 /** Takes back one entry. What another entry closed as well stays closed. One about a hidden device is there only for who may know. */
 async function lift(id, actor, ipAddress) {
-  const audits = await EnrollmentService.transaction(async (client, afterCommit) => {
+  const work = async (client, afterCommit) => {
     const { rows } = await client.query('SELECT * FROM stand_in_entries WHERE id = $1 FOR UPDATE', [id]);
     const entry = rows[0];
     if (!entry || isHidden(entry, await aboutHidden(client, sightOf(actor)))) {
@@ -281,10 +282,12 @@ async function lift(id, actor, ipAddress) {
       );
       if (closed.length > 0) {
         // Nothing else of theirs comes back by itself, as after an ordinary block.
-        await client.query(
-          `UPDATE users SET status = 'active', updated_at = NOW()
-            WHERE id = $1 AND status = 'suspended' AND blocked_in_organization_id IS NULL`,
-          [entry.subject]
+        await require('./MemberStanding').backAgain(client, entry.subject, { actor }, () =>
+          client.query(
+            `UPDATE users SET status = 'active', updated_at = NOW()
+              WHERE id = $1 AND status = 'suspended' AND blocked_in_organization_id IS NULL`,
+            [entry.subject]
+          )
         );
       }
     }
@@ -305,7 +308,8 @@ async function lift(id, actor, ipAddress) {
       );
     }
     return written;
-  });
+  };
+  const audits = await RoleGroups.locked(() => EnrollmentService.transaction(work));
   audits.forEach(forwardAuditEvent);
 }
 

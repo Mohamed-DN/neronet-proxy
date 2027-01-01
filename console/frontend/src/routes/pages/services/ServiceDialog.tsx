@@ -16,6 +16,7 @@ import type { Person } from '../../../services/queries/members';
 import { Button, Checkbox, Dialog, FormField, Input, Select } from '../../../ui';
 import { deviceName, pickableDevices } from '../acl/ruleModel';
 import { AccessFields, NO_ACCESS, accessOf } from './AccessFields';
+import { Section } from './Section';
 import { Refusal } from './Refusal';
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { USUAL_PORT, labelOf } from './serviceModel';
@@ -85,7 +86,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
   const chooseHost = (next: string) => {
     if (!next) return;
     setHost(next);
-    if (access.who === `device:${next}`) setAccess(NO_ACCESS);
+    setAccess((was) => ({ ...was, who: was.who.filter((one) => one !== `device:${next}`) }));
   };
 
   const incomplete = !host || !kind || !name.trim() || !port || (lan && !address.trim());
@@ -109,8 +110,7 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
     try {
       if (service) await update.mutateAsync({ id: service.id, ...fields });
       else {
-        const first = accessOf(access);
-        await create.mutateAsync({ ...fields, node_id: host, access: first ? [first] : [] });
+        await create.mutateAsync({ ...fields, node_id: host, access: accessOf(access) });
       }
     } catch {
       return; // The dialog stays open and says why.
@@ -142,136 +142,60 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
         </>
       }
     >
-      <form id={formId} onSubmit={(event) => void submit(event)} className="space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <FormField label={t('form.kind')} required>
-            <Select
-              value={kind || undefined}
-              onValueChange={chooseKind}
-              placeholder={t('form.choose')}
-              options={SERVICE_KINDS.map((k) => ({ value: k, label: t(`kind.${k}`) }))}
-            />
-          </FormField>
-          <FormField label={t('form.host')} required>
-            <Select
-              value={host || undefined}
-              onValueChange={chooseHost}
-              placeholder={t('form.choose')}
-              // A service keeps its device: moving it would hand the same people another machine.
-              disabled={Boolean(service)}
-              options={
-                service
-                  ? [{ value: service.node_id, label: service.device_name }]
-                  : pickableDevices(nodes).map((n) => ({ value: n.id, label: deviceName(n) }))
-              }
-            />
-          </FormField>
-        </div>
-        {!service && networks.length > 0 && (
-          <FormField label={t('form.where')} required>
-            <Select
-              value={behind ? 'behind' : 'device'}
-              onValueChange={(next) => next && setBehind(next === 'behind')}
-              options={[
-                { value: 'device', label: t('form.onDevice') },
-                { value: 'behind', label: t('form.behind') }
-              ]}
-            />
-          </FormField>
-        )}
-        {!service && host && seldomOnDevice && networks.length === 0 && (
-          <p className="text-body text-ink-muted">{t('form.noHomeNetwork')}</p>
-        )}
-        {lan && (
-          <FormField label={t('form.address')} hint={t('form.addressHint')} required>
-            <Input
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder={networks[0]?.replace(/\.\d+\/\d+$/, '.50')}
-              maxLength={15}
-              autoComplete="off"
-            />
-          </FormField>
-        )}
-        {lan && (
-          <Checkbox
-            label={t('form.sameAddress')}
-            hint={t('form.sameAddressHint', { address: address.trim() || '…' })}
-            checked={sameAddress}
-            onChange={(e) => setSameAddress(e.target.checked)}
-          />
-        )}
-        {mayWake && (
-          <div className="space-y-1">
-            <Checkbox
-              label={t('form.wake')}
-              hint={t('form.wakeHint')}
-              checked={wake}
-              onChange={(e) => setWake(e.target.checked)}
-            />
-            {wake && <p className="text-body text-ink-muted">{t(page ? 'form.wakePage' : 'form.wakeFirst')}</p>}
+      <form id={formId} onSubmit={(event) => void submit(event)} className="space-y-6">
+        <Section title={t('section.what')}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label={t('form.kind')} required>
+              <Select
+                value={kind || undefined}
+                onValueChange={chooseKind}
+                placeholder={t('form.choose')}
+                options={SERVICE_KINDS.map((k) => ({ value: k, label: t(`kind.${k}`) }))}
+              />
+            </FormField>
+            <FormField label={t('form.host')} required>
+              <Select
+                value={host || undefined}
+                onValueChange={chooseHost}
+                placeholder={t('form.choose')}
+                // A service keeps its device: moving it would hand the same people another machine.
+                disabled={Boolean(service)}
+                options={
+                  service
+                    ? [{ value: service.node_id, label: service.device_name }]
+                    : pickableDevices(nodes).map((n) => ({ value: n.id, label: deviceName(n) }))
+                }
+              />
+            </FormField>
           </div>
-        )}
-        <FormField label={t('form.name')} required>
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('form.namePlaceholder')}
-            maxLength={64}
-          />
-        </FormField>
-        <FormField
-          label={t('form.label')}
-          hint={label ? t('form.labelHint', { host: `${labelOf(label)}${ending}` }) : undefined}
-        >
-          <Input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            maxLength={63}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-        </FormField>
-        {kind === 'files_smb' && (
-          <FormField label={t('form.folder')} hint={t('form.folderHint')}>
-            <Input
-              value={folder}
-              onChange={(e) => setFolder(e.target.value)}
-              placeholder={products.NeroFS}
-              maxLength={200}
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          </FormField>
-        )}
-        <FormField label={t('form.description')}>
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
-        </FormField>
-
-        {offered && (
-          <div className="space-y-1">
-            <Checkbox label={t('form.page')} checked={page} onChange={(e) => setAsPage(e.target.checked)} />
-            {page && (
-              <p className="text-body text-ink-muted">
-                {t(lan ? (kind === 'web' ? 'form.pageHome' : 'form.pageKey') : 'form.pageHere')}
-              </p>
-            )}
-          </div>
-        )}
-        {kind === 'desktop' && (
-          <p className="text-body text-ink-muted">
-            {t(!lan && port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}
-          </p>
-        )}
-        {kind && (
-          <details className="group" open={kind === 'other' || Boolean(service)}>
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body text-ink-muted hover:text-ink xl:min-h-8">
-              <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
-              {t('form.port', { port })}
-            </summary>
-            <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+          {!service && networks.length > 0 && (
+            <FormField label={t('form.where')} required>
+              <Select
+                value={behind ? 'behind' : 'device'}
+                onValueChange={(next) => next && setBehind(next === 'behind')}
+                options={[
+                  { value: 'device', label: t('form.onDevice') },
+                  { value: 'behind', label: t('form.behind') }
+                ]}
+              />
+            </FormField>
+          )}
+          {!service && host && seldomOnDevice && networks.length === 0 && (
+            <p className="text-body text-ink-muted">{t('form.noHomeNetwork')}</p>
+          )}
+          {lan && (
+            <FormField label={t('form.address')} hint={t('form.addressHint')} required>
+              <Input
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder={networks[0]?.replace(/\.\d+\/\d+$/, '.50')}
+                maxLength={15}
+                autoComplete="off"
+              />
+            </FormField>
+          )}
+          {kind && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label={t('form.portNumber')} hint={t(usual ? 'form.portHint' : 'form.portHintOther')} required>
                 <Input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(e.target.value)} />
               </FormField>
@@ -288,21 +212,102 @@ export function ServiceDialog({ service, people, nodes, onClose, onSaved }: Serv
                 </FormField>
               )}
             </div>
-          </details>
-        )}
+          )}
+          <FormField label={t('form.name')} required>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={t('form.namePlaceholder')}
+              maxLength={64}
+            />
+          </FormField>
+          {kind === 'files_smb' && (
+            <FormField label={t('form.folder')} hint={t('form.folderHint')}>
+              <Input
+                value={folder}
+                onChange={(e) => setFolder(e.target.value)}
+                placeholder={products.NeroFS}
+                maxLength={200}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </FormField>
+          )}
 
-        {!service && (
-          <AccessFields value={access} onChange={setAccess} people={people} nodes={nodes} host={host} allowNobody />
-        )}
-        <Checkbox
-          label={t('form.requestable')}
-          checked={requestable}
-          onChange={(e) => setRequestable(e.target.checked)}
-        />
-        {!service && (
-          <p className="rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">
-            {t(lan ? 'form.opens' : 'form.closes')}
-          </p>
+          {kind === 'desktop' && (
+            <p className="text-body text-ink-muted">
+              {t(!lan && port === String(SCREEN_PORT) ? 'form.desktopHere' : 'form.desktopOther')}
+            </p>
+          )}
+        </Section>
+        <Section title={t('section.access')}>
+          {/* In sight, not behind the small i: whoever uses the port now loses it. */}
+          {!service && <p className="text-body text-content">{t(lan ? 'form.opens' : 'form.closes')}</p>}
+          {!service && <AccessFields value={access} onChange={setAccess} people={people} nodes={nodes} host={host} />}
+          <div>
+            <Checkbox
+              label={t('section.requestable')}
+              checked={requestable}
+              onChange={(e) => setRequestable(e.target.checked)}
+            />
+            <p className="text-body text-ink-muted">{t('section.requestableHint')}</p>
+          </div>
+        </Section>
+        {kind && (
+          <details className="group border-t border-border-subtle pt-2" open={Boolean(service)}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body font-medium text-content focus-visible:outline-focus xl:min-h-8">
+              <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+              {t('section.more')}
+            </summary>
+            <div className="space-y-4 pt-2">
+              <FormField
+                label={t('form.label')}
+                hint={label ? t('form.labelHint', { host: `${labelOf(label)}${ending}` }) : undefined}
+              >
+                <Input
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  maxLength={63}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </FormField>
+              {offered && (
+                <div className="space-y-1">
+                  <Checkbox label={t('form.page')} checked={page} onChange={(e) => setAsPage(e.target.checked)} />
+                  {page && (
+                    <p className="text-body text-ink-muted">
+                      {t(lan ? (kind === 'web' ? 'form.pageHome' : 'form.pageKey') : 'form.pageHere')}
+                    </p>
+                  )}
+                </div>
+              )}
+              {lan && (
+                <Checkbox
+                  label={t('form.sameAddress')}
+                  hint={t('form.sameAddressHint', { address: address.trim() || '…' })}
+                  checked={sameAddress}
+                  onChange={(e) => setSameAddress(e.target.checked)}
+                />
+              )}
+              {mayWake && (
+                <div className="space-y-1">
+                  <Checkbox
+                    label={t('form.wake')}
+                    hint={t('form.wakeHint')}
+                    checked={wake}
+                    onChange={(e) => setWake(e.target.checked)}
+                  />
+                  {wake && <p className="text-body text-ink-muted">{t(page ? 'form.wakePage' : 'form.wakeFirst')}</p>}
+                </div>
+              )}
+              <FormField label={t('form.description')}>
+                <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
+              </FormField>
+            </div>
+          </details>
         )}
         {incomplete && <p className="text-caption text-ink-muted">{t('form.missing')}</p>}
         <Refusal error={create.error ?? update.error} />
