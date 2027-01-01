@@ -290,10 +290,17 @@ async function turnOn(body, actor, { proof, ipAddress }) {
     if (other) {
       await client.query(
         `UPDATE stand_in SET home_grant_number = 0, running_number = NULL, people_number = NULL, away_number = NULL,
-                away_since = NULL, read_number = NULL, read_up_to = 0, read_whole = FALSE, list_trouble = NULL, codes_number = 0`
+                away_since = NULL, list_trouble = NULL, codes_number = 0`
       );
-      // The same stand-in still holds a list that was not read, whoever judges now.
-      if (row.server_key !== choice.server_key) await client.query('UPDATE stand_in SET unread_number = NULL');
+      // The same stand-in still holds a list that was not read, whoever judges now, and the devices have to hear how far the
+      // others were. With another one the person has settled it: what the former alone closed is over for the devices.
+      if (row.server_key && row.server_key !== choice.server_key) {
+        await client.query(
+          `UPDATE stand_in SET read_number = NULL, read_up_to = 0, read_whole = FALSE, unread_number = NULL,
+                  retired_keys = array_append(array_remove(retired_keys, $1), $1)`,
+          [row.server_key]
+        );
+      }
     }
     await AclEngine.bumpNetmap(client);
     return event(actor, ipAddress, 'STAND_IN_ON', `${actor.username} switched survival mode on`, {
@@ -445,6 +452,7 @@ async function view(actor) {
     list: {
       missing: State.listMissing(row),
       trouble: row.list_trouble,
+      left: row.list_trouble === 'other_judge' ? await List.namesOf(Calls.leftThere(), sight) : [],
       read: row.read_number === null ? null : { number: row.read_number, whole: row.read_whole }
     },
     box: { ready: Boolean(row.settings_hash), sent_at: row.box_at },
