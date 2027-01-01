@@ -22,6 +22,7 @@ import { ProgramsCard } from './ProgramsCard';
 import { QuantumCard } from './QuantumCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
 import { SignedListCard } from './SignedListCard';
+import { SplitDnsCard } from './SplitDnsCard';
 import { folderOf, isCard, mayHaveCard, movedPath, type SettingsCard } from './settings/cards';
 import { AllSettings, SettingsOverview, SettingsTree } from './settings/SettingsTree';
 
@@ -38,6 +39,7 @@ const CARD: Record<SettingsCard, CardOf> = {
   order: ({ user }) => <ConnectionOrderCard user={user} />,
   quantum: ({ org }) => <QuantumCard organization={org} />,
   filter: ({ user }) => <NameFilterCard user={user} />,
+  split: ({ user }) => <SplitDnsCard user={user} />,
   ending: ({ org }) => <EndingCard organization={org} />,
   own: ({ org }) => <OwnDevicesCard organization={org} />,
   connection: ({ org }) => <SharedConnectionCard orgId={org.id} />,

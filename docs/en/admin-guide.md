@@ -905,6 +905,25 @@ read on **My devices** that whoever runs it can see the names of the sites they 
 It does not reach a device with the VPN off, NeroNet's own apps while they use no exit, a browser with a secure DNS that
 somebody chose by hand, or iCloud Private Relay. If a device goes out through an exit, what you chose for that exit counts.
 
+### Names that only your home knows (split DNS)
+
+If your home has a DNS server with names of its own, such as `nas.home.example.com`, **Settings > Split DNS** lets phones and
+computers with the WireGuard app use them away from home. Every other name goes where it went before, so your DNS server does not
+see what people look for on the Internet.
+
+1. Open **Settings > Split DNS** and find your gateway.
+2. Under **Domains** write the endings of your names, one per line, for example `home.example.com` or `internal`.
+3. Under **DNS server address** write its address in your home network, for example `192.168.7.5`.
+4. Choose **Save**. After a few seconds the page says whether the DNS server answers.
+
+A device gets only the names of what it may open: first make a [service](#services) for the thing and tick "Use the same name
+away from home too". A name that somebody may not open does not exist for them, and lists of names are never given out.
+
+If the DNS server is off, these names do not open, and no other server is asked for them. All other names go on working.
+
+If you chose **Custom DNS server** under **DNS filtering** only for these names, you can now set that to "No filtering" or to the
+NeroNet blocklists.
+
 ### Alerts on your phone or computer
 
 **Alerts > Notification channels** tells you, also while the console is closed,

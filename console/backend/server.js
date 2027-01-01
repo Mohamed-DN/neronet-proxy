@@ -55,6 +55,7 @@ const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
 const nameFilterRoutes = require('./routes/nameFilter');
+const splitDnsRoutes = require('./routes/splitDns');
 const alertRoutes = require('./routes/alerts');
 const botRoutes = require('./routes/bots');
 const serverWatchRoutes = require('./routes/serverWatch');
@@ -168,6 +169,7 @@ function createApp() {
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/name-filter', nameFilterRoutes);
+  app.use('/api/split-dns', splitDnsRoutes);
   app.use('/api/alerts', alertRoutes);
   app.use('/api/bots', botRoutes);
   app.use('/api/server-watch', serverWatchRoutes);

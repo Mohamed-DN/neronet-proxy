@@ -24,6 +24,7 @@
       "title": "Couldn't load devices"
     },
     "namesSeen": "On {{devices}} the names of the sites you open are answered by a DNS filter in somebody's home. Whoever runs it can see them.",
+    "domainsSeen": "The names under {{domains}} are answered by a DNS server in somebody's home. Whoever runs it can see which ones you open.",
     "blocked_one": "{{count}} of your devices is blocked. Ask an administrator why.",
     "blocked_other": "{{count}} of your devices are blocked. Ask an administrator why.",
     "row": {

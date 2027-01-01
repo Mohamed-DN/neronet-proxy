@@ -9,7 +9,7 @@ import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 export const SETTINGS_FOLDERS = {
   joining: ['admission', 'signed'],
   ways: ['gateway', 'methods', 'order', 'quantum'],
-  sites: ['filter', 'ending'],
+  sites: ['filter', 'split', 'ending'],
   people: ['connection', 'own', 'programs'],
   server: ['alone', 'survival', 'level']
 } as const;

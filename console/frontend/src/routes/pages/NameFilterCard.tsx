@@ -119,8 +119,16 @@ function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing:
   );
 }
 
-/** The exceptions, a site on each line. */
-function Names({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
+/** Domains, one on each line. */
+export function Names({
+  value,
+  disabled,
+  onChange
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
   const field = useField();
   return (
     <textarea

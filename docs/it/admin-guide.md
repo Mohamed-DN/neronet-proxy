@@ -936,6 +936,25 @@ Non vale per un dispositivo con la VPN spenta, per le app di NeroNet quando non 
 sicuro scelto a mano e per il Relay privato di iCloud. Se un dispositivo esce da un'altra macchina, conta quello che hai
 scelto per quell'uscita.
 
+### Nomi che conosce solo casa tua (split DNS)
+
+Se in casa hai un server DNS con nomi tuoi, per esempio `nas.casa.example.com`, **Impostazioni > Split DNS** li fa funzionare
+anche da fuori, su telefoni e computer con l'app WireGuard. Tutti gli altri nomi vanno dove andavano prima, quindi il tuo server
+DNS non vede che cosa si cerca su Internet.
+
+1. Apri **Impostazioni > Split DNS** e trova il tuo gateway.
+2. In **Domini** scrivi le parti finali dei tuoi nomi, una per riga, per esempio `casa.example.com` o `internal`.
+3. In **Indirizzo del server DNS** scrivi il suo indirizzo nella rete di casa, per esempio `192.168.7.5`.
+4. Scegli **Salva**. Dopo pochi secondi la pagina dice se il server DNS risponde.
+
+Un dispositivo riceve solo i nomi di ciò che può aprire: prima crea un [servizio](#servizi) per quella cosa e spunta «Stesso
+nome anche fuori dalla rete locale». Per chi non può aprirla quel nome non esiste, e gli elenchi di nomi non vengono mai dati.
+
+Se il server DNS è spento, questi nomi non si aprono e non vengono chiesti a nessun altro. Tutti gli altri continuano a funzionare.
+
+Se avevi scelto **Server DNS personalizzato** in **Filtro DNS** solo per questi nomi, ora puoi mettere lì "Nessun filtro" o gli
+elenchi di blocco di NeroNet.
+
 ### Avvisi sul telefono o sul computer
 
 **Avvisi > Canali di notifica** ti avvisa, anche con la console

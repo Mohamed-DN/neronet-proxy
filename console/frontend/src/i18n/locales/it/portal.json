@@ -24,6 +24,7 @@
       "title": "Impossibile caricare i dispositivi"
     },
     "namesSeen": "Su {{devices}} i nomi dei siti che apri passano da un filtro DNS in casa di qualcuno. Chi lo gestisce può vederli.",
+    "domainsSeen": "I nomi dei domini {{domains}} sono risolti da un server DNS in casa di qualcuno. Chi lo gestisce può vedere quali apri.",
     "blocked_one": "{{count}} dei tuoi dispositivi è bloccato. Chiedi il motivo a un amministratore.",
     "blocked_other": "{{count}} dei tuoi dispositivi sono bloccati. Chiedi il motivo a un amministratore.",
     "row": {

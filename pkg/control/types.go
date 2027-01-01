@@ -227,6 +227,9 @@ type HeartbeatRequest struct {
 	// NameFilter says how the filter for names is doing (ADR 0072), and nothing of what was asked. Absent without one.
 	NameFilter *NameFilterState `json:"name_filter,omitempty"`
 
+	// SplitDNS says whether the resolver of the home answers (ADR 0105), and nothing of what was asked. Absent without one.
+	SplitDNS *SplitDNSState `json:"split_dns,omitempty"`
+
 	// RouterPort says what became of NetmapSelf.RouterPort. Absent while that is off.
 	RouterPort *RouterPortState `json:"router_port,omitempty"`
 
@@ -859,6 +862,10 @@ type NetmapSelf struct {
 	// only to a node that reported name-filter-v1; absent, it filters nothing.
 	NameFilter *NameFilter `json:"name_filter,omitempty"`
 
+	// SplitDNS are the names that a resolver in the home of this node answers, for those who resolve here (ADR 0105). Sent
+	// only to a node that reported split-dns-v1.
+	SplitDNS *SplitDNS `json:"split_dns,omitempty"`
+
 	// RouterPort says that an administrator wants this node to ask its home router to let packets for the WireGuard port
 	// in (ADR 0083). Sent only to a node that reported router-port-v1.
 	RouterPort bool `json:"router_port,omitempty"`
@@ -887,6 +894,20 @@ type NameFilterState struct {
 	State string `json:"state" jsonschema:"enum=on,enum=loading,enum=old,enum=failed,enum=silent,enum=refused"`
 	// Entries is how many names the lists hold.
 	Entries int `json:"entries,omitempty" jsonschema:"minimum=0,maximum=3000000"`
+}
+
+// SplitDNS says which names go to a resolver of the home, and to nobody else.
+type SplitDNS struct {
+	// Domains are endings of names: each holds for itself and for everything below it.
+	Domains []string `json:"domains" jsonschema:"minItems=1,maxItems=16"`
+	// Resolver is an address of the home network and a port.
+	Resolver string `json:"resolver"`
+}
+
+// SplitDNSState is "loading" before the first answer, "on", "silent" when the resolver does not answer and these names
+// have none, or "refused" when it is no address of a home network or an ending is none.
+type SplitDNSState struct {
+	State string `json:"state" jsonschema:"enum=on,enum=loading,enum=silent,enum=refused"`
 }
 
 // RouterPortState is what a node's home router answered: "asking" before the first answer, "open", "none" when no router

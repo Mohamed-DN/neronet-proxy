@@ -160,6 +160,7 @@ function render({
       if (url === '/api/devices/gateways') return json({ gateways });
       if (url === '/api/acl/own-devices') return json({ mode: 'off', devices: [] });
       if (url === '/api/name-filter') return json({ lists: [], exceptions: [], devices: [] });
+      if (url === '/api/split-dns') return json({ devices: [] });
       if (url === '/api/organizations/org-a') {
         return json({
           organization: {

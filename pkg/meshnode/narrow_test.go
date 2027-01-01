@@ -127,6 +127,7 @@ func TestTheRulesOfADeviceBehindThisNode(t *testing.T) {
 func TestALaterMapOnlyNarrowsWhatIsSetHere(t *testing.T) {
 	a := control.NetmapSelf{
 		RouterPort: true, Awg: &control.AwgConfig{}, Vless: &control.VlessConfig{}, NameFilter: &control.NameFilter{Resolver: "192.168.7.2:53"},
+		SplitDNS:  &control.SplitDNS{Domains: []string{"home.example"}, Resolver: "192.168.7.2:53"},
 		LANShares: []control.LANShare{{Port: 1, Host: "192.168.7.5", HostPort: 80}, {Port: 2, Host: "192.168.7.6", HostPort: 80}},
 		LANAccess: []control.LANAccess{{Mapped: "100.112.7.0/24"}, {Mapped: "100.112.2.0/24"}},
 		DoorPages: []control.DoorPage{{ID: "p", Address: "127.0.0.1:1"}, {ID: "q"}}, DoorLinks: []control.DoorLink{{ID: "l"}, {ID: "m"}},
@@ -144,7 +145,7 @@ func TestALaterMapOnlyNarrowsWhatIsSetHere(t *testing.T) {
 		SharedScreen: &control.SharedScreen{People: []control.ScreenGuest{{ID: "v"}, {ID: "w"}}},
 		LANNetworks:  []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{{NodeID: "y"}, {NodeID: "z"}}}},
 	}
-	want := control.NetmapSelf{NameFilter: a.NameFilter, LANShares: a.LANShares[:1], LANAccess: a.LANAccess[:1], DoorPages: a.DoorPages[1:],
+	want := control.NetmapSelf{NameFilter: a.NameFilter, SplitDNS: a.SplitDNS, LANShares: a.LANShares[:1], LANAccess: a.LANAccess[:1], DoorPages: a.DoorPages[1:],
 		DoorLinks: a.DoorLinks[1:], DoorEntrances: []string{"100.64.7.1", "100.64.7.2"}, EntrancePages: a.EntrancePages[1:],
 		SharedScreen: &control.SharedScreen{People: []control.ScreenGuest{{ID: "v"}}},
 		LANNetworks:  []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{{NodeID: "y"}}}}}

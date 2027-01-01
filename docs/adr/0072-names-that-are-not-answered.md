@@ -46,6 +46,8 @@ home already: two filters in a row leave nobody able to say which one closed a p
 - Whoever resolves elsewhere is not covered: NeroNet's own apps without an exit, a phone with the VPN off, a browser with a
   secure DNS chosen by hand, iCloud Private Relay. The page says so. Nothing outside is blocked to force them.
 - A device that chose an exit on another machine resolves there, so the choice of the exit counts and not that of its gateway.
+- Whoever wants only the names of the home from the resolver at home, and not every name, takes [ADR 0105](0105-names-that-a-home-answers.md)
+  instead.
 - The filter at home sees the gateway ask, not each device, and shows them as one.
 - `SOVEREIGN_NAME_LISTS` names another place with the same files, for a server without the Internet. The connection there is
   what vouches for the lists, so it should be https: with plain http, anybody on the way can change them. A device may

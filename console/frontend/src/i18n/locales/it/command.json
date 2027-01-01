@@ -44,6 +44,10 @@
       "title": "Filtro DNS",
       "words": "filtro dei siti pubblicità traccianti adblock dns blocco truffe"
     },
+    "split": {
+      "title": "Split DNS",
+      "words": "dns domini casa server adguard pihole internal nomi interni"
+    },
     "connection": {
       "title": "Single Sign-On (NeroID)",
       "words": "accesso con neroid login unico sso oidc entrare federazione"

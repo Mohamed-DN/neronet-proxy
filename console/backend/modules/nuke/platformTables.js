@@ -75,6 +75,7 @@ const ERASED = [
   'compartment_peerings',
   'compartments',
   'name_filters',
+  'split_dns',
   'name_lists',
   'door_certificates',
   'audit_siem_destinations',

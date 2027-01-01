@@ -397,6 +397,24 @@
         "state"
       ]
     },
+    "SplitDNSState": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "on",
+            "loading",
+            "silent",
+            "refused"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "state"
+      ]
+    },
     "StorageProblem": {
       "properties": {
         "code": {
@@ -599,6 +617,9 @@
     },
     "name_filter": {
       "$ref": "#/$defs/NameFilterState"
+    },
+    "split_dns": {
+      "$ref": "#/$defs/SplitDNSState"
     },
     "router_port": {
       "$ref": "#/$defs/RouterPortState"

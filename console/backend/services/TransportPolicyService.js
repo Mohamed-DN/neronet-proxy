@@ -18,6 +18,7 @@ const WholeNetwork = require('./WholeNetwork');
 const ServiceNames = require('./ServiceNames');
 const DoorPages = require('./DoorPages');
 const NameFilter = require('./NameFilter');
+const SplitDns = require('./SplitDns');
 const StorageAlerts = require('./StorageAlerts');
 const RouterPort = require('./RouterPort');
 const AclEngine = require('./AclEngine');
@@ -66,6 +67,7 @@ const KNOWN_CAPABILITIES = [
   ServiceNames.HOME_CAPABILITY,
   DoorPages.CAPABILITY,
   NameFilter.CAPABILITY,
+  SplitDns.CAPABILITY,
   StorageAlerts.CAPABILITY,
   RouterPort.CAPABILITY,
   'server-watch-v1',

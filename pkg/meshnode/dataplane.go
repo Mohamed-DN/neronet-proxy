@@ -336,6 +336,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.decoys = watch
 		if opts.MeshDNS {
 			manager.filter = newNameFilter(filepath.Join(filepath.Dir(netmapPath), nameListDir), opts.Control.NameList)
+			manager.split = newSplitDNS()
 		}
 	}
 
@@ -446,6 +447,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	if manager.filter != nil {
 		go manager.filter.run(loopCtx)
+		go manager.split.run(loopCtx)
 	}
 	go manager.lan.run(loopCtx)
 	// Round trips to the profile devices this gateway serves, and the console's connection

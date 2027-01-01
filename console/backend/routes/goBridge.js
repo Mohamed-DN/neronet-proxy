@@ -33,6 +33,7 @@ const HomeNetwork = require('../services/HomeNetwork');
 const Links = require('../services/Links');
 const DoorPages = require('../services/DoorPages');
 const NameFilter = require('../services/NameFilter');
+const SplitDns = require('../services/SplitDns');
 const RouterPort = require('../services/RouterPort');
 const ServerWatch = require('../services/ServerWatch');
 const NameLists = require('../services/NameLists');
@@ -720,6 +721,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
       if (req.body.link_uses) await Links.record(nodeId, req.body.link_uses);
       if (req.body.name_filter) await NameFilter.record(nodeId, req.body.name_filter);
+      if (req.body.split_dns) await SplitDns.record(nodeId, req.body.split_dns);
       if (req.body.router_port && (await RouterPort.record(nodeId, req.body.router_port))) {
         NodeLive.notifyNodeUpdated(nodeId);
       }

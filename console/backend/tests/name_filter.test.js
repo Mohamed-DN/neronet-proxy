@@ -131,9 +131,15 @@ describe('the filter for names', () => {
     );
     const mine = async (who) => (await send(who, 'get', `${FILTER}/mine`)).body;
     try {
-      assert.deepStrictEqual([await mine('member'), await mine('admin')], [{ devices: ['phone'] }, { devices: [] }]);
+      assert.deepStrictEqual(
+        [await mine('member'), await mine('admin')],
+        [
+          { devices: ['phone'], domains: [] },
+          { devices: [], domains: [] }
+        ]
+      );
       await choose(gateway, { mode: 'lists' });
-      assert.deepStrictEqual(await mine('member'), { devices: [] });
+      assert.deepStrictEqual(await mine('member'), { devices: [], domains: [] });
     } finally {
       await pool.query("DELETE FROM nodes WHERE id = 'names-phone'");
       await choose(gateway, { mode: 'none' });

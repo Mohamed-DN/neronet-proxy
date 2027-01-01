@@ -326,6 +326,7 @@
     "TELEGRAM_COMMANDS_ENDED": "Telegram commands turned off",
     "TELEGRAM_WAKE": "Computer woken from Telegram",
     "TELEGRAM_SENDER_CONNECTED": "Telegram bot connected",
-    "TELEGRAM_SENDER_REMOVED": "Telegram bot disconnected"
+    "TELEGRAM_SENDER_REMOVED": "Telegram bot disconnected",
+    "SPLIT_DNS_CHANGED": "Split DNS changed"
   }
 }

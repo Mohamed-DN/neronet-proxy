@@ -34,6 +34,7 @@ export const queryKeys = {
   decoys: ['decoys'] as const,
   privacy: ['privacy'] as const,
   nameFilter: ['name-filter'] as const,
+  splitDns: ['split-dns'] as const,
   deviceList: (orgId: string) => ['device-list', orgId] as const,
   alerts: ['alerts'] as const,
   alertsLog: ['alerts', 'log'] as const,

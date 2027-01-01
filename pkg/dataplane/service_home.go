@@ -135,6 +135,17 @@ func (t *ServiceTable) away(host netip.Addr, may dns.Visible) (netip.Addr, bool)
 	return best.At.Addr(), best.At.IsValid()
 }
 
+// awayFor is away for the device at an address, and finds nothing where there is no service.
+func (f *filteredTUN) awayFor(src netip.Addr) func(netip.Addr) (netip.Addr, bool) {
+	t, may := f.serviceTable(), f.nameVisibility(src)
+	return func(a netip.Addr) (netip.Addr, bool) {
+		if t == nil {
+			return netip.Addr{}, false
+		}
+		return t.away(a, may)
+	}
+}
+
 // homeNames changes what the resolver outside said to a device behind this node, where a name leads to a home address.
 // It says only what the device may open, and leads nowhere else than the name does at home. ask puts another query to
 // the same resolver. All other answers pass as they are.
@@ -143,8 +154,7 @@ func (f *filteredTUN) homeNames(query, answer []byte, src netip.Addr, ask func([
 	if t == nil || len(t.home) == 0 {
 		return answer
 	}
-	may := f.nameVisibility(src)
-	find := func(a netip.Addr) (netip.Addr, bool) { return t.away(a, may) }
+	find := f.awayFor(src)
 	end, kind := dnsQuestion(query)
 	switch kind {
 	case dnsTypeA:

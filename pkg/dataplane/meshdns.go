@@ -34,6 +34,8 @@ import (
 //     A name the asking device's policy would not let it reach is NXDOMAIN too, the
 //     same bytes as an unknown name (ADR 0034 phase 3).
 //   - a pass (ADR 0090) gets no other name here: REFUSED, whatever exit it has. The rest is for the other devices.
+//   - a name of the home (ADR 0105, home_names.go) goes to the resolver of the home and to nobody else, whatever exit the
+//     device has. Over TCP that does not hold for a mesh exit, see below.
 //   - a name outside the mesh meets MeshDNS.Filter (ADR 0072, name_filter.go): one that is blocked is answered here, and
 //     the filter of the home, where there is one, is asked instead of the resolvers below.
 //   - anything else from a device without an exit goes to MeshDNS.Upstream.
@@ -70,6 +72,8 @@ type MeshDNS struct {
 	Upstream netip.AddrPort
 	// Filter is what decides about names outside the mesh (ADR 0072), asked for each query. Nil lets every one through.
 	Filter func() NameFilter
+	// Home are the names that a resolver in the home answers (ADR 0105), asked for each query. Nil means none.
+	Home func() *HomeNames
 }
 
 // answerer picks the function that decides a query for a device that has (or has not) an exit.
@@ -114,7 +118,7 @@ func (d *Device) SetMeshDNS(m *MeshDNS) error {
 			return fmt.Errorf("dataplane: userspace stack for mesh names: %w", err)
 		}
 		es.exitClient = f.exitVia
-		es.visibility, es.homeNames, es.isPass = f.nameVisibility, f.homeNames, f.isPass
+		es.visibility, es.homeNames, es.away, es.isPass = f.nameVisibility, f.homeNames, f.awayFor, f.isPass
 		f.egressStack.Store(es)
 	}
 	es.mesh.Store(m)
@@ -207,7 +211,8 @@ func (f *filteredTUN) meshDNSExitWrite(raw []byte, pkt Packet, c *EgressClient, 
 		if query == nil {
 			return false
 		}
-		if reply, forward := m.answerer(true)(query, f.nameVisibility(pkt.Src)); reply != nil && !forward {
+		reply, forward := m.answerer(true)(query, f.nameVisibility(pkt.Src))
+		if reply != nil && (!forward || m.homeNamesNow().owns(query)) {
 			es.inject(raw)
 			return true
 		}
@@ -364,6 +369,13 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	if e.isPass != nil && e.isPass(src) {
 		return refusal(query)
 	}
+	network := "udp"
+	if overTCP {
+		network = "tcp"
+	}
+	if h := m.homeNamesNow(); h.owns(query) {
+		return e.answerHome(h, query, network, src)
+	}
 	var filter NameFilter
 	if m.Filter != nil {
 		filter = m.Filter()
@@ -378,10 +390,6 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 		if via == EgressLocal {
 			upstream = e.upstream()
 		}
-	}
-	network := "udp"
-	if overTCP {
-		network = "tcp"
 	}
 	ask := func(query []byte) ([]byte, error) {
 		if filter.Own != nil {

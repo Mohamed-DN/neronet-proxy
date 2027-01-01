@@ -985,6 +985,8 @@ async function compileNetmap(nodeId) {
   Object.assign(selfObj, await require('./Links').forNode(self));
   const nameFilter = await require('./NameFilter').forNode(self);
   if (nameFilter) selfObj.name_filter = nameFilter;
+  const splitDns = await require('./SplitDns').forNode(self);
+  if (splitDns) selfObj.split_dns = splitDns;
   if (self.router_port && !self.is_quarantined && require('./RouterPort').canAsk(self)) selfObj.router_port = true;
   if (carried.length > 0) selfObj.lan_networks = carried;
   const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id, ends);

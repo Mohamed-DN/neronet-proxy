@@ -17,6 +17,8 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
              network with the same addresses, and at home with the tunnel and without
   filter     the gateway of the phone does not answer names on the lists the control plane fetched, or asks the filter of
              its home, and in both cases the public name of the NAS still leads there (ADR 0072)
+  split      the gateway asks a resolver of its home for the names under one domain and for no other, tells the phone only of
+             what it may open, and asks nobody else when that resolver is off (ADR 0105)
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -106,6 +108,10 @@ while True:
 
 # A filter that somebody has at home already: it knows the name of the NAS and says 0.0.0.0 for advertising.
 HOME_FILTER = PUBLIC_DNS.replace('socket.inet_aton(sys.argv[2])', "(b'\\0' * 4 if b'\\3ads' in q else socket.inet_aton(sys.argv[2]))")
+
+# The resolver of a home, which writes down what it is asked. Everything is the NAS, but for the router.
+HOME_DNS = PUBLIC_DNS.replace('    s.sendto(', '''    print(q[12:-4], flush=True)
+    s.sendto(''').replace('socket.inet_aton(sys.argv[2])', "socket.inet_aton(sys.argv[3] if b'router' in q else sys.argv[2])")
 
 # One question from inside a namespace: the answer, or nothing.
 ASK = '''
@@ -551,6 +557,28 @@ def names_filtered(lab, at):
     check('when it is off, names are answered all the same', got is not None)
     check('and the console says so', until(lambda: device()['state'] == 'silent', 90) is not None, device())
     lab.api('PUT', mine, {'mode': 'none'})
+    names_split(lab, gateway, asks)
+
+
+def names_split(lab, gateway, asks):
+    """Only the names under one domain go to the resolver of the home."""
+    device = lambda: next(d for d in lab.api('GET', '/split-dns')['devices'] if d['id'] == gateway)
+    mine = f'/split-dns/devices/{gateway}'
+    lab.start('home-dns', inside('nas1', sys.executable, '-c', HOME_DNS, NAS, NAS, ROUTER))
+    heard = lambda: (lab.work / 'home-dns.log').read_text()
+    leads = lambda name: (asks(name) or '').startswith('100.127.')
+    check('the public DNS answers a name of the home until somebody chooses the domain', leads('router.home.example.org'))
+    lab.api('PUT', mine, {'domains': ['home.example.org'], 'resolver': NAS})
+    waited = until(lambda: asks('router.home.example.org') is None and 'router' in heard(), 60)
+    check('then the home is asked, and a thing that the phone may not open has no name', waited is not None, heard())
+    check('a service has one, and it leads there', leads('nas.home.example.org') and 'nas' in heard(), heard())
+    check('any other name goes where it went', leads('www.example.org') and 'www' not in heard(), heard())
+    check('the console says that it works', until(lambda: device()['state'] == 'on', 90) is not None, device())
+    lab.stop('home-dns')
+    check('when it is off, nobody else is asked for a name of the home', look_up_quiet(lab, 'phone', 'nas.home.example.org') is None)
+    check('and every other name is answered', bool(asks('www.example.org')))
+    check('and the console says so', until(lambda: device()['state'] == 'silent', 90) is not None, device())
+    lab.api('PUT', mine, {'domains': []})
 
 
 def why(lab, service):

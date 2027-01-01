@@ -56,6 +56,8 @@ type egressStack struct {
 	isPass func(src netip.Addr) bool
 	// homeNames changes an answer from outside for a device that may open a service at a home address (ADR 0067).
 	homeNames func(query, answer []byte, src netip.Addr, ask func([]byte) ([]byte, error)) []byte
+	// away finds the address in the mesh that stands for one at home, for a device that may open something there.
+	away func(src netip.Addr) func(netip.Addr) (netip.Addr, bool)
 
 	// lan is set on the stack of a carrier of home networks (lan.go), and then takes every flow.
 	lan *lanFlows

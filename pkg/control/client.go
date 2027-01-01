@@ -106,6 +106,7 @@ type Client struct {
 	storageRefused atomic.Pointer[string]
 	pagesRefused   atomic.Pointer[string]
 	filterRefused  atomic.Pointer[string]
+	splitRefused   atomic.Pointer[string]
 	routerRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
 	watchRefused   atomic.Pointer[string]
@@ -387,6 +388,8 @@ type heartbeatExtra struct {
 func (c *Client) heartbeatExtras() []heartbeatExtra {
 	type body = HeartbeatRequest
 	return []heartbeatExtra{
+		{"split_dns", "the state of split DNS", &c.splitRefused,
+			func(b *body) bool { return b.SplitDNS != nil }, func(b *body) { b.SplitDNS = nil }},
 		{"link_uses", "when the links of the door were used", &c.linksRefused,
 			func(b *body) bool { return len(b.LinkUses) > 0 }, func(b *body) { b.LinkUses = nil }},
 		{"server_watch", "the state of the watch", &c.watchRefused,

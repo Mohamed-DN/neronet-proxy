@@ -802,6 +802,9 @@
         "name_filter": {
           "$ref": "#/$defs/NameFilter"
         },
+        "split_dns": {
+          "$ref": "#/$defs/SplitDNS"
+        },
         "router_port": {
           "type": "boolean"
         },
@@ -1045,6 +1048,27 @@
       "required": [
         "people",
         "devices"
+      ]
+    },
+    "SplitDNS": {
+      "properties": {
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 16,
+          "minItems": 1
+        },
+        "resolver": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "domains",
+        "resolver"
       ]
     },
     "StandIn": {

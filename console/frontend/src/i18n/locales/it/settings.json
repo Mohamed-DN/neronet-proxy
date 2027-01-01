@@ -277,6 +277,26 @@
     "saveExceptions": "Salva domini consentiti",
     "limits": "I browser con DNS sicuro proprio e il Relay privato di iCloud ignorano il filtro."
   },
+  "split": {
+    "title": "Split DNS",
+    "body": "Un server DNS nella rete locale del gateway risolve i nomi di questi domini. Tutti gli altri nomi usano il server DNS abituale.",
+    "limits": "Ogni dispositivo riceve solo i nomi di ciò che può aprire. Se il server DNS locale non risponde, questi nomi non vengono chiesti ad altri server.",
+    "loadFailed": "Impossibile caricare lo split DNS",
+    "domains": "Domini",
+    "domainsHint": "Un dominio per riga, per esempio casa.example.com o internal, sottodomini inclusi.",
+    "addressHint": "Per esempio AdGuard Home o Pi-hole, nella stessa rete locale di questo dispositivo.",
+    "not_a_domain": "{{name}} non è utilizzabile. Inserisci un dominio come casa.example.com o internal.",
+    "domain_in_use": "NeroNet ha bisogno di {{name}}. Inserisci un dominio più specifico.",
+    "domain_count": "Inserisci al massimo 16 domini.",
+    "states": {
+      "on": "Attivo: il server DNS risponde",
+      "loading": "In attesa della prima risposta del server DNS",
+      "silent": "Il server DNS non risponde: i nomi di questi domini non sono raggiungibili",
+      "refused": "Indirizzo non accettato: serve un indirizzo della rete locale"
+    },
+    "save": "Salva",
+    "off": "Disattiva"
+  },
   "signed": {
     "title": "Firma dei dispositivi",
     "body": "Firmi sul tuo computer l'elenco dei dispositivi autorizzati. I dispositivi che lo verificano rifiutano quelli aggiunti da chi ha compromesso il server.",

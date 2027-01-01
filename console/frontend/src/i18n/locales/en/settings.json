@@ -277,6 +277,26 @@
     "saveExceptions": "Save allowed domains",
     "limits": "Browsers with their own secure DNS and iCloud Private Relay bypass the filter."
   },
+  "split": {
+    "title": "Split DNS",
+    "body": "A DNS server on the gateway's local network resolves the names under these domains. All other names use the usual DNS server.",
+    "limits": "Each device only gets the names of what it can open. If the local DNS server doesn't respond, no other server is asked for these names.",
+    "loadFailed": "Couldn't load split DNS",
+    "domains": "Domains",
+    "domainsHint": "One domain per line, for example home.example.com or internal, subdomains included.",
+    "addressHint": "For example AdGuard Home or Pi-hole, on the same local network as this device.",
+    "not_a_domain": "{{name}} can't be used. Enter a domain such as home.example.com or internal.",
+    "domain_in_use": "NeroNet needs {{name}}. Enter a more specific domain.",
+    "domain_count": "Enter up to 16 domains.",
+    "states": {
+      "on": "On: the DNS server is responding",
+      "loading": "Waiting for the DNS server's first response",
+      "silent": "The DNS server isn't responding: the names under these domains don't resolve",
+      "refused": "Address not accepted: it must be a local network address"
+    },
+    "save": "Save",
+    "off": "Turn off"
+  },
   "signed": {
     "title": "Device signing",
     "body": "You sign the list of authorized devices on your own computer. Devices that verify it refuse any device added by someone who has compromised the server.",

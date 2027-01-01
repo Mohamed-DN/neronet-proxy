@@ -161,6 +161,7 @@ type netmapManager struct {
 	// filter holds what the names outside the mesh meet here (namefilter.go), nil on a node that cannot filter. Set once,
 	// as lan.
 	filter     *nameFilter
+	split      *splitDNS
 	judgePages func()
 	lanSaid    string
 
@@ -741,6 +742,7 @@ func (m *netmapManager) install(netmap *control.NetmapResponse, revoked map[stri
 	m.installMeshDNS(netmap, peers)
 	m.decoys.set(netmap.Self.DecoyPorts)
 	m.filter.set(netmap.Self.NameFilter)
+	m.split.set(netmap.Self.SplitDNS)
 	m.router.want(netmap.Self.RouterPort)
 	m.lan.keep(netmap.Self.LANShares)
 
@@ -1542,6 +1544,7 @@ func (h *netmapHolder) lanReport(request *control.HeartbeatRequest) {
 	if m := h.get(); m != nil {
 		request.LANShares = m.lan.states()
 		request.NameFilter = m.filter.report()
+		request.SplitDNS = m.split.report()
 		request.RouterPort = m.router.report()
 		if m.door != nil {
 			request.DoorPages = m.door.states()

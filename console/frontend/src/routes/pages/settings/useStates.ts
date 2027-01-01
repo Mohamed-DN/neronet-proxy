@@ -9,6 +9,7 @@ import { useDeviceList } from '../../../services/queries/deviceList';
 import { useProfileGateways } from '../../../services/queries/devices';
 import { useNameFilter } from '../../../services/queries/nameFilter';
 import { useSharedConnection } from '../../../services/queries/sharedSignIn';
+import { useSplitDns } from '../../../services/queries/splitDns';
 import { standInState, useStandIn } from '../../../services/queries/standIn';
 import { useHybridDevices } from '../../../services/queries/users';
 import { effectiveRole } from '../../../services/roles';
@@ -33,6 +34,7 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
   const order = useOrganizationConnectionOrder().data;
   const weak = useHybridDevices(id, organization.require_hybrid !== undefined).data?.without?.length;
   const filters = useNameFilter().data?.devices;
+  const splits = useSplitDns().data?.devices;
   const own = useOwnDevices().data?.mode;
   const neroid = useSharedConnection(superAdmin).data;
   const keys = useConnectKeys(true).data;
@@ -50,6 +52,8 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
   const ailing = (['failed', 'silent', 'refused'] as const).find((state) =>
     filtering?.some((device) => device.state === state)
   );
+  const splitting = splits?.filter((device) => device.domains.length > 0);
+  const unheard = (['silent', 'refused'] as const).find((state) => splitting?.some((device) => device.state === state));
   const survival = standIn && standInState(standIn);
   const live = keys?.filter((key) => !key.ended_at).length;
 
@@ -86,6 +90,13 @@ export function useStates(organization: Organization): Partial<Record<SettingsCa
         : ailing
           ? warn(t(`state.filter.${ailing}`))
           : onOff(Boolean(filtering?.length))),
+    split:
+      splits &&
+      (splits.length === 0
+        ? { text: t('state.needsGateway') }
+        : unheard
+          ? warn(t(`state.filter.${unheard}`))
+          : onOff(Boolean(splitting?.length))),
     ending: plain(organization.search_domain || `${organization.slug}.neronet`),
     own: own && onOff(own !== 'off'),
     connection:

@@ -44,6 +44,10 @@
       "title": "DNS filtering",
       "words": "site filter ads trackers adblock dns block scam blocking"
     },
+    "split": {
+      "title": "Split DNS",
+      "words": "dns domain home server adguard pihole resolver internal names"
+    },
     "connection": {
       "title": "Single sign-on (NeroID)",
       "words": "sign-in with neroid login single sign-on sso oidc signing federation"

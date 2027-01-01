@@ -293,7 +293,7 @@ func narrowed(doc, later *control.NetmapResponse) *control.NetmapResponse {
 	return without(&out, gone)
 }
 
-// narrowedSelf keeps the filter for names and an exit that is gone as they were: to take those away would open something.
+// narrowedSelf keeps the filter for names, the names of the home and an exit that is gone as they were: to take those away would open something.
 func narrowedSelf(a, b control.NetmapSelf) control.NetmapSelf {
 	out := a
 	if b.Awg == nil {

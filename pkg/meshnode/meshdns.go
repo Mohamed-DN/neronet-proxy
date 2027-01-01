@@ -80,6 +80,9 @@ func (m *netmapManager) installMeshDNS(doc *control.NetmapResponse, kept []datap
 	if m.filter != nil {
 		resolver.Filter = m.filter.now
 	}
+	if m.split != nil {
+		resolver.Home = m.split.now
+	}
 	if err := m.setMeshDNS(resolver); err != nil {
 		// The names stop resolving; nothing that carries traffic depends on them.
 		log.Printf("[SOVEREIGN-NODE] Mesh names: could not install the resolver: %v", err)
