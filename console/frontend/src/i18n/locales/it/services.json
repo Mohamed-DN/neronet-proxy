@@ -513,7 +513,7 @@
       "opens": "Dà accesso a {{names}}",
       "opensNothing": "Non usato da nessun servizio"
     },
-    "deviceUnread": "Impossibile caricare i dettagli. Chiudi questa finestra e riprova."
+    "deviceUnread": "Impossibile caricare i dati di questo dispositivo. Chiudi questa finestra e riprova."
   },
   "who": {
     "hint": "Scegli un gruppo, un utente o un dispositivo.",

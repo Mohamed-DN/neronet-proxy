@@ -324,7 +324,7 @@ describe('OIDC sign-in', () => {
       assert.strictEqual(rowCount, 0, 'no account is left behind');
       await settleAuditWrites();
       const { rows } = await pool.query(
-        "SELECT message FROM audit_events WHERE event_type = 'ACCESS_TESTS_FAILED' AND organization_id = $1 ORDER BY created_at",
+        "SELECT message FROM audit_events WHERE event_type = 'ROLE_NOT_GIVEN' AND organization_id = $1 ORDER BY created_at",
         [orgId]
       );
       assert.match(rows[0].message, /did not get the role admin/);

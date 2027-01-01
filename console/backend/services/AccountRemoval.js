@@ -121,6 +121,63 @@ async function removeDevices(client, ids, { reason, actorId }) {
   await client.query('DELETE FROM nodes WHERE id = ANY($1::text[])', [ids]);
 }
 
+/** Everything of an account, and then the account. Returns what was removed and what stays with somebody else. */
+async function takeApart(client, afterCommit, { user, actor, nodes, reason }) {
+  const userId = user.id;
+  const kept = [];
+  const unused = [];
+  for (const node of nodes.filter((n) => n.depended_on)) {
+    const owners = await client.query(
+      "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id",
+      [node.organization_id]
+    );
+    let heir = await heirOf(
+      client,
+      owners.rows.map((r) => r.user_id).filter((id) => id !== userId),
+      actor,
+      userId
+    );
+    if (!heir && actor?.id === userId) {
+      if (!(await hasOthers(client, node.organization_id, userId))) {
+        unused.push(node.id);
+        continue;
+      }
+      heir = await anAdministrator(client, userId);
+    }
+    if (!heir) throw new RemovalError('no_active_owner', 'No active owner is left to take the machines they installed');
+    await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = $1', [node.id, heir]);
+    kept.push(node.id);
+  }
+  const removed = [...nodes.filter((n) => !n.depended_on).map((n) => n.id), ...unused];
+  await removeDevices(client, removed, { reason, actorId: actor?.id === userId ? null : actor?.id || null });
+
+  // Those somebody else prepared for them wait for an administrator: nobody uses them any more.
+  const { rows: left } = await client.query(
+    `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_at = NOW(),
+            admission_changed_by = $2, updated_at = NOW()
+      WHERE person_user_id = $1 AND role <> ALL($3::text[]) AND profile_gateway_endpoint IS NULL RETURNING id`,
+    [userId, actor?.id === userId ? null : actor?.id || null, INFRASTRUCTURE_ROLES]
+  );
+  for (const { id } of left) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
+
+  // The switch of the platform goes with whoever set it, and the other administrators are told that it is off.
+  const { rowCount: hadSwitch } = await client.query(
+    "DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'owner_global' AND status = 'active'",
+    [userId]
+  );
+  // Their files stay on the file servers. An administrator still has to know whose they are. Where there are none, no name stays.
+  await client.query(
+    "UPDATE spaces SET person_name = $2 WHERE user_id = $1 AND status IN ('making', 'open', 'closing', 'closed')",
+    [userId, user.username]
+  );
+  // What their opening password opened is open to nobody by it from now on. The groups stay.
+  await client.query('DELETE FROM hidden_openings o USING users u WHERE u.id = $1 AND o.place = u.hidden_place', [
+    userId
+  ]);
+  await client.query('DELETE FROM users WHERE id = $1', [userId]);
+  return { kept, removed, hadSwitch };
+}
+
 /**
  * Deletes an account with its sessions, apps and devices. What others use or the network depends on passes to an owner of
  * its organisation, as when a member is removed; where nobody else is left in it, it goes too. event replaces the record
@@ -145,58 +202,18 @@ async function deleteAccount(userId, actor, { ipAddress, reason = 'account_delet
       await requireAnotherAdministrator(client, userId);
       await requireAnotherOwner(client, userId);
 
-      const kept = [];
-      const unused = [];
-      for (const node of nodes.rows.filter((n) => n.depended_on)) {
-        const owners = await client.query(
-          "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id",
-          [node.organization_id]
-        );
-        let heir = await heirOf(
-          client,
-          owners.rows.map((r) => r.user_id).filter((id) => id !== userId),
-          actor,
-          userId
-        );
-        if (!heir && actor?.id === userId) {
-          if (!(await hasOthers(client, node.organization_id, userId))) {
-            unused.push(node.id);
-            continue;
-          }
-          heir = await anAdministrator(client, userId);
-        }
-        if (!heir)
-          throw new RemovalError('no_active_owner', 'No active owner is left to take the machines they installed');
-        await client.query('UPDATE nodes SET user_id = $2, updated_at = NOW() WHERE id = $1', [node.id, heir]);
-        kept.push(node.id);
-      }
-      const removed = [...nodes.rows.filter((n) => !n.depended_on).map((n) => n.id), ...unused];
-      await removeDevices(client, removed, { reason, actorId: actor?.id === userId ? null : actor?.id || null });
-
-      // Those somebody else prepared for them wait for an administrator: nobody uses them any more.
-      const { rows: left } = await client.query(
-        `UPDATE nodes SET admission_hold = COALESCE(admission_hold, 'pending_approval'), admission_changed_at = NOW(),
-                admission_changed_by = $2, updated_at = NOW()
-          WHERE person_user_id = $1 AND role <> ALL($3::text[]) AND profile_gateway_endpoint IS NULL RETURNING id`,
-        [userId, actor?.id === userId ? null : actor?.id || null, INFRASTRUCTURE_ROLES]
+      // A policy test that fails because of it is told after the commit, as for every removal (ADR 0106).
+      let gone;
+      await require('./MemberStanding').goingOff(
+        client,
+        afterCommit,
+        userId,
+        async () => {
+          gone = await takeApart(client, afterCommit, { user, actor, nodes: nodes.rows, reason });
+        },
+        user.username
       );
-      for (const { id } of left) afterCommit.push(() => require('./NodeLive').notifyNodeUpdated(id));
-
-      // The switch of the platform goes with whoever set it, and the other administrators are told that it is off.
-      const { rowCount: hadSwitch } = await client.query(
-        "DELETE FROM dead_man_switch WHERE user_id = $1 AND switch_tier = 'owner_global' AND status = 'active'",
-        [userId]
-      );
-      // Their files stay on the file servers. An administrator still has to know whose they are. Where there are none, no name stays.
-      await client.query(
-        "UPDATE spaces SET person_name = $2 WHERE user_id = $1 AND status IN ('making', 'open', 'closing', 'closed')",
-        [userId, user.username]
-      );
-      // What their opening password opened is open to nobody by it from now on. The groups stay.
-      await client.query('DELETE FROM hidden_openings o USING users u WHERE u.id = $1 AND o.place = u.hidden_place', [
-        userId
-      ]);
-      await client.query('DELETE FROM users WHERE id = $1', [userId]);
+      const { kept, removed, hadSwitch } = gone;
       await AclEngine.bumpEpoch('acl', client);
       const record = await recordAuditEvent(client, {
         eventType: 'USER_DELETE',

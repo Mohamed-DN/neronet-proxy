@@ -336,7 +336,7 @@ async function exchangeCodeAndAuthenticate(organizationId, code, state, redirect
     } catch (err) {
       if (err.notLetIn) {
         await err.notLetIn();
-        throw new OidcError('The policy tests of the organization do not allow another member', 'not_let_in');
+        throw new OidcError('An administrator of the organization has to let this person in', 'not_let_in');
       }
       // Two first sign-ins at once, or an address taken in between.
       if (err.code === '23505') throw new OidcError('This account was just created; sign in again', 'try_again');

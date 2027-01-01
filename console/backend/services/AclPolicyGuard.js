@@ -137,8 +137,8 @@ async function defaultPolicyOf(organizationId) {
 }
 
 /** The assertions of an organisation, without those that are about something hidden from this sight. */
-async function listTests(organizationId, sight = EVERYTHING) {
-  const res = await getPgPool().query(
+async function listTests(organizationId, sight = EVERYTHING, client = null) {
+  const res = await (client || getPgPool()).query(
     `SELECT id, organization_id, host(source_ip) AS source_ip, host(destination_ip) AS destination_ip,
             protocol, port, expect, description, created_by, created_at
        FROM acl_policy_tests WHERE organization_id = $1 ORDER BY created_at ASC, id ASC`,
@@ -196,7 +196,7 @@ async function organisationsReachedBy(ruleOrganizationId) {
 async function failingTests({ organizationId, rules = null, defaultPolicy, tests = null, client }) {
   const failures = [];
   const judged = rules || (await AclEngine.listRules(organizationId, client, EVERY_HOUR));
-  for (const t of tests || (await listTests(organizationId))) {
+  for (const t of tests || (await listTests(organizationId, EVERYTHING, client))) {
     // Everything: an assertion is about the real policy, not about what its author sees.
     const result = await AclEngine.simulatePacket({
       source_ip: t.source_ip,

@@ -20,6 +20,8 @@ export const wasDeclined = (error: unknown): boolean => error instanceof ApiErro
 
 type Ask = (change: AccessChange) => Promise<boolean>;
 let ask: Ask | null = null;
+/** One question at a time: a second one waits for the answer to the first. */
+let before: Promise<unknown> = Promise.resolve();
 /** The dialog that asks, while it is there (components/AccessChangeDialog). */
 export function askWith(next: Ask | null) {
   ask = next;
@@ -37,7 +39,9 @@ export async function agreeing<T>(send: (agreed?: { agreed: string }) => Promise
     } catch (error) {
       const change = (error as { details?: { access?: AccessChange } } | null)?.details?.access;
       if (!(error instanceof ApiError) || error.code !== 'access_changes' || !change || !ask) throw error;
-      if (!(await ask(change))) throw new ApiError('not agreed', 409, NOT_AGREED);
+      const answer = before.then(() => ask?.(change) ?? false);
+      before = answer.catch(() => {});
+      if (!(await answer)) throw new ApiError('not agreed', 409, NOT_AGREED);
       agreed = { agreed: change.mark };
     }
   }

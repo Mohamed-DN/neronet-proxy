@@ -96,7 +96,7 @@
     "admins": "Administrators",
     "users": "All users",
     "adminsHint": "Everyone with the Owner or Administrator role. Platform administrators who aren't members of this organization are not included.",
-    "usersHint": "Every member of this organization, also anyone who signs in with NeroID for the first time. Accounts that aren't members are not included."
+    "usersHint": "Every member of this organization, including anyone who signs in with NeroID for the first time. Accounts that aren't members are not included."
   },
   "change": {
     "title": "Confirm access changes?",

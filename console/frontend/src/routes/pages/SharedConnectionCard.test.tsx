@@ -105,6 +105,7 @@ describe('the connection with NeroID', () => {
     connection = ON;
     const { unmount } = show();
     expect(await screen.findByText(/Blocking a user in NeroID doesn't stop their devices/)).toBeVisible();
+    expect(screen.getByText(/for the first time becomes a member/)).toBeVisible();
     unmount();
     connection = { ...ON, enabled: false };
     show();

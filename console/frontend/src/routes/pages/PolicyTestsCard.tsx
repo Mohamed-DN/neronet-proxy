@@ -131,6 +131,7 @@ export function PolicyTestFailures({
       role={announce ? 'alert' : undefined}
     >
       <p className="font-bold">{title ?? t('policyTests.failuresTitle')}</p>
+      {failures.length === 0 && <p>{t('policyTests.unseen')}</p>}
       <ul className="space-y-1">
         {failures.map((f, i) => (
           <li key={`${f.test_id ?? 'candidate'}-${f.organization_id}-${i}`}>

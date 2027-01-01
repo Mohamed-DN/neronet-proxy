@@ -26,7 +26,7 @@ here" that nobody has to keep up to date.
 | | Named before it is done | The policy tests | In the activity log |
 |---|---|---|---|
 | It gives: a higher role, a new member, back from a block | yes, and the answer carries a mark of exactly that | may refuse it | what opens |
-| It takes: a lower role, a removal, a block | yes, where a role is changed | never refuse it | what closes |
+| It takes: a lower role, a removal, a block, a deleted account | yes, where a role is changed | never refuse it | what closes |
 
    A test that has to reach something would otherwise keep a bad administrator in place. When one fails after such a change, the log
    and an alert say so. Only tests that this change made fail count: one that failed before holds nobody up.
@@ -43,7 +43,8 @@ here" that nobody has to keep up to date.
 
 ## What the page shows of something hidden
 
-A service in a hidden place is "items you can't see" to whoever may not know of it, and is not in the log or the alert at all.
+A service in a hidden place is "items you can't see" to whoever may not know of it, and is not in the log or the alert at all. The same holds for a policy test about it: the page says
+that a test one can't see would fail, and the log only that an owner has to look at it.
 
 ## Consequences
 

@@ -173,14 +173,15 @@ async function everywhere(client, userId, changing, work) {
   )();
 }
 
-/** Turns an account off with `work`. Never refused; tests that fail because of it are told after the commit. */
-const goingOff = (client, afterCommit, userId, work) =>
+/** Turns an account off with `work`. Never refused; tests that fail because of it are told after the commit, with `name` where
+ * the account itself goes. */
+const goingOff = (client, afterCommit, userId, work, name) =>
   everywhere(
     client,
     userId,
     async (organizationId, inner) => {
       const { broken } = await RoleGroups.changing(client, { organizationId, userId }, inner);
-      afterCommit.push(() => RoleGroups.tellBroken(organizationId, userId, broken));
+      afterCommit.push(() => RoleGroups.tellBroken(organizationId, userId, broken, name));
     },
     work
   );

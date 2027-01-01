@@ -49,7 +49,7 @@ const ALERTS = {
       'Certificate monitoring interrupted',
       "For several days NeroNet hasn't been able to detect certificates others obtained for your domain."
     ],
-    'role-tests': ['Policy tests failed after a role change', 'Open NeroNet to see who it concerns and which tests.'],
+    'role-tests': ['Role change needs a review', 'Open NeroNet to see who it concerns and why.'],
     administrator: ['New administrator or changed password', "If you didn't expect this, check NeroNet right away."],
     password: [
       'Password changed by an administrator',
@@ -128,10 +128,7 @@ const ALERTS = {
       'Monitoraggio dei certificati interrotto',
       'Da alcuni giorni NeroNet non può rilevare certificati emessi da altri per il tuo dominio.'
     ],
-    'role-tests': [
-      'Test delle regole non superati per un cambio di ruolo',
-      'Apri NeroNet per vedere chi riguarda e quali test.'
-    ],
+    'role-tests': ['Cambio di ruolo da controllare', 'Apri NeroNet per vedere chi riguarda e perché.'],
     administrator: [
       'Nuovo amministratore o password modificata',
       'Se non te lo aspettavi, controlla subito in NeroNet.'
