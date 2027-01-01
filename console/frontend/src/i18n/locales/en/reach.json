@@ -3,7 +3,7 @@
   "service": "Service",
   "choose": "Choose…",
   "again": "Try again",
-  "failed": "The check failed. Try again.",
+  "failed": "Couldn't test access. Try again.",
   "way": "From {{who}} to {{name}}",
   "stop": {
     "device": "Device",
@@ -27,24 +27,24 @@
   "why": {
     "noDevice": "No device is assigned to {{who}}. Open one and choose its user.",
     "isolated": "{{device}} is blocked.",
-    "waiting": "{{device}} waits for an administrator to approve it.",
-    "away": "{{device}} is not connected. Turn on NeroNet or the WireGuard app there.",
-    "noAccess": "{{who}} may not use {{name}}.",
-    "rule": "An access rule blocks it.",
-    "namedRule": "The rule “{{rule}}” blocks it.",
-    "subnet": "{{device}} and {{computer}} are in network segments that are not connected.",
-    "outdated": "Update NeroNet on {{devices}} first.",
-    "hours": "The service is outside its hours.",
+    "waiting": "{{device}} is waiting for an administrator to approve it.",
+    "away": "{{device}} isn't connected. Turn on NeroNet or the WireGuard app on it.",
+    "noAccess": "{{who}} doesn't have access to {{name}}.",
+    "rule": "Blocked by an access rule.",
+    "namedRule": "Blocked by the rule “{{rule}}”.",
+    "subnet": "{{device}} and {{computer}} are in network segments that aren't connected.",
+    "outdated": "Blocked until you update NeroNet on {{devices}}.",
+    "hours": "Outside the service's schedule.",
     "closed": "Access is blocked. Check the rules.",
-    "held": "{{computer}} is blocked or waits for approval.",
-    "off": "{{computer}} is off or has no Internet.",
-    "asleep": "No answer. It may be in standby.",
-    "beside": "No answer. Check that it is on and connected to the home network.",
-    "silent": "No answer. Restart the program on {{computer}}.",
-    "asked": "{{computer}} is trying. This takes at most 25 seconds.",
+    "held": "{{computer}} is blocked or waiting for approval.",
+    "off": "{{computer}} is off or has no internet.",
+    "asleep": "Not responding. It may be asleep.",
+    "beside": "Not responding. Check that it's on and connected to its local network.",
+    "silent": "Not responding. Restart the program on {{computer}}.",
+    "asked": "Checking from {{computer}}. This takes up to 25 seconds.",
     "waking": "Waking up. This can take a minute.",
     "partly": "Some rules block part of this network.",
-    "unseen": "Can't tell from here whether it answers.",
+    "unseen": "Can't check from here whether it responds.",
     "well": "Access allowed"
   },
   "heard": "Last contact {{ago}}.",
@@ -59,7 +59,7 @@
   },
   "allow": {
     "title": "Allow {{who}} to use {{name}}?",
-    "body": "Access lasts 1 week. It can be changed or revoked in Services."
+    "body": "Access lasts 1 week. You can change or revoke it in “Services”."
   },
   "wakeFailed": "Couldn't wake the computer. Try again."
 }

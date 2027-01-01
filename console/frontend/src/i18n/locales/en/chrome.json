@@ -47,7 +47,7 @@
     "noDevices": "No devices",
     "blocked_one": "{{count}} device blocked",
     "blocked_other": "{{count}} devices blocked",
-    "noneBlocked": "No device blocked",
+    "noneBlocked": "No devices blocked",
     "highRisk_one": "{{count}} device at high risk",
     "highRisk_other": "{{count}} devices at high risk",
     "waiting_one": "{{count}} device to approve",
@@ -68,25 +68,25 @@
     "degraded": "Live updates interrupted",
     "offline": "The server isn't responding",
     "fault": "Server error",
-    "degradedBody": "Live updates have stopped. Values change only when you reload the page.",
-    "offlineBody": "Showing the last response received, not the current state.",
+    "degradedBody": "What you see may be out of date. Reload the page to update it.",
+    "offlineBody": "You're seeing the last data received, not the current state.",
     "retryIn": "Reconnecting in {{seconds}}s",
-    "lastFailure": "Last failure"
+    "lastFailure": "Last error"
   },
   "routeError": {
-    "title": "Page not opened",
-    "body": "The console is still running. The rest of it is usable, and the top navigation still works.",
-    "appTitle": "Console not opened",
-    "appBody": "The error affects the whole console, so there is nothing else to show.",
-    "retry": "Try this page again",
-    "reload": "Reload the console",
+    "title": "Couldn't open the page",
+    "body": "Try again, or go to another page. The rest of the console still works.",
+    "appTitle": "Couldn't open the console",
+    "appBody": "Reload the console to try again.",
+    "retry": "Try again",
+    "reload": "Reload console",
     "overview": "Go to the overview",
     "errorId": "Error ID",
-    "errorIdHint": "Quote this code when you report the error."
+    "errorIdHint": "Include this code when you report the error."
   },
   "notFound": {
     "title": "Page not found",
-    "body": "This page does not exist. It may have been renamed, or the address is wrong.",
+    "body": "Check the address. The page may also have been renamed.",
     "back": "Back to overview"
   },
   "page": {
@@ -100,10 +100,10 @@
     "password": "Password",
     "submit": "Sign in",
     "working": "Signing in",
-    "failed": "Sign-in failed. Check your username and password and try again. If it keeps happening, tell an administrator.",
+    "failed": "Couldn't sign in. Check your username and password, then try again. If it keeps happening, tell an administrator.",
     "wrong": "Wrong username or password. Try again.",
     "mfa": {
-      "prompt": "Enter the 6-digit verification code from your authenticator app.",
+      "prompt": "Enter the 6-digit code from your authenticator app.",
       "codeLabel": "Verification code",
       "submit": "Verify and sign in",
       "useRecovery": "No phone? Use a recovery code",
@@ -111,24 +111,24 @@
       "recoveryPrompt": "Enter one of your recovery codes. Each code works only once.",
       "recoveryLabel": "Recovery code",
       "startOver": "Back to password",
-      "enrolIntro": "Two-factor authentication is required. On your phone, open an authenticator app (for example Google Authenticator), scan the QR code and enter the 6 digits it shows.",
+      "enrolIntro": "Two-factor authentication is required. Scan the QR code with an authenticator app on your phone, such as Google Authenticator. Then enter the 6 digits it shows.",
       "qrAlt": "QR code to scan with the authenticator app",
-      "secretLabel": "If you cannot scan it, type this code into the app:",
-      "recoveryIntro": "These are your recovery codes. Save them now somewhere safe: they will not be shown again. You need them if you lose your phone; each code works only once.",
-      "savedCodes": "I have saved the recovery codes",
-      "copyCodes": "Copy the codes",
+      "secretLabel": "Can't scan it? Enter this code in the app:",
+      "recoveryIntro": "Save these recovery codes somewhere safe now. They won't be shown again. You need them if you lose your phone. Each code works only once.",
+      "savedCodes": "I've saved the recovery codes",
+      "copyCodes": "Copy codes",
       "copied": "Recovery codes copied.",
-      "copyFailed": "The codes could not be copied. Select and copy them by hand.",
-      "discardWarning": "Going back discards these codes. New ones will be made next time, and the ones shown here will not work.",
-      "discardConfirm": "Discard the codes and go back",
-      "enrolSubmit": "Confirm the code and sign in",
+      "copyFailed": "Couldn't copy the codes. Select them and copy them by hand.",
+      "discardWarning": "If you go back, these codes won't work. You'll get new ones next time.",
+      "discardConfirm": "Discard codes and go back",
+      "enrolSubmit": "Verify and sign in",
       "failed": "That code didn't work. Check the six digits and try again.",
       "wrong": "Wrong code. Try again."
     },
-    "unreachable": "Cannot reach the server. Check your connection and try again."
+    "unreachable": "Couldn't reach the server. Check your connection and try again."
   },
   "away": {
-    "title": "Cannot reach the server",
-    "body": "Keep this page open. It retries automatically and continues when the server responds."
+    "title": "Can't reach the server",
+    "body": "Keep this page open. It continues on its own when the server responds."
   }
 }

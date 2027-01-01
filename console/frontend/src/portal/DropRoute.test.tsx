@@ -188,7 +188,7 @@ describe('DropRoute: send', () => {
     const calls = stubFetch(({ method }) => (method === 'PUT' ? json(200, {}) : undefined), { config });
     renderDrop();
     const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow file transfer in this organization' }));
     expect(await screen.findByText(/files already sent can no longer be downloaded/)).toBeVisible();
     expect(puts()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
@@ -196,7 +196,7 @@ describe('DropRoute: send', () => {
     config.enabled = false;
     cleanup();
     renderDrop();
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow file transfer in this organization' }));
     await waitFor(() => expect(puts()).toEqual([{ enabled: false }, { enabled: true }]));
   });
 
@@ -320,7 +320,7 @@ describe('DropRoute: receive', () => {
     });
     const user = userEvent.setup();
     renderDrop();
-    expect(await screen.findByText('Received files could not be loaded')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load received files")).toBeInTheDocument();
     expect(screen.queryByText('No files')).toBeNull();
     await user.click(screen.getByRole('button', { name: /try again|retry/i }));
     expect(await screen.findByText('No files')).toBeInTheDocument();
@@ -330,7 +330,9 @@ describe('DropRoute: receive', () => {
     stubFetch(undefined, { inbox: [INBOX_ITEM] });
     renderDrop();
     expect(await screen.findByText('From anna')).toBeInTheDocument();
-    expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(/The link holds the key/);
+    expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(
+      /The link contains the key that opens the file/
+    );
   });
 });
 

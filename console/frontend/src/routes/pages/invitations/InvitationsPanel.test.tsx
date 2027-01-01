@@ -152,7 +152,7 @@ describe('InvitationsPanel', () => {
     const link = `${window.location.origin}/invito#${TOKEN}`;
     expect(await within(dialog).findByText(link)).toBeInTheDocument();
     expect(within(dialog).getByText(CODE)).toBeInTheDocument();
-    expect(within(dialog).getByText(/you will not see them again/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/you can't see them again/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/valid until/i)).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByRole('img', { name: /qr code/i })).toBeInTheDocument());
     const qrcode = (await import('qrcode')).default;
@@ -165,9 +165,9 @@ describe('InvitationsPanel', () => {
       display_name_hint: 'Cugino Piero'
     });
 
-    await user.click(within(dialog).getByRole('button', { name: /copy the link/i }));
+    await user.click(within(dialog).getByRole('button', { name: /copy link/i }));
     expect(writeText).toHaveBeenCalledWith(link);
-    await user.click(within(dialog).getByRole('button', { name: /copy the code/i }));
+    await user.click(within(dialog).getByRole('button', { name: /copy code/i }));
     expect(writeText).toHaveBeenCalledWith(CODE);
 
     // Closed means gone: opening the dialog again starts a new invitation.
@@ -185,11 +185,11 @@ describe('InvitationsPanel', () => {
     renderPanel({ ...mine, user: { ...mine.user!, organization_id: 'org-a' } as unknown as AuthValue['user'] });
     await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(await dialog.findByText(/^Open network: their devices will reach all/)).toBeInTheDocument();
+    expect(await dialog.findByText(/^This network is open\. The user's devices will reach all/)).toBeInTheDocument();
     await user.click(dialog.getByRole('combobox', { name: /^Role/ }));
     await user.click(await screen.findByRole('option', { name: /^Administrator/ }));
-    expect(dialog.getByText(/^This role can change the access/)).toBeInTheDocument();
-    expect(dialog.queryByText(/^Open network/)).toBeNull();
+    expect(dialog.getByText(/^This role can change access/)).toBeInTheDocument();
+    expect(dialog.queryByText(/^This network is open/)).toBeNull();
   });
 
   it('says nothing of the default rule of another organization', async () => {
@@ -199,7 +199,7 @@ describe('InvitationsPanel', () => {
     renderPanel({ ...mine, user: { ...mine.user!, organization_id: 'org-b' } as unknown as AuthValue['user'] });
     await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     await waitFor(() => expect(calls('GET', '/acl/rules')).not.toHaveLength(0));
-    expect(screen.queryByText(/^Open network/)).toBeNull();
+    expect(screen.queryByText(/^This network is open/)).toBeNull();
   });
 
   it('binds the invitation to an email when one is typed, and sends none otherwise', async () => {
@@ -212,7 +212,7 @@ describe('InvitationsPanel', () => {
       'piero@example.com'
     );
     await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
-    await within(dialog).findByText(/you will not see them again/i);
+    await within(dialog).findByText(/you can't see them again/i);
     const [, init] = calls('POST', '/api/organizations/org-a/invitations')[0]!;
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
       role: 'member',
@@ -290,9 +290,9 @@ describe('InvitationsPanel', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
 
     expect(
-      await within(dialog).findByText('The server did not answer. Check the list of invitations before you try again.')
+      await within(dialog).findByText("The server didn't respond. Check the list of invitations before you try again.")
     ).toBeInTheDocument();
-    expect(dialog).not.toHaveTextContent('was not created');
+    expect(dialog).not.toHaveTextContent("Couldn't create");
     expect(await screen.findByText('Nonna Pia')).toBeInTheDocument();
   });
 });

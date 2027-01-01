@@ -1,8 +1,8 @@
 {
   "open": "Cerca pagine, impostazioni e dispositivi",
   "trigger": "Cerca",
-  "hint": "Scrivi e scegli dall’elenco. Con la tastiera: frecce, Invio, Esc.",
-  "placeholder": "Scrivi il nome di una pagina, di un’impostazione o di un dispositivo",
+  "hint": "Scrivi, poi scegli dall'elenco. Puoi usare anche le frecce, Invio ed Esc.",
+  "placeholder": "Pagina, impostazione o dispositivo",
   "groups": {
     "pages": "Pagine",
     "settings": "Impostazioni",
@@ -12,7 +12,7 @@
   "actions": {
     "addDevice": "Aggiungi dispositivo"
   },
-  "noResults": "Nessun risultato per “{{q}}”.",
+  "noResults": "Nessun risultato per «{{q}}».",
   "words": {
     "audit": "log eventi storia registro chi ha fatto",
     "users": "utenti persone account inviti password",

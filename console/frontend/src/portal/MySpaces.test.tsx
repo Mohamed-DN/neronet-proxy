@@ -205,7 +205,7 @@ describe('MySpaces', () => {
   });
 
   it.each([
-    [{ available: true }, 'Away from home NeroNet has to be on.'],
+    [{ available: true }, 'Away from home, turn on NeroNet.'],
     [{ available: false, needs_device: true }, /first add this device/],
     [{ available: false }, /opened away from the local network for now/]
   ])('says whether it opens away from home: %j', async (way, words) => {

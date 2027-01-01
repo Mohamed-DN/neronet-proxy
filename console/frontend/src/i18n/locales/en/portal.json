@@ -23,7 +23,7 @@
     "error": {
       "title": "Couldn't load devices"
     },
-    "namesSeen": "On {{devices}} the names of the sites you open are answered by a DNS filter in somebody's home. Whoever runs it can see them.",
+    "namesSeen": "On {{devices}}, the names of the sites you open go through a DNS filter in someone's home. Whoever runs it can see them.",
     "domainsSeen": "The names under {{domains}} are answered by a DNS server in somebody's home. Whoever runs it can see which ones you open.",
     "blocked_one": "{{count}} of your devices is blocked. Ask an administrator why.",
     "blocked_other": "{{count}} of your devices are blocked. Ask an administrator why.",
@@ -45,23 +45,23 @@
     },
     "remove": {
       "title": "Remove {{name}}?",
-      "body": "{{name}} loses access to the network immediately. To use it again you'll have to add it as a new device. This can't be undone.",
+      "body": "{{name}} loses access to the network immediately. To use it again, you'll have to add it as a new device. This can't be undone.",
       "confirm": "Remove device",
       "done": "{{name}} removed.",
       "failed": "Couldn't remove {{name}}. Try again.",
-      "gatewayInUse": "Your other devices connect through {{name}}, so it can't be removed from here. Ask an administrator.",
-      "deviceBlocked": "This device was blocked by an administrator: ask them to unblock or remove it."
+      "gatewayInUse": "Your other devices connect through {{name}}, so you can't remove it here. Ask an administrator.",
+      "deviceBlocked": "The device is blocked. Ask an administrator to unblock or remove it."
     },
     "onlyMe": {
       "label": "Only I use {{name}}",
-      "yes": "Only you use it: access granted to you by name applies here too.",
-      "no": "Others use it too: access granted to you by name doesn't apply here.",
+      "yes": "Only you use it. Access granted to you by name applies here too.",
+      "no": "Others use it too. Access granted to you by name doesn't apply here.",
       "namedByAdmin": "An administrator set who uses it. Ask them to change it.",
       "failed": "Couldn't save the change. Try again.",
       "short": "Mine only"
     },
     "why": {
-      "waiting": "An administrator has to approve it first.",
+      "waiting": "An administrator needs to approve it first.",
       "expired": "Its connection expired. Set it up again to keep using it.",
       "blocked": "An administrator blocked it.",
       "byItself": "NeroNet blocked it automatically because of unusual behavior. Ask an administrator."
@@ -69,7 +69,7 @@
   },
   "downloads": {
     "title": "Download apps",
-    "loading": "Checking which apps are published…",
+    "loading": "Loading apps…",
     "platform": {
       "android": "Android",
       "windows": "Windows",
@@ -97,9 +97,9 @@
       "windows": "Windows",
       "macos": "Mac",
       "linux": "Linux",
-      "thisOne": "The one you are using",
+      "thisOne": "The one you're using",
       "required": "Choose the device.",
-      "limits": "It always goes through your server, even when the other device is nearby. It's connected only while the app is on."
+      "limits": "Traffic always goes through your server, even when the other device is nearby. The device is connected only while the app is on."
     },
     "defaultName": {
       "ios": "{{user}}'s iPhone",
@@ -109,15 +109,15 @@
       "linux": "{{user}}'s Linux"
     },
     "name": "Name",
-    "nameHint": "You will see it in your list. You can change it.",
+    "nameHint": "You'll see it in your list. You can change it.",
     "nameRequired": "Enter a name of 1 to 64 characters.",
     "submit": "Create connection",
     "working": "Creating the connection…",
     "cancel": "Cancel",
     "result": {
       "title": "Connect {{device}}",
-      "warning": "The QR code and the file are your personal connection. They are shown only once: don't share them.",
-      "install": "Install the WireGuard app on {{device}}, if you do not have it yet.",
+      "warning": "The QR code and the file are your personal connection. They're shown only once. Don't share them.",
+      "install": "Install the WireGuard app on {{device}}, if you don't have it yet.",
       "installLink": "Get WireGuard",
       "scan": "Scan with the WireGuard app on your phone.",
       "qrAlt": "QR code for {{name}}",
@@ -154,14 +154,14 @@
     },
     "wait": {
       "title": "Waiting for your device…",
-      "body": "As soon as you turn the connection on, it shows up here. You don't need to do anything else.",
-      "slow": "It isn't connected yet. Check that you turned the connection on in the WireGuard app. If you can't, you can set it up again from your list of devices.",
+      "body": "The device appears here as soon as you turn on the connection. There's nothing else to do.",
+      "slow": "Not connected yet. Check that you turned on the connection in the app on the device. If you can't, you can set it up again from your list of devices.",
       "connected": "Connected",
       "connectedBody": "{{name}} is now on your network."
     },
     "trouble": {
       "title": "Troubleshooting",
-      "body": "Try copying the text of the file and pasting it in the WireGuard app, or download the file.",
+      "body": "Copy the text and paste it into the app you installed, or download the file.",
       "file": "Download the file again"
     },
     "linux": {
@@ -171,12 +171,12 @@
       "app": "Download NeroNet for Linux {{version}}"
     },
     "error": {
-      "noGateway": "Phones and computers can't be added yet: in Settings you first have to choose a gateway, the always-on computer they go through. If you aren't an administrator, ask one.",
-      "keyInUse": "This connection was already in use. Try creating it again.",
-      "blockedOwner": "You have a blocked device: an administrator must unblock it before you add another.",
+      "noGateway": "You can't add phones and computers yet. First a gateway must be chosen in Settings: the always-on computer they go through. If you aren't an administrator, ask one.",
+      "keyInUse": "This connection is already in use. Try creating it again.",
+      "blockedOwner": "You have a blocked device. An administrator must unblock it before you can add another.",
       "generic": "Couldn't create the connection. Try again.",
       "noCrypto": "This browser can't protect the connection. Open the page in a recent version of Chrome, Firefox, Safari or Edge.",
-      "exitNotPermitted": "Only an administrator can send all traffic through the network: ask them, or create the connection without this option.",
+      "exitNotPermitted": "Only an administrator can send all traffic through the network. Ask one, or create the connection without this option.",
       "exitGone": "This option is no longer available. Try without it, or choose another exit node.",
       "methodGone": "This connection protocol is no longer available. Choose another one and try again."
     },
@@ -184,14 +184,14 @@
       "toggle": "All traffic through the network",
       "hint": "The sites and apps you use also go through your organization's network. Useful on public Wi-Fi.",
       "picker": "Exit node",
-      "offline": " (not answering now)",
+      "offline": " (not responding)",
       "privacy": "Whoever runs the network can see which sites you connect to, but not what you send to protected (HTTPS) sites.",
       "resultNote": "All of {{name}}'s traffic goes through {{place}}.",
-      "lanNote": "To keep using printers and other devices on the network you are in, turn on \"Exclude private IPs\" in the connection settings in WireGuard."
+      "lanNote": "To keep using printers and other devices on the network you're in, turn on \"Exclude private IPs\" in the connection settings in WireGuard."
     },
     "strict": {
       "title": "HTTPS connection (port 443)",
-      "intro": "For computers. Some networks (hotels, offices, guest Wi-Fi) let only web traffic through. This uses port 443, like a website, but is slower: use it only if the file above doesn't connect.",
+      "intro": "For computers. Some networks, like those in hotels, offices and guest Wi-Fi, let only web traffic through. This uses port 443, like a website, but is slower. Use it only if the file above doesn't connect.",
       "install": "Install wstunnel {{version}} on the computer.",
       "installLink": "Download wstunnel {{version}} from GitHub",
       "run": "Start this command and leave it open while you stay connected:",
@@ -202,10 +202,10 @@
       "copy": "Copy the command",
       "copyFor": "Copy the command for {{shell}}",
       "copied": "Command copied.",
-      "import": "Import this second file into the WireGuard app and turn it on instead of the first one. It uses the same keys but goes through the command above.",
+      "import": "Import this second file into the WireGuard app and turn it on instead of the first. It uses the same keys, but goes through the command above.",
       "download": "Download the port 443 file",
-      "secret": "The command contains an address reserved for your organization: do not publish it or share it outside your team.",
-      "phones": "On iPhone and Android the WireGuard app cannot use this method."
+      "secret": "The command contains an address reserved for your organization. Don't publish it or share it outside your team.",
+      "phones": "On iPhone and Android, the WireGuard app can't use this method."
     },
     "method": {
       "legend": "Connection protocol",
@@ -215,34 +215,34 @@
       },
       "wireguard-wss": {
         "title": "HTTPS (port 443)",
-        "body": "For hotels, offices and guest Wi-Fi that only let the web through. It is slower and needs one more program on the computer."
+        "body": "For hotels, offices and guest Wi-Fi that let only web traffic through. It's slower and needs one more program on the computer."
       },
       "amneziawg": {
         "title": "Obfuscated (AmneziaWG)",
-        "body": "For networks that detect and block VPN connections like this one. It uses the AmneziaWG app instead of WireGuard."
+        "body": "For networks that detect and block VPN connections. Uses the AmneziaWG app instead of WireGuard."
       },
       "vless-reality": {
         "title": "Anti-censorship (VLESS)",
-        "body": "For countries and networks that inspect traffic and block connections like this: it looks like ordinary web traffic. Uses a VLESS-compatible app instead of WireGuard."
+        "body": "For countries and networks that inspect traffic and block VPN connections. It looks like ordinary web traffic. Uses a VLESS-compatible app instead of WireGuard."
       }
     },
     "awg": {
-      "install": "Install the AmneziaWG app on {{device}}, if you do not have it yet. WireGuard is not enough: it has to be this one.",
+      "install": "Install the AmneziaWG app on {{device}}, if you don't have it yet. WireGuard isn't enough: you need this one.",
       "installLink": "Get AmneziaWG",
       "note": "The names in quotes are the ones in the AmneziaWG app: they may appear in English.",
       "how": {
         "ios": {
           "import": "Open AmneziaWG, tap + at the top right and choose \"Create from file or archive\". Select the file you just downloaded and confirm when iPhone asks.",
-          "scan": "On the phone open AmneziaWG, tap + at the top right and choose \"Create from QR code\". Then scan the code below, name it and confirm when iPhone asks.",
+          "scan": "On the phone, open AmneziaWG, tap + at the top right and choose \"Create from QR code\". Then scan the code below, give it a name and confirm when iPhone asks.",
           "activate": "Turn on the switch next to the connection."
         },
         "android": {
           "import": "Open AmneziaWG, tap + and choose \"Import from file or archive\". Select the file you just downloaded (usually in the Download folder).",
-          "scan": "On the phone open AmneziaWG, tap + and choose \"Scan from QR code\". Then scan the code below and name it.",
-          "activate": "Turn on the switch next to the connection and confirm Android's request."
+          "scan": "On the phone, open AmneziaWG, tap + and choose \"Scan from QR code\". Then scan the code below and give it a name.",
+          "activate": "Turn on the switch next to the connection and accept the Android prompt."
         },
         "windows": {
-          "import": "Open AmneziaWG, click \"Add Tunnel\" at the bottom left and choose the file you just downloaded (usually in the Download folder).",
+          "import": "Open AmneziaWG, click \"Add Tunnel\" at the bottom left and pick the file you just downloaded (usually in the Downloads folder).",
           "activate": "Select the connection in the list and click \"Activate\"."
         },
         "macos": {
@@ -255,36 +255,36 @@
       "install": "Install the {{app}} app on {{device}}, if you don't have it yet. WireGuard isn't enough: you need a VLESS-compatible app.",
       "installLink": "Get {{app}}",
       "qrAlt": "QR code of the link for {{name}}",
-      "copyHere": "Copy the link. It holds this device's secret: do not share it with anyone.",
-      "copyMove": "Copy the link and transfer it to the device, for example with a password manager. It holds a secret: delete it after use.",
+      "copyHere": "Copy the link. It contains this device's secret. Don't share it with anyone.",
+      "copyMove": "Copy the link and move it to the other device, for example with a password manager. It contains a secret. Delete it after use.",
       "copyLink": "Copy link",
-      "note": "Button names depend on the app and its version: look for the option to import from the clipboard or from a QR code.",
+      "note": "Button names depend on the app and its version. Look for the option to import from the clipboard or from a QR code.",
       "how": {
         "ios": {
-          "scan": "On the phone open Streisand and choose to add a profile from a QR code. Then point it at the code below.",
-          "import": "Open Streisand and choose to add a profile from the clipboard: it reads the link you just copied.",
+          "scan": "On the phone, open Streisand and choose to add a profile from a QR code. Then scan the code below.",
+          "import": "Open Streisand and choose to add a profile from the clipboard. It reads the link you just copied.",
           "activate": "Select the profile and turn the connection on, then confirm the iPhone prompt."
         },
         "android": {
-          "scan": "On the phone open v2rayNG and choose to add a profile from a QR code. Then point it at the code below.",
-          "import": "Open v2rayNG and choose to add a profile from the clipboard: it reads the link you just copied.",
+          "scan": "On the phone, open v2rayNG and choose to add a profile from a QR code. Then scan the code below.",
+          "import": "Open v2rayNG and choose to add a profile from the clipboard. It reads the link you just copied.",
           "activate": "Select the profile and turn the connection on, then confirm the Android prompt."
         },
         "windows": {
-          "import": "Open v2rayN and choose to import a link from the clipboard: it reads the one you just copied.",
+          "import": "Open v2rayN and choose to import a link from the clipboard. It reads the one you just copied.",
           "activate": "Select the profile and turn the connection on."
         },
         "macos": {
-          "import": "Open v2rayN and choose to import a link from the clipboard: it reads the one you just copied.",
+          "import": "Open v2rayN and choose to import a link from the clipboard. It reads the one you just copied.",
           "activate": "Select the profile and turn the connection on."
         },
         "linux": {
-          "import": "Open v2rayN and choose to import a link from the clipboard: it reads the one you just copied.",
+          "import": "Open v2rayN and choose to import a link from the clipboard. It reads the one you just copied.",
           "activate": "Select the profile and turn the connection on."
         }
       },
       "scan": "Scan the code with the app on your phone.",
-      "closedSource": "Streisand is free, but its code is not public: you trust the people who make it."
+      "closedSource": "Streisand is free, but its code isn't public. You have to trust its makers."
     },
     "who": {
       "legend": "Device users",
@@ -296,20 +296,20 @@
     },
     "always": {
       "title": "Automatic connection",
-      "ios": "In {{app}}, tap the connection and then \"Edit\". At the bottom, under \"On-Demand Activation\", turn on \"Cellular\" and \"Wi-Fi\": then you do not have to remember to switch it on.",
-      "android": "In the Android settings search for \"VPN\", tap the gear next to {{app}} and turn on \"Always-on VPN\": then you do not have to remember to switch it on."
+      "ios": "In {{app}}, tap the connection and then \"Edit\". At the bottom, under \"On-Demand Activation\", turn on \"Cellular\" and \"Wi-Fi\". The connection then turns on by itself.",
+      "android": "In the Android settings, search for \"VPN\". Tap the gear next to {{app}} and turn on \"Always-on VPN\". The connection then turns on by itself."
     },
     "apple": {
       "wifi": "Wi-Fi networks where it stays off",
-      "wifiHint": "One per line, written as in the Wi-Fi list. Elsewhere the connection turns on by itself. Choose an uncommon name. Leave empty to keep it always on. The names don't reach the server.",
+      "wifiHint": "Enter one per line, as shown in the Wi-Fi list. Elsewhere the connection turns on by itself. Choose an uncommon name. Leave empty to keep it always on. The names don't reach the server.",
       "install": {
-        "ios": "Open Settings and tap \"Profile Downloaded\" at the top, then \"Install\". If it is not there, first open the file in the Files app, in the Downloads folder. Do it within 8 minutes and at home: elsewhere iPhone may ask you to turn off Stolen Device Protection for a moment.",
-        "macos": "Double-click the file. Then search for \"Profiles\" in System Settings (\"Device Management\" on recent Macs), open it and choose \"Install\"."
+        "ios": "Open Settings and tap \"Profile Downloaded\" at the top, then \"Install\". If you don't see it, first open the file in the Files app, in the Downloads folder. Do it within 8 minutes and at home: elsewhere iPhone may ask you to turn off Stolen Device Protection for a moment.",
+        "macos": "Double-click the file. In System Settings, search for \"Profiles\" (\"Device Management\" on recent Macs). Open it and choose \"Install\"."
       },
-      "unsigned": "The device says the profile is not signed. That is normal: it is made in the browser, so it does not pass through the server. Install it only if you have just downloaded it from here.",
-      "finish": "Open the WireGuard app once: the connection is already in the list. Delete any old one for this network, then delete the downloaded file.",
+      "unsigned": "The device says the profile isn't signed. That's normal: it's made in the browser, so it doesn't pass through the server. Install it only if you just downloaded it from here.",
+      "finish": "Open the WireGuard app once. The connection is already in the list. Delete any old one for this network, then delete the downloaded file.",
       "here": "To turn it off automatically at home, without changing these settings, open this page on the iPhone and create the connection there.",
-      "byHand": "If the profile does not install, download the ordinary one and import it by hand."
+      "byHand": "If the profile doesn't install, download the ordinary file and import it by hand."
     },
     "replace": {
       "first": "The old connection of {{name}} is removed only after you create the new one.",
@@ -319,17 +319,17 @@
     },
     "openSettings": "Open Settings",
     "noGateway": {
-      "admin": "First choose a gateway: the always-on computer phones go through.",
+      "admin": "First choose a gateway, the always-on computer that phones go through.",
       "member": "An administrator first has to choose the gateway phones go through."
     }
   },
   "homeScreen": {
     "title": "Home Screen",
-    "body": "Add NeroNet to your home screen: it opens full screen, with its own icon.",
+    "body": "From the Home Screen, NeroNet opens full screen, with its own icon.",
     "ios": "In Safari tap Share, then \"Add to Home Screen\".",
     "android": "Open the browser menu and choose \"Add to Home screen\".",
-    "install": "Add to home screen",
-    "dismiss": "Do not show again"
+    "install": "Add to Home Screen",
+    "dismiss": "Don't show again"
   },
   "whose": {
     "is": "The device will belong to {{name}}.",
@@ -337,13 +337,13 @@
   },
   "own": {
     "section": "Same-user devices",
-    "hint": "Devices turned on here can open what is on the others. Other users' devices are excluded.",
+    "hint": "Devices turned on here can open what's on the others. Other users' devices stay excluded.",
     "reach": "{{name}} reaches my devices",
     "title": "Let {{name}} reach your other devices?",
-    "body": "Whoever uses this device will be able to open what is on all the others turned on here. Do it only if nobody else uses it.",
+    "body": "Whoever uses the device will be able to open what's on all the others turned on here. Do this only if no one else uses it.",
     "added": "Added {{when}}.",
-    "addedFrom": "Added {{when}} from the address {{address}}.",
-    "wrongCode": "The code is wrong or was already used. Wait for the next one and try again.",
+    "addedFrom": "Added {{when}} from {{address}}.",
+    "wrongCode": "Wrong or already used code. Wait for the next one and try again.",
     "failed": "Couldn't save the change. Try again.",
     "confirm": "Yes, only mine",
     "askAdministrator": "Ask an administrator to turn one on."

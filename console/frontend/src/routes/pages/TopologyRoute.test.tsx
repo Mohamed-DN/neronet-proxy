@@ -337,7 +337,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     ]);
     const { container } = renderTopology();
     await station('Laptop');
-    expect(container.querySelector('[data-link-count="offline"]')).toHaveTextContent('A device is off 2');
+    expect(container.querySelector('[data-link-count="offline"]')).toHaveTextContent("A device isn't connected 2");
   });
 
   it('highlights the devices in one state, and goes back to all of them', async () => {
@@ -367,7 +367,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect([...container.querySelectorAll('[data-link-count]')].map((item) => item.textContent)).toEqual([
       'A device is blocked 1'
     ]);
-    expect(screen.getByText(/^Direct and relayed paths are not measured yet/)).toBeInTheDocument();
+    expect(screen.getByText(/^Direct and relayed paths aren't measured yet/)).toBeInTheDocument();
   });
 
   it('gives gateways, profile devices and ordinary devices their own words', async () => {
@@ -451,7 +451,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     serveTopology(nodes, []);
     const user = userEvent.setup();
     const { container } = renderTopology();
-    expect(await screen.findByText(/many devices, so each segment is one node/)).toBeInTheDocument();
+    expect(await screen.findByText(/many devices, each segment shows as one node\. Open one/)).toBeInTheDocument();
     expect(stops(container)).toEqual(['line:group-0', 'line:group-1', 'line:group-2', 'line:group-3']);
     await user.click(container.querySelector('[data-station-id="line:group-2"]')!);
     expect(stops(container)).toHaveLength(80);
@@ -766,7 +766,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     renderTopology();
 
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
-    expect(screen.getByText('Connect your first device from My devices and it will appear here.')).toBeInTheDocument();
+    expect(screen.getByText('Connect your first device and it will appear here.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect a device' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Map$/ })).not.toBeInTheDocument();
   });
@@ -949,7 +949,7 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Block this connection?' });
     expect(
       within(dialog).getByText(
-        'Two blocking rules are added, one for each direction, so the two devices cannot exchange data.'
+        "Two blocking rules are added, one for each direction. The two devices won't be able to exchange data."
       )
     ).toBeInTheDocument();
 
@@ -1002,7 +1002,7 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     renderTopology();
     await block(userEvent.setup());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('the map does not confirm the block');
+    expect(await screen.findByRole('alert')).toHaveTextContent("the map doesn't confirm the block");
     expect(screen.queryByText('Connection blocked.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Block connection' })).toBeInTheDocument();
   });

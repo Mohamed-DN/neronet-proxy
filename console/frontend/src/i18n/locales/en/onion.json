@@ -2,7 +2,7 @@
   "title": "Multi-hop routes",
   "banner": {
     "title": "Not active yet",
-    "body": "Turning on a device here only saves the choice: for now its traffic goes as usual."
+    "body": "Turning on a device here only saves your choice. For now, its traffic takes the usual route."
   },
   "stats": {
     "set": "Multi-hop devices",
@@ -18,11 +18,11 @@
     "address": "Network address",
     "type": "Type",
     "country": "Country",
-    "state": "State"
+    "state": "Status"
   },
   "value": {
     "unknownCountry": "Unknown",
-    "set": "Set to multi-hop (saved)",
+    "set": "Multi-hop saved, not active yet",
     "direct": "Direct"
   },
   "action": {
@@ -30,11 +30,11 @@
   },
   "empty": {
     "title": "No devices registered",
-    "body": "Register a device to set its route."
+    "body": "Add a device to choose its route."
   },
   "error": {
     "load": "Couldn't load the devices",
     "save": "Couldn't save the setting.",
-    "moduleOff": "Multi-hop routes are turned off for this organization. They can't be turned on from the console: ask whoever runs the server."
+    "moduleOff": "Multi-hop routes are off for this organization. You can't turn them on from the console. Ask whoever runs the server."
   }
 }

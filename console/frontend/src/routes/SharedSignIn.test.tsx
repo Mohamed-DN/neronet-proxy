@@ -203,7 +203,7 @@ describe('the button on the sign-in page', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
     left('sign_in', '/drop');
     const { container } = back('first-1');
-    expect(await screen.findByText(/^This is your first sign-in from NeroID/)).toHaveAttribute('role', 'status');
+    expect(await screen.findByText(/^This is your first sign-in with NeroID/)).toHaveAttribute('role', 'status');
     await expectNoAxeViolations(container);
     await userEvent.click(await screen.findByRole('button', { name: 'Create a new account' }));
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ is_new: true }]));
@@ -215,7 +215,7 @@ describe('the button on the sign-in page', () => {
     answers['/auth/login'] = { body: { token: 'session', user: USER } };
     left('sign_in', '/drop');
     back('first-2');
-    await screen.findByText(/^This is your first sign-in from NeroID/);
+    await screen.findByText(/^This is your first sign-in with NeroID/);
     await userEvent.type(screen.getByLabelText(/name/i), 'anna');
     await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'secret');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -343,7 +343,7 @@ describe('coming back from NeroID', () => {
     answers['/auth/oidc/callback'] = { status: 429, body: { error: 'x', retry_after_seconds: 300 } };
     left('sign_in', '/nodes');
     back('five');
-    expect((await screen.findByRole('alert')).textContent).toBe('Too many tries. Try again in 5 minutes.');
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many attempts. Try again in 5 minutes.');
   });
 
   it('shows its own words for an error in the address', async () => {
@@ -429,8 +429,8 @@ describe('connecting an account', () => {
     };
     left('connect', ROUTES.me);
     back('five');
-    expect(await screen.findByText('Done: your account is connected.')).toBeInTheDocument();
-    expect(screen.getByText(/Your NeroNet password no longer opens this account/)).toBeInTheDocument();
+    expect(await screen.findByText('Your account is connected to NeroID.')).toBeInTheDocument();
+    expect(screen.getByText(/Your NeroNet password no longer works/)).toBeInTheDocument();
     expect(bodies('/shared-sign-in/account/connect/finish')).toEqual([{ code: 'five', state: 's' }]);
     expect(bodies('/auth/oidc/callback')).toEqual([]);
   });
@@ -454,7 +454,7 @@ describe('connecting an account', () => {
     signedIn();
     answers['/shared-sign-in/account'] = { body: { ...ACCOUNT, connected: true, has_password: false } };
     open(ROUTES.me);
-    expect(await screen.findByText(/it has no NeroNet password/)).toBeInTheDocument();
+    expect(await screen.findByText(/and has no NeroNet password/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Disconnect NeroID' })).toBeNull();
   });
 });

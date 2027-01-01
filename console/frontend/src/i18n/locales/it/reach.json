@@ -3,7 +3,7 @@
   "service": "Servizio",
   "choose": "Scegli…",
   "again": "Riprova",
-  "failed": "Verifica non riuscita. Riprova.",
+  "failed": "Impossibile verificare l'accesso. Riprova.",
   "way": "Da {{who}} a {{name}}",
   "stop": {
     "device": "Dispositivo",
@@ -27,21 +27,21 @@
   "why": {
     "noDevice": "Nessun dispositivo è assegnato a {{who}}. Aprine uno e scegli l'utente.",
     "isolated": "{{device}} è bloccato.",
-    "waiting": "{{device}} aspetta l'approvazione di un amministratore.",
+    "waiting": "{{device}} attende l'approvazione di un amministratore.",
     "away": "{{device}} non è connesso. Attiva lì NeroNet o l'app WireGuard.",
-    "noAccess": "{{who}} non può usare {{name}}.",
-    "rule": "Lo blocca una regola di accesso.",
-    "namedRule": "Lo blocca la regola «{{rule}}».",
+    "noAccess": "{{who}} non ha accesso a {{name}}.",
+    "rule": "Bloccato da una regola di accesso.",
+    "namedRule": "Bloccato dalla regola «{{rule}}».",
     "subnet": "{{device}} e {{computer}} sono in segmenti di rete non connessi tra loro.",
-    "outdated": "Prima aggiorna NeroNet su {{devices}}.",
-    "hours": "Il servizio adesso è fuori orario.",
+    "outdated": "Bloccato finché non aggiorni NeroNet su {{devices}}.",
+    "hours": "Fuori dall'orario del servizio.",
     "closed": "Accesso bloccato. Controlla le regole.",
-    "held": "{{computer}} è bloccato o aspetta un'approvazione.",
+    "held": "{{computer}} è bloccato o in attesa di approvazione.",
     "off": "{{computer}} è spento o senza Internet.",
-    "asleep": "Non risponde. Forse è in stand-by.",
-    "beside": "Non risponde. Controlla che sia acceso e connesso alla rete di casa.",
+    "asleep": "Non risponde. Forse è in sospensione.",
+    "beside": "Non risponde. Controlla che sia acceso e connesso alla sua rete locale.",
     "silent": "Non risponde. Riavvia il programma su {{computer}}.",
-    "asked": "{{computer}} sta provando. Ci vogliono al massimo 25 secondi.",
+    "asked": "Verifica da {{computer}} in corso. Richiede al massimo 25 secondi.",
     "waking": "Riattivazione in corso. Può richiedere un minuto.",
     "partly": "Alcune regole bloccano una parte di questa rete.",
     "unseen": "Da qui non si può verificare se risponde.",
@@ -59,7 +59,7 @@
   },
   "allow": {
     "title": "Consentire a {{who}} di usare {{name}}?",
-    "body": "L'accesso dura 1 settimana. Si può modificare o revocare in Servizi."
+    "body": "L'accesso dura 1 settimana. Puoi modificarlo o revocarlo in «Servizi»."
   },
   "wakeFailed": "Impossibile riattivare il computer. Riprova."
 }

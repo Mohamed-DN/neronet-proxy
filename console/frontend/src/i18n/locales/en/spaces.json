@@ -1,6 +1,6 @@
 {
   "title": "Spaces",
-  "body": "Users request a personal space on a file server. You approve, and the server creates it automatically.",
+  "body": "Users request a personal space on a file server. Once you approve, the server creates it.",
   "cancel": "Cancel",
   "save": "Save",
   "retry": "Try again",
@@ -8,16 +8,16 @@
   "closeSpace": "Close space",
   "closeNamed": "Close the space {{name}}",
   "closeTitle": "Close the space {{name}}?",
-  "closeBody": "Nobody can open it any more. The files stay on the file server, and the name and size stay reserved. Only that server's administrator can reopen the space.",
+  "closeBody": "No one will be able to open it. The files stay on the file server, and the name and size stay reserved. Only that server's administrator can reopen the space.",
   "putAway": "Remove from the list",
   "reopen": "How to reopen it, on the file server",
   "sizeLabel": "Size in GB",
   "used": "{{used}} of {{size}} used",
   "spacesOf": "Spaces on {{name}}",
   "refused": "The file server refused the last change. The server log says why.",
-  "missing": "The file server no longer knows it. If it isn't needed there, remove it from the list once closed: the name becomes free again.",
+  "missing": "The file server no longer knows it. If it isn't needed there, remove it from the list once it's closed. The name becomes free again.",
   "stuck": "NeroNet can't close it, and it may still open on the local network. Close it on the file server, then remove it from the list.",
-  "unknown": "These spaces still open on the file server, but NeroNet doesn't know them, for example after a restore. Nobody closes them when their user leaves. If they aren't needed, close them there:",
+  "unknown": "NeroNet doesn't know these spaces, for example after a restore. They still open on the file server, and no one closes them when their user leaves. If they aren't needed, close them there:",
   "personGone": "{{who}}, account deleted",
   "status": {
     "making": "creating",
@@ -29,7 +29,7 @@
   "server": {
     "add": "Add file server",
     "editTitle": "Edit {{name}}",
-    "backup": "NeroNet doesn't back up these files. Before other users store theirs there, set up a backup of the file server and test a restore.",
+    "backup": "NeroNet doesn't back up these files. Before other users store files there, set up a backup of the file server and test a restore.",
     "name": "Name",
     "nameHint": "The name users see, for example Home.",
     "host": "Address",
@@ -37,7 +37,7 @@
     "max": "Maximum size of a space, in GB",
     "maxHint": "The file server's own limits always apply.",
     "service": "Access service",
-    "serviceHint": "Whoever gets a space can use this service until their last space is closed.",
+    "serviceHint": "Users with a space can use this service until their last space is closed.",
     "hidden": "There's one on a device you can't view. Choosing another replaces it.",
     "noService": "None, I'll grant access myself",
     "line": "{{host}}, up to {{size}} per space",
@@ -45,18 +45,18 @@
     "away": "Last contact {{when}}. New spaces wait until it's back online.",
     "here": "Connected",
     "removeTitle": "Remove {{name}}?",
-    "removeBody": "NeroNet removes this file server and its requests, and revokes the access it granted. The spaces stay on the server, open ones too: they can no longer be closed from here.",
+    "removeBody": "NeroNet removes this file server and its requests, and revokes the access it granted. Its spaces stay on the server, even open ones. You can no longer close them from here.",
     "remove": "Remove",
     "alerts": "Storage and backup alerts"
   },
   "token": {
     "title": "Connect the file server",
-    "body": "This token is shown only now. Anyone who has it can answer as the file server, so keep it secret.",
+    "body": "This token is shown only now. Anyone who has it can pose as the file server, so keep it secret.",
     "run": "On the file server, run:",
     "paste": "When it asks for the token, paste:",
     "done": "Done",
     "newTitle": "New token for {{name}}",
-    "newBody": "The old one stops working immediately. The file server has to be connected again.",
+    "newBody": "The old token stops working immediately. You'll need to connect the file server again.",
     "new": "Generate new token",
     "https": "The file server doesn't accept an http address. Open the console at its https address and generate a new token."
   },
@@ -94,7 +94,7 @@
   },
   "lost": {
     "title": "Password resets",
-    "body": "Create it on the file server, give it only to whoever requested it, then press Done.",
+    "body": "Create the password on the file server and give it only to the user who requested it. Then press “Done”.",
     "line": "{{who}} is waiting for a new password for space {{name}} on {{server}}"
   },
   "mine": {
@@ -106,7 +106,7 @@
     "askBody": "A space for your files that you can open on your phone and computer.",
     "atOnce": "You're an administrator, so it's created at once.",
     "send": "Request",
-    "sent": "Request sent. An administrator has to respond.",
+    "sent": "Request sent. An administrator will answer it.",
     "beingMade": "Creating. This takes a few seconds.",
     "where": "Server",
     "name": "Name",
@@ -123,7 +123,7 @@
       "denied": "Rejected"
     },
     "statusHint": {
-      "waiting": "An administrator has to approve it. Then Open appears here.",
+      "waiting": "An administrator has to approve it. Then “Open” appears here.",
       "closed": "Your files are still on the server.",
       "missing": "The file server no longer knows it. Ask an administrator.",
       "stuck": "An administrator has to finish this on the file server."
@@ -138,15 +138,15 @@
     "address": "Address",
     "user": "User name",
     "password": "Password",
-    "askPassword": "The space has its own password, shown only once: have a safe place ready for it, and stay on this page until it appears.",
+    "askPassword": "This space has its own password, shown only once. Have a safe place ready for it, and stay on this page until it appears.",
     "show": "Show the password",
     "making": "The file server is creating it",
     "once": "Save this password now. It won't be shown again.",
-    "given": "The password has already been created and is shown only once.",
+    "given": "The password has already been created. It's shown only once.",
     "askNew": "Request new password",
     "asked": "New password requested. An administrator will give it to you.",
-    "away": "Away from home NeroNet has to be on.",
-    "noDevice": "To open it away from your local network, first add this device in My devices.",
+    "away": "Away from home, turn on NeroNet.",
+    "noDevice": "To open it away from your local network, first add this device in “My devices”.",
     "shut": "It can't be opened away from the local network for now. Tell an administrator."
   },
   "steps": {
@@ -177,7 +177,7 @@
     }
   },
   "failure": {
-    "away": "The file server didn't respond for a day. Request again when it's back online.",
+    "away": "The file server didn't respond for a day. Send the request again when it's back online.",
     "name": "The file server doesn't accept this name, or it's in use. Request again with another one.",
     "full": "The file server has no room for another space. Tell an administrator.",
     "other": "The file server couldn't create it. Tell an administrator."
@@ -186,11 +186,11 @@
     "failed": "No changes were made.",
     "name_taken": "This name is already taken. Choose another.",
     "invalid_name": "This name can't be used. Choose another.",
-    "too_many_requests": "You've requested too many spaces. Wait for a response, or try again tomorrow.",
+    "too_many_requests": "Too many requests. Wait for an answer, or try again tomorrow.",
     "too_large": "That exceeds the maximum size of a space.",
     "already_answered": "This request has already been answered.",
     "not_open": "This space is no longer open.",
-    "person_gone": "This user is no longer in the network.",
+    "person_gone": "This user is no longer on the network.",
     "invalid_host": "Enter the name in lowercase, without smb:// and without a slash.",
     "no_such_service": "This service no longer exists.",
     "password_used": "The password was already created and can't be shown again. Request a new one above.",

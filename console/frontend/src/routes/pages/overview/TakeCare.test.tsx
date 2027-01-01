@@ -51,7 +51,7 @@ describe('what somebody has to see to, on the overview', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
       expect(asked).toHaveBeenCalledOnce();
-      expect(await screen.findByRole('alert')).toHaveTextContent("didn't allow them");
+      expect(await screen.findByRole('alert')).toHaveTextContent("didn't allow notifications");
     } finally {
       Reflect.deleteProperty(navigator, 'serviceWorker');
     }
@@ -60,7 +60,7 @@ describe('what somebody has to see to, on the overview', () => {
   it('shows how to turn them on on a phone, when they reach a computer only', async () => {
     show({ ...mine, anybody_hears: true, phone_hears: false }, { servers: [] });
     expect(await screen.findByText('Alerts reach no phone')).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn on for phone' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Set up on phone' }));
     const dialog = await screen.findByRole('dialog', { name: 'Alerts on the phone' });
     expect(dialog).toHaveTextContent(/Add to Home Screen/);
     expect(
@@ -72,7 +72,7 @@ describe('what somebody has to see to, on the overview', () => {
   it('says when the server could not be reached, and offers what tells of it meanwhile', async () => {
     const stop = { stopped_at: '2026-12-25T02:12:00Z', back_at: '2026-12-25T02:40:00Z' };
     const { unmount } = show({ anybody_hears: true }, { server_stop: stop, server_watch: null });
-    expect(await screen.findByRole('link', { name: "Get alerted while it's off, too" })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Get alerts even when the server is off' })).toHaveAttribute(
       'href',
       '/alerts/where'
     );
@@ -81,12 +81,12 @@ describe('what somebody has to see to, on the overview', () => {
       { anybody_hears: true },
       { server_stop: { ...stop, seen_by: 'Oracle' }, server_watch: { ended: false } }
     );
-    expect(await screen.findByText(/^Oracle could not reach the server: .*\d{2}:\d{2}/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Oracle couldn't reach the server from .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
     next();
     show({ anybody_hears: true }, { server_watch: { ended: true } });
-    expect(await screen.findByText('No device monitors the server from outside anymore')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Choose a device again' })).toHaveAttribute('href', '/alerts/where');
+    expect(await screen.findByText('No device monitors the server from outside anymore.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Choose a device' })).toHaveAttribute('href', '/alerts/where');
   });
 
   it('says from when to when the server was off, without alarm', async () => {
@@ -94,7 +94,7 @@ describe('what somebody has to see to, on the overview', () => {
       { anybody_hears: true },
       { servers: [], server_stop: { stopped_at: '2026-12-25T02:12:00Z', back_at: '2026-12-25T02:40:00Z' } }
     );
-    expect(await screen.findByText(/^The server was off: .*\d{2}:\d{2}.* to .*\d{2}:\d{2}/)).toBeInTheDocument();
+    expect(await screen.findByText(/^The server was off from .*\d{2}:\d{2}.* to .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -112,8 +112,8 @@ describe('what somebody has to see to, on the overview', () => {
       { servers: [], server_disk: { level: 'low', free_bytes: 2.9e9, total_bytes: 2e12 } }
     );
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Server disk space is low 2.9 GB of 2.0 TB are free.');
-    expect(alert).toHaveTextContent(/nobody can sign in, no device can join/);
+    expect(alert).toHaveTextContent('Server disk space is low. 2.9 GB of 2.0 TB free.');
+    expect(alert).toHaveTextContent(/no one can sign in, no device can join/);
     await expectNoAxeViolations(container);
   });
 });

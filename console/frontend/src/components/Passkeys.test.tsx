@@ -90,7 +90,7 @@ describe('one’s own passkeys', () => {
     answers['POST /passkeys/start'] = { status: 400, body: { code: 'second_factor_invalid' } };
     const form = within(screen.getByRole('form', { name: 'Add passkey' }));
     await userEvent.click(form.getByRole('button', { name: 'Add passkey' }));
-    expect(await screen.findByText(/That code isn't right/)).toBeInTheDocument();
+    expect(await screen.findByText(/Wrong code\. Wait for the next one/)).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
 
     answers['POST /passkeys/start'] = { status: 200, body: QUESTION };
@@ -140,7 +140,7 @@ describe('one’s own passkeys', () => {
     expect(await screen.findByText('More than 5 minutes have passed. Try again.')).toBeInTheDocument();
     answers['POST /passkeys/start'] = { status: 400, body: { code: 'own_password_wrong' } };
     await again();
-    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
   });
 
   it('says why none can be added now, and what comes first', async () => {
@@ -154,7 +154,7 @@ describe('one’s own passkeys', () => {
     vi.unstubAllGlobals();
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify(own), { status: 200 }));
     renderUI(page());
-    expect(await screen.findByText(/an up-to-date browser and NeroNet opened by name/)).toBeInTheDocument();
+    expect(await screen.findByText(/an up-to-date browser, and NeroNet opened by name/)).toBeInTheDocument();
   });
 
   it('after a new password shows those that still open the account, and removes one after asking', async () => {

@@ -316,7 +316,7 @@ describe('Devices page', () => {
     expect(revoke).toBeDisabled();
     expect(
       within(page).getByText(
-        'Phones and computers connect through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.'
+        'Removing it would cut off the phones and computers that connect through it. Move them to another gateway first, then remove this one from the gateways in “Settings”.'
       )
     ).toBeInTheDocument();
   });
@@ -545,7 +545,7 @@ describe('Devices page', () => {
     await user.clear(name);
     await user.type(name, 'Office NAS');
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
-    expect(await screen.findByText(/This name can't be used/)).toBeInTheDocument();
+    expect(await screen.findByText(/This name isn't available/)).toBeInTheDocument();
     refuse = false;
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
     expect(await screen.findByText('Name saved.')).toBeInTheDocument();

@@ -1,17 +1,17 @@
 {
   "title": "Groups",
-  "description": "Users and devices under one name. When the group changes, it changes in every service and rule. Devices in hidden segments don't appear.",
+  "description": "Users and devices under one name. A change applies in every service and rule that uses the group. Devices in hidden segments don't appear.",
   "create": "Create group",
   "loadFailed": "Couldn't load the groups.",
   "saving": "Saving…",
   "empty": {
     "title": "No groups",
-    "body": "For example “Family”: assign the group to a service, and whoever you add later gets access automatically."
+    "body": "Assign a group, such as “Family”, to a service. Anyone you add later gets access automatically."
   },
   "card": {
     "rename": "Rename {{name}}",
     "delete": "Delete {{name}}",
-    "nobody": "No members yet.",
+    "nobody": "No members",
     "devices_one": "{{count}} device",
     "devices_other": "{{count}} devices",
     "device": "device",
@@ -37,7 +37,7 @@
     "search": "Search by name",
     "person": "{{name}} (user)",
     "device": "{{name}} (device)",
-    "none": "No name matches.",
+    "none": "No results.",
     "nobody": "Everyone is already in the group."
   },
   "delete": {
@@ -48,46 +48,46 @@
   },
   "takeOut": {
     "title": "Remove {{who}} from {{name}}?",
-    "used": "It applies at once, in every service and rule that uses the group.",
-    "unused": "Nothing uses the group: nobody’s access changes.",
+    "used": "This applies immediately in every service and rule that uses the group.",
+    "unused": "The group isn't used. No one's access changes.",
     "confirm": "Remove"
   },
   "provider": {
     "from": "Synced from NeroID: {{name}}",
-    "nobody": "Nobody with the role has signed in here yet.",
-    "silent": "NeroID hasn't said who has the role since {{when}}. After a day the group closes.",
-    "closed": "Closed: NeroID hasn't said who has the role since {{when}}.",
-    "off": "Empty: sign-in with NeroID is off.",
+    "nobody": "No one with this role has signed in here yet.",
+    "silent": "NeroID hasn't confirmed who has the role since {{when}}. After a day, the group closes and its members lose the access it gives.",
+    "closed": "Closed: the group gives no access now. NeroID hasn't confirmed who has the role since {{when}}.",
+    "off": "Empty. Sign-in with NeroID is off.",
     "tie": "Sync from NeroID",
     "title": "Sync {{name}} from NeroID",
-    "body": "NeroID then decides who is in it. If NeroID is silent for a day, the group closes: never let your own access depend on it.",
+    "body": "NeroID will decide who is in this group. If NeroID doesn't respond for a day, the group closes and its members lose the access it gives. Never let your own access depend on it.",
     "name": "Role name in NeroID",
-    "nameHint": "The group in NeroID is called {{full}}. Users are added when they sign in here.",
+    "nameHint": "In NeroID, the group is called {{full}}. Users are added when they sign in here.",
     "save": "Sync from NeroID",
     "end": "Stop syncing",
     "endTitle": "Stop syncing {{name}} from NeroID?",
-    "endBody": "All members are removed at once. The group stays, empty.",
-    "endConfirm": "Empty the group"
+    "endBody": "All members are removed immediately. The group stays, empty.",
+    "endConfirm": "Stop syncing"
   },
   "errors": {
     "failed": "No changes were made.",
-    "policyTests": "Nothing was changed: these tests would no longer pass.",
-    "invalid_name": "Enter a name of 1 to 64 characters, with a letter or a number in it.",
+    "policyTests": "No changes were made. These tests of your access rules would fail:",
+    "invalid_name": "Use 1 to 64 characters, with at least one letter or number.",
     "name_taken": "A group with this name already exists.",
-    "too_many_groups": "You have 100 groups already: delete one.",
-    "too_many_members": "A group holds 200 users and devices at most: split it in two.",
-    "group_too_large": "The group would come to more than 500 devices: split it in two.",
-    "group_in_use": "The group is in use: first remove it from the services and rules.",
-    "no_such_group": "That group no longer exists.",
-    "no_such_member": "They're no longer in the group.",
-    "no_such_person": "That user is no longer on the network.",
-    "no_such_device": "That device no longer exists.",
+    "too_many_groups": "You've reached the limit of 100 groups. Delete one first.",
+    "too_many_members": "A group can have up to 200 users and devices. Split it in two.",
+    "group_too_large": "The group would have more than 500 devices. Split it in two.",
+    "group_in_use": "This group is in use. First remove it from the services and rules.",
+    "no_such_group": "This group no longer exists.",
+    "no_such_member": "This member is no longer in the group.",
+    "no_such_person": "This user is no longer on the network.",
+    "no_such_device": "This device no longer exists.",
     "group_from_provider": "NeroID decides who is in this group.",
     "group_not_empty": "First remove all members from the group.",
-    "provider_group_taken": "Another group is already synced from that role.",
-    "provider_group_blocks": "A group synced from NeroID can't be in a block rule: whoever loses the role would get in.",
+    "provider_group_taken": "Another group is already synced from this role.",
+    "provider_group_blocks": "A group synced from NeroID can't be in a block rule. Anyone who loses the role would get in.",
     "invalid_provider_group": "Use 2 to 31 lowercase letters and numbers, starting with a letter.",
-    "not_enabled": "First connect NeroID to this organization, in the settings.",
-    "local_sign_in_needed": "For this, sign in here with your password, not with NeroID."
+    "not_enabled": "First connect NeroID to this organization in “Settings”.",
+    "local_sign_in_needed": "To do this, sign in here with your password, not with NeroID."
   }
 }

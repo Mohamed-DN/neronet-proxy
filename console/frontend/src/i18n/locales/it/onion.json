@@ -2,7 +2,7 @@
   "title": "Percorsi multi-hop",
   "banner": {
     "title": "Non ancora attivo",
-    "body": "Attivare un dispositivo qui salva solo la scelta: per ora il suo traffico passa come sempre."
+    "body": "Attivare un dispositivo qui salva solo la scelta. Per ora il suo traffico segue il percorso di sempre."
   },
   "stats": {
     "set": "Dispositivi multi-hop",
@@ -21,8 +21,8 @@
     "state": "Stato"
   },
   "value": {
-    "unknownCountry": "Non noto",
-    "set": "Impostato su multi-hop (salvato)",
+    "unknownCountry": "Sconosciuto",
+    "set": "Multi-hop salvato, non ancora attivo",
     "direct": "Diretto"
   },
   "action": {
@@ -30,11 +30,11 @@
   },
   "empty": {
     "title": "Nessun dispositivo registrato",
-    "body": "Registra un dispositivo per impostarne il percorso."
+    "body": "Aggiungi un dispositivo per sceglierne il percorso."
   },
   "error": {
     "load": "Impossibile caricare i dispositivi",
     "save": "Impossibile salvare l'impostazione.",
-    "moduleOff": "I percorsi multi-hop sono disattivati per questa organizzazione. Dalla console non si possono attivare: chiedi a chi gestisce il server."
+    "moduleOff": "I percorsi multi-hop non sono attivi per questa organizzazione. Dalla console non si possono attivare. Chiedi a chi gestisce il server."
   }
 }

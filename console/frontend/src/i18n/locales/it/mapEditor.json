@@ -1,10 +1,10 @@
 {
   "enter": "Modifica la mappa",
   "enterHint": "Cambia colori, ordine e dispositivi dei segmenti.",
-  "banner": "Stai modificando la rete: le modifiche cambiano chi raggiunge chi.",
+  "banner": "Stai modificando la rete. Le modifiche cambiano chi raggiunge chi.",
   "done": "Fine",
   "newLine": "Nuovo segmento",
-  "collapsedNote": "Ci sono molti dispositivi, quindi ogni segmento è un solo nodo. Puoi comunque rinominare, colorare, riordinare e unire i segmenti; per spostare dispositivi usa l'elenco sotto la mappa.",
+  "collapsedNote": "I dispositivi sono molti, quindi ogni segmento è un solo nodo. Puoi comunque modificare e unire i segmenti. Per spostare i dispositivi, usa l'elenco sotto la mappa.",
   "keyboardHint": "Seleziona i dispositivi, poi usa «Sposta in…». Trascinare è facoltativo.",
   "selection": {
     "count_one": "{{count}} dispositivo selezionato",
@@ -13,7 +13,7 @@
     "split": "Dividi in nuovo segmento",
     "splitNeedsOne": "Per dividere, seleziona dispositivi di un solo segmento.",
     "clear": "Deseleziona",
-    "chooseHint": "Seleziona uno o più dispositivi per spostarli o dividerli in un nuovo segmento."
+    "chooseHint": "Seleziona i dispositivi per spostarli o dividerli in un nuovo segmento."
   },
   "station": {
     "chosen": "{{description}}, selezionato",
@@ -29,13 +29,13 @@
   },
   "lineMenu": {
     "title": "Segmento {{name}}",
-    "description": "Modificare un segmento non sposta i dispositivi, tranne unire ed eliminare.",
+    "description": "I dispositivi si spostano solo se unisci o elimini il segmento.",
     "name": "Nome",
     "rename": "Rinomina",
-    "nameRequired": "Scrivi un nome per il segmento.",
+    "nameRequired": "Inserisci un nome per il segmento.",
     "nameInUse": "Esiste già un segmento con questo nome. Scegline un altro.",
     "colour": "Colore del segmento",
-    "colourHint": "Il colore serve solo a riconoscere il segmento sulla mappa.",
+    "colourHint": "Serve solo a riconoscere il segmento sulla mappa.",
     "order": "Posizione",
     "position": "Posizione {{position}} di {{total}}",
     "up": "Sposta su",
@@ -58,27 +58,27 @@
   },
   "merge": {
     "title": "Unire {{from}} a {{into}}?",
-    "description": "I dispositivi di {{from}} passano in {{into}} e il segmento {{from}} viene eliminato. Non si può annullare.",
+    "description": "I dispositivi di {{from}} passano in {{into}} e {{from}} viene eliminato. Non si può annullare.",
     "devices_one": "{{count}} dispositivo passa in {{into}}.",
     "devices_other": "{{count}} dispositivi passano in {{into}}.",
     "droppedNone": "Nessuna connessione tra segmenti viene rimossa.",
-    "dropped_one": "Viene rimossa 1 connessione tra segmenti: con {{peers}}.",
-    "dropped_other": "Vengono rimosse {{count}} connessioni tra segmenti: con {{peers}}.",
+    "dropped_one": "Viene rimossa 1 connessione tra segmenti, con {{peers}}.",
+    "dropped_other": "Vengono rimosse {{count}} connessioni tra segmenti, con {{peers}}.",
     "confirm": "Unisci segmenti"
   },
   "delete": {
     "title": "Eliminare il segmento {{name}}?",
-    "description": "Il segmento viene eliminato con le sue connessioni ad altri segmenti. I suoi dispositivi tornano al segmento principale. Non si può annullare.",
+    "description": "Il segmento e le sue connessioni ad altri segmenti vengono eliminati. I suoi dispositivi tornano al segmento principale. Non si può annullare.",
     "confirm": "Elimina segmento",
     "devices_one": "{{count}} dispositivo torna al segmento principale.",
     "devices_other": "{{count}} dispositivi tornano al segmento principale."
   },
   "move": {
     "pickTitle": "Sposta in…",
-    "pickDescription": "Scegli il segmento. Prima di spostare vedrai chi raggiungerà chi.",
+    "pickDescription": "Scegli un segmento. Prima di confermare vedrai chi raggiungerà chi.",
     "pickList": "Segmenti",
     "title": "Sposta in {{line}}",
-    "description": "Spostare cambia chi raggiunge chi. Controlla l'anteprima prima di confermare.",
+    "description": "Lo spostamento cambia chi raggiunge chi. Controlla l'anteprima prima di confermare.",
     "loading": "Calcolo delle modifiche…",
     "error": "Impossibile calcolare l'anteprima: {{message}}",
     "retry": "Riprova",
@@ -86,7 +86,7 @@
     "confirm": "Sposta",
     "ignored_one": "{{count}} elemento non si può spostare e viene ignorato.",
     "ignored_other": "{{count}} elementi non si possono spostare e vengono ignorati.",
-    "pairs": "In tutto {{gains}} coppie di dispositivi iniziano a raggiungersi e {{losses}} smettono.",
+    "pairs": "In totale, {{gains}} coppie di dispositivi inizieranno a raggiungersi e {{losses}} smetteranno.",
     "moreDevices": "e altri {{count}} dispositivi spostati"
   },
   "preview": {
@@ -108,13 +108,13 @@
     "name": "Nome del nuovo segmento",
     "colour": "Colore",
     "confirm": "Dividi segmento",
-    "notInheritedNone": "Il nuovo segmento parte senza connessioni, e {{from}} non ne aveva.",
-    "notInherited_one": "Il nuovo segmento parte senza connessioni: 1 connessione di {{from}} non viene ereditata, con {{peers}}.",
-    "notInherited_other": "Il nuovo segmento parte senza connessioni: {{count}} connessioni di {{from}} non vengono ereditate, con {{peers}}."
+    "notInheritedNone": "Il nuovo segmento parte senza connessioni, come {{from}}.",
+    "notInherited_one": "Il nuovo segmento parte senza connessioni. Non eredita la connessione di {{from}} con {{peers}}.",
+    "notInherited_other": "Il nuovo segmento parte senza connessioni. Non eredita le {{count}} connessioni di {{from}}, con {{peers}}."
   },
   "create": {
     "title": "Nuovo segmento",
-    "description": "Dai un nome e un colore al segmento. Puoi spostarci subito dei dispositivi.",
+    "description": "Scegli un nome e un colore. Puoi aggiungere subito dei dispositivi.",
     "name": "Nome del segmento",
     "colour": "Colore",
     "devices": "Dispositivi da spostare (facoltativo)",
@@ -137,7 +137,7 @@
   },
   "panel": {
     "title": "Segmenti e dispositivi",
-    "description": "Seleziona i dispositivi con le caselle, poi spostali o dividili in un nuovo segmento. Il nome di un segmento apre le sue impostazioni."
+    "description": "Seleziona i dispositivi per spostarli o dividerli in un nuovo segmento. Per modificare un segmento, scegli il suo nome."
   },
   "cancel": "Annulla",
   "enterShort": "Modifica"

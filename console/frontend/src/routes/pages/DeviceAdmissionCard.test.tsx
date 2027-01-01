@@ -34,10 +34,10 @@ describe('DeviceAdmissionCard', () => {
   it('says what each choice does and saves both settings', async () => {
     const user = userEvent.setup();
     const { container } = show(organization({ require_device_approval: true, device_key_lifetime_days: 180 }));
-    expect(screen.getByText(/access to the network until an administrator approves/)).toBeInTheDocument();
+    expect(screen.getByText(/no access until an administrator approves/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await user.click(screen.getByRole('switch', { name: /^Require approval/ }));
-    expect(screen.getByText(/Devices with a valid auth key join at once/)).toBeVisible();
+    expect(screen.getByText(/Devices with a valid auth key join right away/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Save: Device approval' }));
     await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
   });

@@ -1,17 +1,17 @@
 {
   "title": "Gruppi",
-  "description": "Utenti e dispositivi sotto un nome. Se cambia il gruppo, cambia in tutti i servizi e le regole. I dispositivi dei segmenti nascosti non compaiono.",
+  "description": "Utenti e dispositivi sotto un solo nome. Ogni modifica vale in tutti i servizi e le regole che usano il gruppo. I dispositivi dei segmenti nascosti non compaiono.",
   "create": "Crea gruppo",
   "loadFailed": "Impossibile caricare i gruppi.",
   "saving": "Salvataggio…",
   "empty": {
     "title": "Nessun gruppo",
-    "body": "Per esempio «Famiglia»: assegna il gruppo a un servizio, e chi aggiungi in seguito ha subito accesso."
+    "body": "Assegna un gruppo, per esempio «Famiglia», a un servizio. Chi aggiungi in seguito ottiene l'accesso automaticamente."
   },
   "card": {
     "rename": "Rinomina {{name}}",
     "delete": "Elimina {{name}}",
-    "nobody": "Nessun membro.",
+    "nobody": "Nessun membro",
     "devices_one": "{{count}} dispositivo",
     "devices_other": "{{count}} dispositivi",
     "device": "dispositivo",
@@ -37,7 +37,7 @@
     "search": "Cerca per nome",
     "person": "{{name}} (utente)",
     "device": "{{name}} (dispositivo)",
-    "none": "Nessun nome corrisponde.",
+    "none": "Nessun risultato.",
     "nobody": "Sono già tutti nel gruppo."
   },
   "delete": {
@@ -49,45 +49,45 @@
   "takeOut": {
     "title": "Rimuovere {{who}} da {{name}}?",
     "used": "Ha effetto immediato in tutti i servizi e le regole che usano il gruppo.",
-    "unused": "Il gruppo non è usato: non cambia l’accesso di nessuno.",
+    "unused": "Il gruppo non è usato. Nessun accesso cambia.",
     "confirm": "Rimuovi"
   },
   "provider": {
     "from": "Sincronizzato da NeroID: {{name}}",
-    "nobody": "Nessun utente con il ruolo ha ancora effettuato l'accesso qui.",
-    "silent": "NeroID non comunica chi ha il ruolo dal {{when}}. Dopo un giorno il gruppo si chiude.",
-    "closed": "Chiuso: NeroID non comunica chi ha il ruolo dal {{when}}.",
-    "off": "Vuoto: l'accesso con NeroID è disattivato.",
+    "nobody": "Nessun utente con questo ruolo ha ancora effettuato l'accesso qui.",
+    "silent": "NeroID non conferma chi ha il ruolo dal {{when}}. Dopo un giorno il gruppo si chiude e i membri perdono l'accesso che dà.",
+    "closed": "Chiuso: ora il gruppo non dà accesso. NeroID non conferma chi ha il ruolo dal {{when}}.",
+    "off": "Vuoto. L'accesso con NeroID non è attivo.",
     "tie": "Sincronizza da NeroID",
     "title": "Sincronizza {{name}} da NeroID",
-    "body": "I membri vengono poi decisi da NeroID. Se NeroID non risponde per un giorno, il gruppo si chiude: non far mai dipendere da qui il tuo stesso accesso.",
+    "body": "Sarà NeroID a decidere chi fa parte del gruppo. Se NeroID non risponde per un giorno, il gruppo si chiude e i membri perdono l'accesso che dà. Non farne mai dipendere il tuo stesso accesso.",
     "name": "Nome del ruolo in NeroID",
-    "nameHint": "In NeroID il gruppo si chiama {{full}}. Gli utenti entrano nel gruppo quando accedono qui.",
+    "nameHint": "In NeroID il gruppo si chiama {{full}}. Gli utenti vengono aggiunti quando accedono qui.",
     "save": "Sincronizza da NeroID",
     "end": "Interrompi sincronizzazione",
-    "endTitle": "Non sincronizzare più {{name}} da NeroID?",
+    "endTitle": "Interrompere la sincronizzazione di {{name}} da NeroID?",
     "endBody": "Tutti i membri vengono rimossi subito. Il gruppo resta, vuoto.",
-    "endConfirm": "Svuota il gruppo"
+    "endConfirm": "Interrompi sincronizzazione"
   },
   "errors": {
     "failed": "Nessuna modifica apportata.",
-    "policyTests": "Non è cambiato nulla: queste verifiche non passerebbero più.",
-    "invalid_name": "Inserisci un nome da 1 a 64 caratteri, con almeno una lettera o un numero.",
+    "policyTests": "Nessuna modifica apportata. Fallirebbero questi test delle regole di accesso:",
+    "invalid_name": "Usa da 1 a 64 caratteri, con almeno una lettera o un numero.",
     "name_taken": "Esiste già un gruppo con questo nome.",
-    "too_many_groups": "Hai già 100 gruppi: eliminane uno.",
-    "too_many_members": "Un gruppo contiene al massimo 200 utenti e dispositivi: dividilo in due.",
-    "group_too_large": "Il gruppo arriverebbe a più di 500 dispositivi: dividilo in due.",
-    "group_in_use": "Il gruppo è usato: prima rimuovilo dai servizi e dalle regole.",
-    "no_such_group": "Il gruppo non esiste più.",
-    "no_such_member": "Non fa più parte del gruppo.",
-    "no_such_person": "L'utente non è più nella rete.",
-    "no_such_device": "Il dispositivo non esiste più.",
-    "group_from_provider": "I membri di questo gruppo li decide NeroID.",
-    "group_not_empty": "Rimuovi prima tutti i membri.",
-    "provider_group_taken": "Quel ruolo è già sincronizzato con un altro gruppo.",
-    "provider_group_blocks": "Un gruppo sincronizzato da NeroID non può stare in una regola di blocco: chi perde il ruolo otterrebbe l'accesso.",
+    "too_many_groups": "Hai raggiunto il limite di 100 gruppi. Prima eliminane uno.",
+    "too_many_members": "Un gruppo può avere al massimo 200 utenti e dispositivi. Dividilo in due.",
+    "group_too_large": "Il gruppo avrebbe più di 500 dispositivi. Dividilo in due.",
+    "group_in_use": "Questo gruppo è usato. Prima rimuovilo dai servizi e dalle regole.",
+    "no_such_group": "Questo gruppo non esiste più.",
+    "no_such_member": "Questo membro non è più nel gruppo.",
+    "no_such_person": "Questo utente non è più nella rete.",
+    "no_such_device": "Questo dispositivo non esiste più.",
+    "group_from_provider": "È NeroID a decidere chi fa parte di questo gruppo.",
+    "group_not_empty": "Prima rimuovi tutti i membri dal gruppo.",
+    "provider_group_taken": "Un altro gruppo è già sincronizzato da questo ruolo.",
+    "provider_group_blocks": "Un gruppo sincronizzato da NeroID non può stare in una regola che blocca. Chi perde il ruolo otterrebbe l'accesso.",
     "invalid_provider_group": "Usa da 2 a 31 lettere minuscole e numeri, con una lettera all'inizio.",
-    "not_enabled": "Prima connetti NeroID a questa organizzazione, nelle impostazioni.",
-    "local_sign_in_needed": "Per questa operazione accedi con la tua password, non con NeroID."
+    "not_enabled": "Prima connetti NeroID a questa organizzazione in «Impostazioni».",
+    "local_sign_in_needed": "Per farlo, accedi qui con la tua password, non con NeroID."
   }
 }

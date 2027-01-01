@@ -45,7 +45,7 @@ describe('EndingCard', () => {
     await userEvent.clear(field());
     await userEvent.type(field(), 'example.com');
     await userEvent.click(screen.getByRole('button', { name: 'Save: Network domain' }));
-    expect(await screen.findByText(/Use a subdomain, for example casa\.example\.com/)).toBeInTheDocument();
+    expect(await screen.findByText(/Use a subdomain, like casa\.example\.com/)).toBeInTheDocument();
   });
 
   it('is absent for a control plane that does not know it', () => {

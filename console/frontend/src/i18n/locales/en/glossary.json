@@ -3,11 +3,11 @@
   "terms": {
     "device": {
       "term": "Device",
-      "body": "A computer, server or phone that has been registered on the network."
+      "body": "A computer, server or phone registered on the network."
     },
     "network": {
       "term": "Network",
-      "body": "The set of registered devices that can communicate with each other under the rules."
+      "body": "The registered devices that can communicate with each other under the rules."
     },
     "registration": {
       "term": "Registration",
@@ -15,11 +15,11 @@
     },
     "overlayAddress": {
       "term": "Network address",
-      "body": "The private address a device uses inside the network: it does not work on the public internet."
+      "body": "A device's private address inside the network. It doesn't work on the public internet."
     },
     "publicKey": {
       "term": "Public key",
-      "body": "A code that identifies a device and lets others check it really is that device."
+      "body": "A code that identifies a device. Others use it to check that it's really that device."
     },
     "posture": {
       "term": "Device posture",
@@ -27,23 +27,23 @@
     },
     "notReported": {
       "term": "Not received",
-      "body": "The device has not sent this information yet: it does not mean it failed the check."
+      "body": "The device hasn't sent this information yet. That doesn't mean it failed the check."
     },
     "quarantine": {
       "term": "Block",
-      "body": "The device stays registered but does not talk to the others until you unblock it."
+      "body": "The device stays registered but can't communicate with the others until you unblock it."
     },
     "revoke": {
       "term": "Remove from the network",
-      "body": "The device leaves the network and its key stops working: this cannot be undone."
+      "body": "The device leaves the network and its key stops working. This can't be undone."
     },
     "subnetwork": {
       "term": "Network segment",
-      "body": "A separate group of devices: those in the same segment can see each other; others can't until the segments are connected."
+      "body": "A separate group of devices. They can see each other, but not devices in other segments until the segments are connected."
     },
     "accessRules": {
       "term": "Access rules",
-      "body": "The list that decides which devices can communicate, and for what. With at least one rule that allows, everything else is blocked. Without one, the \"Default rule\" on the Access rules page applies."
+      "body": "They decide which devices can communicate, and for what. With at least one rule that allows, everything else is blocked. Without one, “Default rule” on the “Access rules” page applies."
     },
     "path": {
       "term": "Path",
@@ -55,7 +55,7 @@
     },
     "signedCode": {
       "term": "Signed code",
-      "body": "A code with a digital signature: the recipient can check it came from the other side and was not changed."
+      "body": "A code with a digital signature. The recipient can check that it came from the other side and wasn't changed."
     },
     "peer": {
       "term": "Connected device",
@@ -103,10 +103,10 @@
     },
     "addressRange": {
       "term": "Address range",
-      "body": "A way to write a group of addresses: for example 100.64.0.0/16 covers all addresses from 100.64.0.0 to 100.64.255.255."
+      "body": "A short way to write a group of addresses. 100.64.0.0/16 covers every address from 100.64.0.0 to 100.64.255.255."
     },
     "hiddenGroup": {
-      "term": "Hidden group",
+      "term": "Hidden segment",
       "body": "A group of devices that stays invisible until the unlock password is entered."
     },
     "group": {
@@ -114,7 +114,7 @@
       "body": "Devices collected together, so they can be shown or hidden as a single entry."
     },
     "controlServer": {
-      "term": "Control server",
+      "term": "Primary server",
       "body": "The server that runs the network: it registers devices and distributes the rules."
     },
     "riskScore": {
@@ -127,11 +127,11 @@
     },
     "withoutAdminRights": {
       "term": "Without administrator rights",
-      "body": "The device runs the software without the system's highest permissions, which limits damage if it is breached."
+      "body": "The device runs the software without the system's highest permissions. This limits the damage if it's breached."
     },
     "zeroTrust": {
       "term": "Zero Trust",
-      "body": "A device is not trusted just for being on the network: every connection must be allowed."
+      "body": "Being on the network doesn't make a device trusted. Every connection must be allowed."
     },
     "packetTest": {
       "term": "Packet simulation",
@@ -167,39 +167,39 @@
     },
     "cryptoShredding": {
       "term": "Crypto-shredding",
-      "body": "The keys that protect the data are erased for good: without keys, the data cannot be read."
+      "body": "The keys that protect the data are erased for good. Without them, the data can't be read."
     },
     "dualAuthorization": {
-      "term": "Dual authorization (four eyes)",
+      "term": "Dual approval",
       "body": "A sensitive action needs the approval of two different users."
     },
     "legalHold": {
       "term": "Legal hold",
-      "body": "A legal duty: while it lasts, the organization’s data is not erased."
+      "body": "A legal duty to keep an organization's data. While it's active, users can't erase that data. It doesn't stop the erasure of the whole server."
     },
     "deadMansSwitch": {
       "term": "Dead man's switch",
-      "body": "If no platform administrator confirms in time that they are there, the server erases itself."
+      "body": "If no platform administrator checks in on time, the server erases all its data on its own."
     },
     "warrantCanary": {
       "term": "Warrant canary",
-      "body": "A signed statement that is renewed: if it stops, something may have happened. NeroNet publishes none by itself."
+      "body": "A signed statement that is renewed. If the renewals stop, something may have happened. NeroNet doesn't publish one by itself."
     },
     "splitTunneling": {
       "term": "VPN exclusions (split tunneling)",
-      "body": "Apps that connect to the Internet directly, without going through the protected network."
+      "body": "Apps that connect to the internet directly, without going through the protected network."
     },
     "netmap": {
-      "term": "Netmap / validity limit",
-      "body": "The list of devices and rules a device keeps, and how long it uses it without reaching the network."
+      "term": "Device list and validity limit",
+      "body": "The list of devices and rules a device keeps, and how long it can use it without reaching the network."
     },
     "sso": {
       "term": "Single sign-on (SSO / OIDC)",
-      "body": "Users sign in with their work account, without a separate console password."
+      "body": "Users sign in with an account they already have, without a separate console password."
     },
     "dns": {
       "term": "DNS / CNAME / TLS / FQDN",
-      "body": "DNS links a site name to its address; CNAME is an alias between two names; TLS is site encryption (the padlock); FQDN is a domain's full name."
+      "body": "DNS links a site's name to its address. CNAME is an alias between two names. TLS is the site's encryption (the padlock). FQDN is a domain's full name."
     },
     "vcpu": {
       "term": "vCPU / NVMe / GPU",
@@ -207,7 +207,7 @@
     },
     "preAuthKey": {
       "term": "Auth key",
-      "body": "A one-time key that authorizes a device to join the network."
+      "body": "A key that authorizes a device to join the network. It usually works only once."
     },
     "wireguardConfig": {
       "term": "WireGuard configuration",

@@ -99,7 +99,7 @@ describe('ConnectionOrderEditor', () => {
   it('forces only the first and says which one', async () => {
     const u = userEvent.setup();
     const { onSave } = setup();
-    expect(screen.getByText('Only WireGuard is used, with no fallback to the others.')).toBeInTheDocument();
+    expect(screen.getByText("If WireGuard doesn't connect, no other protocol is tried.")).toBeInTheDocument();
     await u.click(screen.getByRole('switch', { name: 'Use only the first' }));
     await u.click(screen.getByRole('button', { name: 'Save: Protocol priority' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ order: ['wireguard', 'wireguard-wss'], forced: true }));
@@ -155,7 +155,7 @@ describe('ConnectionOrderEditor', () => {
     const { onSave } = setup({ onPreview });
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
     await u.click(screen.getByRole('button', { name: 'Save: Protocol priority' }));
-    const dialog = await screen.findByRole('dialog', { name: '1 device has to be connected again' });
+    const dialog = await screen.findByRole('dialog', { name: '1 device will disconnect' });
     expect(dialog).toHaveTextContent('Bruno laptop');
     expect(onSave).not.toHaveBeenCalled();
     await u.click(within(dialog).getByRole('button', { name: 'Save anyway' }));

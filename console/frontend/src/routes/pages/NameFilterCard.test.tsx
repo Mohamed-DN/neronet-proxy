@@ -100,15 +100,15 @@ describe('NameFilterCard', () => {
     await choose('Custom DNS server');
     await userEvent.type(screen.getByRole('textbox', { name: 'DNS server address' }), '9.9.9.9');
     await userEvent.click(screen.getByRole('button', { name: 'Use this DNS server' }));
-    expect(await screen.findByText(/Enter a local network address, for example 192\.168\.7\.5/)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter a local network address like 192\.168\.7\.5/)).toBeInTheDocument();
   });
 
   it.each([
     [{ mode: 'lists', state: 'on', entries: 383000 }, 'On: 383,000 domains blocked'],
-    [{ mode: 'lists', state: 'failed' }, /It retries automatically/],
-    [{ mode: 'own', state: 'silent' }, /filtering is paused and all traffic is allowed/],
+    [{ mode: 'lists', state: 'failed' }, /NeroNet will try again/],
+    [{ mode: 'own', state: 'silent' }, /Filtering is paused and all traffic is allowed/],
     [{ mode: 'own', state: 'silent', online: false }, 'Device not connected'],
-    [{ ready: false }, 'Update NeroNet on this device.']
+    [{ ready: false }, 'Update NeroNet on the device.']
   ] as [Partial<FilterDevice>, string | RegExp][])('says how the filter is doing: %o', async (part, words) => {
     serve(withDevice(part));
     show();
@@ -140,7 +140,7 @@ describe('NameFilterCard', () => {
     await userEvent.type(field, '\nbank.example');
     await userEvent.click(screen.getByRole('button', { name: 'Save allowed domains' }));
     expect(sent.at(-1)?.body).toEqual({ exceptions: ['shop.example', 'bank.example'] });
-    expect(await screen.findByText(/One line isn't a valid domain/)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter one valid domain per line/)).toBeInTheDocument();
   });
 
   it('is only read by who may not change it', async () => {

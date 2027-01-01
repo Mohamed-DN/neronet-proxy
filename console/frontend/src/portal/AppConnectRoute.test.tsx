@@ -115,18 +115,16 @@ describe('AppConnectRoute', () => {
     expect(await screen.findByText(/Enter the code shown in the app to confirm/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
     await user.type(
-      screen.getByLabelText(/Enter the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'wrong-cod'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/That code doesn't match the one on the app/i)).toBeInTheDocument();
+    expect(await screen.findByText(/This code doesn't match the one in the app/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.clear(
-      screen.getByLabelText(/Enter the code shown in the app/i, { selector: 'input, textarea, select' })
-    );
+    await user.clear(screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }));
     await user.type(
-      screen.getByLabelText(/Enter the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'abcd efgh'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
@@ -164,17 +162,14 @@ describe('AppConnectRoute', () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.type(
-      screen.getByLabelText(/Enter the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'ABCDEFGH'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     expect(await screen.findByText(/Enter your verification code to approve/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.type(
-      screen.getByLabelText(/6-digit verification code/i, { selector: 'input, textarea, select' }),
-      '123456'
-    );
+    await user.type(screen.getByLabelText(/^verification code/i, { selector: 'input, textarea, select' }), '123456');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     await screen.findByRole('heading', { name: /App connected/i });
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', totp_code: '123456' }]);
@@ -185,11 +180,11 @@ describe('AppConnectRoute', () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.type(
-      screen.getByLabelText(/Enter the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'ABCDEFGH'
     );
-    await user.click(screen.getByRole('button', { name: /use a recovery code instead/i }));
-    expect(screen.queryByLabelText(/6-digit verification code/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^use a recovery code$/i }));
+    expect(screen.queryByLabelText(/^verification code/i)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/recovery code/i, { selector: 'input, textarea, select' }), 'A1B2C-D3E4F');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
     await screen.findByRole('heading', { name: /App connected/i });
@@ -224,7 +219,7 @@ describe('AppConnectRoute', () => {
       'ABCD-EFGH'
     );
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(await screen.findByText(/that code has expired/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this code has expired/i)).toBeInTheDocument();
   });
 
   it('says a read-only role cannot approve', async () => {
@@ -232,11 +227,11 @@ describe('AppConnectRoute', () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.type(
-      screen.getByLabelText(/Enter the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'ABCDEFGH'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/your role cannot add devices/i)).toBeInTheDocument();
+    expect(await screen.findByText(/your role can't add devices/i)).toBeInTheDocument();
   });
 
   it('refuses a malformed code before spending an attempt', async () => {
@@ -319,8 +314,8 @@ describe('SignedInApps', () => {
     expect(screen.getByText(/^expired$/i)).toBeInTheDocument();
     expect(screen.getByText(/open the app and sign in again/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Delete/i }));
-    expect(await screen.findByText(/cannot sign in again/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Yes, delete it/i }));
+    expect(await screen.findByText(/can't sign in again/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Delete$/ }));
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
@@ -342,7 +337,7 @@ describe('SignedInApps', () => {
     expect(screen.queryByText('Old phone')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^sign out$/i }));
-    expect(await screen.findByText(/connection to your network is cut right away/i)).toBeInTheDocument();
+    expect(await screen.findByText(/disconnected from your network immediately/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^sign out$/i }));
     await waitFor(() =>
       expect(

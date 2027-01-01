@@ -71,7 +71,7 @@ function renderAt(entry: string) {
 async function fillAccount(user: ReturnType<typeof userEvent.setup>, password = 'una frase lunga') {
   await user.type(screen.getByLabelText(/^username/i), 'carla');
   await user.type(screen.getByLabelText(/^password/i), password);
-  await user.type(screen.getByLabelText(/repeat the password/i), 'una frase lunga');
+  await user.type(screen.getByLabelText(/repeat password/i), 'una frase lunga');
 }
 
 beforeEach(() => {
@@ -103,7 +103,7 @@ describe('InviteAcceptRoute', () => {
     expect(screen.getByText(/your invitation is in the link/i)).toBeInTheDocument();
 
     await fillAccount(user);
-    await user.click(screen.getByRole('button', { name: /create my account/i }));
+    await user.click(screen.getByRole('button', { name: /create account/i }));
 
     expect(await screen.findByText('Add device page')).toBeInTheDocument();
     expect(sentBodies()).toEqual([{ token: TOKEN, username: 'carla', password: 'una frase lunga' }]);
@@ -116,7 +116,7 @@ describe('InviteAcceptRoute', () => {
 
     await user.type(await screen.findByLabelText(/invitation code/i), '7k3m q9td x2wa');
     await fillAccount(user);
-    await user.click(screen.getByRole('button', { name: /create my account/i }));
+    await user.click(screen.getByRole('button', { name: /create account/i }));
 
     await screen.findByText('Add device page');
     expect(sentBodies()).toEqual([{ code: '7k3m q9td x2wa', username: 'carla', password: 'una frase lunga' }]);
@@ -128,7 +128,7 @@ describe('InviteAcceptRoute', () => {
 
     await user.type(await screen.findByLabelText(/invitation code/i), `https://console.example/invito#${TOKEN}`);
     await fillAccount(user);
-    await user.click(screen.getByRole('button', { name: /create my account/i }));
+    await user.click(screen.getByRole('button', { name: /create account/i }));
 
     await screen.findByText('Add device page');
     expect(sentBodies()[0]).toMatchObject({ token: TOKEN });
@@ -140,7 +140,7 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     await fillAccount(user);
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
+    await user.click(await screen.findByRole('button', { name: /create account/i }));
 
     expect((await screen.findByText(/This invitation doesn't work/i)).closest('[role="alert"]')).not.toBeNull();
     expect(auth.login).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     await fillAccount(user);
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
+    await user.click(await screen.findByRole('button', { name: /create account/i }));
 
     expect(await screen.findByText(/already taken/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^username/i)).toHaveAttribute('aria-invalid', 'true');
@@ -164,7 +164,7 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     await fillAccount(user);
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
+    await user.click(await screen.findByRole('button', { name: /create account/i }));
 
     expect((await screen.findByText(/too many attempts/i)).closest('[role="alert"]')).not.toBeNull();
   });
@@ -174,9 +174,9 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     await fillAccount(user, 'una frase diversa');
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
+    await user.click(await screen.findByRole('button', { name: /create account/i }));
 
-    expect(await screen.findByText(/passwords are not the same/i)).toBeInTheDocument();
+    expect(await screen.findByText(/passwords don't match/i)).toBeInTheDocument();
     expect(sentBodies()).toEqual([]);
   });
 
@@ -186,7 +186,7 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     await fillAccount(user);
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
+    await user.click(await screen.findByRole('button', { name: /create account/i }));
 
     expect(await screen.findByRole('heading', { name: /your account is ready/i })).toBeInTheDocument();
     expect(screen.getByText(/authenticator app/i)).toBeInTheDocument();
@@ -200,9 +200,9 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     await fillAccount(user);
-    await user.click(await screen.findByRole('button', { name: /create my account/i }));
+    await user.click(await screen.findByRole('button', { name: /create account/i }));
 
-    expect(await screen.findByText(/Your account was created, but we couldn't sign you in\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Your account was created, but the sign-in failed\./)).toBeInTheDocument();
   });
 
   it('a person already signed in is told to sign out first', async () => {
@@ -212,7 +212,7 @@ describe('InviteAcceptRoute', () => {
     renderAt(`/invito#${TOKEN}`);
 
     expect(await screen.findByText(/signed in as mario/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /create my account/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /create account/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /sign out/i }));
     expect(auth.logout).toHaveBeenCalled();
   });

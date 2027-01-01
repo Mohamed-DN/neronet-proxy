@@ -168,7 +168,7 @@ describe('the groups page', () => {
     expect(await within(dialog).findByText('nas')).toBeInTheDocument();
     refuse = { status: 404, body: { error: 'x', code: 'no_such_member' } };
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent("They're no longer in the group.");
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This member is no longer in the group.');
     expect(changes()).toEqual([{ method: 'DELETE', path: '/groups/agr-1/members/m-1', body: undefined }]);
   });
 
@@ -242,14 +242,14 @@ describe('the groups page', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByRole('button', { name: /^Sync from NeroID ?: Family/ }));
       const dialog = await screen.findByRole('dialog');
-      expect(dialog).toHaveTextContent('never let your own access depend on it');
+      expect(dialog).toHaveTextContent('Never let your own access depend on it');
       await user.click(within(dialog).getByRole('textbox', { name: /^Role name in NeroID/ }));
       await user.paste('nero_neronet_open_photos@id.test');
       await user.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
       await expectNoAxeViolations(container);
       refuse = { status: 409, body: { error: 'x', code: 'provider_group_taken' } };
       await user.click(within(dialog).getByRole('button', { name: 'Sync from NeroID' }));
-      expect(await within(dialog).findByText(/Another group is already synced from that role/)).toBeInTheDocument();
+      expect(await within(dialog).findByText(/Another group is already synced from this role/)).toBeInTheDocument();
       expect(sent.at(-1)).toEqual({
         method: 'PUT',
         path: '/shared-sign-in/groups/agr-1',
@@ -262,12 +262,12 @@ describe('the groups page', () => {
       renderPage('admin', 'super-admin');
       const card = await screen.findByTestId('group-agr-1');
       expect(card).toHaveTextContent('Synced from NeroID: photos');
-      expect(card).toHaveTextContent(/NeroID hasn't said who has the role since .*\d{2}:\d{2}/);
+      expect(card).toHaveTextContent(/NeroID hasn't confirmed who has the role since .*\d{2}:\d{2}/);
       expect(within(card).queryByRole('button', { name: /Take|Add/ })).toBeNull();
       const user = userEvent.setup();
       await user.click(within(card).getByRole('button', { name: /^Stop syncing ?: Family/ }));
       const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'Empty the group' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Stop syncing' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(sent).toEqual([
         { method: 'PUT', path: '/shared-sign-in/groups/agr-1', body: { name: null, current_password: '' } }

@@ -1,10 +1,10 @@
 {
   "enter": "Edit the map",
   "enterHint": "Change segment colors, order and devices.",
-  "banner": "You are editing the network: changes alter who can reach whom.",
+  "banner": "You're editing the network. Changes affect who can reach whom.",
   "done": "Done",
   "newLine": "New segment",
-  "collapsedNote": "There are many devices, so each segment is a single node. You can still rename, recolor, reorder and merge segments; to move devices use the list below the map.",
+  "collapsedNote": "With this many devices, each segment shows as one node. You can still edit and merge segments. To move devices, use the list below the map.",
   "keyboardHint": "Select devices, then use “Move to…”. Dragging is optional.",
   "selection": {
     "count_one": "{{count}} device selected",
@@ -13,7 +13,7 @@
     "split": "Split into new segment",
     "splitNeedsOne": "To split, select devices from one segment only.",
     "clear": "Clear selection",
-    "chooseHint": "Select one or more devices to move them or split them into a new segment."
+    "chooseHint": "Select devices to move them or split them into a new segment."
   },
   "station": {
     "chosen": "{{description}}, selected",
@@ -29,13 +29,13 @@
   },
   "lineMenu": {
     "title": "Segment {{name}}",
-    "description": "Changing a segment doesn't move devices, except merging and deleting.",
+    "description": "Devices move only if you merge or delete the segment.",
     "name": "Name",
     "rename": "Rename",
     "nameRequired": "Enter a name for the segment.",
     "nameInUse": "A segment with this name already exists. Choose another.",
     "colour": "Segment color",
-    "colourHint": "The color only helps you recognize the segment on the map.",
+    "colourHint": "It only helps you recognize the segment on the map.",
     "order": "Position",
     "position": "Position {{position}} of {{total}}",
     "up": "Move up",
@@ -58,35 +58,35 @@
   },
   "merge": {
     "title": "Merge {{from}} into {{into}}?",
-    "description": "The devices of {{from}} move to {{into}} and the segment {{from}} is deleted. This cannot be undone.",
+    "description": "The devices in {{from}} move to {{into}}, and {{from}} is deleted. This can't be undone.",
     "devices_one": "{{count}} device moves to {{into}}.",
     "devices_other": "{{count}} devices move to {{into}}.",
     "droppedNone": "No connection between segments is removed.",
-    "dropped_one": "1 connection between segments is removed: with {{peers}}.",
-    "dropped_other": "{{count}} connections between segments are removed: with {{peers}}.",
+    "dropped_one": "1 connection between segments is removed, with {{peers}}.",
+    "dropped_other": "{{count}} connections between segments are removed, with {{peers}}.",
     "confirm": "Merge segments"
   },
   "delete": {
     "title": "Delete the segment {{name}}?",
-    "description": "The segment is deleted, with its connections to other segments. Its devices return to the main segment. This cannot be undone.",
+    "description": "The segment and its connections to other segments are deleted. Its devices return to the main segment. This can't be undone.",
     "confirm": "Delete segment",
     "devices_one": "{{count}} device returns to the main segment.",
     "devices_other": "{{count}} devices return to the main segment."
   },
   "move": {
     "pickTitle": "Move to…",
-    "pickDescription": "Choose the segment. Before moving you will see who will reach whom.",
+    "pickDescription": "Choose a segment. Before you confirm, you'll see who can reach whom.",
     "pickList": "Segments",
     "title": "Move to {{line}}",
-    "description": "Moving changes who can reach whom. Check the preview before you confirm.",
+    "description": "This changes who can reach whom. Check the preview before you confirm.",
     "loading": "Calculating changes…",
     "error": "Couldn't calculate the preview: {{message}}",
     "retry": "Try again",
     "back": "Choose another segment",
     "confirm": "Move",
-    "ignored_one": "{{count}} item cannot be moved and is ignored.",
-    "ignored_other": "{{count}} items cannot be moved and are ignored.",
-    "pairs": "In all, {{gains}} pairs of devices start reaching each other and {{losses}} stop.",
+    "ignored_one": "{{count}} item can't be moved and is ignored.",
+    "ignored_other": "{{count}} items can't be moved and are ignored.",
+    "pairs": "In total, {{gains}} pairs of devices will start to reach each other and {{losses}} will stop.",
     "moreDevices": "and {{count}} more devices moved"
   },
   "preview": {
@@ -108,17 +108,17 @@
     "name": "Name of the new segment",
     "colour": "Color",
     "confirm": "Split segment",
-    "notInheritedNone": "The new segment starts with no connections, and {{from}} had none.",
-    "notInherited_one": "The new segment starts with no connections: 1 connection of {{from}} is not inherited, with {{peers}}.",
-    "notInherited_other": "The new segment starts with no connections: {{count}} connections of {{from}} are not inherited, with {{peers}}."
+    "notInheritedNone": "The new segment starts with no connections, like {{from}}.",
+    "notInherited_one": "The new segment starts with no connections. It doesn't inherit {{from}}'s connection with {{peers}}.",
+    "notInherited_other": "The new segment starts with no connections. It doesn't inherit the {{count}} connections of {{from}}, with {{peers}}."
   },
   "create": {
     "title": "New segment",
-    "description": "Give the segment a name and a color. You can move devices into it right away.",
+    "description": "Choose a name and a color. You can add devices right away.",
     "name": "Segment name",
     "colour": "Color",
     "devices": "Devices to move (optional)",
-    "devicesHint": "Before they move you will see who will reach whom.",
+    "devicesHint": "Before they move, you'll see who can reach whom.",
     "confirm": "Create segment"
   },
   "toast": {
@@ -137,7 +137,7 @@
   },
   "panel": {
     "title": "Segments and devices",
-    "description": "Select devices with the checkboxes, then move them or split them into a new segment. A segment's name opens its settings."
+    "description": "Select devices to move them or split them into a new segment. To edit a segment, choose its name."
   },
   "cancel": "Cancel",
   "enterShort": "Edit"

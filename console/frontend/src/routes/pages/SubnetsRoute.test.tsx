@@ -242,9 +242,7 @@ describe('Network segments: plain language and honest failures', () => {
     const { container } = renderSubnets();
 
     expect(await screen.findByRole('button', { name: 'Add device' })).toBeInTheDocument();
-    expect(
-      screen.getByText('No devices registered yet. Register the first device to create a segment.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('No devices yet. Add one to create a segment.')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -304,7 +302,7 @@ describe('Network segments: plain language and honest failures', () => {
     );
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Nothing was changed')).toBeInTheDocument();
+    expect(within(alert).getByText('Nothing was changed.')).toBeInTheDocument();
     expect(within(alert).getByText(/^Server error/)).toBeInTheDocument();
     expect(within(alert).queryByText(/Compartment has members/)).not.toBeInTheDocument();
   });

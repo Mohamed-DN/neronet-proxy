@@ -70,7 +70,7 @@ describe('the bots of Telegram', () => {
     await userEvent.type(within(dialog).getByRole('textbox'), '123 456');
     await expectNoAxeViolations(dialog);
     await userEvent.click(connect);
-    expect(await within(dialog).findByText(/^Invalid token\. Get one/)).toBeVisible();
+    expect(await within(dialog).findByText(/^This token isn't valid\. Get one/)).toBeVisible();
     answers['PUT /alerts/telegram'] = { status: 502, error: 'x', code: 'telegram_no_answer' };
     await userEvent.click(connect);
     expect(await within(dialog).findByText(/^Couldn't reach Telegram/)).toBeVisible();
@@ -147,7 +147,7 @@ describe('the bots of Telegram', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Send test notification: Casa bot' }));
     expect(
       await screen.findByText(
-        "Test notification not delivered. Check in Telegram that you haven't blocked the bot and try again."
+        "Test notification not delivered. Check that you haven't blocked the bot in Telegram, then try again."
       )
     ).toBeInTheDocument();
     answers['GET /alerts'] = alerts(bot);
@@ -233,7 +233,7 @@ describe('the bots of Telegram', () => {
       const { sent } = show(answers);
       await userEvent.click(await screen.findByRole('button', { name: 'Set up: Oracle bot' }));
       let dialog = await screen.findByRole('dialog');
-      expect(dialog).toHaveTextContent(/Oracle receives the token of this bot/);
+      expect(dialog).toHaveTextContent(/Oracle receives this bot's token/);
       await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
       await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
       await expectNoAxeViolations(dialog);
@@ -347,7 +347,7 @@ describe('the bots of Telegram', () => {
       await userEvent.type(within(dialog).getByRole('textbox'), ' 2');
       answers['PUT /bots/bot-1/telegram/name'] = { status: 400, error: 'x', code: 'invalid_name' };
       await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-      expect(await within(dialog).findByText(/not NeroNet, NeroFS or NeroID/)).toBeVisible();
+      expect(await within(dialog).findByText(/NeroNet, NeroFS and NeroID aren't allowed/)).toBeVisible();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       await more('Replace', 'Kuma bot');
       dialog = await screen.findByRole('dialog', { name: 'Replace Kuma bot' });
@@ -356,18 +356,18 @@ describe('the bots of Telegram', () => {
       answers['PUT /bots/bot-1/telegram'] = { status: 409, error: 'x', code: 'telegram_same_bot' };
       await userEvent.type(within(dialog).getByLabelText(/^Token/, { selector: 'input' }), '2:b');
       await userEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
-      expect(await within(dialog).findByText(/already in use in NeroNet/)).toBeVisible();
+      expect(await within(dialog).findByText(/NeroNet already uses this bot/)).toBeVisible();
       await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
       await more('Remove', 'Kuma bot');
       dialog = await screen.findByRole('dialog', { name: 'Remove Kuma bot?' });
-      expect(dialog).toHaveTextContent('2 API keys end with it.');
+      expect(dialog).toHaveTextContent('2 API keys will stop working.');
       expect(dialog).toHaveTextContent(/@kuma_bot.*\/revoke/);
       await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
       await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
       await expectNoAxeViolations(dialog);
       answers['DELETE /bots/bot-1/telegram'] = { status: 400, error: 'x', code: 'second_factor_invalid' };
       await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
-      expect(await within(dialog).findByText(/^That code isn't right/)).toBeVisible();
+      expect(await within(dialog).findByText(/^Wrong code\./)).toBeVisible();
       answers['DELETE /bots/bot-1/telegram'] = { removed: 'bot-1', ended_keys: ['Home', 'Kuma'] };
       answers['GET /bots'] = list([]);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
@@ -417,7 +417,7 @@ describe('the bots of Telegram', () => {
       await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
       await expectNoAxeViolations(dialog);
       await userEvent.click(connect);
-      expect(await within(dialog).findByText('There are 20 bots already.')).toBeVisible();
+      expect(await within(dialog).findByText("You've reached the limit of 20 bots. Remove one first.")).toBeVisible();
       answers['POST /bots'] = { status: 201, id: 'bot-1' };
       answers['POST /bots/bot-1/telegram/link'] = { url: URL };
       answers['GET /bots/bot-1/telegram/link'] = { state: 'waiting' };
@@ -442,7 +442,7 @@ describe('the bots of Telegram', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Add bot' }));
       await userEvent.click(await screen.findByRole('button', { name: 'Create separate bot' }));
       const dialog = await screen.findByRole('dialog', { name: 'Add bot' });
-      expect(dialog).not.toHaveTextContent(/receives the token/);
+      expect(dialog).not.toHaveTextContent(/receives this bot's token/);
       await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Kuma bot');
       await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: 'input' }), 'secret');
       await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
@@ -469,7 +469,7 @@ describe('the bots of Telegram', () => {
       await userEvent.type(within(dialog).getByRole('textbox', { name: /^Name/ }), ' Monitoring ');
       await expectNoAxeViolations(dialog);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-      expect(await within(dialog).findByText('There are 20 bots already.')).toBeVisible();
+      expect(await within(dialog).findByText("You've reached the limit of 20 bots. Remove one first.")).toBeVisible();
       answers['POST /bots/through-home'] = { status: 201, id: 'bot-1' };
       answers['GET /bots'] = list([{ ...through, linked: false }]);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
@@ -479,7 +479,7 @@ describe('the bots of Telegram', () => {
       answers['PUT /bots/bot-1/telegram/chat'] = { status: 409, error: 'x', code: 'telegram_link_first' };
       const connect = await screen.findByRole('button', { name: 'Connect chat: Monitoring' });
       await userEvent.click(connect);
-      expect(await screen.findByText("Connect your chat to the server's bot first.")).toBeVisible();
+      expect(await screen.findByText("First connect your chat to the server's bot.")).toBeVisible();
       answers['PUT /bots/bot-1/telegram/chat'] = { outcome: 'sent' };
       answers['GET /bots'] = list([{ ...through, keys: 1 }]);
       await userEvent.click(connect);
@@ -494,7 +494,7 @@ describe('the bots of Telegram', () => {
       await waitFor(() => expect(sent.at(-1)).toBe('PUT /bots/bot-1/telegram/name {"name":"Monitoring","links":true}'));
       await more('Remove', 'Monitoring');
       dialog = await screen.findByRole('dialog', { name: 'Remove Monitoring?' });
-      expect(dialog).toHaveTextContent('1 API key ends with it.');
+      expect(dialog).toHaveTextContent('1 API key will stop working.');
       expect(dialog).not.toHaveTextContent(/revoke/);
     });
 
@@ -513,7 +513,7 @@ describe('the bots of Telegram', () => {
       await userEvent.type(within(dialog).getByLabelText(/code/i, { selector: 'input' }), '123456');
       const next = within(dialog).getByRole('button', { name: 'Continue' });
       await userEvent.click(next);
-      expect(await within(dialog).findByText(/^Enter the username of a bot/)).toBeVisible();
+      expect(await within(dialog).findByText(/^Enter a bot's username/)).toBeVisible();
       answers['POST /bots/bot-1/telegram/sender'] = { status: 409, error: 'x', code: 'telegram_same_bot' };
       await userEvent.click(next);
       expect(await within(dialog).findByText(/already/)).toBeVisible();
@@ -521,7 +521,7 @@ describe('the bots of Telegram', () => {
       answers['GET /bots/bot-1/telegram/sender'] = { state: 'waiting' };
       await userEvent.click(next);
       expect(await screen.findByText('nnb_abc')).toBeVisible();
-      expect(screen.getByText(/^Have @kuma_bot send @home_alerts_bot/)).toBeVisible();
+      expect(screen.getByText(/^Within 10 minutes, have @kuma_bot send @home_alerts_bot/)).toBeVisible();
       await expectNoAxeViolations(screen.getByRole('dialog'));
       answers['GET /bots/bot-1/telegram/sender'] = { state: 'came', username: 'kuma_bot', number: '42' };
       expect(await screen.findByText('@kuma_bot (42)', {}, { timeout: 4000 })).toBeVisible();

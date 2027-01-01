@@ -90,7 +90,7 @@ describe('alerts on this browser', () => {
   it('says why an account that is no member of the organization cannot turn them on', async () => {
     const { isSubscribed } = setUp({ notMember: true });
     await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
-    expect(await screen.findByText(/isn't part of the organization/)).toBeInTheDocument();
+    expect(await screen.findByText(/isn't in the organization/)).toBeInTheDocument();
     expect(isSubscribed()).toBe(false);
   });
 
@@ -116,7 +116,7 @@ describe('alerts on this browser', () => {
   it('says that the browser said no', async () => {
     const { sent } = setUp({ permission: 'refused' });
     await userEvent.click(await screen.findByRole('button', { name: 'Turn on in this browser' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("didn't allow them");
+    expect(await screen.findByRole('alert')).toHaveTextContent("didn't allow notifications");
     expect(sent).toEqual([]);
   });
 
@@ -135,10 +135,12 @@ describe('alerts on this browser', () => {
 
   it('explains what is missing where it cannot work', async () => {
     const { unmount } = setUp({ permission: 'denied' });
-    expect(await screen.findByText(/blocks notifications/)).toBeInTheDocument();
+    expect(await screen.findByText(/Allow notifications for this site in the browser's settings/)).toBeInTheDocument();
     unmount();
     setUp({ worker: false });
-    expect(await screen.findByText(/This browser can't show notifications from this page/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Notifications need HTTPS with a trusted certificate, and a browser that supports them/)
+    ).toBeInTheDocument();
     expect(actionButtons()).toEqual([]);
   });
 

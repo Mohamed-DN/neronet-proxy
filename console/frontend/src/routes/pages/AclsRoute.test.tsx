@@ -422,7 +422,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     // Nothing is chosen for the person: a rule for nobody is refused with a reason.
     await user.click(screen.getByTestId('save-rule-button'));
-    expect(await screen.findByText(/Choose the traffic source and destination/)).toBeInTheDocument();
+    expect(await screen.findByText(/Choose a source and a destination/)).toBeInTheDocument();
 
     await choose(user, 'Source', 'HQ Core Gateway');
     await choose(user, 'Destination', 'Branch Edge 2');
@@ -440,7 +440,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
       port_start: 22,
       port_end: 22,
       action: 'ACCEPT',
-      description: 'HQ Core Gateway may reach Branch Edge 2: Remote terminal (SSH)'
+      description: 'HQ Core Gateway can reach Branch Edge 2: Remote terminal (SSH)'
     });
   });
 
@@ -517,7 +517,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(send).toBeDisabled();
     await user.type(port, '99999');
     expect(send).toBeDisabled();
-    expect(screen.getByText('The port is a number from 1 to 65535.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a number from 1 to 65535.')).toBeInTheDocument();
 
     await user.clear(port);
     await user.type(port, '53');
@@ -629,7 +629,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     expect(await screen.findByText(/Devices in hidden segments are evaluated only for/)).toBeInTheDocument();
     await user.click(screen.getByTestId('simulate-packet-submit'));
     await user.click(await screen.findByTestId('save-as-policy-test'));
-    expect(await screen.findByText(/one of the addresses belongs to no device you can see/)).toBeInTheDocument();
+    expect(await screen.findByText(/One of the addresses belongs to no device you can see/)).toBeInTheDocument();
   });
 
   it('10. A failed default-policy change says so inline and never opens a native alert', async () => {
@@ -652,7 +652,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await pressWhenReady(user, () => screen.getByRole('button', { name: 'Allow' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Couldn't change the default rule. Try again. Server error. Try again shortly."
+      "Couldn't change the default rule. Server error. Try again shortly."
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -709,7 +709,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await waitFor(() => expect(table).toHaveTextContent('HQ Core Gateway'));
     expect(table).toHaveTextContent('Branch Edge 2');
     expect(table).toHaveTextContent('Shared folders (SMB)');
-    expect(screen.getByText('1 more is turned off')).toBeInTheDocument();
+    expect(screen.getByText('1 rule is off')).toBeInTheDocument();
   });
 
   it('14b. Offers to block the traffic without a rule only when that changes something', async () => {
@@ -765,8 +765,8 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
 
     await user.click(await screen.findByTestId('protect-device-button'));
     expect(await screen.findByTestId('protect-save')).toBeDisabled();
-    await choose(user, 'Device to protect', 'HQ Core Gateway');
-    expect(screen.getByText(/Nobody chosen/)).toBeInTheDocument();
+    await choose(user, 'Device', 'HQ Core Gateway');
+    expect(screen.getByText(/None chosen/)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Branch Edge 2' }));
     await user.click(screen.getByRole('checkbox', { name: 'Everything' }));
     expect(screen.getByText('Choose at least one service.')).toBeInTheDocument();
@@ -797,7 +797,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     await user.clear(address);
     await user.type(address, '100.64.10.300');
     await user.click(screen.getByTestId('save-rule-button'));
-    expect(await screen.findByText(/An address is not valid/)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter an address like/)).toBeInTheDocument();
     expect(rulesState[0]!.source_cidr).toBe('100.64.10.0/24');
   });
 
@@ -832,7 +832,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     answer();
     await waitFor(() => expect(screen.getByTestId('save-rule-button')).toBeEnabled());
     const panel = screen.getByTestId('acl-impact');
-    expect(panel).toHaveTextContent('1 connection between devices would be cut or narrowed. 2 connections');
+    expect(panel).toHaveTextContent('1 connection between devices would be cut or limited. 2 connections');
     expect(panel).toHaveTextContent('applies to every organization');
   });
 
@@ -885,7 +885,7 @@ describe('WP-407: AclsRoute (Visual ACL Rule Editor, Policy Routing & Organizati
     renderAcls();
 
     await user.click(await screen.findByTestId('preview-simulator-button'));
-    await user.click(await screen.findByRole('combobox', { name: /Choose the device/ }));
+    await user.click(await screen.findByRole('combobox', { name: /^Device$/ }));
     await user.click((await screen.findAllByRole('option'))[0]!);
 
     const dialog = screen.getByRole('dialog');

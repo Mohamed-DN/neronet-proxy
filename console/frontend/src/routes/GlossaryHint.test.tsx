@@ -20,9 +20,7 @@ describe('GlossaryHint', () => {
     await userEvent.tab();
 
     expect(trigger).toHaveFocus();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'The private address a device uses inside the network'
-    );
+    expect(await screen.findByRole('tooltip')).toHaveTextContent("A device's private address inside the network");
   });
 
   it('keeps the text and label props working for callers that pass their own copy', async () => {

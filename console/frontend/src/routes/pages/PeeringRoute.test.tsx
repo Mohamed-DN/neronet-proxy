@@ -99,16 +99,10 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     renderPage();
 
     await user.click(await screen.findByRole('button', { name: 'Create code' }));
-    await user.type(
-      screen.getByRole('textbox', { name: 'Address of this network, as the other network will reach it' }),
-      'https://nord.example'
-    );
+    await user.type(screen.getByRole('textbox', { name: 'Address of this network' }), 'https://nord.example');
     await user.click(screen.getByRole('combobox', { name: 'What to share' }));
     await user.click(await screen.findByRole('option', { name: 'Only these address ranges' }));
-    await user.type(
-      screen.getByRole('textbox', { name: 'Shared networks (addresses, comma-separated)' }),
-      '10.0.0.0/8'
-    );
+    await user.type(screen.getByRole('textbox', { name: 'Address ranges, separated by commas' }), '10.0.0.0/8');
     await user.click(screen.getByRole('button', { name: 'Create code' }));
 
     await waitFor(() => {
@@ -126,10 +120,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
     renderPage();
 
     await user.click(await screen.findByRole('button', { name: 'Create code' }));
-    await user.type(
-      screen.getByRole('textbox', { name: 'Address of this network, as the other network will reach it' }),
-      'https://nord.example'
-    );
+    await user.type(screen.getByRole('textbox', { name: 'Address of this network' }), 'https://nord.example');
     await user.click(screen.getByRole('button', { name: 'Create code' }));
 
     await waitFor(() => expect(calls.some((c) => c.path === '/peering/request')).toBe(true));
@@ -151,7 +142,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
 
     await user.click(await screen.findByRole('tab', { name: 'Paste a code' }));
     await user.type(screen.getByRole('textbox', { name: 'Code' }), code);
-    await user.click(screen.getByRole('button', { name: 'Accept the code' }));
+    await user.click(screen.getByRole('button', { name: 'Accept code' }));
 
     expect(await screen.findByText(FINGERPRINT)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'The fingerprint matches, accept the code' }));
@@ -161,7 +152,7 @@ describe('PeeringRoute (links with other networks, on the real API)', () => {
       expect(accepts).toHaveLength(2);
       expect(accepts[1]?.body).toMatchObject({ expected_fingerprint: FINGERPRINT });
     });
-    expect(await screen.findByText('Code accepted: peering created.')).toBeInTheDocument();
+    expect(await screen.findByText('Code accepted. Peering created.')).toBeInTheDocument();
   });
 
   it('decodeCode ignores spaces and newlines in a pasted code', () => {

@@ -1,6 +1,6 @@
 {
   "title": "Network map",
-  "description": "Select a device to see what it reaches, and by which path.",
+  "description": "Select a device to see what it reaches, and how.",
   "reach": "Test access",
   "searchPlaceholder": "Search devices",
   "columns": {
@@ -27,20 +27,20 @@
     "listMode": "List"
   },
   "canvas": {
-    "hint": "Select a device to follow its connections: a barrier marks where a rule blocks them.",
-    "hintMany": "There are many connections: only the selected device's are shown. Those a rule blocks are always drawn.",
+    "hint": "Select a device to follow its connections. A barrier marks where a rule blocks them.",
+    "hintMany": "There are many connections, so only the selected device's are shown. Those blocked by a rule are always shown.",
     "linkTitle": "Connection",
     "cutAction": "Block connection",
     "restoreAction": "Unblock connection",
-    "needsOverlayIp": "To block this connection, both devices need a network address. Check the device details.",
+    "needsOverlayIp": "To block this connection, both devices need a network address. Check their details.",
     "cutFailed": "Couldn't block the connection.",
-    "cutNoRoom": "An allow rule already has order number 1, so the block can't come before it. Open it in Access rules, give it a higher number and try again.",
-    "cutUnconfirmed": "The blocking rules were saved, but the map does not confirm the block. Check in Access rules.",
+    "cutNoRoom": "An allow rule already has order number 1, so the block can't come before it. In “Access rules”, give that rule a higher number, then try again.",
+    "cutUnconfirmed": "The blocking rules were saved, but the map doesn't confirm the block. Check in “Access rules”.",
     "confirmTitle": "Block this connection?",
-    "confirmBody": "Two blocking rules are added, one for each direction, so the two devices cannot exchange data.",
+    "confirmBody": "Two blocking rules are added, one for each direction. The two devices won't be able to exchange data.",
     "done": "Connection blocked.",
     "restoreDone": "Connection unblocked.",
-    "restoreUnconfirmed": "The block was removed, but the map does not confirm that the two devices can connect. Check in Access rules.",
+    "restoreUnconfirmed": "The block was removed, but the map doesn't confirm that the two devices can connect. Check in “Access rules”.",
     "restorePartial": "Some blocking rules are still there: {{ids}}. Try again.",
     "groupByLabel": "Group by",
     "groupCompartment": "Network segment",
@@ -62,12 +62,12 @@
     "viewDetails": "Open device details",
     "consoleLink": "Console connection"
   },
-  "policyOpenNotice": "The rules allow connections between all devices, except blocked ones. Communication also needs an available path.",
+  "policyOpenNotice": "The rules let all devices connect to each other, except blocked ones. They also need an available path.",
   "empty": {
     "title": "No devices yet",
     "filteredTitle": "No devices to show",
-    "desc": "No devices match the chosen segment or filters. Try changing them.",
-    "enrollFirst": "Connect your first device from My devices and it will appear here.",
+    "desc": "Try another segment or other filters.",
+    "enrollFirst": "Connect your first device and it will appear here.",
     "action": "Connect a device"
   },
   "radial": {
@@ -102,13 +102,13 @@
     "unmeasured": "Allowed, not measured",
     "direct": "Direct",
     "relayed": "Through a relay",
-    "offline": "A device is off",
+    "offline": "A device isn't connected",
     "quarantined": "A device is blocked",
     "blocked": "Blocked by a rule"
   },
   "legend": {
     "links": "Connections",
-    "notMeasured": "Direct and relayed paths are not measured yet. They will appear with the first measurements.",
+    "notMeasured": "Direct and relayed paths aren't measured yet. They will appear with the first measurements.",
     "states": "Device status",
     "station": {
       "service": "Connected",
@@ -117,7 +117,7 @@
       "blocked": "Blocked"
     },
     "linksOf": "Connections of {{name}}",
-    "only": "Highlight only these, or go back to all"
+    "only": "Highlight only these. Select again to show all."
   },
   "search": {
     "results": "Matching devices",
@@ -145,7 +145,7 @@
   "line": {
     "label": "Segment",
     "all": "All segments",
-    "collapsed": "There are many devices, so each segment is one node. Open one to see them all, or search for a name."
+    "collapsed": "With this many devices, each segment shows as one node. Open one to see its devices, or search for a name."
   },
   "route": {
     "heading": "Connections",
@@ -153,18 +153,18 @@
     "via": "Through {{name}}",
     "more_one": "Show one more device",
     "more_other": "Show {{count}} more devices",
-    "none": "No connections from here: until this changes, this device can't reach the others.",
+    "none": "No connections from here. Until this changes, the device can't reach the others.",
     "stopped": "not reachable from here"
   },
   "past": {
     "button": "History",
-    "hint": "The network's state at a moment in the last 7 days. Connections between devices aren't kept, so they aren't drawn.",
+    "hint": "The network's state at a moment in the last 7 days. Connections between devices aren't recorded, so they aren't shown.",
     "day": "Day",
     "today": "Today",
     "yesterday": "Yesterday",
     "time": "Time",
     "moment": "{{day}}, {{time}}",
-    "signs": "Mark: a change, sometimes a few minutes late. Slanted lines: not measured.",
+    "signs": "A mark is a change, sometimes a few minutes late. Slanted lines mean not measured.",
     "previous": "Previous change",
     "next": "Next change",
     "now": "Back to now",

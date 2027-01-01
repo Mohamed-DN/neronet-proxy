@@ -126,7 +126,7 @@ describe('ConfirmDialog', () => {
     const input = screen.getByLabelText('Confirmation phrase');
     await user.type(input, 'relay-d');
     expect(confirm).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('The phrase does not match yet.');
+    expect(screen.getByRole('alert')).toHaveTextContent("The phrase doesn't match yet.");
 
     await user.type(input, 'e');
     expect(confirm).toBeEnabled();
@@ -138,7 +138,7 @@ describe('ConfirmDialog', () => {
   it('writes the word to type inside its sentence', () => {
     renderUI(<ConfirmHarness onConfirm={vi.fn()} />);
     const word = screen.getByText('relay-de', { selector: 'code' });
-    expect(word.parentElement).toHaveTextContent('This cannot be undone. Type relay-de to confirm.');
+    expect(word.parentElement).toHaveTextContent("This can't be undone. Type relay-de to confirm.");
   });
 
   it('does not confirm on Enter from the phrase field', async () => {

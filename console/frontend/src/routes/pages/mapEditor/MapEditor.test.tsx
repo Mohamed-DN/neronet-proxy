@@ -249,7 +249,7 @@ describe('map editor: who sees it', () => {
     stubApi();
     const user = await startEditing();
     const banner = await screen.findByTestId('map-editor-banner');
-    expect(within(banner).getByText('You are editing the network: changes alter who can reach whom.')).toBeVisible();
+    expect(within(banner).getByText("You're editing the network. Changes affect who can reach whom.")).toBeVisible();
     await user.click(within(banner).getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('map-editor-banner')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit the map' })).toHaveFocus());
@@ -367,7 +367,7 @@ describe('map editor: cutting a line', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Split into new segment' });
     expect(await within(dialog).findByText('telefono-anna will no longer reach 3 devices.')).toBeVisible();
     expect(within(dialog).getByTestId('peerings-not-inherited')).toHaveTextContent(
-      'The new segment starts with no connections: 2 connections of Lab are not inherited, with Guests, Branch.'
+      "The new segment starts with no connections. It doesn't inherit the 2 connections of Lab, with Guests, Branch."
     );
     expect(calls.find((c) => c.url === '/api/compartments/cmp-lab/preview-split')!.body).toEqual({
       node_ids: ['telefono-anna']
@@ -498,10 +498,10 @@ describe('map editor: a line menu', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Merge…' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Merge Lab into Branch?' });
-    expect(within(confirm).getByText(/This cannot be undone/)).toBeVisible();
+    expect(within(confirm).getByText(/This can't be undone/)).toBeVisible();
     expect(within(confirm).getByTestId('merge-consequences')).toHaveTextContent('2 devices move to Branch.');
     expect(within(confirm).getByTestId('merge-consequences')).toHaveTextContent(
-      '2 connections between segments are removed: with Guests, Branch.'
+      '2 connections between segments are removed, with Guests, Branch.'
     );
     expect(calls.some((c) => c.url.endsWith('/merge'))).toBe(false);
 

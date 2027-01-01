@@ -30,19 +30,19 @@ describe('why something was not done', () => {
 
   it('says what, why and what to do, in both languages, and never in the words of the server', async () => {
     expect(because('Nothing was changed.', status(403))).toBe(
-      'Nothing was changed. Your role does not allow it. Ask an administrator, or whoever runs the server.'
+      "Nothing was changed. Your role doesn't allow it. Ask an administrator or whoever runs the server."
     );
     await i18n.changeLanguage('it');
     expect(because('Non è cambiato nulla.', status(403))).toBe(
-      'Non è cambiato nulla. Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.'
+      'Non è cambiato nulla. Il tuo ruolo non lo permette. Chiedi a un amministratore o a chi gestisce il server.'
     );
     expect(because('', status(500))).not.toContain('Compartment');
   });
 
   it('says how long to wait after too many tries, where the server says', () => {
     const limited = (details?: unknown) => new ApiError('too many requests', 429, null, details);
-    expect(because('', limited({ retry_after_seconds: 61 }))).toBe('Too many tries. Try again in 2 minutes.');
-    expect(because('Not saved.', limited())).toBe('Not saved. Too many tries. Try again in a few minutes.');
+    expect(because('', limited({ retry_after_seconds: 61 }))).toBe('Too many attempts. Try again in 2 minutes.');
+    expect(because('Not saved.', limited())).toBe('Not saved. Too many attempts. Try again in a few minutes.');
   });
 
   it('asks to try again only where that can help', () => {

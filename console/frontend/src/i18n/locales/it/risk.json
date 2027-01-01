@@ -1,12 +1,12 @@
 {
   "title": "Rischio dei dispositivi",
-  "description": "Un punteggio da 0 a 100 per ogni dispositivo in base a comportamenti insoliti; sopra 75 il dispositivo viene bloccato in automatico.",
+  "description": "Un punteggio da 0 a 100 per ogni dispositivo, in base a comportamenti insoliti: sopra 75 il dispositivo viene bloccato in automatico.",
   "refresh": "Aggiorna",
   "band": {
     "low": "Basso, sotto 40",
     "medium": "Medio, da 40 a 75",
     "critical": "Alto, sopra 75",
-    "mediumHint": "Da controllare: non ancora bloccato",
+    "mediumHint": "Da controllare. Non ancora bloccati.",
     "criticalHint": "Bloccato in automatico"
   },
   "average": "Media",
@@ -29,11 +29,11 @@
   },
   "block": {
     "title": "Bloccare {{name}}?",
-    "body": "Il dispositivo non potrà comunicare con la rete finché non lo sblocchi. Non viene eliminato nulla.",
+    "body": "Non potrà comunicare con la rete finché non lo sblocchi. Non viene eliminato nulla.",
     "done": "Dispositivo bloccato.",
-    "failed": "Il dispositivo non è stato bloccato."
+    "failed": "Impossibile bloccare il dispositivo."
   },
-  "blockReason": "Bloccato dalla pagina Rischio dei dispositivi",
+  "blockReason": "Bloccato dalla pagina «Rischio dei dispositivi»",
   "filters": {
     "label": "Filtra i dispositivi per rischio",
     "all": "Tutti",

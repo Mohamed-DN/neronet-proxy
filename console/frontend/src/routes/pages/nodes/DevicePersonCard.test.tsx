@@ -35,8 +35,8 @@ describe('whose device it is', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([
-    [nobody, /^Nobody: services/],
-    [{ ...nobody, nobody: true, signed_in: [ANNA] }, /^Nobody: an administrator chose so/],
+    [nobody, /^No user\. Services/],
+    [{ ...nobody, nobody: true, signed_in: [ANNA] }, /^No user: an administrator chose this/],
     [{ ...nobody, assigned: ANNA, person_id: 'usr-1' }, /^Chosen by an administrator/],
     [{ ...nobody, assigned: ANNA, declared: true, person_id: 'usr-1' }, /anna added it and said that only they use it/],
     [{ ...nobody, signed_in: [LUCA], person_id: 'usr-2' }, /belongs to luca, who signed in/],
@@ -67,7 +67,7 @@ describe('whose device it is', () => {
     const choice = await screen.findByRole('combobox');
     expect(choice).toHaveTextContent('Whoever signs in with the app');
     await userEvent.click(choice);
-    await userEvent.click(await screen.findByRole('option', { name: 'Nobody' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'No one' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save: User' }));
     await waitFor(() => expect(sent).toEqual([{ user_id: null }]));
   });
@@ -76,7 +76,7 @@ describe('whose device it is', () => {
     const sent: unknown[] = [];
     show({ ...nobody, nobody: true }, sent);
     const choice = await screen.findByRole('combobox');
-    expect(choice).toHaveTextContent('Nobody');
+    expect(choice).toHaveTextContent('No one');
     await userEvent.click(choice);
     await userEvent.click(await screen.findByRole('option', { name: 'Whoever signs in with the app' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save: User' }));
@@ -86,7 +86,7 @@ describe('whose device it is', () => {
   it('offers an older server only what it can keep', async () => {
     show({ ...nobody, nobody: undefined });
     await userEvent.click(await screen.findByRole('combobox'));
-    expect(await screen.findByRole('option', { name: 'Nobody' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'No one' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /signs in/ })).toBeNull();
   });
 

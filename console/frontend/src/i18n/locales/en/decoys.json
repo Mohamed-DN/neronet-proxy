@@ -1,12 +1,12 @@
 {
   "title": "Honeypots",
-  "description": "Fake services on your devices. Nobody has a reason to use them, so any attempt is worth checking.",
+  "description": "Fake services on your devices. No one has a reason to use them, so check every attempt.",
   "place": "Add honeypot",
   "loadFailed": "Couldn't load the honeypots",
   "empty": {
     "title": "No honeypots",
-    "body": "Add one on a device that is always on, such as your home server. If a program that got into one of your devices starts looking around, you see it here.",
-    "noDevice": "A honeypot needs a computer or a server with an up-to-date NeroNet. None of your devices can host one yet.",
+    "body": "Add one on a device that's always on, such as your home server. If a program that got into one of your devices starts exploring the network, you'll see it here.",
+    "noDevice": "None of your devices can host a honeypot yet. It needs a computer or server with an up-to-date NeroNet.",
     "toDevices": "Go to Devices"
   },
   "kind": {
@@ -26,9 +26,9 @@
     "other": "honeypot"
   },
   "state": {
-    "waiting": "Waiting for the device to confirm it.",
+    "waiting": "Waiting for the device",
     "active": "Active",
-    "in_use": "Inactive: a real program uses this port, so the device left it alone."
+    "in_use": "Inactive. A real program on the device already uses this port."
   },
   "list": {
     "title": "Devices",
@@ -38,11 +38,11 @@
   },
   "form": {
     "title": "Add honeypot",
-    "body": "Only devices that can already reach this one will see it. Nothing is opened to the internet.",
+    "body": "Only devices that can already reach the one you choose will see it. Nothing is opened to the internet.",
     "device": "Device",
-    "deviceHint": "Phones and devices with an older NeroNet can't host a honeypot.",
+    "deviceHint": "Phones can't host a honeypot. Other devices need an up-to-date NeroNet.",
     "kind": "Type",
-    "kindHint": "Choose something this device does not really have.",
+    "kindHint": "Choose something the device doesn't really have.",
     "port": "Port",
     "choose": "Choose…",
     "save": "Add",
@@ -52,15 +52,15 @@
   "attempts": {
     "title_one": "{{count}} attempt to review",
     "title_other": "{{count}} attempts to review",
-    "serious": "If you do not know why a device did this, block it first and then check it.",
-    "looks": "These only looked. Programs that list the devices of a network do that too.",
+    "serious": "If you don't know why a device did this, block it first, then check it.",
+    "looks": "These attempts only looked at the honeypots. Programs that list the devices on a network do that too.",
     "used": "{{who}} tried to use the {{kind}} on {{device}}",
     "looked": "{{who}} looked at the {{kind}} on {{device}}",
     "person": "device of {{name}}",
     "times_one": "{{count}} time",
     "times_other": "{{count}} times",
     "somebody": "An unknown address",
-    "stranger": "none of the devices it is connected to",
+    "stranger": "not known to the honeypot's device",
     "lastAddress": "last address {{address}}",
     "blocked": "Blocked",
     "expected": "Ignore this device",
@@ -72,13 +72,13 @@
     "button": "Block the device",
     "named": "Block {{who}}",
     "title": "Block {{who}}?",
-    "body": "It leaves the network within seconds. You can unblock it from Devices.",
+    "body": "It leaves the network within seconds. You can unblock it in “Devices”.",
     "reason": "Tried to use a honeypot on {{device}}",
     "done": "{{who}} blocked."
   },
   "expected": {
     "title": "Ignored devices",
-    "body": "Nothing is kept about these, for example a program that monitors the network for you.",
+    "body": "Attempts from these devices aren't recorded. Useful for a program that monitors the network for you.",
     "again": "Monitor again",
     "againNamed": "Monitor {{name}} again"
   },
@@ -89,19 +89,19 @@
   "remove": {
     "named": "Remove: {{kind}} on {{device}}",
     "title": "Remove this honeypot?",
-    "body": "The list of who tried it is deleted too. The audit log keeps its own record.",
+    "body": "The list of attempts is deleted too. The audit log keeps its own record.",
     "confirm": "Remove"
   },
   "errors": {
     "failed": "No changes were made.",
-    "device_cannot": "This device can't host a honeypot. Update its NeroNet first.",
-    "port_has_service": "This port of the device has a service. Choose another kind or port.",
-    "port_has_decoy": "This device already has that honeypot.",
-    "too_many_decoys": "This device already has as many honeypots as it can host.",
-    "port_in_passing": "Choose a port below 32768: the device uses those above for its own connections.",
-    "invalid_port": "The port is a whole number from 1 to 65535.",
-    "no_such_device": "That device no longer exists.",
-    "no_such_decoy": "That honeypot no longer exists.",
-    "no_such_touch": "Somebody has already reviewed it."
+    "device_cannot": "The device can't host a honeypot. Update NeroNet on it first.",
+    "port_has_service": "This port already has a service. Choose another type or port.",
+    "port_has_decoy": "The device already has this honeypot.",
+    "too_many_decoys": "The device has reached its limit of honeypots. Remove one first.",
+    "port_in_passing": "Choose a port below 32768. The device uses the others for its own connections.",
+    "invalid_port": "Enter a number from 1 to 65535.",
+    "no_such_device": "The device no longer exists.",
+    "no_such_decoy": "This honeypot no longer exists.",
+    "no_such_touch": "This attempt has already been reviewed."
   }
 }
