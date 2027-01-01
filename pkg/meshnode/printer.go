@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/sovereign/proxy/v4/pkg/control"
 )
@@ -25,23 +26,31 @@ import (
 const (
 	printerPort = 631
 	printerTime = 5 * time.Second
-	// What a printer can do hardly changes, and each question could keep it from its sleep. One that does not answer is
-	// tried more often than other things.
+	// What a printer can do hardly changes, and each question could keep it from its sleep. What is no printer is asked no
+	// more often. One that does not answer is tried more often than other things.
 	printerEvery       = time.Hour
 	printerSilentEvery = time.Minute
 	maxIPP             = 256 << 10
 	// A text of a DNS record has 255 bytes at most, and the whole should pass in one packet.
 	maxPrinterText = 255
 	maxPrinterTXT  = 1000
+	// What is kept of one answer: no real printer says more of one thing, and nothing longer would be told on.
+	maxPrinterValues = 64
+	maxPrinterValue  = 400
+	maxPrinterHeader = 16 << 10
 )
 
-// printer is what one said, and when.
+// printer is what one said, and when. Without texts it answered and is none that a phone can use.
 type printer struct {
 	txt  []string
 	said time.Time
 }
 
-var errNoPrinter = errors.New("meshnode: no printer that a phone can print to without a driver")
+var (
+	errNoPrinter = errors.New("meshnode: no printer that a phone can print to without a driver")
+	// One that starts, or has too much to do, is asked again soon.
+	errPrinterLater = errors.New("meshnode: the printer cannot answer now")
+)
 
 // printerPaths are where printers answer: the first is the one that AirPrint and IPP Everywhere ask for.
 var printerPaths = []string{"ipp/print", "ipp"}
@@ -52,8 +61,9 @@ func askPrinter(ctx context.Context, s control.LANShare, dial func(context.Conte
 	defer cancel()
 	client := &http.Client{
 		Transport: &http.Transport{
-			DisableKeepAlives: true,
-			DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
+			DisableKeepAlives:      true,
+			MaxResponseHeaderBytes: maxPrinterHeader,
+			DialContext:            func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) },
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -80,6 +90,9 @@ func printerAttributes(ctx context.Context, client *http.Client, at, path string
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode >= http.StatusInternalServerError {
+		return nil, errPrinterLater
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, errNoPrinter
 	}
@@ -132,8 +145,11 @@ func ippQuestion(printer string) []byte {
 
 // readIPP reads the texts, words and yes or no of the printer. A thing that is no printer, or means harm, can send anything.
 func readIPP(raw []byte) (map[string][]string, error) {
-	// Version, status and number; a status below 0x0100 is a yes.
+	// Version, status and number; a status below 0x0100 is a yes, and one from 0x0500 is trouble of the printer.
 	if len(raw) < 9 || binary.BigEndian.Uint16(raw[2:]) >= 0x0100 {
+		if len(raw) >= 9 && raw[2] == 0x05 {
+			return nil, errPrinterLater
+		}
 		return nil, errNoPrinter
 	}
 	out, group, name := map[string][]string{}, byte(0), ""
@@ -161,14 +177,14 @@ func readIPP(raw []byte) (map[string][]string, error) {
 		if len(parts[0]) > 0 {
 			name = string(parts[0])
 		}
-		if group != ippPrinterGroup || !slices.Contains(printerAsks, name) {
+		if group != ippPrinterGroup || !slices.Contains(printerAsks, name) || len(out[name]) == maxPrinterValues {
 			continue
 		}
 		switch {
 		case tag == ippBoolean && len(parts[1]) == 1:
 			out[name] = append(out[name], strconv.FormatBool(parts[1][0] != 0))
 		case tag >= ippFirstText:
-			out[name] = append(out[name], string(parts[1]))
+			out[name] = append(out[name], string(parts[1][:min(len(parts[1]), maxPrinterValue)]))
 		}
 	}
 	return nil, errNoPrinter // cut off
@@ -237,9 +253,12 @@ func plainText(s string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(s, ""))
-	for len(s) > 100 {
-		r := []rune(s)
-		s = string(r[:len(r)-1])
+	if len(s) > 100 {
+		end := 100
+		for !utf8.RuneStart(s[end]) {
+			end--
+		}
+		s = s[:end]
 	}
 	return strings.TrimSpace(s)
 }
@@ -252,14 +271,19 @@ func (l *lanShares) lookAtPrinter(ctx context.Context, s control.LANShare) {
 	l.mu.Lock()
 	known := l.printers[s]
 	l.mu.Unlock()
-	if known.txt != nil && time.Since(known.said) < printerEvery {
+	if time.Since(known.said) < printerEvery {
 		return
 	}
 	txt, err := askPrinter(ctx, s, func(ctx context.Context) (net.Conn, error) { return l.reach(ctx, s) })
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if err == nil && l.open[s] != nil {
+	if l.open[s] == nil {
+		return
+	}
+	if err == nil {
 		l.printers[s] = printer{txt: txt, said: time.Now()}
+	} else if errors.Is(err, errNoPrinter) {
+		l.printers[s] = printer{txt: known.txt, said: time.Now()}
 	}
 }
 
