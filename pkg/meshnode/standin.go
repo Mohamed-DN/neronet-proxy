@@ -254,6 +254,8 @@ func (m *netmapManager) settleTaken(doc *control.NetmapResponse) {
 	var in control.StandIn
 	if doc.StandIn != nil {
 		in = *doc.StandIn
+	} else if over := doc.StandInOver; over != nil {
+		in.Retired, in.Lifted, in.BackupDays = over.Retired, over.Lifted, over.BackupDays
 	}
 	var read control.StandInRead
 	if in.Read != nil {
@@ -266,8 +268,8 @@ func (m *netmapManager) settleTaken(doc *control.NetmapResponse) {
 	// Home reads the list of the stand-in it names, and one that was retired is named no more.
 	retired := func(t takenAway) bool { return t.Server != in.ServerKey && slices.Contains(in.Retired, t.Server) }
 	n.Taken = slices.DeleteFunc(n.Taken, func(t takenAway) bool {
-		unread := t.Number > read.Number || t.Number == read.Number && t.N > read.UpTo
-		return (!unread || retired(t)) && slices.Contains(in.Lifted, control.StandInEntry{Number: t.Number, N: t.N})
+		known := t.Server == in.ServerKey && (t.Number < read.Number || t.Number == read.Number && t.N <= read.UpTo)
+		return (known || retired(t)) && slices.Contains(in.Lifted, control.StandInEntry{Number: t.Number, N: t.N})
 	})
 	for i := range n.Taken {
 		t := &n.Taken[i]

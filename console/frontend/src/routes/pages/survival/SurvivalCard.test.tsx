@@ -147,6 +147,17 @@ describe('survival mode', () => {
     expect(screen.queryByText(old)).toBeNull();
   });
 
+  it.each([true, false])(
+    'says before switching off that blocks which are only there end (any there: %s)',
+    async (any) => {
+      show({ ...ready, list: { missing: false, trouble: any ? 'other_judge' : null, left: any ? ['laptop'] : [] } });
+      await userEvent.click(await screen.findByRole('button', { name: 'Turn off' }));
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(Boolean(dialog.queryByText(/^Blocks on the standby server that didn't reach this one end/))).toBe(any);
+      expect(Boolean(dialog.queryByText('Blocked only there: laptop.'))).toBe(any);
+    }
+  );
+
   it('says that the chat for the questions is gone, and how to use another', async () => {
     show({ ...ready, telegram: false });
     expect(await screen.findByText(/^The chat that gets the questions is no longer connected/)).toBeVisible();

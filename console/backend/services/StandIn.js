@@ -296,10 +296,9 @@ async function turnOn(body, actor, { proof, ipAddress }) {
       // others were. With another one the person has settled it: what the former alone closed is over for the devices.
       if (row.server_key && row.server_key !== choice.server_key) {
         await client.query(
-          `UPDATE stand_in SET read_number = NULL, read_up_to = 0, read_whole = FALSE, unread_number = NULL,
-                  retired_keys = array_append(array_remove(retired_keys, $1), $1)`,
-          [row.server_key]
+          'UPDATE stand_in SET read_number = NULL, read_up_to = 0, read_whole = FALSE, unread_number = NULL'
         );
+        await State.retire(row.server_key, client);
       }
     }
     await AclEngine.bumpNetmap(client);
@@ -328,6 +327,8 @@ async function turnOff(actor, ipAddress) {
   refuseWhileAway(before);
   const audit = await EnrollmentService.transaction(async (client) => {
     await State.change({ on_since: null, ending: true, settings_hash: null, drill_until: null, phase: null }, client);
+    // Nobody could read what it alone closed any more.
+    await State.retire(before.server_key, client);
     await client.query('DELETE FROM stand_in_codes');
     await client.query('DELETE FROM stand_in_erasures');
     await AclEngine.bumpNetmap(client);
