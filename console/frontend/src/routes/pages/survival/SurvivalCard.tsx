@@ -190,6 +190,11 @@ function On({
         )}
       </dl>
       {endTest.isError && <Refusal>{because(t('failed'), endTest.error)}</Refusal>}
+      {view.list?.trouble === 'other_judge' && (
+        <p role="alert" className="border-l-2 border-warning pl-3">
+          {t('oldBlocks')}
+        </p>
+      )}
       {view.telegram === false && (
         <p role="alert" className="border-l-2 border-warning pl-3">
           {t('chatGone')} <Way to={ALERTS_WHERE_PATH}>{t('toChannels')}</Way>
