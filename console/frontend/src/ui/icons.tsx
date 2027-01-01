@@ -12,9 +12,10 @@ import { cn } from './cn';
  * - What people know stays as it is: a bin is a bin.
  *
  * A symbol is as tall as its text to the eye (1.1 em with the air around the drawing) unless a class says otherwise. It is
- * hidden from screen readers: the word beside it, or the name of the button, says what it is.
+ * hidden from screen readers: the word beside it, or the name of the button, says what it is. One that stands alone gets
+ * an `aria-label`, and is then read as a picture with that name.
  */
-export interface SymbolProps extends React.SVGProps<SVGSVGElement> {
+export interface SymbolProps extends Omit<React.SVGProps<SVGSVGElement>, 'strokeWidth'> {
   size?: number | string;
 }
 export type SymbolIcon = (props: SymbolProps) => React.JSX.Element;
@@ -30,7 +31,8 @@ const symbol = (line: string, points = '', body?: string, width = 2.25): SymbolI
         height={size}
         viewBox="0 0 24 24"
         fill="currentColor"
-        aria-hidden="true"
+        role={props['aria-label'] ? 'img' : undefined}
+        aria-hidden={props['aria-label'] ? undefined : true}
         focusable="false"
         className={cn('shrink-0', className)}
         {...props}

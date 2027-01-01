@@ -132,7 +132,7 @@ export function FirstSteps() {
                   step.id === next ? 'border-ink bg-signal' : !step.done && 'border-border-strong'
                 )}
               >
-                {step.done && <Check strokeWidth={3.5} />}
+                {step.done && <Check />}
               </span>
               <p className={cn('text-body text-ink', step.done ? 'font-medium' : 'font-bold')}>
                 {t(`firstSteps.${step.id}.title`)}

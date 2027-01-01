@@ -40,7 +40,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       )}
       {...props}
     >
-      <Icon aria-hidden="true" className={size === 'sm' ? '' : ''} />
+      <Icon aria-hidden="true" />
     </button>
   );
 });
