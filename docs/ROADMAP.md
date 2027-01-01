@@ -64,6 +64,20 @@ over HTTP/3 only where measurements show networks the present methods do not pas
 For later, designed and not started: every device under its person, also without an account, and several NeroNets
 seen and managed from one place ([design](design/devices-and-several-networks.md)).
 
+### Promised once, and not finished
+
+Found on 2027-01-01 by comparing the older plans with the code. None of it had been decided away.
+
+| What | What is there | What is missing |
+|---|---|---|
+| Deleting one's own account on a chosen date | The server does it (`modules/nuke/routes.js`) | A page for it |
+| Warrant canary | The address answers and checks a signature | A way to publish one: today it can only say that none was published |
+| A home router as a node and an exit ([ADR 0039](adr/0039-router-exit-nodes.md)) | The decision | The package |
+| Exits through Tor ([ADR 0038](adr/0038-tor-exits-and-onion.md)) | The decision | Everything |
+| Three-hop paths | Cells and choice of path | Circuits, after an outside review |
+| Two networks joined | Agreements and their page | The devices of the other network; belongs with several NeroNets |
+| Permissions and roles of one's own ([ADR 0030](adr/0030-iam-permissions-roles-grants.md)) | Fixed roles, groups | A decision: still proposed, and groups may be enough |
+
 ### Not planned
 
 - Rosenpass: NetBird deprecated it, and the hybrid handshake covers the same need.
@@ -103,6 +117,8 @@ prerequisites for an observed-path view. The intended `neronet.darknero.com`
 service name does not imply that DNS, TLS or a deployment is available.
 
 ## Earlier engineering plan
+
+Kept as history. It is not an order of work any more: the order is at the top of this page.
 
 Working document. Figures are measured against a running deployment; the methods are
 reproducible from the commands in each section.
