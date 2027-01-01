@@ -346,11 +346,16 @@ the server lets them in again there:
 docker compose exec backend node scripts/unlock-administrator.js <user name>
 ```
 
+Run it at home, or over a way in that does not depend on NeroNet: the apps signed in to this account are cut off from the
+network until they sign in again.
+
 The command prints a new password. Everything else that opened the account ends: additional passwords, passkeys, API keys,
-the connection to the shared sign-in and all sessions. After signing in:
+links to services, commands in Telegram, the connection to the shared sign-in and all sessions. After signing in:
 
 1. Choose a password of your own, then set up again what you need.
-2. If somebody else had the account, look at **Users**, the devices and the linked Telegram chats for what they left.
+2. If somebody else had the account, look for what they left: other users, devices, Telegram chats and browsers that receive
+   alerts. Check your own account too for a deletion date and a dead man's switch. The
+   deletion leaves you at least 7 days, the switch its whole time.
 3. Hidden groups open again for a new opening password with `scripts/hidden-groups.js`.
 
 The authenticator stays the same. If that was lost or changed too, take it away with

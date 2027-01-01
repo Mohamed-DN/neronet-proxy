@@ -2,14 +2,15 @@
 // Lets an administrator of the platform in again whose own password does not work any more: the account was locked, the
 // password was forgotten, or somebody else chose it (ADR 0060). For when no other administrator can do it in the console.
 // Usage: node scripts/unlock-administrator.js <user name> [--anyway]. Prints a new password; an authenticator stays as it
-// was (scripts/reset-authenticator.js). --anyway: also while there is another active administrator.
+// was (scripts/reset-authenticator.js). The apps of this person are cut off, so not from afar over NeroNet.
+// --anyway: also while there is another active administrator.
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { getPgPool, closeDatabase } = require('../db/index');
 const { revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const EnrollmentService = require('../services/EnrollmentService');
 const Oidc = require('../services/OidcService');
-const { takeBack } = require('../services/SharedSignIn');
+const SharedSignIn = require('../services/SharedSignIn');
 const { recordAuditEvent } = require('../utils/audit');
 
 const OPERATOR = 'server operator';
@@ -18,26 +19,29 @@ const OPERATOR = 'server operator';
  * Returns { password }, or { others } with the names of the administrators that are at work, or null where no administrator
  * has this name.
  *
- * Whoever had the account may have left ways of their own into it. So every one of them ends, not the password alone: the
- * additional passwords, the passkeys and API keys (both by triggers on the password), the shared sign-in, every session.
+ * Whoever had the account may have left ways of their own into it, so every one of them ends, not the password alone. The
+ * account is closed and opened again: with the first go the keys for programs, the links to services and the commands in
+ * Telegram that it made, and the second gives its deletion and its dead man's switch their time again, all by triggers on
+ * the status, as for any account that is blocked. The passkeys go with the password.
  */
 async function unlock(username, { anyway = false } = {}) {
   const password = crypto.randomBytes(15).toString('base64url');
   const hash = await bcrypt.hash(password, 10);
   const { roleChange, ...done } = await EnrollmentService.transaction(async (client) => {
     const { rows } = await client.query(
-      `SELECT id, username, status, organization_id, oidc_idp_id, oidc_role_before FROM users
-        WHERE role = 'super-admin' ORDER BY id FOR UPDATE`
+      "SELECT id, username, status, organization_id FROM users WHERE role = 'super-admin' ORDER BY id FOR UPDATE"
     );
     const person = rows.find((row) => row.username === username);
     if (!person) return { nobody: true };
     const others = rows.filter((row) => row !== person && row.status === 'active').map((row) => row.username);
     if (others.length > 0 && !anyway) return { others };
 
+    const account = await SharedSignIn.person(client, person.id);
     const provider = (
-      await client.query('SELECT organization_id FROM organization_oidc_configs WHERE id = $1', [person.oidc_idp_id])
+      await client.query('SELECT organization_id FROM organization_oidc_configs WHERE id = $1', [account.oidc_idp_id])
     ).rows[0];
-    const change = provider && (await takeBack(client, person, provider.organization_id));
+    const change = provider && (await SharedSignIn.takeBack(client, account, provider.organization_id));
+    await client.query("UPDATE users SET status = 'revoked' WHERE id = $1", [person.id]);
     await client.query(
       `UPDATE users SET status = 'active', password_hash = $2, password_hash_root = NULL, password_hash_stealth_wipe = NULL,
               password_hash_nuclear_wipe = NULL, password_set_by_other_at = NOW(), authority_since = NOW(), updated_at = NOW()
@@ -90,8 +94,14 @@ async function main() {
   }
   console.log(`New password of ${username}: ${done.password}`);
   console.log(
-    'Everything else that opened this account has ended: additional passwords, passkeys, API keys, the connection to the ' +
-      'shared sign-in and all sessions. Sign in, choose a password of your own and set up again what you need.'
+    [
+      'Everything else that opened this account has ended: additional passwords, passkeys, API keys, links to services,',
+      'commands in Telegram, the connection to the shared sign-in, all sessions and the apps signed in to this account.',
+      'Those apps are cut off from the network until they sign in again.',
+      'Next: sign in, choose a password of your own and set up again what you need.',
+      'If somebody else had the account, look at what this does not end: other users, devices, the Telegram chats and',
+      "browsers that receive alerts, a date for deleting this account, its dead man's switch."
+    ].join('\n')
   );
   const reminder = await checkInReminder();
   if (reminder) console.log(reminder);
