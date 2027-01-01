@@ -5,13 +5,13 @@ kind: SovereignCluster
 metadata:
   clusterName: neronet-global-mesh-prod
   environment: production
-  owner: operations@darknero.com
+  owner: operations@example.com
   version: "4.0.0"
   description: "Enterprise multi-cloud decentralized mesh network spanning 6 global cloud providers"
 
 global:
-  domain: neronet.darknero.com
-  acmeEmail: admin@darknero.com
+  domain: neronet.example.com
+  acmeEmail: admin@example.com
   dnsProvider: cloudflare # cloudflare | route53 | custom
   overlayCidr: "100.64.0.0/10"
   encryption:
@@ -23,7 +23,7 @@ global:
     prometheusEnabled: true
     scrapeInterval: "15s"
     metricsPort: 9090
-    lokiEndpoint: "https://loki.darknero.com/loki/api/v1/push"
+    lokiEndpoint: "https://loki.example.com/loki/api/v1/push"
   security:
     honeypotBanThreshold: 2
     honeypotBanDurationHours: 72

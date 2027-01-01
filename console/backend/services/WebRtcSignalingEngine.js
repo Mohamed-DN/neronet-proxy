@@ -14,7 +14,7 @@ const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 
-const DEFAULT_SIGNALING_URL = 'wss://signal.internal.darknero.com/ws/selkies';
+const DEFAULT_SIGNALING_URL = 'wss://signal.internal.example.com/ws/selkies';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -98,7 +98,7 @@ function ensureCloudPcSchema(db) {
         device_id TEXT NOT NULL,
         specs TEXT NOT NULL DEFAULT '{"vcpus": 4, "ram_gb": 16}',
         status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('provisioning', 'active', 'stopped', 'error')),
-        signaling_url TEXT NOT NULL DEFAULT 'wss://signal.internal.darknero.com/ws/selkies',
+        signaling_url TEXT NOT NULL DEFAULT 'wss://signal.internal.example.com/ws/selkies',
         custom_domain TEXT,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -131,7 +131,7 @@ function ensureCloudPcSchema(db) {
       db.prepare(
         `
         INSERT OR IGNORE INTO cloud_pcs (id, name, user_id, device_id, specs, status, signaling_url, custom_domain)
-        VALUES ('cpc-0001', 'Admin GPU Workstation', ?, ?, '{"vcpus": 8, "ram_gb": 32, "gpu": "RTX 4090"}', 'active', 'wss://signal.internal.darknero.com/ws/selkies', 'desktop.admin.darknero.com')
+        VALUES ('cpc-0001', 'Admin GPU Workstation', ?, ?, '{"vcpus": 8, "ram_gb": 32, "gpu": "RTX 4090"}', 'active', 'wss://signal.internal.example.com/ws/selkies', 'desktop.admin.example.com')
       `
       ).run(adminId, nodeId);
 
@@ -140,7 +140,7 @@ function ensureCloudPcSchema(db) {
       db.prepare(
         `
         INSERT OR IGNORE INTO custom_domains (id, domain_name, cloud_pc_id, user_id, sso_gateway_enabled, otp_secret)
-        VALUES ('cdom-0001', 'desktop.admin.darknero.com', 'cpc-0001', ?, 1, ?)
+        VALUES ('cdom-0001', 'desktop.admin.example.com', 'cpc-0001', ?, 1, ?)
       `
       ).run(adminId, generateOtpSecret());
     }

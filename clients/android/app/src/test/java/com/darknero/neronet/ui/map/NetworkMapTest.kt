@@ -34,7 +34,7 @@ import org.junit.runner.RunWith
 class NetworkMapTest {
     @get:Rule val rule = createComposeRule()
 
-    private val picture = "Network map: this device, the gateway gw.darknero.com and your organization's network 100.64.0.0/10."
+    private val picture = "Network map: this device, the gateway gw.example.com and your organization's network 100.64.0.0/10."
 
     private fun setMap(
         state: MapState = MapState.PROTECTED,
@@ -51,7 +51,7 @@ class NetworkMapTest {
                         topology = topology,
                         peerResponded = listOf(true),
                         pictureDescription = picture,
-                        switchLabel = "Connection to darknero.com",
+                        switchLabel = "Connection to example.com",
                         stateDescription = "Protected",
                         switchOn = switchOn,
                         switchEnabled = switchEnabled,
@@ -75,7 +75,7 @@ class NetworkMapTest {
         rule.onNodeWithTag("map_device")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Protected"))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Connection to darknero.com")))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Connection to example.com")))
             .assertIsOn()
     }
 
@@ -137,7 +137,7 @@ class NetworkMapTest {
                             topology = MapTopology.Gateway(fullTunnel = false),
                             peerResponded = listOf(true),
                             pictureDescription = picture,
-                            switchLabel = "Connection to darknero.com",
+                            switchLabel = "Connection to example.com",
                             stateDescription = "Protected",
                             switchOn = true,
                             switchEnabled = true,
@@ -178,7 +178,7 @@ class NetworkMapTest {
                         topology = topology,
                         peerResponded = List(9) { it % 2 == 0 },
                         pictureDescription = picture,
-                        switchLabel = "Connection to darknero.com",
+                        switchLabel = "Connection to example.com",
                         stateDescription = state.name,
                         switchOn = true,
                         switchEnabled = true,

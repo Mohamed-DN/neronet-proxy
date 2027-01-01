@@ -104,14 +104,14 @@ certificate error.
 
 A home line usually changes its public IP now and then. The kit in
 `scripts/ops/cloudflare-ddns/` checks the IP every minute and, only when it changed, fixes
-the two Cloudflare A records (`neronet.darknero.com` and `gw.neronet.darknero.com` in the example).
+the two Cloudflare A records (`neronet.example.com` and `gw.neronet.example.com` in the example).
 Resolvers may keep the address for one minute, so after a change your name is right again in about two.
 A phone that is connected keeps the address it has: switch its VPN off and on once.
 It never creates records: create them once by hand, "DNS only", then let the kit keep them current.
 
 **The token, in plain words.** In Cloudflare, My Profile, API Tokens, create a custom token with a
 single permission: **Zone, DNS, Edit**, and under "Zone Resources" choose **only your zone**
-(for example `darknero.com`). That token can change DNS records of that one zone and nothing else:
+(for example `example.com`). That token can change DNS records of that one zone and nothing else:
 it cannot read your other domains, billing or account. If it ever leaks, delete it on Cloudflare
 and create another. Do not paste it in the repository, in chat, or on a command line.
 
@@ -143,7 +143,7 @@ Tests: `sh scripts/ops/cloudflare-ddns/test.sh` (fake Cloudflare, never the real
 
 If a reverse proxy already owns ports 80 and 443 on your network, put the console behind it:
 
-1. In the proxy create a **Proxy Host** for your name (for example `neronet.darknero.com`). Forward
+1. In the proxy create a **Proxy Host** for your name (for example `neronet.example.com`). Forward
    scheme **https** to the VM's address and the **console port** (`NERONET_CONSOLE_PORT`, see
    [tls-certificates.md](tls-certificates.md)). The console uses its own certificate, so tell the
    proxy not to verify the upstream certificate (in Nginx Proxy Manager this is the default for https).
@@ -159,5 +159,5 @@ If a reverse proxy already owns ports 80 and 443 on your network, put the consol
    Make sure the proxy itself does not use 8443; if it does, move the proxy's admin port.
 5. Keep the DNS records "DNS only" and pointing at the public IP (see the section above).
 
-Check: `curl -I https://neronet.darknero.com/` from outside returns a normal answer and a valid
+Check: `curl -I https://neronet.example.com/` from outside returns a normal answer and a valid
 certificate, and a node still connects.

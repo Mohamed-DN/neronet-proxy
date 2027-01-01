@@ -30,7 +30,7 @@ fino a «Sul computer» non ti serve.
 
 ## In Nginx Proxy Manager
 
-Sul proxy host **già esistente** per il nome della console (per esempio `neronet.darknero.com`):
+Sul proxy host **già esistente** per il nome della console (per esempio `neronet.example.com`):
 
 1. Apri il proxy host, scheda **Custom locations**, **Add location**.
 2. **Define location**: `/` seguito dal valore di `NERONET_WSS_PATH_PREFIX` nel file `.env`

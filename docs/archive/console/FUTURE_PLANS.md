@@ -6,7 +6,7 @@
 
 NeroNet v4.0 established an enterprise-grade, decentralized peer-to-peer mesh and residential proxy routing platform leveraging Noise IKpsk2 cryptography, userspace TCP/IP netstack sandboxing, multi-cloud declarative orchestration, and NetBird-compatible dynamic access controls.
 
-**NeroNet v5.0 (DarkNero Mesh)** represents the quantum leap into ubiquity, line-rate kernel acceleration, post-quantum cryptographic resilience, and global zero-trust governance on `DARKNERO.COM` (`neronet.darknero.com`). This document outlines the definitive architectural blueprint, engineering specifications, protocol wire formats, and deployment strategies for v5.0.
+**NeroNet v5.0 (DarkNero Mesh)** represents the quantum leap into ubiquity, line-rate kernel acceleration, post-quantum cryptographic resilience, and global zero-trust governance on `neronet.example.com`. This document outlines the definitive architectural blueprint, engineering specifications, protocol wire formats, and deployment strategies for v5.0.
 
 ```
 +---------------------------------------------------------------------------------------------------------------+
@@ -147,7 +147,7 @@ The Go core is packaged as:
 
 ### 1.7 Rich Client App UI Architecture & Interactive Control Specifications
 
-The NeroNet (DARKNERO.COM / DarkNero Mesh) native client applications feature an intuitive, cybersecurity-grade interface designed to give users granular control over their cryptographic privacy, egress paths, and device performance.
+The NeroNet (DarkNero Mesh) native client applications feature an intuitive, cybersecurity-grade interface designed to give users granular control over their cryptographic privacy, egress paths, and device performance.
 
 ```
 +-------------------------------------------------------------------------------------------------------+
@@ -255,7 +255,7 @@ The NeroNet (DARKNERO.COM / DarkNero Mesh) native client applications feature an
 
 ```
 +----------------------------------------------------------------------------------------------------+
-|  NeroNet Mesh v4.0 (DARKNERO.COM) -- Production Node Control                            [ _ ][ □ ][ X ] |
+|  NeroNet Mesh v4.0 (DARKNERO)     -- Production Node Control                            [ _ ][ □ ][ X ] |
 +----------------------------------------------------------------------------------------------------+
 |  [Sidebar]          |  LIVE MESH TOPOLOGY & ACTIVE CIRCUIT                                         |
 |                     |  +------------------------------------------------------------------------+  |
@@ -322,7 +322,7 @@ The NeroNet (DARKNERO.COM / DarkNero Mesh) native client applications feature an
 
 ```
 +----------------------------------------------------------------------------------------------------+
-|  NeroNet v4.0 (DARKNERO.COM - WinTUN Driver Line-Rate)                                  [ _ ][ □ ][ X ] |
+|  NeroNet v4.0 (DARKNERO - WinTUN Driver Line-Rate)                                      [ _ ][ □ ][ X ] |
 +----------------------------------------------------------------------------------------------------+
 |  [ Quick Connect ]   Status: PROTECTED (100.64.0.12) | Adapter: WinTUN (10 Gbps Ring)               |
 |                                                                                                    |

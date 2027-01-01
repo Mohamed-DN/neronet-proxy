@@ -39,8 +39,8 @@ const isPublicEnding = (ending) => !PRIVATE_ENDING.test(ending);
 
 /**
  * What an administrator wrote as the ending of the names, checked. The resolver answers for everything under it, so the
- * whole of darknero.com would hide the site and the mail of that name from every phone: of a public domain it takes a
- * part, such as casa.darknero.com. A public one could be anybody's, and their site would lead into the mesh: until the
+ * whole of example.com would hide the site and the mail of that name from every phone: of a public domain it takes a
+ * part, such as casa.example.com. A public one could be anybody's, and their site would lead into the mesh: until the
  * owner of the name has proved it by a DNS record, only who runs the installation chooses one. `hosts` are the names the network needs from outside, which must stay out of it.
  */
 function parseEnding(value, { hosts = [], mayUsePublic = false } = {}) {

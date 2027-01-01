@@ -251,7 +251,7 @@ describe('WP-105: Console Session Hardening and Mandatory TOTP MFA', () => {
     // Create admin user without MFA configured
     await pool.query(`
       INSERT INTO users (id, username, email, password_hash, role, status, totp_enabled)
-      VALUES ('usr-unconfigured-admin', 'unconfigured_admin', 'unconfigured@darknero.com',
+      VALUES ('usr-unconfigured-admin', 'unconfigured_admin', 'unconfigured@example.com',
               '${require('bcryptjs').hashSync('AdminPass123!', 10)}', 'super-admin', 'active', FALSE)
       ON CONFLICT DO NOTHING
     `);

@@ -43,15 +43,15 @@ class HomeScreenTest {
 
     private val profile = ProfileSummary(
         id = "p1",
-        title = "darknero.com",
+        title = "example.com",
         deviceId = "laptop-7",
         addresses = listOf("100.64.12.34"),
         dns = listOf("100.64.0.53"),
-        consoleUrl = "https://console.darknero.com",
+        consoleUrl = "https://console.example.com",
         peers = listOf(
             PeerSummary(
                 publicKey = "PEERKEY",
-                endpointHost = "gw.darknero.com",
+                endpointHost = "gw.example.com",
                 endpointPort = 51820,
                 allowedIps = listOf("100.64.0.0/10"),
                 keepaliveSeconds = 25,
@@ -121,7 +121,7 @@ class HomeScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         val text = statusText()
         assertTrue(text, text.contains("Protected"))
-        assertTrue(text, text.contains("Connected to darknero.com"))
+        assertTrue(text, text.contains("Connected to example.com"))
     }
 
     @Test

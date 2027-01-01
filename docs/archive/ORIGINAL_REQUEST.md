@@ -174,7 +174,7 @@ Ensure these features are mocked/implemented in the React frontend and mapped to
 
 URGENT USER INSTRUCTION: Inject two final features into the Management Console before pushing:
 1. **Onion Obfuscation Toggle:** Add a UI switch in the Node Configuration page to easily enable/disable "3-Hop Onion Obfuscation" (since users need to trade-off between privacy and latency).
-2. **Guacamole Public Share Links:** Add a feature in the "App Bundles / Cloud PC" section to generate secure, public internet links for Guacamole instances. These links must be accessible from outside the VPN (e.g., `https://workspace.neronet.darknero.com/...`) but heavily protected by the SSO/Auth gateway (or temporary passwords) to allow "Clientless RDP" from any browser on the internet securely.
+2. **Guacamole Public Share Links:** Add a feature in the "App Bundles / Cloud PC" section to generate secure, public internet links for Guacamole instances. These links must be accessible from outside the VPN (e.g., `https://workspace.neronet.example.com/...`) but heavily protected by the SSO/Auth gateway (or temporary passwords) to allow "Clientless RDP" from any browser on the internet securely.
 Update the React frontend and the API specs to reflect these options.
 
 ## Follow-up — 2026-09-01T08:45:04Z

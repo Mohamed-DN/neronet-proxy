@@ -57,7 +57,7 @@ describe('exposure hardening', () => {
 
   describe('M1: CORS', () => {
     it('does not reflect an origin that is not configured', async () => {
-      const res = await request(app).get('/api/health').set('Origin', 'https://evil.darknero.com');
+      const res = await request(app).get('/api/health').set('Origin', 'https://evil.example.com');
       assert.strictEqual(res.headers['access-control-allow-origin'], undefined);
       assert.strictEqual(res.headers['access-control-allow-credentials'], undefined);
     });
