@@ -36,6 +36,8 @@ export interface TableProps<Row> {
   columns: Array<TableColumn<Row>>;
   rows: Row[];
   rowKey: (row: Row) => string;
+  /** For the mouse: a press anywhere on the row. The row needs a link of its own, for the keyboard and for readers. */
+  onRowClick?: (row: Row) => void;
   /** Names the table for a screen reader. Required. */
   caption: string;
   /** Shows the caption above the table instead of only to a reader. */
@@ -56,7 +58,7 @@ export interface TableProps<Row> {
 
 const DENSITY_PADDING: Record<TableDensity, string> = {
   comfortable: 'px-3 py-3 first:pl-5 last:pr-5',
-  signage: 'px-3 py-3.5 first:pl-5 last:pr-5',
+  signage: 'px-3 py-2 first:pl-5 last:pr-5',
   compact: 'px-3 py-1.5 first:pl-5 last:pr-5'
 };
 
@@ -73,6 +75,7 @@ export function Table<Row>({
   columns,
   rows,
   rowKey,
+  onRowClick,
   caption,
   showCaption = false,
   sort,
@@ -185,7 +188,8 @@ export function Table<Row>({
                     'border-b-2 border-ink text-caption font-semibold text-muted',
                     column.numeric ? 'text-right' : 'text-left',
                     column.wide && 'max-md:hidden',
-                    DENSITY_PADDING[density]
+                    DENSITY_PADDING[density],
+                    density === 'signage' && 'py-3.5'
                   )}
                 >
                   {column.sortable && onSortChange ? (
@@ -241,10 +245,20 @@ export function Table<Row>({
               return (
                 <tr
                   key={key}
+                  onClick={
+                    onRowClick &&
+                    ((event) => {
+                      const at = event.target as Element;
+                      // What opens from a cell is drawn elsewhere in the page, but its presses arrive here.
+                      if (!event.currentTarget.contains(at) || at.closest('a, button, input, label')) return;
+                      if (!window.getSelection()?.toString()) onRowClick(row);
+                    })
+                  }
                   data-selected={isSelected || undefined}
                   className={cn(
                     'border-b border-border-subtle last:border-b-0 hover:bg-surface-hover',
-                    density === 'signage' && 'h-[60px]',
+                    density === 'signage' && 'h-[52px]',
+                    onRowClick && 'cursor-pointer',
                     isSelected && 'bg-accent-subtle'
                   )}
                 >

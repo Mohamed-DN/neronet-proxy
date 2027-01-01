@@ -17,7 +17,7 @@ const merge = createTailwindMerge(() => ({
   cacheSize: 500,
   theme: {},
   classGroups: {
-    ...same('columns', 'inset', 'inset-x', 'inset-y', 'top', 'right', 'bottom', 'left', 'z', 'grid-cols'),
+    ...same('columns', 'inset', 'inset-x', 'inset-y', 'top', 'right', 'bottom', 'left', 'z', 'grid-cols', 'col-span'),
     ...same('gap', 'gap-x', 'gap-y', 'p', 'px', 'py', 'ps', 'pt', 'pr', 'pb', 'pl'),
     ...same('m', 'mx', 'my', 'ms', 'mt', 'mr', 'mb', 'ml', 'space-x', 'space-y', 'scroll-mt'),
     ...same('w', 'min-w', 'max-w', 'h', 'min-h', 'max-h', 'tracking', 'line-clamp', 'leading', 'bg', 'opacity'),

@@ -191,7 +191,7 @@ export default function NodesRoute() {
 
   const filteredNodes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return nodes.filter((n) => {
+    const found = nodes.filter((n) => {
       if (filter === 'ACTIVE' && (!isReachable(n) || n.is_quarantined)) return false;
       if (filter === 'QUARANTINED' && (!n.is_quarantined || holdOf(n))) return false;
       if (filter === 'UNVERIFIED' && n.posture_status && n.posture_status !== 'unverified') return false;
@@ -202,6 +202,9 @@ export default function NodesRoute() {
         (field ?? '').toLowerCase().includes(q)
       );
     });
+    // What is connected first, what waits for an answer last: that has a place of its own above the list.
+    const place = (n: MeshNode) => (holdOf(n) ? 2 : isReachable(n) && !n.is_quarantined ? 0 : 1);
+    return found.sort((a, b) => place(a) - place(b));
   }, [nodes, search, filter]);
 
   // What a row is, before what role it plays: the profile gateway and a WireGuard-app
@@ -318,23 +321,22 @@ export default function NodesRoute() {
         return (
           <div className="flex items-center gap-3">
             <StationSymbol kind={kind} size={24} className={STATION_TONE[kind]} />
-            <div className="flex min-w-0 flex-col">
-              <Link
-                to={nodePath(n.id)}
-                className="rounded-control text-lead font-bold text-ink hover:underline focus-visible:outline-focus"
-              >
-                {n.name || n.hostname || n.id}
-              </Link>
-              <span
-                data-state={kind === 'unmeasured' ? 'not-measured' : undefined}
-                className="text-caption text-ink-muted"
-              >
-                {wordsOf(n)}
-              </span>
-            </div>
+            <Link
+              to={nodePath(n.id)}
+              className="min-w-0 rounded-control text-lead font-bold text-ink hover:underline focus-visible:outline-focus"
+            >
+              {n.name || n.hostname || n.id}
+            </Link>
           </div>
         );
       }
+    },
+    {
+      id: 'state',
+      header: t('columns.state'),
+      cell: (n) => (
+        <span data-state={stationOf(n).kind === 'unmeasured' ? 'not-measured' : undefined}>{wordsOf(n)}</span>
+      )
     },
     {
       id: 'address',
@@ -426,15 +428,11 @@ export default function NodesRoute() {
       }
     },
     {
-      id: 'actions',
-      header: t('columns.actions'),
+      // For the eye only: the name is the link, and the whole row takes a press.
+      id: 'open',
+      header: <span className="sr-only">{t('row.openDetails')}</span>,
       numeric: true,
-      cell: (n) => (
-        <Button variant="ghost" size="sm" onClick={() => handleOpenDetail(n.id)}>
-          {t('row.openDetails')}
-          <ChevronRight aria-hidden="true" />
-        </Button>
-      )
+      cell: () => <ChevronRight aria-hidden="true" className="inline-block" />
     }
   ];
 
@@ -535,6 +533,7 @@ export default function NodesRoute() {
             columns={columns.filter((column) => shown(column.id))}
             rows={filteredNodes}
             rowKey={(n) => n.id}
+            onRowClick={(n) => handleOpenDetail(n.id)}
             caption={t('title')}
             density="signage"
           />

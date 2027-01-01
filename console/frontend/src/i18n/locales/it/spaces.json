@@ -84,18 +84,17 @@
     "changeNamed": "Cambia dimensione dello spazio {{name}}"
   },
   "requests": {
-    "title_one": "Richieste di spazio",
-    "title_other": "Richieste di spazio ({{count}})",
-    "line": "{{who}} richiede lo spazio {{name}} da {{size}} su {{server}}",
+    "line": "{{who}}, spazio {{name}} da {{size}} su {{server}}",
     "deny": "Rifiuta",
     "approve": "Approva",
     "denyNamed": "Rifiuta lo spazio {{name}} di {{who}}",
-    "approveNamed": "Approva lo spazio {{name}} di {{who}}"
+    "approveNamed": "Approva lo spazio {{name}} di {{who}}",
+    "space": "Spazio"
   },
   "lost": {
-    "title": "Password da reimpostare",
+    "title": "Password",
     "body": "Crea la password sul file server e consegnala solo all'utente che l'ha richiesta. Poi premi «Fatto».",
-    "line": "{{who}} attende una nuova password per lo spazio {{name}} su {{server}}"
+    "line": "{{who}}, spazio {{name}} su {{server}}"
   },
   "mine": {
     "title": "Spazi",

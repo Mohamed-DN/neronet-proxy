@@ -18,6 +18,8 @@ import {
 } from '../../../services/queries/spaces';
 import { failureText, spaceSize, usedOf } from '../../../services/spaceWords';
 import { Button, Card, CardHeader, CodeText, ConfirmDialog, IconButton } from '../../../ui';
+import { Hint } from '../../../ui/Hint';
+import { RequestRow } from './RequestRow';
 import { FileServerDialog, Problem, RightDialog, SizeDialog, TokenDialog } from './FileServerDialogs';
 
 /** It looks every few seconds; after this long something is wrong. */
@@ -28,93 +30,99 @@ type Open =
   | { what: 'edit' | 'token' | 'right' | 'remove'; server: FileServer }
   | { what: 'size' | 'close'; server: FileServer; space: ManagedSpace };
 
-/** People waiting for an answer, at the top of the page. */
-export function SpaceRequests({ mayDecide }: { mayDecide: boolean }) {
+/**
+ * The rows about spaces among the requests: who wants one, and who waits for another password. Only the owner of the
+ * file server makes a password, there.
+ */
+export function SpaceRequests({
+  mayDecide,
+  decide,
+  settle
+}: {
+  mayDecide: boolean;
+  decide: ReturnType<typeof useDecideSpace>;
+  settle: ReturnType<typeof useNewSpacePassword>;
+}) {
   const { t, i18n } = useTranslation('spaces');
   const { data: servers = [] } = useFileServers();
-  const decide = useDecideSpace();
-  const waiting = servers.flatMap((server) =>
-    server.spaces.filter((space) => space.status === 'waiting').map((space) => ({ server, space }))
-  );
-  if (waiting.length === 0 && !decide.error) return null;
+  const all = servers.flatMap((server) => server.spaces.map((space) => ({ server, space })));
   return (
-    <Card className="border-warning/40" data-testid="space-requests">
-      <CardHeader as="h2" title={t('requests.title', { count: waiting.length })} />
-      <ul className="divide-y divide-border-subtle">
-        {waiting.map(({ server, space }) => {
+    <>
+      {all
+        .filter(({ space }) => space.status === 'waiting')
+        .map(({ server, space }) => {
           const about = { who: space.username, name: space.name };
           return (
-            <li key={space.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0">
-                <p className="text-body text-content">
-                  {t('requests.line', {
-                    ...about,
-                    size: spaceSize(i18n.language, space.size_gib),
-                    server: server.name
-                  })}
-                </p>
-                {space.reason && <p className="break-words text-body text-ink-muted">«{space.reason}»</p>}
-                <p className="text-caption text-ink-muted">{formatRelativeTime(i18n.language, space.created_at)}</p>
-              </div>
-              {mayDecide && (
-                <div className="flex gap-2">
-                  <Button
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate({ id: space.id, approve: false })}
-                    aria-label={t('requests.denyNamed', about)}
-                  >
-                    {t('requests.deny')}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={decide.isPending}
-                    onClick={() => decide.mutate({ id: space.id, approve: true })}
-                    aria-label={t('requests.approveNamed', about)}
-                  >
-                    {t('requests.approve')}
-                  </Button>
-                </div>
-              )}
-            </li>
+            <RequestRow
+              key={space.id}
+              kind={t('requests.space')}
+              words={t('requests.line', {
+                ...about,
+                size: spaceSize(i18n.language, space.size_gib),
+                server: server.name
+              })}
+              when={space.created_at}
+              reason={space.reason}
+              actions={
+                mayDecide && (
+                  <>
+                    <Button
+                      size="sm"
+                      disabled={decide.isPending}
+                      onClick={() => decide.mutate({ id: space.id, approve: false })}
+                      aria-label={t('requests.denyNamed', about)}
+                    >
+                      {t('requests.deny')}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={decide.isPending}
+                      onClick={() => decide.mutate({ id: space.id, approve: true })}
+                      aria-label={t('requests.approveNamed', about)}
+                    >
+                      {t('requests.approve')}
+                    </Button>
+                  </>
+                )
+              }
+            />
           );
         })}
-      </ul>
-      <Problem error={decide.error} />
-    </Card>
-  );
-}
-
-/** Who waits for another password. Only the owner of the file server makes one, there. */
-export function PasswordsWanted({ mayDecide }: { mayDecide: boolean }) {
-  const { t } = useTranslation('spaces');
-  const { data: servers = [] } = useFileServers();
-  const settle = useNewSpacePassword();
-  const lost = servers.flatMap((server) =>
-    server.spaces.filter((space) => space.password_asked_at).map((space) => ({ server, space }))
-  );
-  if (lost.length === 0) return null;
-  return (
-    <Card className="border-warning/40">
-      <CardHeader as="h2" title={t('lost.title')} description={t('lost.body')} />
-      <ul className="divide-y divide-border-subtle">
-        {lost.map(({ server, space }) => (
-          <li key={space.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-            <div className="min-w-0 space-y-1">
-              <p className="text-body text-content">
-                {t('lost.line', { who: space.username, name: space.name, server: server.name })}
-              </p>
-              <CodeText copyable>{`sudo nerofs-smb-bridge space-password ${space.name}`}</CodeText>
-            </div>
-            {mayDecide && (
-              <Button disabled={settle.isPending} onClick={() => settle.mutate({ id: space.id, wanted: false })}>
-                {t('token.done')}
-              </Button>
-            )}
-          </li>
+      {all
+        .filter(({ space }) => space.password_asked_at)
+        .map(({ server, space }) => (
+          <RequestRow
+            key={`password-${space.id}`}
+            kind={
+              <>
+                {t('lost.title')}
+                <Hint about={t('lost.title')}>{t('lost.body')}</Hint>
+              </>
+            }
+            words={t('lost.line', { who: space.username, name: space.name, server: server.name })}
+            actions={
+              <>
+                <CodeText copyable>{`sudo nerofs-smb-bridge space-password ${space.name}`}</CodeText>
+                {mayDecide && (
+                  <Button
+                    size="sm"
+                    disabled={settle.isPending}
+                    onClick={() => settle.mutate({ id: space.id, wanted: false })}
+                  >
+                    {t('token.done')}
+                  </Button>
+                )}
+              </>
+            }
+          />
         ))}
-      </ul>
-      <Problem error={settle.error} />
-    </Card>
+      {Boolean(decide.error ?? settle.error) && (
+        <li>
+          <Problem error={decide.error ?? settle.error} />
+        </li>
+      )}
+    </>
   );
 }
 
@@ -192,23 +200,28 @@ function Server({
       )}
 
       {made.length > 0 && (
-        <ul className="mt-3 divide-y divide-border-subtle" aria-label={t('spacesOf', about)}>
+        <ul
+          className="mt-3 divide-y divide-border-subtle border-t border-border-subtle"
+          aria-label={t('spacesOf', about)}
+        >
           {made.map((space) => (
-            <li key={space.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+            <li
+              key={space.id}
+              className="grid min-h-[52px] items-center gap-x-6 gap-y-1 py-2 lg:grid-cols-[minmax(0,10rem)_minmax(0,9rem)_minmax(0,1fr)_auto]"
+            >
+              <p className="break-words text-body font-semibold text-content">{space.name}</p>
+              <p className="break-words text-caption text-ink-muted">
+                {space.username && (space.user_id ? space.username : t('personGone', { who: space.username }))}
+              </p>
               <div className="min-w-0">
-                <p className="break-words text-body text-content">
-                  {space.name}
-                  {space.username && (
-                    <span className="text-ink-muted">
-                      {' · '}
-                      {space.user_id ? space.username : t('personGone', { who: space.username })}
-                    </span>
-                  )}
-                </p>
-                <p className="text-caption text-ink-muted">
-                  {usedOf(t, i18n.language, space)}
-                  {space.status !== 'open' && ` · ${t(`status.${space.status as 'closed'}`)}`}
-                  {space.resizing && ` · ${t('status.resizing')}`}
+                <p className="text-body text-content">
+                  {[
+                    usedOf(t, i18n.language, space),
+                    space.status !== 'open' && t(`status.${space.status as 'closed'}`),
+                    space.resizing && t('status.resizing')
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
                 </p>
                 {(space.status === 'failed' || space.refused || space.missing) && (
                   <p className="text-caption text-warning">

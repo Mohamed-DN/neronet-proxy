@@ -80,13 +80,13 @@ describe('deciding about a device', () => {
     expect(screen.getByRole('heading', { name: 'Pending approval' })).toBeInTheDocument();
     expect(screen.getByText(FINGERPRINT)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve: Office NAS' }));
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/approve', {}]]));
   });
 
   it('says where the device shows its fingerprint, and that the WireGuard app does not', () => {
     const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide />);
-    expect(screen.getByText('Compare it with the one on the device.')).toBeVisible();
+    expect(screen.getByText('Compare the key fingerprint with the one on the device.')).toBeVisible();
     expect(screen.getByText(/NeroNet shows it on the device at startup/)).toBeInTheDocument();
     unmount();
     show(<WaitingDevices nodes={[held({ device_kind: 'profile' })]} mayDecide />);
@@ -97,20 +97,20 @@ describe('deciding about a device', () => {
   it('says when somebody else has already decided', async () => {
     answer = { status: 409, body: { error: 'x', code: 'already_rejected' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);
-    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reject: Office NAS' }));
     expect(await screen.findByText(/This device has already been approved or rejected/)).toBeInTheDocument();
   });
 
   it('sends whoever approves a device of a blocked person to the person', async () => {
     answer = { status: 409, body: { error: 'x', code: 'person_blocked' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);
-    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve: Office NAS' }));
     expect(await screen.findByText(/Unblock them first/)).toBeInTheDocument();
   });
 
   it('offers no buttons to a role that cannot decide, and nothing when nobody waits', () => {
     const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide={false} />);
-    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
     unmount();
     show(<WaitingDevices nodes={[held({ admission_hold: null, is_quarantined: false })]} mayDecide />);
     expect(screen.queryByTestId('waiting-devices')).not.toBeInTheDocument();

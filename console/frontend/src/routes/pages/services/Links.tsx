@@ -19,19 +19,19 @@ import type { NetworkService } from '../../../services/queries/services';
 import {
   Badge,
   Button,
-  Card,
-  CardHeader,
   CodeText,
   ConfirmDialog,
   Dialog,
   ErrorState,
   ReloadFailed,
   FormField,
+  Notice,
   OwnPasswordField,
   Select,
   Skeleton,
   isAboutPassword
 } from '../../../ui';
+import { SettingRow } from './SettingRow';
 import { Hint } from '../../../ui/Hint';
 import { EndFields } from '../nodes/EndFields';
 import { FIRST_END, minutesTo } from '../nodes/passModel';
@@ -355,11 +355,7 @@ export function EntranceCard() {
   if (error && !data) {
     // An older server has no links.
     if (error instanceof ApiError && error.status === 404) return null;
-    return (
-      <Card>
-        <ErrorState title={t('loadFailed')} error={error} onRetry={() => void links.refetch()} />
-      </Card>
-    );
+    return <ErrorState title={t('loadFailed')} error={error} onRetry={() => void links.refetch()} />;
   }
   if (!data) return null;
   const { entrance, reason } = data;
@@ -376,33 +372,40 @@ export function EntranceCard() {
   const none = !entrance && data.can_be_entrance.length === 0;
 
   return (
-    <Card id={ENTRANCE_CARD} tabIndex={-1} data-testid="entrance">
-      <CardHeader as="h2" title={t('entrance.title')} hint={t('entrance.opens')} />
-      <div className="space-y-3 text-body text-content">
-        {error && <ReloadFailed title={t('loadFailed')} error={error} onRetry={() => void links.refetch()} />}
-        {entrance ? (
-          <p className="flex items-center gap-2">
+    <SettingRow
+      id={ENTRANCE_CARD}
+      data-testid="entrance"
+      title={t('entrance.title')}
+      hint={t('entrance.opens')}
+      state={
+        entrance ? (
+          <span className="flex items-center gap-2 text-content">
             <Globe aria-hidden="true" />
             {entrance.name ?? t('entrance.hidden')}
-          </p>
-        ) : (
-          <p>{t('entrance.off')}</p>
-        )}
-        {(trouble ?? unsure) && (
-          <p className="flex items-start gap-2 text-warning">
-            <TriangleAlert aria-hidden="true" className="symbol-line" />
-            {trouble ?? t('entrance.unsure')}
-          </p>
-        )}
-        {none ? (
-          <p className="text-ink-muted">
+          </span>
+        ) : none ? (
+          <>
             {t('entrance.none')} <Hint about={t('entrance.title')}>{t('entrance.noneHint')}</Hint>
-          </p>
+          </>
         ) : (
-          <Button onClick={() => setChoosing(true)}>{t(entrance ? 'entrance.change' : 'entrance.choose')}</Button>
-        )}
-      </div>
+          t('entrance.off')
+        )
+      }
+      action={
+        !none && (
+          <Button size="sm" onClick={() => setChoosing(true)}>
+            {t(entrance ? 'entrance.change' : 'entrance.choose')}
+          </Button>
+        )
+      }
+    >
+      {(error || trouble || unsure) && (
+        <div className="space-y-3">
+          {error && <ReloadFailed title={t('loadFailed')} error={error} onRetry={() => void links.refetch()} />}
+          {(trouble ?? unsure) && <Notice>{trouble ?? t('entrance.unsure')}</Notice>}
+        </div>
+      )}
       {choosing && <EntranceDialog links={data} onClose={() => setChoosing(false)} />}
-    </Card>
+    </SettingRow>
   );
 }

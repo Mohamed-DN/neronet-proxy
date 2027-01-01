@@ -17,9 +17,9 @@
     "type": "Type",
     "checks": "Posture",
     "risk": "Risk",
-    "actions": "Actions",
     "location": "Location",
-    "response": "Response time"
+    "response": "Response time",
+    "state": "Status"
   },
   "row": {
     "openDetails": "Open details"
@@ -239,7 +239,8 @@
     "fingerprintApp": "The WireGuard app doesn't show it. Check that the name and the user are the ones you expect.",
     "fingerprintTitle": "Key fingerprint",
     "check": "Compare it with the one on the device.",
-    "checkApp": "Check the name and the user."
+    "checkApp": "Check the name and the user.",
+    "checkAll": "Compare the key fingerprint with the one on the device."
   },
   "key": {
     "title": "Device key",

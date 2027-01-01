@@ -17,6 +17,7 @@ import {
 } from '../../services/queries/alerts';
 import { Button, Dialog, FormField, Input, useLayoutSize } from '../../ui';
 import { FormDialog, Refusal, codeOf, useProof } from './FormDialog';
+import { Notice } from '../../ui/Notice';
 
 const BOT_FATHER = 'https://t.me/BotFather';
 const TROUBLES = [
@@ -75,11 +76,7 @@ const otherBot = (error: unknown) =>
 
 function OtherBot({ now, next }: { now: string; next: string }) {
   const { t } = useTranslation('alerts');
-  return (
-    <p role="alert" className="border-l-2 border-warning pl-3">
-      {t('bots.other', { now: `@${now}`, next: `@${next}` })}
-    </p>
-  );
+  return <Notice role="alert">{t('bots.other', { now: `@${now}`, next: `@${next}` })}</Notice>;
 }
 
 /**
@@ -130,9 +127,7 @@ export function BotDialog({
       }
       onClose={onClose}
     >
-      {device !== undefined && (
-        <p className="border-l-2 border-warning pl-3">{t('watch.botGiven', { name: device ?? '' })}</p>
-      )}
+      {device !== undefined && <Notice>{t('watch.botGiven', { name: device ?? '' })}</Notice>}
       {!of && <NameField value={called} program error={reason} onChange={setCalled} />}
       <ol className="list-decimal space-y-1.5 pl-5">
         <li>
@@ -357,9 +352,7 @@ export function MakeDialog({
         onSubmit={() => start.mutate({ name: name.trim(), ...proof.sent })}
         onClose={onClose}
       >
-        {of && (
-          <p className="border-l-2 border-warning pl-3">{t('settings:watch.botGiven', { name: device ?? called })}</p>
-        )}
+        {of && <Notice>{t('settings:watch.botGiven', { name: device ?? called })}</Notice>}
         <NameField value={name} program={!of} error={reason} onChange={setName} />
         {proof.fields}
         {told ||

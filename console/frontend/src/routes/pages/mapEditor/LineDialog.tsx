@@ -20,6 +20,7 @@ import type { EditorLine } from './editorModel';
 import { listPeers } from './editorModel';
 import { errorText, isNameInUse } from './errors';
 import { Hint } from '../../../ui/Hint';
+import { Notice } from '../../../ui/Notice';
 
 export interface LineDialogProps {
   line: EditorLine;
@@ -234,9 +235,9 @@ export function LineDialog({ line, lines, canMergeOrDelete, onMove, onClose }: L
           )}
 
           {failure && (
-            <p role="alert" className="border-l-2 border-danger pl-3 text-body text-ink">
+            <Notice role="alert" tone="danger">
               {failure}
-            </p>
+            </Notice>
           )}
         </div>
       </Dialog>
