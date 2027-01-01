@@ -123,6 +123,98 @@ describe("A person's own dead man's switch", () => {
     ]);
   });
 
+  it('sets and calls off the deletion on a date, says each in the log once, and why it would be refused', async () => {
+    await person('ps-dated', 'member');
+    const token = await signIn('ps-dated');
+    const url = (what) => `/api/nuke/user/${what}`;
+    const day = '2099-03-05T00:00:00.000Z';
+    const body = { scheduled_deletion_at: day };
+    // A session alone sets no date.
+    assert.equal((await send(token, 'post', url('schedule'), body)).status, 400);
+    assert.equal((await send(token, 'get', url('status'))).body.active, false);
+    assert.equal((await send(token, 'post', url('schedule'), { ...body, current_password: OWN_PASSWORD })).status, 200);
+    const shown = (await send(token, 'get', url('status'))).body;
+    assert.deepStrictEqual(
+      [shown.active, new Date(shown.scheduled_deletion_at).toISOString(), shown.warning],
+      [true, day, undefined]
+    );
+    assert.equal((await send(token, 'post', url('cancel-scheduled'), {})).status, 400);
+    for (const was of [true, false]) {
+      const off = await send(token, 'post', url('cancel-scheduled'), { current_password: OWN_PASSWORD });
+      assert.deepStrictEqual([off.status, off.body.was_set], [200, was]);
+    }
+    assert.deepStrictEqual(await lines('USER_DELETION_SET'), [
+      { actor_username: 'ps-dated', message: `ps-dated set the deletion of their account for ${day}` }
+    ]);
+    assert.deepStrictEqual(await lines('USER_DELETION_OFF'), [
+      { actor_username: 'ps-dated', message: 'ps-dated called off the deletion of their account' }
+    ]);
+
+    await query("DELETE FROM users WHERE id = 'ps-dated'");
+  });
+
+  it('shows a day called off or put later with a password that does not count, and goes on with the earlier one', async () => {
+    await person('ps-held', 'member');
+    const own = await signIn('ps-held');
+    const forced = await signIn('ps-held', DURESS);
+    const url = (what) => `/api/nuke/user/${what}`;
+    const at = (days) => new Date(Date.UTC(2099, 0, 1 + days)).toISOString();
+    const set = (token, days, current_password = OWN_PASSWORD) =>
+      send(token, 'post', url('schedule'), { scheduled_deletion_at: at(days), current_password });
+    const off = (token, current_password = OWN_PASSWORD) =>
+      send(token, 'post', url('cancel-scheduled'), { current_password });
+    const shown = async (token) => {
+      const { active, scheduled_deletion_at: day } = (await send(token, 'get', url('status'))).body;
+      const state = (await send(token, 'get', '/api/nuke/state')).body.tier1_scheduled_kill.scheduled_deletion_at;
+      assert.deepStrictEqual(state, day);
+      assert.equal(active, day !== null);
+      return day && new Date(day).toISOString();
+    };
+    const both = async () => [await shown(own), await shown(forced)];
+
+    await set(own, 10);
+    assert.deepStrictEqual(await both(), [at(10), at(10)]);
+    // Called off as it seems: the same answer as to the own password.
+    const said = await off(forced, DURESS);
+    assert.deepStrictEqual(await both(), [at(10), null]);
+    await set(own, 10);
+    const really = await off(own);
+    assert.deepStrictEqual([said.status, said.body], [really.status, really.body]);
+    assert.deepStrictEqual(await both(), [null, null]);
+
+    // Later: only shown. Earlier: acts.
+    await set(own, 10);
+    await set(forced, 20, DURESS);
+    assert.deepStrictEqual(await both(), [at(10), at(20)]);
+    await off(forced, DURESS);
+    assert.deepStrictEqual(await both(), [at(10), null]);
+    await set(forced, 5, DURESS);
+    assert.deepStrictEqual(await both(), [at(5), at(5)]);
+
+    // The password decides, not the session it is typed in.
+    await off(forced);
+    assert.deepStrictEqual(await both(), [null, null]);
+
+    // An older server writes the day that is shown, and nothing else: that is the person's word.
+    for (const day of [null, at(30)]) {
+      await set(own, 10);
+      await off(forced, DURESS);
+      await query("UPDATE users SET scheduled_deletion_at = $1 WHERE id = 'ps-held'", [day]);
+      assert.deepStrictEqual(await both(), [day, day]);
+    }
+
+    // On the day the account goes, although the page said otherwise.
+    await set(own, 10);
+    await off(forced, DURESS);
+    await NukeEngine.checkExpiredDeadManSwitches();
+    assert.equal((await query("SELECT 1 FROM users WHERE id = 'ps-held'")).rowCount, 1);
+    await query(
+      "UPDATE users SET kept_deletion_at = NOW() - INTERVAL '1 minute', deletion_writes = deletion_writes + 1 WHERE id = 'ps-held'"
+    );
+    await NukeEngine.checkExpiredDeadManSwitches();
+    assert.equal((await query("SELECT 1 FROM users WHERE id = 'ps-held'")).rowCount, 0);
+  });
+
   it('empties what an earlier version stored in readable form, and leaves the rest', async () => {
     await query("UPDATE dead_man_switch SET steganography_secret = 'kept-readable' WHERE user_id = 'ps-anna'");
     await query(fs.readFileSync(path.join(__dirname, '../db/migrations/161_personal_switch_no_phrase.sql'), 'utf8'));

@@ -7,7 +7,7 @@ import { cn } from '../ui/cn';
 export default function SharedProblem({ problem }: { problem: unknown }) {
   const { t } = useTranslation(['signin', 'ui']);
   // A question, or what was done: nothing went wrong.
-  const asks = ['first_time', 'network_erased'].includes(sharedCode(problem) ?? '');
+  const asks = ['first_time', 'network_erased', 'account_deleted'].includes(sharedCode(problem) ?? '');
   return (
     <p
       role={asks ? 'status' : 'alert'}

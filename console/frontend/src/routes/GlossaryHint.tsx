@@ -54,7 +54,6 @@ export const GLOSSARY_TERM_IDS = [
   'dualAuthorization',
   'legalHold',
   'deadMansSwitch',
-  'warrantCanary',
   'splitTunneling',
   'netmap',
   'sso',

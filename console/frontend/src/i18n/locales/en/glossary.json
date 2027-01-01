@@ -181,10 +181,6 @@
       "term": "Dead man's switch",
       "body": "If no platform administrator checks in on time, the server erases all its data on its own."
     },
-    "warrantCanary": {
-      "term": "Warrant canary",
-      "body": "A signed statement that is renewed. If the renewals stop, something may have happened. NeroNet doesn't publish one by itself."
-    },
     "splitTunneling": {
       "term": "VPN exclusions (split tunneling)",
       "body": "Apps that connect to the internet directly, without going through the protected network."

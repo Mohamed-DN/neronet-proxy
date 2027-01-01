@@ -8,7 +8,16 @@ const { blacklistToken, publishTopologyEvent, clearValkey } = require('../../db/
 const { recordAuditEvent, forwardAuditEvent } = require('../../utils/audit');
 const { invalidateCanary } = require('../../services/CanaryService');
 const { bumpNetmap } = require('../../services/AclEngine');
-const { CHECK_IN, apart, checkInPersonal, counted, keeping } = require('../../services/PersonalSwitch');
+const {
+  CHECK_IN,
+  DELETION_DAY,
+  apart,
+  checkInPersonal,
+  counted,
+  deletionDayFor,
+  keeping,
+  setDeletionDay
+} = require('../../services/PersonalSwitch');
 const logger = require('../../utils/logger');
 const { makeDefaultOrganization } = require('../../services/Erasure');
 const { ERASED, ERASED_LAST } = require('../../services/erasureTables');
@@ -263,7 +272,7 @@ async function executeInstantUserDestruction(userId, token = null, actorUsername
 /**
  * Schedules account destruction for a future date.
  */
-async function scheduleUserDestruction(userId, scheduledDeletionAt) {
+async function scheduleUserDestruction(userId, scheduledDeletionAt, { counts = true } = {}) {
   await ensureTables();
 
   if (!scheduledDeletionAt || scheduledDeletionAt === 'PAST_DATE') {
@@ -278,12 +287,8 @@ async function scheduleUserDestruction(userId, scheduledDeletionAt) {
   const isoString = schedDate.toISOString();
 
   if (isPostgres()) {
-    const pool = getPgPool();
-    const { rowCount } = await pool.query('UPDATE users SET scheduled_deletion_at = $1 WHERE id = $2', [
-      isoString,
-      userId
-    ]);
-    if (rowCount === 0) throw refusal(409, 'The account no longer exists');
+    if ((await setDeletionDay(getPgPool(), userId, isoString, counts)) === undefined)
+      throw refusal(409, 'The account no longer exists');
   } else {
     const db = getDatabase();
     db.prepare('UPDATE users SET scheduled_deletion_at = ? WHERE id = ?').run(isoString, userId);
@@ -299,13 +304,13 @@ async function scheduleUserDestruction(userId, scheduledDeletionAt) {
 /**
  * Cancels a scheduled account destruction.
  */
-async function cancelScheduledUserDestruction(userId) {
+async function cancelScheduledUserDestruction(userId, { counts = true } = {}) {
   await ensureTables();
+  let wasSet = true;
 
   if (isPostgres()) {
-    const pool = getPgPool();
-    const { rowCount } = await pool.query('UPDATE users SET scheduled_deletion_at = NULL WHERE id = $1', [userId]);
-    if (rowCount === 0) throw refusal(409, 'The account no longer exists');
+    wasSet = await setDeletionDay(getPgPool(), userId, null, counts);
+    if (wasSet === undefined) throw refusal(409, 'The account no longer exists');
   } else {
     const db = getDatabase();
     db.prepare('UPDATE users SET scheduled_deletion_at = NULL WHERE id = ?').run(userId);
@@ -314,6 +319,7 @@ async function cancelScheduledUserDestruction(userId) {
   return {
     success: true,
     active: false,
+    was_set: wasSet,
     message: 'Scheduled destruction cancelled'
   };
 }
@@ -321,14 +327,12 @@ async function cancelScheduledUserDestruction(userId) {
 /**
  * Gets user self-destruct status.
  */
-async function getUserNukeStatus(userId) {
+async function getUserNukeStatus(userId, sessionId) {
   await ensureTables();
 
   let schedAt = null;
   if (isPostgres()) {
-    const pool = getPgPool();
-    const res = await pool.query('SELECT scheduled_deletion_at FROM users WHERE id = $1', [userId]);
-    schedAt = res.rows[0]?.scheduled_deletion_at || null;
+    schedAt = await deletionDayFor(getPgPool(), userId, sessionId);
   } else {
     const db = getDatabase();
     const row = db.prepare('SELECT scheduled_deletion_at FROM users WHERE id = ?').get(userId);
@@ -866,12 +870,12 @@ async function checkExpiredDeadManSwitches({ dates = true } = {}) {
   // 3. Scheduled deletions
   if (!dates) return;
   try {
-    const due = await pool.query("SELECT id FROM users WHERE scheduled_deletion_at <= NOW() AND status = 'active'");
+    const due = await pool.query(`SELECT id FROM users WHERE ${DELETION_DAY} <= NOW() AND status = 'active'`);
     for (const { id: uid } of due.rows) {
       logger.info(`Scheduled deletion deadline reached for user ${uid}. Executing wipe...`);
       await destroyIfDue(uid, 'scheduled_timer', (client) =>
         client.query(
-          "SELECT 1 FROM users WHERE id = $1 AND scheduled_deletion_at <= NOW() AND status = 'active' FOR UPDATE",
+          `SELECT 1 FROM users WHERE id = $1 AND ${DELETION_DAY} <= NOW() AND status = 'active' FOR UPDATE`,
           [uid]
         )
       );

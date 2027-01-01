@@ -7,6 +7,7 @@ import { PageHeader } from '../../ui';
 
 const EmergencyPasswordsCard = lazy(() => import('../../components/EmergencyPasswordsCard'));
 const DeadManCard = lazy(() => import('../../components/DeadManCard'));
+const DeleteAccountCard = lazy(() => import('../../components/DeleteAccountCard'));
 
 /** How whoever is signed in comes in: password, authenticator app, NeroID. The person's, so not among the organisation's settings. */
 export default function AccountRoute() {
@@ -20,6 +21,9 @@ export default function AccountRoute() {
         <DeadManCard />
       </Suspense>
       <SharedAccountCard />
+      <Suspense fallback={null}>
+        <DeleteAccountCard />
+      </Suspense>
     </div>
   );
 }

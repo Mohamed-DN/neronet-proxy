@@ -60,6 +60,7 @@ export const queryKeys = {
   nukeDualAuth: ['nuke', 'dual-auth'] as const,
   nukeOwnerDms: ['nuke', 'owner-dms'] as const,
   nukeOwnDms: ['nuke', 'own-dms'] as const,
+  nukeOwnDeletion: ['nuke', 'own-deletion'] as const,
   users: ['users'] as const,
   user: (id: string) => ['users', id] as const,
   organizations: ['organizations'] as const,

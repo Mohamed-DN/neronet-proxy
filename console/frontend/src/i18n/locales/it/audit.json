@@ -289,6 +289,8 @@
     "SIEM_DESTINATION_REJECTED": "Modifica di una destinazione SIEM rifiutata",
     "NUKE_PERSONAL_SET": "Dead man switch personale attivato",
     "NUKE_PERSONAL_OFF": "Dead man switch personale disattivato",
+    "USER_DELETION_SET": "Eliminazione dell'account programmata",
+    "USER_DELETION_OFF": "Eliminazione dell'account annullata",
     "VAULT_OPENER_ADDED": "Richiesta di condividere un segmento nascosto",
     "VAULT_OPENERS_REMOVED": "Segmento nascosto chiuso agli altri",
     "ACCESS_": "Connettività",

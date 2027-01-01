@@ -38,6 +38,12 @@ that it was there.
    the server says which are set. A segment is hidden, shown and shared on the page of the segments, only while the hidden ones
    are open; the button that opens them is there for everybody.
 7. **What it does when it runs out does not change**, nor what is told about it to others.
+8. **A person deletes their account at once or on a day** (1 January 2027, migration 171). Setting the day, changing it and calling it off
+   ask for the own password, and each leaves a line in the log. As with the check-in the password decides: with one that does not
+   count the page shows what was asked, and an earlier day goes on in a column of its own. An earlier day set with it acts. A session
+   that counts shows the day that acts. The dialogs say so in one sentence, the same for everybody. Unlike the switch, calling it off
+   with such a password is not real: a day was chosen by the person, and their own password puts it right at any time. Deleting at once
+   with such a password is real. A server from before this one writes only the day that is shown: what it writes ends the other one.
 
 Changing where the log is copied to (`POST`, `PUT` and `DELETE /api/audit/siem`) asks for the own password too.
 

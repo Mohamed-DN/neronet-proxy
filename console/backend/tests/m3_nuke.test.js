@@ -193,7 +193,8 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
     it('should cancel scheduled user account destruction', async () => {
       const res = await request(app)
         .post('/api/nuke/user/cancel-scheduled')
-        .set('Authorization', `Bearer ${victimToken}`);
+        .set('Authorization', `Bearer ${victimToken}`)
+        .send({ current_password: 'Password123!' });
 
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.success, true);

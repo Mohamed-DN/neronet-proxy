@@ -27,6 +27,7 @@ const MyAccessCard = lazy(() => import('../components/MyAccessCard'));
 const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
 const EmergencyPasswordsCard = lazy(() => import('../components/EmergencyPasswordsCard'));
 const DeadManCard = lazy(() => import('../components/DeadManCard'));
+const DeleteAccountCard = lazy(() => import('../components/DeleteAccountCard'));
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
 const OwnDevices = lazy(() => import('./OwnDevices'));
@@ -198,6 +199,7 @@ export default function MeRoute() {
         <EmergencyPasswordsCard className="mt-10" />
         <DeadManCard className="mt-10" />
         <SharedAccountCard className="mt-10" />
+        <DeleteAccountCard className="mt-10" />
       </Suspense>
 
       <HomeScreenHint />

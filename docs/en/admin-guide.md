@@ -386,6 +386,15 @@ the log ([ADR 0101](../adr/0101-emergency-passwords-and-a-person-s-own-switch-on
 - It does not delete the last platform administrator, nor the owner of an organisation that other people use. The time in which
   the server was off is given back.
 
+### Deleting one's own account
+
+Under **My account > Account deletion**, and on the page of one's own devices, everybody deletes their account with their own password:
+now, or at the start of a day they choose. Until then the page shows the date; changing or cancelling it asks for
+the password again. The duress password, and what is made with it, only changes what the page shows: an earlier date goes on
+([ADR 0101](../adr/0101-emergency-passwords-and-a-person-s-own-switch-on-a-page.md)). Who sets a date and
+who cancels it is in the audit log. The last platform administrator and the only owner of an organisation that others use are not deleted:
+the page says so already when the date is set. A clock that may still be wrong after a power cut deletes nobody.
+
 ### Erasing an organisation takes two people
 
 One owner or administrator asks for it and another approves, each with their own password. Both must have had their
@@ -404,8 +413,8 @@ administrator, or gets a password from another person, the other owners and admi
 [alerts](#alerts-on-your-phone-or-computer) are told: that is the day in which to look into it.
 
 The own password is asked in the same way before an owner deletes their whole organisation, which a legal hold prevents,
-and before anybody deletes their account, now or with a timer or a presence check. Calling off a deletion set for a date never
-needs it; turning off your own presence check does.
+and before anybody deletes their account, now or with a timer or a presence check. Calling off a deletion set for a date needs it too, and so
+does turning off your own presence check.
 
 A server that was switched off longer than that erases itself a minute after it starts: see
 [Backup and restore](backup-restore.md) before you start it.
