@@ -328,7 +328,7 @@ def main(lab):
         services[home] = lab.api('POST', '/services', {
             'node_id': lab.node[home]['id'], 'name': f'Casa {home}', 'kind': 'network', 'lan_network': NETWORK,
             'lan_names': [{'name': 'nas', 'host': NAS}], 'access': []})['service']
-    nas = {there(services[h]['mapped_network'], 50): f'nas{h} hello' for h in HOMES}
+    nas = {there(services[h]['mapped_network'], 60): f'nas{h} hello' for h in HOMES}
     routers = {there(services[h]['mapped_network'], 1): f'router{h} hello' for h in HOMES}
     check('five equal networks have five ranges', len(nas) == len(HOMES), ', '.join(nas))
 
@@ -359,12 +359,12 @@ def main(lab):
 
     name = f'nas.casa-3.{lab.search}'
     got = look_up_quiet(lab, 'phone', name)
-    check(f'the phone finds {name}', got == there(services[3]['mapped_network'], 50), got)
+    check(f'the phone finds {name}', got == there(services[3]['mapped_network'], 60), got)
 
     one_address(lab)
 
     laptop = lab.join('laptop', dataplane='tun')
-    third = there(services[3]['mapped_network'], 50)
+    third = there(services[3]['mapped_network'], 60)
     if until(lambda: lab.ask('laptop', gateway, 1) is not None and joint_overlay(lab, 'laptop'), 30) is None:
         raise RuntimeError('the laptop has no address in the mesh')
     time.sleep(5)
@@ -376,7 +376,7 @@ def main(lab):
     lab.start('files', inside('laptop', sys.executable, '-c', THING, 'laptop', OWN))
     service_names(lab, laptop)
 
-    second, fourth = (there(services[h]['mapped_network'], 50) for h in (2, 4))
+    second, fourth = (there(services[h]['mapped_network'], 60) for h in (2, 4))
     for label, address in (('second', second), ('fourth', fourth)):
         lab.start(f'talk-{label}', inside('phone', sys.executable, '-c', TALK, address))
 
@@ -404,7 +404,7 @@ def main(lab):
     waited = until(lambda: lab.ask('phone', second) == 'nas2 hello', TAKEOVER_LIMIT)
     check('the other device takes over when the first is gone', waited is not None,
           f'after {round(waited)} s' if waited is not None else '')
-    first = there(services[1]['mapped_network'], 50)
+    first = there(services[1]['mapped_network'], 60)
     check('and the other homes never noticed', lab.ask('phone', first) == 'nas1 hello')
 
 
