@@ -162,6 +162,7 @@
     "trouble": {
       "title": "Troubleshooting",
       "body": "Copy the text and paste it into the app you installed, or download the file.",
+      "bodyCopy": "Copy the text and paste it into the app you installed.",
       "file": "Download the file again"
     },
     "linux": {
@@ -202,6 +203,7 @@
       "copy": "Copy the command",
       "copyFor": "Copy the command for {{shell}}",
       "copied": "Command copied.",
+      "importOnly": "Import this file into the WireGuard app and turn it on. It goes through the command above.",
       "import": "Import this second file into the WireGuard app and turn it on instead of the first. It uses the same keys, but goes through the command above.",
       "download": "Download the port 443 file",
       "secret": "The command contains an address reserved for your organization. Don't publish it or share it outside your team.",

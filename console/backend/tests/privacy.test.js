@@ -104,6 +104,7 @@ describe('privacy', () => {
     const member = (await get('anna')).body;
     assert.strictEqual(member.history_days, null);
     assert.strictEqual(member.keeps.decoys_days, 90);
+    assert.strictEqual(member.keeps.apps_days, 90);
     assert.strictEqual(member.keeps.traffic_days, 7);
     assert.strictEqual(member.keeps.alerts_days, 7);
     assert.strictEqual(member.may_change, false);

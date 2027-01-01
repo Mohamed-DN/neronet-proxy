@@ -19,7 +19,7 @@ beforeEach(() => {
     record_addresses: true,
     show_past: true,
     may_change: true,
-    keeps: { sessions_days: 1, requests_days: 90, decoys_days: 90, alerts_days: 7, traffic_days: 7 },
+    keeps: { sessions_days: 1, apps_days: 90, requests_days: 90, decoys_days: 90, alerts_days: 7, traffic_days: 7 },
     history: { events: 12, oldest: '2026-03-01T10:00:00Z', copies: 0, on_hold: false }
   };
   answer = { status: 200, extra: {} };

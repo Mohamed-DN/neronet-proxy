@@ -866,6 +866,9 @@ async function sweepStanding() {
   return suspended;
 }
 
+/** How long a signed-in app that ended is remembered. The privacy page says it. */
+const ENDED_APP_DAYS = 90;
+
 /**
  * Old rows go; the ban list never does. A suspension a year old is not left as a node with no session:
  * it becomes a revocation (key banned, node removed), because nobody is coming back for it.
@@ -904,7 +907,8 @@ async function purgeAppRows() {
     }
   }
   await pool.query(
-    `DELETE FROM app_sessions WHERE revoked_at IS NOT NULL AND banned AND revoked_at < NOW() - INTERVAL '90 days'`
+    `DELETE FROM app_sessions WHERE revoked_at IS NOT NULL AND banned AND revoked_at < NOW() - make_interval(days => $1)`,
+    [ENDED_APP_DAYS]
   );
   await pool.query('DELETE FROM app_refresh_nonces WHERE expires_at < NOW()');
   await pool.query("DELETE FROM app_device_codes WHERE expires_at < NOW() - INTERVAL '1 day'");
@@ -1437,6 +1441,7 @@ async function setExit(session, body, ctx = {}) {
 
 module.exports = {
   AppAuthError,
+  ENDED_APP_DAYS,
   listExits,
   setExit,
   PLATFORMS,

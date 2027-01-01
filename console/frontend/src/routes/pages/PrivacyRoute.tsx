@@ -218,7 +218,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
                 detail={t('keeps.sessionBody')}
                 term={days(query.data.keeps.sessions_days)}
               />
-              <Kept what={t('keeps.apps')} detail={t('keeps.appsBody')} term={days(90)} />
+              <Kept what={t('keeps.apps')} detail={t('keeps.appsBody')} term={days(query.data.keeps.apps_days)} />
               <Kept
                 what={t('keeps.requests')}
                 detail={t('keeps.requestsBody')}

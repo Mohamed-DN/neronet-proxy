@@ -70,7 +70,7 @@
     "unattributedCount": "Eventi globali o non attribuiti: {{count}}",
     "attributionUnavailable": "L'attribuzione alle organizzazioni è assente o incompleta nel report di questo server.",
     "tamperedHeadline": "Possibile manomissione: verifica non superata",
-    "tamperedDesc": "Una voce non corrisponde al suo hash. Non usare questo registro come prova finché la causa non è chiarita. Avvisa il responsabile della sicurezza.",
+    "tamperedDesc": "Alcune voci mancano o non corrispondono al loro hash. Non usare questo registro come prova finché la causa non è chiarita. Avvisa il responsabile della sicurezza.",
     "eventsCount": "Voci verificate: {{count}}",
     "range": "Dalla voce n. {{first}} alla n. {{last}}",
     "brokenSeq": "Prima voce non corrispondente: n. {{seq}}",

@@ -29,6 +29,8 @@ const REFUSALS = [
   'no_such_link',
   'not_an_entrance'
 ] as const;
+/** What keeps the chosen device from being the link gateway. */
+const UNFIT = ['blocked', 'gateway', 'no_address'] as const;
 /** Pages that never have a link. */
 const NEVER = ['files', 'console', 'sign_in', 'manages', 'kind'] as const;
 
@@ -44,7 +46,9 @@ export const placeOf = (reason: string | undefined): typeof ENTRANCE_CARD | type
 
 /** The reason in words, with the next step. An entrance that is chosen and cannot be one now is not "none chosen". */
 export function reasonText(t: T, { reason, entrance }: Pick<Links, 'reason' | 'entrance'>): string {
-  if (reason === 'no_entrance' && entrance) return t('reason.unfit_entrance');
+  if (reason === 'no_entrance' && entrance) {
+    return t(`reason.unfit.${UNFIT.find((one) => one === entrance.unfit) ?? 'other'}`);
+  }
   return t(`reason.${REASONS.find((one) => one === reason) ?? 'other'}`);
 }
 

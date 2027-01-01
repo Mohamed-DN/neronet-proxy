@@ -223,6 +223,17 @@ describe('the bots of Telegram', () => {
     const far = { username: 'far_bot', name: null, refused: false, in_use: true, linked: true, doubled: false };
     const FORM = 'https://t.me/newbot/home_alerts_bot/oracle_a1b2c3_bot?name=Oracle';
 
+    it('says before removing that bot that its alerts stop', async () => {
+      show({
+        'GET /alerts': alerts(bot, [chat]),
+        'GET /server-watch': outside({ username: 'far_bot', name: 'Far bot', refused: false, linked: true })
+      });
+      await more('Remove', 'Far bot');
+      expect(await screen.findByRole('dialog')).toHaveTextContent(
+        /Far bot will stop sending alerts\. The device keeps/
+      );
+    });
+
     it('makes the second bot in Telegram, once the person confirms which', async () => {
       const answers: Answers = {
         'GET /alerts': alerts(bot, [chat]),
@@ -496,6 +507,17 @@ describe('the bots of Telegram', () => {
       dialog = await screen.findByRole('dialog', { name: 'Remove Monitoring?' });
       expect(dialog).toHaveTextContent('1 API key will stop working.');
       expect(dialog).not.toHaveTextContent(/revoke/);
+    });
+
+    it('speaks of API keys only where there are some', async () => {
+      show({
+        'GET /alerts': alerts({ ...bot, name: 'Casa bot' }, [chat]),
+        'GET /bots': list([{ ...news, name: 'Kuma bot', keys: 0 }])
+      });
+      await more('Remove', 'Kuma bot');
+      const dialog = await screen.findByRole('dialog', { name: 'Remove Kuma bot?' });
+      expect(dialog).toHaveTextContent(/send \/revoke/);
+      expect(dialog).not.toHaveTextContent(/API key/);
     });
 
     it('connect one that is there already, with a code that it sends', async () => {

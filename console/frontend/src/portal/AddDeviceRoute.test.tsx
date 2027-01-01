@@ -924,6 +924,9 @@ describe('AddDeviceRoute, access methods', () => {
     // The steps are in the main list, not behind 'Troubleshooting'.
     const trouble = screen.getByText('Troubleshooting').closest('details') as HTMLElement;
     expect(within(trouble).queryByRole('heading', { level: 3 })).toBeNull();
+    // There is one file, and no button for it behind 'Troubleshooting'.
+    expect(screen.queryByText(/second file/)).toBeNull();
+    expect(within(trouble).queryByText(/download the file/)).toBeNull();
     expect(screen.getAllByText(/wstunnel client --tls-verify-certificate/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Download the port 443 file' }));
     expect(downloads).toEqual(['anna-s-pc-443.conf']);
