@@ -17,6 +17,14 @@ func alone() bool {
 
 func leaveWindow() {}
 
+// ownersOnly makes the folder of the key, readable for nobody else.
+func ownersOnly(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(dir, 0o700)
+}
+
 func words() windowWords {
 	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if language := os.Getenv(name); language != "" {

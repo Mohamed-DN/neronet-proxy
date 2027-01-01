@@ -121,11 +121,13 @@ const closing = () => el("button", { type: "button", onclick: async () => {
 } }, T.close);
 
 // What the console sent: the list, and the page to take the signed one back to.
-let given = null, key = null;
+let given = null, key = null, word = "";
 function arrived() {
   const text = location.hash.slice(1);
   if (!text) return;
   history.replaceState(null, "", "/"); // the list of devices does not stay in the browser's history
+  // A file the program was opened with: only the page that the program opened knows the word for it.
+  if (text.startsWith("open=")) { word = text.slice(5); return; }
   try {
     const bytes = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
     const { back, list } = JSON.parse(new TextDecoder().decode(bytes));
@@ -244,8 +246,7 @@ function done(signed) {
 const next = () => (given ? review() : ready());
 async function begin() {
   arrived();
-  // A list dropped on the program, or opened with it.
-  if (!given) try { given = await call("GET", "/api/given"); } catch (err) { return show(note(err)); }
+  if (word) try { given = await call("GET", "/api/given?word=" + encodeURIComponent(word)); word = ""; } catch (err) { return show(note(err)); }
   try { key = await call("GET", "/api/key"); } catch (err) { return err.code === "no_public" ? publicAgain(err) : show(note(err)); }
   key ? next() : makeKey();
 }

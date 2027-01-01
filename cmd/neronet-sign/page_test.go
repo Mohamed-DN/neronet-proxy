@@ -262,22 +262,25 @@ func TestTheProgramOpensAListDroppedOnIt(t *testing.T) {
 	if err := os.WriteFile(other, []byte("picture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ask := func(page *signPage) string {
-		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7643/api/given", nil)
+	ask := func(page *signPage, word string) string {
+		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7643/api/given?word="+word, nil)
 		r.Header.Set("X-NeroNet-Sign", "1")
 		w := httptest.NewRecorder()
 		page.ServeHTTP(w, r)
 		return strings.TrimSpace(w.Body.String())
 	}
-	page := &signPage{given: readGiven([]string{list})}
-	if got := ask(page); got != `{"list":{"organization_id":"org","devices":[]}}` {
+	page := &signPage{given: readGiven([]string{list}), word: "word"}
+	if got := ask(page, ""); got != "null" {
+		t.Errorf("whoever does not know the word: %s", got)
+	}
+	if got := ask(page, "word"); got != `{"list":{"organization_id":"org","devices":[]}}` {
 		t.Error(got)
 	}
-	if got := ask(page); got != "null" {
+	if got := ask(page, "word"); got != "null" {
 		t.Errorf("a second time: %s", got)
 	}
 	for _, files := range [][]string{{other}, {list, other}} {
-		if got := ask(&signPage{given: readGiven(files)}); got != `{"list":null}` {
+		if got := ask(&signPage{given: readGiven(files), word: "word"}, "word"); got != `{"list":null}` {
 			t.Errorf("%v: %s", files, got)
 		}
 	}
@@ -311,14 +314,52 @@ func TestTheProgramEndsWithItsPage(t *testing.T) {
 	}
 }
 
-func TestASecondStartFindsTheFirst(t *testing.T) {
-	page := &signPage{dir: t.TempDir(), now: time.Now}
-	ours := httptest.NewServer(page)
-	defer ours.Close()
-	page.host = ours.Listener.Addr().String()
-	other := httptest.NewServer(http.NotFoundHandler())
-	defer other.Close()
-	if !isOpen(ours.URL+"/") || isOpen(other.URL+"/") || isOpen("http://127.0.0.1:1/") {
-		t.Error("it takes another program for itself, or itself for another")
+func TestASecondStartTrustsOnlyTheOwnersPage(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "signing")
+	start := func(h http.Handler) string {
+		server := httptest.NewServer(h)
+		t.Cleanup(server.Close)
+		return server.Listener.Addr().String()
+	}
+	page := &signPage{dir: dir, now: time.Now}
+	page.host = start(page)
+	if isOurs(dir, page.host) {
+		t.Error("trusted without a secret")
+	}
+	var err error
+	if page.secret, err = newProof(dir); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || (os.PathSeparator == '/' && info.Mode().Perm() != 0o700) {
+		t.Errorf("the folder: %v %v", info, err)
+	}
+	if !isOurs(dir, page.host) {
+		t.Error("the owner's own page is not known")
+	}
+	if isOurs(dir, "127.0.0.1:1") {
+		t.Error("nobody is there")
+	}
+	// Somebody else of this computer, with everything that can be seen from outside.
+	stranger := start(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-NeroNet-Sign", "page")
+		_, _ = w.Write([]byte(`"` + strings.Repeat("00", 32) + `"`))
+	}))
+	// Somebody who passes the question on to the real page, which answers for its own port.
+	between := start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = page.host
+		page.ServeHTTP(w, r)
+	}))
+	away := start(http.RedirectHandler("http://"+page.host+"/api/proof", http.StatusTemporaryRedirect))
+	for name, host := range map[string]string{"a stranger": stranger, "one between": between, "one that sends on": away} {
+		if isOurs(dir, host) {
+			t.Errorf("%s is trusted", name)
+		}
+	}
+	// The secret a crash left behind is no use to the next run, nor the other way round.
+	if _, err := newProof(dir); err != nil {
+		t.Fatal(err)
+	}
+	if isOurs(dir, page.host) {
+		t.Error("an old secret is still good")
 	}
 }

@@ -47,6 +47,9 @@ type signPage struct {
 	host string // what the page answers to; empty is the address the console knows
 	end  func() // ends the program
 
+	secret []byte // proves to a second start that this page is the owner's
+	word   string // what the page this program opened asks for the given file with
+
 	mu      sync.Mutex
 	given   *givenList // the file the program was opened with, for the page to take once
 	quiet   int        // minutes without a word from the page
@@ -88,15 +91,30 @@ func openPage(files ...string) error {
 		listener, err = net.Listen("tcp4", "127.0.0.1:0")
 	}
 	if err != nil {
-		if address := "http://127.0.0.1:" + pagePort + "/"; isOpen(address) {
-			return openBrowser(address)
+		// Twice, because the first may have started in the same moment and have no secret yet.
+		for range 2 {
+			if host := "127.0.0.1:" + pagePort; isOurs(dir, host) {
+				return openBrowser("http://" + host + "/")
+			}
+			time.Sleep(time.Second)
 		}
 		return fmt.Errorf("%w: %w", errPortTaken, err)
 	}
 	s.host = listener.Addr().String()
 	address := "http://" + s.host + "/"
+	if s.host == "127.0.0.1:"+pagePort {
+		if s.secret, err = newProof(dir); err != nil {
+			log.Print("a second start will not find this one: ", err)
+		}
+		defer func() { _ = os.Remove(proofPath(dir)) }()
+	}
 	fmt.Printf("\nNeroNet: the owner's signature. The page is open at\n\n  %s\n\nIt ends by itself half an hour after the page is closed, or with Ctrl+C.\n", address)
-	if err := openBrowser(address); err != nil {
+	opened := address
+	if s.given != nil {
+		s.word = rand.Text()
+		opened += "#open=" + s.word
+	}
+	if err := openBrowser(opened); err != nil {
 		_ = listener.Close()
 		return err
 	}
@@ -145,17 +163,6 @@ func readGiven(files []string) *givenList {
 	return &givenList{}
 }
 
-// isOpen is whether the program behind this address is another neronet-sign.
-func isOpen(address string) bool {
-	direct := &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
-	answer, err := direct.Get(address)
-	if err != nil {
-		return false
-	}
-	_ = answer.Body.Close()
-	return answer.Header.Get("X-NeroNet-Sign") == "page"
-}
-
 func openBrowser(address string) error {
 	command, args := "xdg-open", []string{address}
 	switch runtime.GOOS {
@@ -183,7 +190,6 @@ func (s *signPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("X-NeroNet-Sign", "page")
 		_, _ = w.Write(pageHTML)
 		return
 	}
@@ -225,9 +231,17 @@ func (s *signPage) answer(r *http.Request) (any, error) {
 	case "GET /api/given":
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if s.given == nil || r.URL.Query().Get("word") != s.word {
+			return nil, nil
+		}
 		given := s.given
 		s.given = nil
 		return given, nil
+	case "GET /api/proof":
+		if s.secret == nil {
+			return nil, &pageProblem{Code: "other", Detail: r.URL.Path}
+		}
+		return hex.EncodeToString(proof(s.secret, s.host, r.URL.Query().Get("question"))), nil
 	case "GET /api/key":
 		return s.key()
 	case "POST /api/key":

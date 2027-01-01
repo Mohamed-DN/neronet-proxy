@@ -15,9 +15,13 @@ showed an error of its own.
   manifest asks Windows for no console of its own (`consoleAllocationPolicy`, from Windows 11 24H2). An older Windows makes
   one, and the program lets go of it at once.
 - **The page says everything.** Only when there is no page to show does a small window say why, in English or Italian.
-- **A second double click opens the page of the one that is running.** It recognises it by a header of the page.
+- **A second double click opens the page of the one that is running.** The passphrase is typed there, and every user of
+  the computer can listen on that port, so the running one has to prove itself: each run puts a new secret into the folder of the
+  key, which the program leaves to its owner alone, and answers a random question with it, bound to the port. Without the proof
+  the second start says that the port is taken, and opens nothing.
 - **A list dropped on the program opens in a page of that program itself.** If another is running, the new one takes a free
-  port. No program hands a list to another, so nobody else can hand one in this way either.
+  port. No program hands a list to another, so nobody else can hand one in this way either. Only the page that the program opened
+  knows the word with which the list is asked for.
 - **It ends with its page:** with the button on the page, or after 30 minutes in which no page said that it is open. The
   minutes are counted, so a night of sleep does not end it. The program keeps no key in memory between two signatures.
 - **The page answers only itself.** Besides the address and the header it had, it refuses a request that the browser says comes
