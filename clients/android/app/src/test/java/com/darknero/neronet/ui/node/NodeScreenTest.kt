@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.darknero.neronet.node.NodeExit
@@ -79,9 +80,9 @@ class NodeScreenTest {
     fun theExitIsChosenFromTheList() {
         val exits = NodeExits(true, listOf(NodeExit("Home exit", "pk_exit", online = true, selected = false), NodeExit("Office", "pk_off", online = false, selected = false)))
         rule.setContent { NodeScreen(NodeUiState(status = ready, exits = exits), actions()) }
-        rule.onNodeWithText("Home exit").performClick()
-        rule.onNodeWithText("None: only the NeroNet network").performClick()
-        rule.onNodeWithText("Office (not reachable)").assertExists()
+        rule.onNodeWithText("Home exit").performScrollTo().performClick()
+        rule.onNodeWithText("None: only the NeroNet network").performScrollTo().performClick()
+        rule.onNodeWithText("Office (unreachable)").assertExists()
         assertEquals(listOf("exit:Home exit", "exit:"), log)
     }
 
@@ -89,15 +90,15 @@ class NodeScreenTest {
     fun anExitThatIsGoneCanBeClearedAlsoByWhoMayNotChoose() {
         val status = ready.copy(exit = "Home exit", exitGone = true)
         rule.setContent { NodeScreen(NodeUiState(status = status, exits = NodeExits(false, emptyList())), actions()) }
-        rule.onNodeWithText("Home exit (not reachable)").assertExists()
-        rule.onNodeWithText("None: only the NeroNet network").performClick()
+        rule.onNodeWithText("Home exit (unreachable)").assertExists()
+        rule.onNodeWithText("None: only the NeroNet network").performScrollTo().performClick()
         assertEquals(listOf("exit:"), log)
     }
 
     @Test
     fun anExitThatIsGoneCanBeClearedWithoutTheConsole() {
         rule.setContent { NodeScreen(NodeUiState(status = ready.copy(exit = "Home exit", exitGone = true)), actions()) }
-        rule.onNodeWithText("None: only the NeroNet network").performClick()
+        rule.onNodeWithText("None: only the NeroNet network").performScrollTo().performClick()
         assertEquals(listOf("exit:"), log)
     }
 

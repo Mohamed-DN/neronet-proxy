@@ -189,7 +189,7 @@ def test(lab):
     browser = Browser(lab, 'allowed')
     try:
         said = browser.do('connect')
-        check('a person who was not named is told so', 'not shared with you' in said, said)
+        check('a person who was not named is told so', 'have access to this computer' in said, said)
         check('and no question comes up', not window())
 
         restart_desk(lab, *anna)

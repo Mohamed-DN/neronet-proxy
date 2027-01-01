@@ -66,7 +66,7 @@ class PasteProfileScreenTest {
             }
         }
 
-        rule.onNodeWithText("This profile cannot be used:", substring = true).assertExists()
+        rule.onNodeWithText("Couldn't import the profile:", substring = true).assertExists()
     }
 
     @Test

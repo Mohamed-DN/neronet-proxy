@@ -114,6 +114,6 @@ class ProfilesScreenTest {
         setScreen(activeId = "p1")
 
         openDeleteFor("darknero.com")
-        rule.onNodeWithText("The connection closes first.", substring = true).assertExists()
+        rule.onNodeWithText("The connection is closed.", substring = true).assertExists()
     }
 }

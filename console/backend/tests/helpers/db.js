@@ -39,6 +39,21 @@ function getBaseDatabaseUrl() {
 }
 
 /**
+ * Nobody may be connected to a template that is copied. Our own pool says that it has ended before the server has closed
+ * its connections, and a connection that is ended from outside then fails the test file: so wait first, and end only
+ * what stays.
+ */
+async function leaveTemplate(db) {
+  const others = 'FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()';
+  for (let tries = 0; tries < 100; tries++) {
+    const { rowCount } = await db.query(`SELECT 1 ${others}`, [TEMPLATE_DB_NAME]);
+    if (rowCount === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  await db.query(`SELECT pg_terminate_backend(pid) ${others}`, [TEMPLATE_DB_NAME]);
+}
+
+/**
  * Ensure the master template database exists with all migrations and seed data.
  * Protected by a PostgreSQL session-level advisory lock to prevent races when
  * multiple test workers initialize concurrently.
@@ -81,11 +96,7 @@ async function ensureTemplateDatabase(baseDbUrl) {
         await tplPool.end();
       }
 
-      // Terminate any lingering connections to template DB before using as template
-      await client.query(
-        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-        [TEMPLATE_DB_NAME]
-      );
+      await leaveTemplate(client);
       logger.info(`Master template database ${TEMPLATE_DB_NAME} ready.`);
     }
 
@@ -117,11 +128,7 @@ async function setupTestDatabase() {
   });
 
   try {
-    // Terminate any background connections that might have attached to template
-    await maintenancePool.query(
-      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-      [TEMPLATE_DB_NAME]
-    );
+    await leaveTemplate(maintenancePool);
 
     // Fast clone from template database (~10-20ms)
     await maintenancePool.query(`CREATE DATABASE "${dbName}" TEMPLATE "${TEMPLATE_DB_NAME}"`);
