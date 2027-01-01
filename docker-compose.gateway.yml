@@ -11,10 +11,10 @@
 # docker-compose.gateway-awg.yml (ADR 0036): include it and set NERONET_AWG_PORT. Without it
 # this file publishes the one WireGuard port below and nothing else.
 #
-# The data plane is userspace (netstack): no extra capabilities, no sysctls, no
-# ip_forward. The gateway relays a device's packets inside its own tunnel wrapper and only
-# what that device's policy allows. The router forwards UDP NERONET_GATEWAY_PORT (51820 by
-# default) to this host; nothing else needs to be reachable for the devices.
+# The data plane is userspace (netstack): no extra capabilities, no ip_forward. The gateway
+# relays a device's packets inside its own tunnel wrapper and only what that device's policy
+# allows. The router forwards UDP NERONET_GATEWAY_PORT (51820 by default) to this host; nothing
+# else needs to be reachable for the devices.
 services:
   gateway:
     build:
@@ -89,6 +89,10 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    # Lets the node ask a thing in the home network whether it is there, when somebody outside pings it (ADR 0109). It holds
+    # for this container alone and is no capability: a program may send a ping and hear the answer to it, nothing else.
+    sysctls:
+      net.ipv4.ping_group_range: "10001 10001"
     depends_on:
       frontend:
         condition: service_healthy

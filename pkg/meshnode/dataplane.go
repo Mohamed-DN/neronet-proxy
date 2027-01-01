@@ -344,6 +344,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
 		if manager.lan != nil {
 			manager.lan.around = opts.LANOwn
+			dev.SetHomePings(manager.lan.offers)
+			if err := dataplane.CanPing(); err != nil {
+				log.Printf("[LAN] the system does not let this node ping what is in the home network, so a ping from outside gets no answer there (on Linux: net.ipv4.ping_group_range): %v", err)
+			}
 			if canWakeLAN() {
 				manager.lan.waker = newLANWaker(filepath.Dir(netmapPath))
 				if opts.LANWakeSocket != "" {

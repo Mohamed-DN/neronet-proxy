@@ -860,8 +860,9 @@ Per chiudere una casa con una regola indica il suo intervallo, per esempio `100.
 regola sul dispositivo che la apre chiude anche la casa solo se chiude tutto su quel dispositivo;
 quella su una sua porta riguarda soltanto lui.
 
-Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver aperto una casa. Il ping non funziona, e
-gli elenchi che si riempiono da soli, come AirPrint, restano vuoti. Per chiudere togli una
+Se usi la lista firmata dei dispositivi, firmala di nuovo dopo aver aperto una casa. Al ping
+risponde il dispositivo di casa, se lo fa anche lì, e una regola che chiude tutto chiude anche
+quello. Gli elenchi che si riempiono da soli, come AirPrint, restano vuoti. Per chiudere togli una
 persona dall'elenco, rimuovi la scheda o disattiva la funzione sulla macchina: i collegamenti
 aperti finiscono subito.
 
