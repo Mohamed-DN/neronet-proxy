@@ -1,36 +1,66 @@
 #!/usr/bin/env node
-// Opens the locked account of an administrator again, when no other is left to do it in the console (ADR 0060).
-// Usage: node scripts/unlock-administrator.js <user name>. Prints a new password; an authenticator stays as it was.
+// Lets an administrator of the platform in again whose own password does not work any more: the account was locked, the
+// password was forgotten, or somebody else chose it (ADR 0060). For when no other administrator can do it in the console.
+// Usage: node scripts/unlock-administrator.js <user name> [--anyway]. Prints a new password; an authenticator stays as it
+// was (scripts/reset-authenticator.js). --anyway: also while there is another active administrator.
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { getPgPool, closeDatabase } = require('../db/index');
+const { revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const EnrollmentService = require('../services/EnrollmentService');
+const Oidc = require('../services/OidcService');
+const { takeBack } = require('../services/SharedSignIn');
 const { recordAuditEvent } = require('../utils/audit');
 
-/** Returns the new password, or null when there is no locked administrator of that name or another one is at work. */
-async function unlock(username) {
+const OPERATOR = 'server operator';
+
+/**
+ * Returns { password }, or { others } with the names of the administrators that are at work, or null where no administrator
+ * has this name.
+ *
+ * Whoever had the account may have left ways of their own into it. So every one of them ends, not the password alone: the
+ * additional passwords, the passkeys and API keys (both by triggers on the password), the shared sign-in, every session.
+ */
+async function unlock(username, { anyway = false } = {}) {
   const password = crypto.randomBytes(15).toString('base64url');
   const hash = await bcrypt.hash(password, 10);
-  return EnrollmentService.transaction(async (client) => {
+  const { roleChange, ...done } = await EnrollmentService.transaction(async (client) => {
     const { rows } = await client.query(
-      `UPDATE users SET status = 'active', password_hash = $2, updated_at = NOW()
-        WHERE username = $1 AND role = 'super-admin' AND status <> 'active'
-          AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'super-admin' AND status = 'active')
-        RETURNING id, organization_id`,
-      [username, hash]
+      `SELECT id, username, status, organization_id, oidc_idp_id, oidc_role_before FROM users
+        WHERE role = 'super-admin' ORDER BY id FOR UPDATE`
     );
-    if (rows.length === 0) return null;
+    const person = rows.find((row) => row.username === username);
+    if (!person) return { nobody: true };
+    const others = rows.filter((row) => row !== person && row.status === 'active').map((row) => row.username);
+    if (others.length > 0 && !anyway) return { others };
+
+    const provider = (
+      await client.query('SELECT organization_id FROM organization_oidc_configs WHERE id = $1', [person.oidc_idp_id])
+    ).rows[0];
+    const change = provider && (await takeBack(client, person, provider.organization_id));
+    await client.query(
+      `UPDATE users SET status = 'active', password_hash = $2, password_hash_root = NULL, password_hash_stealth_wipe = NULL,
+              password_hash_nuclear_wipe = NULL, password_set_by_other_at = NOW(), authority_since = NOW(), updated_at = NOW()
+        WHERE id = $1`,
+      [person.id, hash]
+    );
+    await revokeUserSessionsWithClient(client, person.id);
+    const locked = person.status !== 'active';
     await recordAuditEvent(client, {
-      eventType: 'ADMINISTRATOR_UNLOCKED',
-      organizationId: rows[0].organization_id,
+      eventType: locked ? 'ADMINISTRATOR_UNLOCKED' : 'USER_PASSWORD_CHANGE',
+      organizationId: person.organization_id,
       severity: 'critical',
-      actorUsername: 'server operator',
-      targetId: rows[0].id,
+      actorUsername: OPERATOR,
+      targetId: person.id,
       targetType: 'user',
-      message: `The administrator ${username} was unlocked on the server and given a new password`
+      message: locked
+        ? `The administrator ${username} was unlocked on the server and given a new password`
+        : `The administrator ${username} was given a new password on the server; every session ended`
     });
-    return password;
+    return { password, roleChange: change };
   });
+  await Oidc.noteRoleChange(roleChange);
+  return done.nobody ? null : done;
 }
 
 /** What to do next, where the switch of the platform is armed: it goes on running while its owner is locked out. */
@@ -46,11 +76,23 @@ async function checkInReminder() {
 }
 
 async function main() {
-  const username = process.argv[2];
-  if (!username) throw new Error('usage: node scripts/unlock-administrator.js <user name>');
-  const password = await unlock(username);
-  if (!password) throw new Error('no locked administrator has this name, or another administrator is at work');
-  console.log(`New password of ${username}: ${password}`);
+  const [username, option] = process.argv.slice(2);
+  if (!username || (option && option !== '--anyway')) {
+    throw new Error('usage: node scripts/unlock-administrator.js <user name> [--anyway]');
+  }
+  const done = await unlock(username, { anyway: option === '--anyway' });
+  if (!done) throw new Error('no administrator of the platform has this name');
+  if (done.others) {
+    throw new Error(
+      `another administrator can do this in the console: ${done.others.join(', ')}. ` +
+        'If that account is not in good hands, repeat the command with --anyway at the end.'
+    );
+  }
+  console.log(`New password of ${username}: ${done.password}`);
+  console.log(
+    'Everything else that opened this account has ended: additional passwords, passkeys, API keys, the connection to the ' +
+      'shared sign-in and all sessions. Sign in, choose a password of your own and set up again what you need.'
+  );
   const reminder = await checkInReminder();
   if (reminder) console.log(reminder);
 }

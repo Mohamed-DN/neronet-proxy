@@ -71,8 +71,7 @@ Found on 2027-01-01 by comparing the older plans with the code. None of it had b
 
 | What | What is there | What is missing |
 |---|---|---|
-| Deleting one's own account on a chosen date | The server does it (`modules/nuke/routes.js`) | A page for it |
-| Warrant canary | The address answers and checks a signature | A way to publish one: today it can only say that none was published |
+| Warrant canary | The address answers and checks a signature | A way to publish one: today it can only say that none was published, and the console does not name it |
 | A home router as a node and an exit ([ADR 0039](adr/0039-router-exit-nodes.md)) | The decision | The package |
 | Exits through Tor ([ADR 0038](adr/0038-tor-exits-and-onion.md)) | The decision | Everything |
 | Three-hop paths | Cells and choice of path | Circuits, after an outside review |

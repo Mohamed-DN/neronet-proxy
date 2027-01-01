@@ -344,19 +344,32 @@ spento finché un amministratore di piattaforma non lo accende, e anche da spent
   aggiungerne uno. Chi è già entrato in NeroID ci arriva senza premere altro. Va bene in una mail o in una pagina di NeroID.
 - **Se lo spegni** finiscono le sessioni entrate da lì. A chi non ha una password qui devi darne una.
 
-### Quando l'ultimo amministratore è bloccato
+### Quando l'ultimo amministratore non riesce ad accedere
 
-L'unico amministratore di piattaforma attivo non si può eliminare né sospendere. Se viene usata la sua password sotto
-costrizione, l'account resta bloccato e i suoi dispositivi spariscono
-([ADR 0060](../adr/0060-the-last-administrator.md), in inglese). Lo riapre chi gestisce il server, da lì; il comando
-stampa una password nuova, da cambiare dopo l'accesso. L'app di autenticazione resta la stessa.
+La password è stata dimenticata, qualcun altro l'ha cambiata, oppure l'account è bloccato: la password di coercizione
+dell'unico amministratore di piattaforma attivo lo blocca e ne rimuove i dispositivi
+([ADR 0060](../adr/0060-the-last-administrator.md), in inglese). Chi gestisce il server lo fa rientrare da lì:
 
 ```
 docker compose exec backend node scripts/unlock-administrator.js <nome utente>
 ```
 
-Se è attivo l'interruttore dell'uomo morto di tutta la piattaforma, nel frattempo ha continuato a correre e alla scadenza
-cancella tutto. Il comando dice fino a quando c'è tempo: accedete e confermate subito la presenza, o impostatelo di nuovo.
+Il comando stampa una password nuova. Tutto il resto che apriva l'account termina: password aggiuntive, passkey, chiavi
+API, il collegamento all'accesso condiviso e tutte le sessioni. Dopo l'accesso:
+
+1. Scegliete una password vostra, poi configurate di nuovo ciò che vi serve.
+2. Se l'account è stato in mano ad altri, controllate in **Utenti**, tra i dispositivi e tra le chat Telegram collegate che
+   cosa hanno lasciato.
+3. I gruppi nascosti si riaprono per una nuova password di apertura con `scripts/hidden-groups.js`.
+
+L'app di autenticazione resta la stessa. Se è andata persa o è stata cambiata anche quella, si toglie con
+[`scripts/reset-authenticator.js`](#quando-qualcuno-perde-il-telefono-con-i-codici).
+
+Finché è attivo un altro amministratore il comando ne dice il nome e non fa nulla: può impostare lui la password nella
+console. Se quell'account non è in buone mani, aggiungete `--anyway`.
+
+Se è attivo il Dead man switch di tutta la piattaforma, nel frattempo ha continuato a correre e alla scadenza cancella
+tutto. Il comando dice fino a quando c'è tempo: accedete e confermate subito la presenza, o impostatelo di nuovo.
 
 ### Il Dead man switch di tutta la piattaforma
 
