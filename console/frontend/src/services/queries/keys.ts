@@ -40,6 +40,8 @@ export const queryKeys = {
   alertsLog: ['alerts', 'log'] as const,
   telegramLink: ['telegram-link'] as const,
   connectKeys: ['connect-keys'] as const,
+  manageKeys: ['manage-keys'] as const,
+  managePlans: ['manage-keys', 'plans'] as const,
   storage: ['storage'] as const,
   serverWatch: ['server-watch'] as const,
   standIn: ['stand-in'] as const,

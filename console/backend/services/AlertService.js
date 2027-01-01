@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { getPgPool, isPostgres } = require('../db/index');
 const { CryptoShreddingService, AUTHORITY_HOURS } = require('./CryptoShreddingService');
 const FileSpaces = require('./FileSpaces');
+const ManageKeys = require('./ManageKeys');
 const { EXIT_ROLES } = require('./ExitService');
 const StorageAlerts = require('./StorageAlerts');
 const TelegramBot = require('./TelegramBot');
@@ -195,6 +196,20 @@ const OPEN = `
   SELECT 'key-ends:' || k.id, 'key-ends', k.organization_id, NULL, NULL, FALSE, NULL, NULL
     FROM connect_keys k WHERE k.ended_at IS NULL AND k.expires_at > NOW()
      AND k.expires_at - LEAST(INTERVAL '14 days', (k.expires_at - k.created_at) / 4) < NOW()
+  UNION ALL
+  -- The same for a key that manages the network, and one without an end that nobody used (ADR 0108).
+  SELECT 'key-ends:' || k.id, 'key-ends', k.organization_id, NULL, NULL, FALSE, NULL, NULL
+    FROM manage_keys k WHERE ${ManageKeys.WORKS}
+     AND ${ManageKeys.OVER_AT} - LEAST(INTERVAL '14 days', (${ManageKeys.OVER_AT} - k.created_at) / 4) < NOW()
+  UNION ALL
+  -- Once a year: is it still needed?
+  SELECT 'key-needed:' || k.id || ':' || EXTRACT(EPOCH FROM k.kept_at)::bigint, 'key-needed', k.organization_id, NULL, NULL, FALSE, NULL, NULL
+    FROM manage_keys k WHERE ${ManageKeys.WORKS} AND k.kept_at < NOW() - INTERVAL '1 year'
+  UNION ALL
+  -- A program prepared changes, and nothing happens until somebody says yes. Nothing that it wrote is told here.
+  SELECT 'plan-waits:' || p.id, 'plan-waits', p.organization_id, 'plans-of:' || md5(p.key_id), NULL, FALSE, NULL, NULL
+    FROM manage_plans p JOIN manage_keys k ON k.id = p.key_id
+   WHERE p.state = 'waiting' AND p.ends_at > NOW() AND ${ManageKeys.WORKS}
   UNION ALL
   -- Somebody opened a page with a link for the first time (ADR 0092).
   SELECT 'link-used:' || l.id, 'link-used', l.organization_id, 'links-of:' || md5(l.organization_id), NULL, FALSE, 'service:' || s.id, n.id

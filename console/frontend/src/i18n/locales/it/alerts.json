@@ -38,6 +38,8 @@
     "page": "Pagina web chiusa",
     "certificate-found": "Certificato richiesto da terzi",
     "key-ends": "Chiave API in scadenza",
+    "key-needed": "Chiave API da confermare",
+    "plan-waits": "Modifiche da approvare",
     "link-used": "Link aperto per la prima volta",
     "lists-silent": "Elenchi dei certificati non controllati",
     "role-tests": "Cambio di ruolo da controllare",

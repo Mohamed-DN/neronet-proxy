@@ -7,16 +7,28 @@ import { changeFailed } from '../../../services/because';
 import { useProgramBots } from '../../../services/queries/alerts';
 import { useMakeConnectKey, type Ability } from '../../../services/queries/connectKeys';
 import { useServices } from '../../../services/queries/services';
-import { Button, Checkbox, CodeText, Dialog, FormField, Input, Select } from '../../../ui';
+import { Button, Checkbox, CodeText, Dialog, FormField, Input, Segmented, Select, WithHint } from '../../../ui';
 import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 import { FormDialog, Refusal, useProof } from '../FormDialog';
+import { useManagementKeyForm } from './ManagementKeyForm';
 
 const DAYS = [30, 90, 180, 365];
 const REFUSALS = ['invalid_name', 'name_in_use', 'too_many_keys', 'cannot_be_woken', 'second_factor_setup'] as const;
 
 /** A new key: what it is for, how long, and then the key itself, once. */
-export function ProgramKeyDialog({ codes, onClose }: { codes: boolean; onClose: () => void }) {
-  const { t } = useTranslation(['settings', 'alerts']);
+export function ProgramKeyDialog({
+  codes,
+  manages,
+  onClose
+}: {
+  codes: boolean;
+  /** Whether the server knows keys that manage the network (ADR 0108), so that there is a kind to choose. */
+  manages: boolean;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation(['settings', 'alerts', 'manage']);
+  const [kind, setKind] = useState<'read' | 'manage'>('read');
+  const management = useManagementKeyForm(codes, onClose);
   const make = useMakeConnectKey();
   const sleepers = (useServices(true, false).data ?? []).filter((s) => s.wake && s.wake !== 'off');
   const [name, setName] = useState('');
@@ -79,15 +91,35 @@ export function ProgramKeyDialog({ codes, onClose }: { codes: boolean; onClose: 
       ...proof.sent
     });
 
+  const kinds = manages && (
+    <div className="space-y-1">
+      <div className="text-label font-semibold text-content">
+        <WithHint about={t('manage:kind')} hint={t('manage:kindHint')}>
+          {t('manage:kind')}
+        </WithHint>
+      </div>
+      <Segmented
+        label={t('manage:kind')}
+        value={kind}
+        onChange={setKind}
+        options={(['read', 'manage'] as const).map((value) => ({ value, label: t(`manage:kinds.${value}`) }))}
+      />
+    </div>
+  );
+  const dialog = { title: t('programs.makeTitle'), action: t('programs.make'), onClose };
+  if (kind === 'manage') {
+    const { fields, ...form } = management;
+    return (
+      <FormDialog {...dialog} {...form}>
+        {kinds}
+        {fields}
+      </FormDialog>
+    );
+  }
+
   return (
-    <FormDialog
-      title={t('programs.makeTitle')}
-      action={t('programs.make')}
-      busy={make.isPending}
-      ready={ready}
-      onSubmit={submit}
-      onClose={onClose}
-    >
+    <FormDialog {...dialog} busy={make.isPending} ready={ready} onSubmit={submit}>
+      {kinds}
       <FormField label={t('programs.name')} required>
         <Input value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
       </FormField>

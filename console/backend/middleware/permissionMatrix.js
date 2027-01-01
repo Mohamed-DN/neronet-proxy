@@ -67,6 +67,22 @@ const PERMISSION_MATRIX = [
   { method: 'POST', path: '/api/connect/v1/wake', roles: [], rule: 'connect-key' },
   { method: 'POST', path: '/api/connect/v1/tell', roles: [], rule: 'connect-key' },
 
+  // Keys with which a program manages the network (ADR 0108). What the program prepares, an administrator approves.
+  { method: 'GET', path: '/api/manage-keys', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/manage-keys', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/manage-keys/look', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'GET', path: '/api/manage-keys/plans', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/manage-keys/plans/:id/approve', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/manage-keys/plans/:id/reject', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'POST', path: '/api/manage-keys/:id/keep', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'DELETE', path: '/api/manage-keys/:id', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
+  { method: 'GET', path: '/api/manage/v1/server', roles: [], rule: 'manage-key' },
+  { method: 'POST', path: '/api/manage/v1/asks', roles: [], rule: 'manage-key' },
+  { method: 'GET', path: '/api/manage/v1/me', roles: [], rule: 'manage-key' },
+  { method: 'POST', path: '/api/manage/v1/plans', roles: [], rule: 'manage-key' },
+  { method: 'GET', path: '/api/manage/v1/plans/:id', roles: [], rule: 'manage-key' },
+  { method: 'GET', path: '/api/manage/v1/:area', roles: [], rule: 'manage-key' },
+
   // Bots for other programs (ADR 0102): the bot is the platform's, a chat is somebody's own
   { method: 'GET', path: '/api/bots', roles: ['super-admin', 'owner', 'admin'], rule: 'org' },
   { method: 'POST', path: '/api/bots', roles: ['super-admin'], rule: 'platform' },

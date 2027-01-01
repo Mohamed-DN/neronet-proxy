@@ -4,6 +4,7 @@
  * blocksOf and admit turn the lists into access rules; AclEngine.listRules adds them to the stored ones, so the nodes,
  * the simulator, the effect preview and the policy tests all judge the same set.
  */
+const { AsyncLocalStorage } = require('async_hooks');
 const crypto = require('crypto');
 const { getPgPool, isPostgres, transaction } = require('../db/index');
 const { NOT_FREE } = require('../utils/deviceName');
@@ -231,6 +232,26 @@ function refuse(status, code, message) {
  * there is nobody to tell, and access would stay open for good.
  */
 async function change(organizationId, work, { opensOrCloses = true, judged = true } = {}) {
+  const together = oneOfSeveral.getStore();
+  return together ? work(together) : inOneTransaction(organizationId, work, { opensOrCloses, judged });
+}
+
+/** The transaction of a list of changes, for those that are made inside it (changeTogether). */
+const oneOfSeveral = new AsyncLocalStorage();
+
+/**
+ * Several changes of services and groups, all or none (ADR 0108): whatever `work` calls in this file and in AccessGroups
+ * is written in one transaction, and judged once, when all of it is there. `last` runs right before the commit, for the
+ * record. With `dry` all of it is undone again, and only what `work` answered is left.
+ */
+const changeTogether = (organizationId, work, { last, dry = false } = {}) =>
+  inOneTransaction(organizationId, (client) => oneOfSeveral.run(client, () => work(client)), { last, dry });
+
+async function inOneTransaction(
+  organizationId,
+  work,
+  { opensOrCloses = true, judged = true, last = null, dry = false }
+) {
   const AclEngine = require('./AclEngine');
   const AclPolicyGuard = require('./AclPolicyGuard');
   const run = () =>
@@ -248,9 +269,12 @@ async function change(organizationId, work, { opensOrCloses = true, judged = tru
               })
             : [];
           if (failures.length > 0) throw AclPolicyGuard.refusal(failures);
-          await AclEngine.bumpEpoch('acl', client);
+          if (!dry) await AclEngine.bumpEpoch('acl', client);
         }
-        await client.query('COMMIT');
+        if (last) await last(client, result);
+        // What the database checks at the commit has to be known before somebody is asked to approve.
+        if (dry) await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+        await client.query(dry ? 'ROLLBACK' : 'COMMIT');
         return result;
       } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
@@ -1189,6 +1213,7 @@ function stopSweeper() {
 
 module.exports = {
   change,
+  changeTogether,
   KINDS,
   NETWORK,
   SCREEN_PORT,

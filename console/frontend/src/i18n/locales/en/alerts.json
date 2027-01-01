@@ -38,6 +38,8 @@
     "page": "Web page closed",
     "certificate-found": "Certificate requested by others",
     "key-ends": "API key about to expire",
+    "key-needed": "API key to confirm",
+    "plan-waits": "Changes to approve",
     "link-used": "Link opened for the first time",
     "lists-silent": "Couldn't check certificate lists",
     "role-tests": "Role change needs a review",

@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from 'react';
+import { Suspense, useContext, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Plus } from 'lucide-react';
@@ -10,6 +10,7 @@ import { canSee, effectiveRole } from '../../services/roles';
 import { PageFrame } from '../PageFrame';
 import { FirstSteps } from './overview/FirstSteps';
 import { TakeCare } from './overview/TakeCare';
+import { PlansCard } from './overview/PlansCard';
 import { StorageCard } from './overview/StorageCard';
 import { ROUTES, nodePath, type RouteId } from '../paths';
 import { useShell } from '../shell';
@@ -206,6 +207,13 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
             ) : undefined
           }
         />
+
+        {runsNetwork && (
+          // Its words come when something waits: the page does not go away for them.
+          <Suspense fallback={null}>
+            <PlansCard />
+          </Suspense>
+        )}
 
         {runsNetwork && <TakeCare />}
 

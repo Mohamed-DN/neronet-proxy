@@ -34,6 +34,8 @@ const HELP: Record<string, [string, Help]> = {
   'lists-silent': [ROUTES.services, 'look'],
   'link-used': [ROUTES.services, 'look'],
   'key-ends': [settingsPath('programs'), 'look'],
+  'key-needed': [settingsPath('programs'), 'look'],
+  'plan-waits': [ROUTES.overview, 'look'],
   'keys-silent': [settingsPath('connection'), 'look'],
   'role-tests': [ROUTES.audit, 'look'],
   administrator: [ROUTES.users, 'look'],

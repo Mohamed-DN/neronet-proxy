@@ -38,6 +38,8 @@ const ADDS = [
   ['PUT', /^\/api\/bots\/commands$/],
   ['POST', /^\/api\/bots\/[^/]+\/telegram\/sender\/confirm$/],
   ['POST', /^\/api\/connect-keys$/],
+  ['POST', /^\/api\/manage-keys$/],
+  ['POST', /^\/api\/manage-keys\/plans\/[^/]+\/approve$/],
   ['POST', /^\/api\/app-auth\/device\/approve$/],
   ['POST', /^\/api\/peering\/(request|accept)$/],
   ['POST', /^\/api\/transports\/relays$/],

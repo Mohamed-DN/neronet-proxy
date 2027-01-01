@@ -8,8 +8,8 @@ const AccessGroups = require('../services/AccessGroups');
 const AclPolicyGuard = require('../services/AclPolicyGuard');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
-const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
+const { bad, fieldsOf, idOf, membersOf } = require('../services/groupFields');
 const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
@@ -22,8 +22,6 @@ const actorOf = (req) => ({
   actorId: req.user.id,
   sight: sightOf(req.user)
 });
-
-const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
 
 const route = (handler) => async (req, res, next) => {
   try {
@@ -43,36 +41,6 @@ const route = (handler) => async (req, res, next) => {
 };
 
 const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
-
-function fieldsOf(body) {
-  const out = {};
-  if (body.name !== undefined) {
-    out.name = parseDeviceName(body.name);
-    if (!out.name) throw bad('name must be 1 to 64 visible characters, with a letter or a digit', 'invalid_name');
-  }
-  if (body.description !== undefined) {
-    if (typeof body.description !== 'string' || body.description.length > 300 || /\p{Cc}/u.test(body.description)) {
-      throw bad('description must be at most 300 characters on one line');
-    }
-    out.description = body.description.trim();
-  }
-  return out;
-}
-
-const idOf = (value) => typeof value === 'string' && value.length > 0 && value.length <= 64 && !value.includes('\0');
-
-/** Each member is one person or one device. */
-function membersOf(value) {
-  if (!Array.isArray(value) || value.length > AccessGroups.MAX_MEMBERS) {
-    throw bad(`members must be a list of at most ${AccessGroups.MAX_MEMBERS}`);
-  }
-  return value.map((member) => {
-    const { user_id: userId, node_id: nodeId } = member && typeof member === 'object' ? member : {};
-    if (idOf(userId) && nodeId === undefined) return { user_id: userId };
-    if (idOf(nodeId) && userId === undefined) return { node_id: nodeId };
-    throw bad('a member is one user_id or one node_id');
-  });
-}
 
 const audit = (req, eventType, group, message, metadata) =>
   logAuditEvent({
