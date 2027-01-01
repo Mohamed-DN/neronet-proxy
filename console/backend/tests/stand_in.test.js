@@ -434,6 +434,45 @@ describe('survival mode at home', () => {
       assert.strictEqual(payloadOf(JSON.parse(now.home_grant)).number, 7);
     });
 
+    it('keeps what a newer grant says when an older one is taken in at the same moment', async () => {
+      const State = require('../services/StandInState');
+      const before = await p.row();
+      const older = (Number(before.home_grant_number) || 0) + 1;
+      const other = await p.pool.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('SELECT 1 FROM stand_in FOR UPDATE');
+        const remembered = State.rememberGrant(s().grant(older, 'people'));
+        const waits = "SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        const until = Date.now() + 5000;
+        while (!(await other.query(waits)).rowCount) {
+          assert.ok(Date.now() < until, 'the grant does not wait for the row');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        // The judge says meanwhile that this server commands again.
+        await other.query('UPDATE stand_in SET home_grant_number = $1, number = $1, running_until = NULL', [older + 1]);
+        await other.query('COMMIT');
+        await remembered;
+        assert.strictEqual((await p.row()).running_until, null, 'nobody else commands');
+      } finally {
+        other.release();
+        await p.pool.query(
+          `UPDATE stand_in SET number = $1, home_grant_number = $2, running_number = $3, running_until = $4, people_number = $5,
+                  away_number = $6, away_since = $7, unread_number = $8`,
+          [
+            'number',
+            'home_grant_number',
+            'running_number',
+            'running_until',
+            'people_number',
+            'away_number',
+            'away_since',
+            'unread_number'
+          ].map((name) => before[name])
+        );
+      }
+    });
+
     it('makes codes that are shown once, kept as hashes, and only for who made them', async () => {
       const refused = await p.call('boss', 'post', '/stand-in/codes', { ...p.own(), recovery_code: undefined });
       assert.strictEqual(refused.status, 400);
