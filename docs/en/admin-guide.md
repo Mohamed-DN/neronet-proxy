@@ -800,8 +800,12 @@ They cannot run NeroNet, but a device beside them can open them, one at a time.
    network", and write that address.
 
 Only that one thing is opened, only for the people you choose. Change the password a camera
-came with first: whoever you let in reaches its sign-in page. A phone does not find the
-printer by itself through NeroNet; add it once by the address that **My devices** shows.
+came with first: whoever you let in reaches its sign-in page.
+
+A printer that works with AirPrint appears by itself in the list of whoever may use it, under the
+name of its service, within two minutes of when it is added and on. It has to be on port 631, and the
+device that leads to it has to be the gateway of the phone. Otherwise add it once by the address that
+**My devices** shows. This has not been tried with a real iPhone and a real printer yet.
 
 **The same name at home and away.** This is for anything in the home network: files, photos, web pages, desktops.
 

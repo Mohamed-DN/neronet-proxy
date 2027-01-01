@@ -74,6 +74,7 @@ func (m *netmapManager) installMeshDNS(doc *control.NetmapResponse, kept []datap
 	}
 	if m.names == nil {
 		m.names = dns.NewServer(dns.Config{SingleAnswer: true})
+		m.names.SetPrinters(m.lan.printer)
 	}
 	m.names.UpdateNetmap(doc.Self, peers, doc.DNS)
 	resolver := &dataplane.MeshDNS{Answer: m.names.AnswerFor, AnswerExit: m.names.AnswerForExit, Upstream: m.meshDNSUpstream}
