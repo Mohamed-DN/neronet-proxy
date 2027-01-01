@@ -156,6 +156,25 @@ while True:
 '''
 
 
+# One ping, by hand: not every machine has the program.
+PING = '''
+import os, select, socket, struct, sys, time
+def total(b):
+    s = sum(struct.unpack('>%dH' % (len(b) // 2), b))
+    s = (s >> 16) + (s & 65535)
+    return ~(s + (s >> 16)) & 65535
+s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+data = struct.pack('>HH', os.getpid() & 65535, 1) + os.urandom(56)
+s.sendto(struct.pack('>BBH', 8, 0, total(b'\\x08\\0\\0\\0' + data)) + data, (sys.argv[1], 0))
+end = time.time() + 3
+while select.select([s], [], [], max(0, end - time.time()))[0]:
+    b, who = s.recvfrom(1500)
+    if who[0] == sys.argv[1] and b[20] == 0 and b[24:] == data:
+        print('answers')
+        break
+'''
+
+
 def inside(place, *args):
     # The nodes need their own /sys, as in the test of the bridge.
     return ['ip', 'netns', 'exec', joint.netns(place), *map(str, args)]
@@ -212,6 +231,8 @@ class Lab(joint.Lab):
         sh('ip', 'netns', 'add', joint.netns(name))
         self.places.append(name)
         sh(*inside(name, 'ip', 'link', 'set', 'lo', 'up'))
+        # A new place lets nobody ping without being root in it. Linux systems and docker-compose.gateway.yml do.
+        sh(*inside(name, 'sh', '-c', 'echo 0 0 > /proc/sys/net/ipv4/ping_group_range'))
 
     def address_of(self, place, link, address):
         sh(*inside(place, 'ip', 'addr', 'add', address, 'dev', link))
@@ -299,6 +320,10 @@ PersistentKeepalive = 25
         return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind, 0, patience),
                               capture_output=True, text=True).stdout.strip()
 
+    def pings(self, place, *addresses):
+        asking = [subprocess.Popen(inside(place, sys.executable, '-c', PING, a), stdout=subprocess.PIPE, text=True) for a in addresses]
+        return [a for a, p in zip(addresses, asking) if p.communicate()[0].strip() == 'answers']
+
     def everywhere(self, place, wanted, **how):
         """Asks all the addresses at once, as a person with five homes on the screen would."""
         asking = {address: subprocess.Popen(
@@ -345,6 +370,7 @@ def main(lab):
     time.sleep(5)
     got = lab.everywhere('phone', nas)
     check('before anybody is let in, no home answers', not any(got.values()), got)
+    check('not even a ping', not (got := lab.pings('phone', *nas)), got)
 
     for home in HOMES:
         lab.api('POST', f"/services/{services[home]['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
@@ -358,6 +384,9 @@ def main(lab):
     check('also to a large packet', (got := lab.everywhere('phone', nas, port=UDP, kind='udp', more=4000)) == nas, got)
 
     own = [there(services[h]['mapped_network'], 2) for h in HOMES]
+    check('the NAS of each home answers a ping', (got := lab.pings('phone', *nas)) == list(nas), got)
+    nobody = [there(services[h]['mapped_network'], 77) for h in HOMES]
+    check('the computer of the node and an address of nobody do not', not (got := lab.pings('phone', *own, *nobody)), got)
     check('the program runs on the computer of the node', lab.ask('nas3', NODE, OWN) == 'node3 hello')
     got = lab.everywhere('phone', own, port=OWN)
     check('the computer of the node stays closed', not any(got.values()), got)
@@ -374,10 +403,11 @@ def main(lab):
     if until(lambda: lab.ask('laptop', gateway, 1) is not None and joint_overlay(lab, 'laptop'), 30) is None:
         raise RuntimeError('the laptop has no address in the mesh')
     time.sleep(5)
-    check('a device that is not on the list reaches no home', lab.ask('laptop', third) == '')
+    check('a device that is not on the list reaches no home', lab.ask('laptop', third) == '' and not lab.pings('laptop', third))
     lab.api('POST', f"/services/{services[3]['id']}/access", {'subject': 'device', 'id': laptop['id'], 'minutes': 60})
     waited = until(lambda: lab.ask('laptop', third) == 'nas3 hello', 60)
     check('once on the list it does, through its own node', waited is not None)
+    check('and pings it', lab.pings('laptop', third) == [third])
 
     lab.start('files', inside('laptop', sys.executable, '-c', THING, 'laptop', OWN))
     service_names(lab, laptop)
@@ -400,7 +430,7 @@ def main(lab):
     cut, others = heard('fourth') - start, time.time() - heard('second')
     check('an access taken away ends the open connection', cut <= CUT_LIMIT, f'after {round(max(cut, 0), 1)} s')
     check('and no other', others < 2)
-    check('and lets no new one in', lab.ask('phone', fourth) == '')
+    check('and lets no new one in', lab.ask('phone', fourth) == '' and not lab.pings('phone', fourth))
 
     spare = lab.join('spare2', **lab.consent(), SOVEREIGN_PUBLIC_ENDPOINT=lab.seen_at(2))
     lab.api('POST', f"/services/{services[2]['id']}/devices", {'node_id': spare['id']})
@@ -452,6 +482,8 @@ def one_address(lab):
     check('then the NAS answers the phone at the address it has at home', waited is not None)
     check('and at the one of the device, as before', lab.ask('phone', gateway, made['port']) == 'nas1 hello')
     check('nothing else there answers', not lab.ask('phone', NAS, UDP, 'udp') and not lab.ask('phone', ROUTER))
+    got = lab.pings('phone', NAS, at(), ROUTER)
+    check('it answers a ping there and by its name, and nothing else does', got == [NAS, at()], got)
 
     lab.place('stranger')
     for place, address in (('phone', '192.168.7.77'), ('stranger', NAS)):

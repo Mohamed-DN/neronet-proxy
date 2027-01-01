@@ -832,7 +832,8 @@ To close a home with a rule, name its range, `100.112.7.0/24` for example. A rul
 that opens it closes the home as well only when it closes everything on that device; one port of
 the device is about the device alone.
 
-If you use the signed list of devices, sign it again after you open a home. Ping does not work, and lists that fill by
+If you use the signed list of devices, sign it again after you open a home. A ping is answered when
+the thing itself answers, and a rule that closes everything closes it too. Lists that fill by
 themselves, such as AirPrint, stay empty. To close it, take a person off the list, remove the
 card, or switch it off on the machine; open connections end at once.
 

@@ -281,7 +281,7 @@
     "addThing": "Add name",
     "dropThing": "Remove the name {{name}}",
     "opens": "The users you choose can reach everything on this network, including devices without a password. To open just one, add a service instead.",
-    "keeps": "Choose a device that never leaves this site. {{device}} itself stays closed, and nothing on the local network can connect to you. Ping and automatic lists such as AirPrint don't work: enter the address or name.",
+    "keeps": "Choose a device that never leaves this site. {{device}} itself stays closed, and nothing on the local network can connect to you. Automatic lists such as AirPrint don't work: enter the address or name.",
     "where": "From outside, {{network}} is {{mapped}}.",
     "carrier": {
       "active": "Shared by {{device}}.",

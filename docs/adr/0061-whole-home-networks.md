@@ -81,7 +81,7 @@ For each device, whoever runs the network chooses: only the device, or the netwo
 - Everything in that network can be reached by the people on the list, also what has no
   password. The page says so before it is opened, and points to ADR 0058 for one thing.
 - Things at home see the device at home as the sender, not the person.
-- TCP and UDP only. Ping does not work, and lists that fill by themselves (AirPrint, Bonjour,
+- TCP, UDP and ping ([ADR 0109](0109-ping-in-a-home.md)) only. Lists that fill by themselves (AirPrint, Bonjour,
   casting) stay empty.
 - A web page that sends the browser to its own home address does not work from outside.
 - A second device in one home is asked for its own consent and knows only its own addresses.

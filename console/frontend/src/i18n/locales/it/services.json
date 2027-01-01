@@ -281,7 +281,7 @@
     "addThing": "Aggiungi nome",
     "dropThing": "Rimuovi il nome {{name}}",
     "opens": "Gli utenti che scegli raggiungono tutto in questa rete, anche i dispositivi senza password. Per aprirne uno solo, aggiungi un servizio.",
-    "keeps": "Scegli un dispositivo che non lascia mai questa sede. {{device}} resta chiuso e nulla nella rete locale può connettersi a te. Ping ed elenchi automatici come AirPrint non funzionano: inserisci l'indirizzo o il nome.",
+    "keeps": "Scegli un dispositivo che non lascia mai questa sede. {{device}} resta chiuso e nulla nella rete locale può connettersi a te. Gli elenchi automatici come AirPrint non funzionano: inserisci l'indirizzo o il nome.",
     "where": "Da fuori {{network}} diventa {{mapped}}.",
     "carrier": {
       "active": "Condivisa da {{device}}.",
