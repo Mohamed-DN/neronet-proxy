@@ -14,7 +14,7 @@ import ServicesRoute from './ServicesRoute';
 const NODES = [
   { id: 'n-nas', name: 'nas', overlay_ipv4: '100.64.0.2', dns_name: 'nas.casa.neronet' },
   { id: 'n-tv', name: 'tv', overlay_ipv4: '100.64.0.3' },
-  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.1.0/24'], lan_wakes: true }
+  { id: 'n-home', name: 'homebox', overlay_ipv4: '100.64.0.4', lan_networks: ['192.168.7.0/24'], lan_wakes: true }
 ];
 const seenAt = (address: string) => [{ ip_address: address, port: 51820, is_stun_discovered: true }];
 /** Three devices that agreed to open their whole network. The first two are in one place, all three have the same addresses. */
@@ -26,7 +26,7 @@ const WHOLE = [
   id: `n-${name}`,
   name,
   overlay_ipv4: `100.64.0.${10 + i}`,
-  lan_networks: ['192.168.1.0/24'],
+  lan_networks: ['192.168.7.0/24'],
   lan_whole: true,
   endpoints: seenAt(at)
 }));
@@ -72,9 +72,9 @@ const CASA: NetworkService = {
   protocol: 'ALL',
   port: null,
   device_name: 'casa-server',
-  lan_network: '192.168.1.0/24',
-  mapped_network: '100.112.1.0/24',
-  lan_names: [{ name: 'nas', host: '192.168.1.50' }],
+  lan_network: '192.168.7.0/24',
+  mapped_network: '100.112.7.0/24',
+  lan_names: [{ name: 'nas', host: '192.168.7.60' }],
   carriers: [{ node_id: 'n-casa-server', name: 'casa-server', active: true, offers: true, beside: true, online: true }]
 };
 
@@ -219,7 +219,7 @@ describe('ServicesRoute', () => {
     expect(screen.getByText(/This device doesn't share its local network/)).toBeInTheDocument();
     await choose(/^Device/, 'homebox');
     expect(screen.queryByText(/This device doesn't share its local network/)).toBeNull();
-    await userEvent.type(screen.getByRole('textbox', { name: /Local network address/ }), '192.168.1.50');
+    await userEvent.type(screen.getByRole('textbox', { name: /Local network address/ }), '192.168.7.60');
     await userEvent.type(screen.getByRole('textbox', { name: /^Name/ }), 'Printer');
     expect(screen.getByText(/opens only this one resource on the local/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
@@ -232,7 +232,7 @@ describe('ServicesRoute', () => {
       kind: 'printer',
       protocol: 'TCP',
       requestable: false,
-      lan_host: '192.168.1.50',
+      lan_host: '192.168.7.60',
       lan_port: 631,
       home_address: false,
       wake: false,
@@ -296,23 +296,23 @@ describe('ServicesRoute', () => {
 
   it("says where a thing of the home network is, and when it isn't responding", async () => {
     services = [
-      { ...PHOTOS, name: 'Printer', kind: 'printer', lan_host: '192.168.1.50', lan_port: 631, lan_state: 'no_answer' }
+      { ...PHOTOS, name: 'Printer', kind: 'printer', lan_host: '192.168.7.60', lan_port: 631, lan_state: 'no_answer' }
     ];
     renderPage();
-    expect(await screen.findByText('192.168.1.50:631, through nas')).toBeInTheDocument();
+    expect(await screen.findByText('192.168.7.60:631, through nas')).toBeInTheDocument();
     expect(screen.getByText(/No response/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit Printer' }));
     const address = screen.getByRole('textbox', { name: /Local network address/ });
     await userEvent.clear(address);
-    await userEvent.type(address, '192.168.1.51');
+    await userEvent.type(address, '192.168.7.51');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'PUT', body: { lan_host: '192.168.1.51', lan_port: 631 } });
+    expect(sent[0]).toMatchObject({ method: 'PUT', body: { lan_host: '192.168.7.51', lan_port: 631 } });
     expect(sent[0]?.body).not.toHaveProperty('port');
   });
 
   it('has a sleeping computer of the home woken, and says how that stands', async () => {
-    const pc = { ...PHOTOS, name: 'PC', node_id: 'n-home', lan_host: '192.168.1.20', lan_port: 3389 };
+    const pc = { ...PHOTOS, name: 'PC', node_id: 'n-home', lan_host: '192.168.7.20', lan_port: 3389 };
     services = [{ ...pc, wake: 'off' as const, lan_state: 'no_answer' as const }];
     const { container } = renderPage();
     expect(await screen.findByText(/No response/)).toBeInTheDocument();
@@ -322,20 +322,20 @@ describe('ServicesRoute', () => {
     await expectNoAxeViolations(container);
     services = [{ ...pc, wake: 'ready' as const, lan_state: 'no_answer' as const }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.20', wake: true }));
+    await waitFor(() => expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.7.20', wake: true }));
     expect(await screen.findByText('Not responding')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Explanation: Not responding' })).toBeInTheDocument();
     expect(screen.queryByText(/No response/)).not.toBeInTheDocument();
   });
 
   it.each(['unknown', 'unable'] as const)('says why a computer cannot be woken: %s', async (wake) => {
-    services = [{ ...PHOTOS, lan_host: '192.168.1.20', lan_port: 3389, wake }];
+    services = [{ ...PHOTOS, lan_host: '192.168.7.20', lan_port: 3389, wake }];
     renderPage();
     expect(await screen.findByText(/It can't be woken/)).toBeInTheDocument();
   });
 
   it('lets a thing of the home network keep its name away from home, and says how to open it', async () => {
-    const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.1.178', lan_port: 445 };
+    const files = { ...PHOTOS, name: 'Files', kind: 'files_smb' as const, lan_host: '192.168.7.62', lan_port: 445 };
     services = [files];
     const { container } = renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Edit Files' }));
@@ -343,16 +343,16 @@ describe('ServicesRoute', () => {
     expect(same).not.toBeChecked();
     await userEvent.type(screen.getByRole('textbox', { name: /^Shared folder/ }), 'NeroFS');
     await userEvent.click(same);
-    expect(screen.getByText(/a name of your own that points to 192\.168\.1\.178 then opens it/i)).toBeInTheDocument();
+    expect(screen.getByText(/a name of your own that points to 192\.168\.7\.62 then opens it/i)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     services = [{ ...files, folder: 'NeroFS', home_address: true, home_address_waits: ['gate'] }];
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
-      expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.1.178', home_address: true, folder: 'NeroFS' })
+      expect(sent[0]?.body).toMatchObject({ lan_host: '192.168.7.62', home_address: true, folder: 'NeroFS' })
     );
-    expect(await screen.findByText(/points to 192\.168\.1\.178 opens this service/)).toBeInTheDocument();
+    expect(await screen.findByText(/points to 192\.168\.7\.62 opens this service/)).toBeInTheDocument();
     await userEvent.click(screen.getByText('How to open it from an iPhone and from a PC'));
-    expect(screen.getByText('192.168.1.178/32')).toBeVisible();
+    expect(screen.getByText('192.168.7.62/32')).toBeVisible();
     expect(
       screen.getByText(/Enter smb:\/\/your-name\/NeroFS in the Files app .* \\\\your-name\\NeroFS in File Explorer/)
     ).toBeVisible();
@@ -364,7 +364,7 @@ describe('ServicesRoute', () => {
     [[], /signed by the network administrator doesn't include this/],
     [['gate'], /doesn't include this local address: update NeroNet on gate, then it has to be signed again/]
   ])('says when the signed list does not have the home address, with %j to update', async (waits, text) => {
-    services = [{ ...PHOTOS, lan_host: '192.168.1.178', lan_port: 445, home_address: true, sign_again: { waits } }];
+    services = [{ ...PHOTOS, lan_host: '192.168.7.62', lan_port: 445, home_address: true, sign_again: { waits } }];
     renderPage();
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
@@ -575,7 +575,7 @@ describe('ServicesRoute', () => {
       await choose(/^Duration/, '1 week');
       await userEvent.click(screen.getByRole('button', { name: 'Add name' }));
       await userEvent.type(screen.getByRole('textbox', { name: 'Name 1' }), 'nas');
-      await userEvent.type(screen.getByRole('textbox', { name: 'Local address 1' }), '192.168.1.50');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Local address 1' }), '192.168.7.60');
       await userEvent.click(screen.getByRole('button', { name: 'Add name' })); // left empty: no name
       await expectNoAxeViolations(container);
       await userEvent.click(screen.getByRole('button', { name: 'Share' }));
@@ -587,11 +587,11 @@ describe('ServicesRoute', () => {
           body: {
             node_id: 'n-casa-server',
             kind: 'network',
-            lan_network: '192.168.1.0/24',
+            lan_network: '192.168.7.0/24',
             name: 'Casa',
             description: '',
             requestable: false,
-            lan_names: [{ name: 'nas', host: '192.168.1.50' }],
+            lan_names: [{ name: 'nas', host: '192.168.7.60' }],
             access: [{ subject: 'user', id: 'u-anna', minutes: 10080 }]
           }
         }
@@ -634,8 +634,8 @@ describe('ServicesRoute', () => {
       ];
       const { container } = renderPage();
       const card = within(await screen.findByTestId('service-svc-casa'));
-      expect(card.getByText('From outside, 192.168.1.x is 100.112.1.x.')).toBeInTheDocument();
-      expect(card.getByText('100.112.1.50')).toBeInTheDocument();
+      expect(card.getByText('From outside, 192.168.7.x is 100.112.7.x.')).toBeInTheDocument();
+      expect(card.getByText('100.112.7.60')).toBeInTheDocument();
       expect(card.getByText('casa-server does not answer.')).toBeInTheDocument();
       expect(card.getByText('casa-mini is on standby.')).toBeInTheDocument();
       expect(card.getByText(/old-pc no longer allows sharing its network/)).toBeInTheDocument();

@@ -68,7 +68,7 @@ func TestAnEntranceIsOpenWhileThereArePages(t *testing.T) {
 	if there() {
 		t.Error("a socket without a page")
 	}
-	g.set([]control.EntrancePage{page(photos, "100.64.0.5"), page(photos, "169.254.169.254"), page(photos, "192.168.1.1"), page("photos", "100.127.0.4"),
+	g.set([]control.EntrancePage{page(photos, "100.64.0.5"), page(photos, "169.254.169.254"), page(photos, "192.168.7.1"), page("photos", "100.127.0.4"),
 		page("PHOTOS.home.example.org", "100.127.0.4"), {Name: photos, Address: "100.127.0.4", Port: 22}, page(photos, "nowhere")})
 	if there() {
 		t.Error("strangers can be led out of the mesh, or to something that is no page")

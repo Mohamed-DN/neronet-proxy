@@ -93,7 +93,7 @@ function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing:
             <Input
               mono
               value={address}
-              placeholder="192.168.1.5"
+              placeholder="192.168.7.5"
               autoComplete="off"
               onChange={(e) => {
                 setAddress(e.target.value);

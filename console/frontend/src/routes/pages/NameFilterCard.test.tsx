@@ -84,14 +84,14 @@ describe('NameFilterCard', () => {
   });
 
   it('asks for the address before it uses the filter of the home', async () => {
-    const sent = serve(DATA, [200, withDevice({ mode: 'own', resolver: '192.168.1.5:53', state: 'on' })]);
+    const sent = serve(DATA, [200, withDevice({ mode: 'own', resolver: '192.168.7.5:53', state: 'on' })]);
     show();
     await choose('Custom DNS server');
     expect(sent).toEqual([]);
-    await userEvent.type(screen.getByRole('textbox', { name: 'DNS server address' }), '192.168.1.5');
+    await userEvent.type(screen.getByRole('textbox', { name: 'DNS server address' }), '192.168.7.5');
     await userEvent.click(screen.getByRole('button', { name: 'Use this DNS server' }));
     expect(await screen.findByText('On: the DNS server is responding')).toBeInTheDocument();
-    expect(sent).toEqual([{ url: '/name-filter/devices/n-home', body: { mode: 'own', resolver: '192.168.1.5' } }]);
+    expect(sent).toEqual([{ url: '/name-filter/devices/n-home', body: { mode: 'own', resolver: '192.168.7.5' } }]);
   });
 
   it('says which address it needs', async () => {
@@ -100,7 +100,7 @@ describe('NameFilterCard', () => {
     await choose('Custom DNS server');
     await userEvent.type(screen.getByRole('textbox', { name: 'DNS server address' }), '9.9.9.9');
     await userEvent.click(screen.getByRole('button', { name: 'Use this DNS server' }));
-    expect(await screen.findByText(/Enter a local network address, for example 192\.168\.1\.5/)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter a local network address, for example 192\.168\.7\.5/)).toBeInTheDocument();
   });
 
   it.each([

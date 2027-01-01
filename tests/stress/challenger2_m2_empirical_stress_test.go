@@ -478,7 +478,7 @@ func TestBogonSuppressionExhaustiveMatrix(t *testing.T) {
 
 		// 192.168.0.0/16
 		{"RFC1918_192_Start", "192.168.0.1", 80},
-		{"RFC1918_192_Router", "192.168.1.1", 443},
+		{"RFC1918_192_Router", "192.168.7.1", 443},
 		{"RFC1918_192_End", "192.168.255.255", 80},
 
 		// 127.0.0.0/8 Loopback
@@ -514,7 +514,7 @@ func TestBogonSuppressionExhaustiveMatrix(t *testing.T) {
 
 		// IPv4-mapped IPv6 Bogons
 		{"IPv6_Mapped_10", "::ffff:10.0.0.1", 80},
-		{"IPv6_Mapped_192", "::ffff:192.168.1.1", 443},
+		{"IPv6_Mapped_192", "::ffff:192.168.7.1", 443},
 		{"IPv6_Mapped_127", "::ffff:127.0.0.1", 80},
 		{"IPv6_Mapped_Metadata", "::ffff:169.254.169.254", 80},
 		{"IPv6_Mapped_CGNAT", "::ffff:100.64.0.1", 80},

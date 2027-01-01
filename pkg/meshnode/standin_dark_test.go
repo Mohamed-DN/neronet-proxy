@@ -188,8 +188,8 @@ func endingDoc(t *testing.T, end time.Time) *control.NetmapResponse {
 	doc.ACL.InboundRules = append(doc.ACL.InboundRules, rule)
 	doc.ACL.OutboundRules = slices.Clone(doc.ACL.InboundRules)
 	doc.Self.SharedScreen = &control.SharedScreen{People: []control.ScreenGuest{{ID: "ada", Until: at}, {ID: "bob"}}, Devices: []control.ScreenGuest{{ID: "phone", Until: at}, {ID: "laptop"}}}
-	doc.Self.LANAccess = []control.LANAccess{{Mapped: "100.112.1.0/24", Until: at}, {Mapped: "100.112.2.0/24"}}
-	doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.3.0/24", Clients: []control.LANClient{{NodeID: "phone", Until: at}, {NodeID: "laptop", Until: at}, {NodeID: "server"}}}}
+	doc.Self.LANAccess = []control.LANAccess{{Mapped: "100.112.7.0/24", Until: at}, {Mapped: "100.112.2.0/24"}}
+	doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.3.0/24", Clients: []control.LANClient{{NodeID: "phone", Until: at}, {NodeID: "laptop", Until: at}, {NodeID: "server"}}}}
 	return doc
 }
 
@@ -304,7 +304,7 @@ func TestAClientOfThisExitEndsInHomesWord(t *testing.T) {
 		g := newDarkNode(t)
 		doc := homeDoc(t, 95)
 		doc.ExitClients = []control.ExitClient{{NodeID: "phone", AllowedIPs: []string{phoneAt + "/32"}}, {NodeID: "laptop", AllowedIPs: []string{laptopAt + "/32"}}}
-		doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.3.0/24", Clients: []control.LANClient{{NodeID: "phone"}, {NodeID: "laptop"}}}}
+		doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.3.0/24", Clients: []control.LANClient{{NodeID: "phone"}, {NodeID: "laptop"}}}}
 		g.apply(t, doc)
 		word := homeWord(doc)
 		word.Peers[1].EndsAt = time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)

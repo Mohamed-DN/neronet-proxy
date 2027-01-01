@@ -674,7 +674,7 @@ describe('services', () => {
       it('lets two things at home use the port people expect', async () => {
         const id = await make({ name: 'Files', port: 445, access: [person('anna')] });
         const other = await make({ name: 'Old files', port: 4451, access: [person('anna')] });
-        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [other]);
+        await pool.query("UPDATE services SET lan_host = '192.168.7.9', lan_port = 445 WHERE id = $1", [other]);
         const ports = async () => (await mine('anna')).services.map((s) => s.port);
         assert.deepStrictEqual(await ports(), [445, 4451]);
         await knows('nas', 'anna-phone');
@@ -725,8 +725,8 @@ describe('services', () => {
       it('tells the gateways the address at home, for what an administrator chose and nothing else', async () => {
         const homes = async (name) =>
           ((await NetmapService.buildNetmap(`node-${name}`)).dns.services || []).map((s) => [s.home, s.port]);
-        await pool.query("UPDATE nodes SET lan_networks = '{192.168.1.0/24}' WHERE id = 'node-nas'");
-        const thing = { kind: 'files_smb', port: undefined, lan_host: '192.168.1.178', lan_port: 445 };
+        await pool.query("UPDATE nodes SET lan_networks = '{192.168.7.0/24}' WHERE id = 'node-nas'");
+        const thing = { kind: 'files_smb', port: undefined, lan_host: '192.168.7.62', lan_port: 445 };
         const id = await make({ ...thing, name: 'Files', access: [person('anna')] });
         await knows('nas', 'anna-phone', 'bruno-pc');
         assert.deepStrictEqual(await homes('anna-phone'), [[undefined, 445]], 'off until somebody turns it on');
@@ -744,7 +744,7 @@ describe('services', () => {
             WHERE organization_id = $1`,
           [ORG]
         );
-        assert.deepStrictEqual(await homes('anna-phone'), [['192.168.1.178:445', 445]]);
+        assert.deepStrictEqual(await homes('anna-phone'), [['192.168.7.62:445', 445]]);
         assert.deepStrictEqual(await homes('bruno-pc'), [], 'who may not open it');
 
         // A second home can have the same address: a phone has one way there.
@@ -761,8 +761,8 @@ describe('services', () => {
         const ports = new Map(
           (await request(app).get('/api/services').set(as.admin)).body.services.map((s) => [s.id, s.port])
         );
-        const files = { at: '192.168.1.178:445', port: ports.get(id) };
-        const both = [['node-nas', [files, { at: '192.168.1.178:446', port: ports.get(second) }]]];
+        const files = { at: '192.168.7.62:445', port: ports.get(id) };
+        const both = [['node-nas', [files, { at: '192.168.7.62:446', port: ports.get(second) }]]];
         assert.deepStrictEqual(await signed(), [both, []]);
         const announce = (capability) =>
           pool.query(
@@ -797,12 +797,12 @@ describe('services', () => {
         };
         await upload([files], 1);
         assert.deepStrictEqual(await again(), [undefined, { waits: [] }]);
-        await upload([{ ...files, at: '192.168.1.7:445' }], 2);
+        await upload([{ ...files, at: '192.168.7.7:445' }], 2);
         assert.deepStrictEqual(await again(), [{ waits: [] }, { waits: [] }]);
         // The network around it may be signed for the device, but not where the address is signed for another one.
-        await upload([], 3, ['fd00::/8', '192.168.1.0/24']);
+        await upload([], 3, ['fd00::/8', '192.168.7.0/24']);
         assert.deepStrictEqual((await again())[0], undefined);
-        await upload([], 4, ['192.168.1.0/24'], [{ node_id: 'node-other', homes: [files] }]);
+        await upload([], 4, ['192.168.7.0/24'], [{ node_id: 'node-other', homes: [files] }]);
         assert.deepStrictEqual((await again())[0], { waits: [] });
         // The devices to update are named, but not to who may not know of them.
         await pool.query(
@@ -831,7 +831,7 @@ describe('services', () => {
 
       it('sends every person to the port that their own devices know', async () => {
         const id = await make({ name: 'Old files', port: 4451, access: [person('anna')] });
-        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [id]);
+        await pool.query("UPDATE services SET lan_host = '192.168.7.9', lan_port = 445 WHERE id = $1", [id]);
         const seen = async () => (await mine('anna')).services.map((s) => [s.host, s.port])[0];
         const NAME = 'old-files.casa.neronet';
         const DEVICE = 'nas.casa.neronet';
@@ -879,7 +879,7 @@ describe('services', () => {
       it('gives an old device no name that would open another service there', async () => {
         const access = [person('anna')];
         const second = await make({ name: 'Second files', port: 4451, access });
-        await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 445 WHERE id = $1", [second]);
+        await pool.query("UPDATE services SET lan_host = '192.168.7.9', lan_port = 445 WHERE id = $1", [second]);
         await make({ name: 'First files', port: 445, access });
         const names = async () => {
           const { rows } = await pool.query("SELECT * FROM nodes WHERE id = 'node-anna-phone'");

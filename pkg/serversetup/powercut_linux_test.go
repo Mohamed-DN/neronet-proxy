@@ -13,7 +13,7 @@ import (
 func TestSecretsSurviveAPowerCut(t *testing.T) {
 	disk := powercut.New(t)
 	dir := filepath.Join(disk.Dir, "server")
-	s := Settings{Reach: Home, Address: "192.168.1.10"}
+	s := Settings{Reach: Home, Address: "192.168.7.10"}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

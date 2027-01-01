@@ -269,7 +269,7 @@ func TestAFailedInstallationGoesOnWithTheSameSecrets(t *testing.T) {
 	dir := t.TempDir()
 	e := &fakeEngine{fail: "up --detach --no-build --wait"}
 	i := open(t, dir, e)
-	home := Settings{Reach: Home, Address: "192.168.1.20"}
+	home := Settings{Reach: Home, Address: "192.168.7.20"}
 	if err := i.Install(context.Background(), home, me); err != nil {
 		t.Fatal(err)
 	}
@@ -378,9 +378,9 @@ func TestChoices(t *testing.T) {
 	}{
 		{Settings{Reach: Anywhere, Address: " https://Home.Example.org/login "}, "home.example.org"},
 		{Settings{Reach: Anywhere, Address: "home.example.org."}, "home.example.org"},
-		{Settings{Reach: Home, Address: "192.168.1.20"}, "192.168.1.20"},
+		{Settings{Reach: Home, Address: "192.168.7.20"}, "192.168.7.20"},
 		{Settings{Reach: Anywhere, Address: "localhost"}, ""},
-		{Settings{Reach: Anywhere, Address: "192.168.1.20"}, ""},
+		{Settings{Reach: Anywhere, Address: "192.168.7.20"}, ""},
 		{Settings{Reach: Anywhere, Address: "a.example.org\nX=1"}, ""},
 		{Settings{Reach: Anywhere, Address: `a".example.org`}, ""},
 		{Settings{Reach: Anywhere, Address: "home.example.org:8443"}, ""},
@@ -403,7 +403,7 @@ func TestChoices(t *testing.T) {
 
 func TestTheCertificateFollowsTheAddressAndTheClock(t *testing.T) {
 	dir := t.TempDir()
-	home := Settings{Reach: Home, Address: "192.168.1.20"}
+	home := Settings{Reach: Home, Address: "192.168.7.20"}
 	now := time.Now()
 	read := func() string {
 		b, err := os.ReadFile(filepath.Join(dir, "server.crt"))
@@ -426,12 +426,12 @@ func TestTheCertificateFollowsTheAddressAndTheClock(t *testing.T) {
 	if late == first {
 		t.Error("not renewed before its end")
 	}
-	moved := Settings{Reach: Home, Address: "192.168.1.30"}
+	moved := Settings{Reach: Home, Address: "192.168.7.30"}
 	if write(moved, now.Add(500*24*time.Hour)) == late {
 		t.Error("not made for the new address")
 	}
 	cert, _, err := readPair(filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key"))
-	if err != nil || cert.VerifyHostname("192.168.1.30") != nil || cert.VerifyHostname("frontend") != nil {
+	if err != nil || cert.VerifyHostname("192.168.7.30") != nil || cert.VerifyHostname("frontend") != nil {
 		t.Errorf("certificate: %v", err)
 	}
 }
@@ -927,7 +927,7 @@ func TestTheDoorComesWithTheHomeNetwork(t *testing.T) {
 	if got := code(i.SetDoor(context.Background(), true)); got != "no_home_network" {
 		t.Errorf("while the home network is off: %q", got)
 	}
-	home := map[string]string{lanSetting: "192.168.1.0/24", lanOwn: "192.168.1.10"}
+	home := map[string]string{lanSetting: "192.168.7.0/24", lanOwn: "192.168.7.10"}
 	if err := writeEnv(dir, i.Status().Record.Settings, home); err != nil {
 		t.Fatal(err)
 	}
@@ -1098,7 +1098,7 @@ func TestTheGatewayObeysAListOnlyWhenItWouldShutNobodyOut(t *testing.T) {
 func TestAServerForTheHomeOpensNoWayIn(t *testing.T) {
 	ctx, dir := context.Background(), t.TempDir()
 	i := open(t, dir, &fakeEngine{})
-	if err := i.Install(ctx, Settings{Reach: Home, Address: "192.168.1.20"}, me); err != nil {
+	if err := i.Install(ctx, Settings{Reach: Home, Address: "192.168.7.20"}, me); err != nil {
 		t.Fatal(err)
 	}
 	finish(t, i)
@@ -1120,8 +1120,8 @@ func TestAServerTakenOverKeepsItsWays(t *testing.T) {
 }
 
 func TestThisComputersAddressesStayClosed(t *testing.T) {
-	mine := []netip.Prefix{netip.MustParsePrefix("192.168.1.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
-	if got := strings.Join(ownAddresses("192.168.1.0/24", mine), ","); got != "192.168.1.20" {
+	mine := []netip.Prefix{netip.MustParsePrefix("192.168.7.20/24"), netip.MustParsePrefix("172.17.0.1/16"), netip.MustParsePrefix("203.0.113.9/24"), netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("fd00::1/64")}
+	if got := strings.Join(ownAddresses("192.168.7.0/24", mine), ","); got != "192.168.7.20" {
 		t.Errorf("kept out: %s", got)
 	}
 }
@@ -1129,7 +1129,7 @@ func TestThisComputersAddressesStayClosed(t *testing.T) {
 // Whoever installs again after somebody has signed in types a password that is not used, and must hear it.
 func TestAnAccountThatIsInUseIsNamed(t *testing.T) {
 	i := open(t, t.TempDir(), &fakeEngine{owned: true})
-	if err := i.Install(context.Background(), Settings{Reach: Home, Address: "192.168.1.20"}, me); err != nil {
+	if err := i.Install(context.Background(), Settings{Reach: Home, Address: "192.168.7.20"}, me); err != nil {
 		t.Fatal(err)
 	}
 	if s := finish(t, i); s.Phase != "ready" || s.Note == nil || s.Note.Code != "account_kept" {

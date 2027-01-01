@@ -22,7 +22,7 @@ fino a «Sul computer» non ti serve.
 
    ```sh
    NERONET_EXTRA_COMPOSE_FILE="docker-compose.proxy.yml docker-compose.gateway.yml docker-compose.wss.yml"
-   NERONET_WSS_BIND=192.168.1.160
+   NERONET_WSS_BIND=192.168.7.61
    NERONET_WSS_PORT=8444
    ```
 
@@ -35,7 +35,7 @@ Sul proxy host **già esistente** per il nome della console (per esempio `nerone
 1. Apri il proxy host, scheda **Custom locations**, **Add location**.
 2. **Define location**: `/` seguito dal valore di `NERONET_WSS_PATH_PREFIX` nel file `.env`
    (tutto il valore, senza barra finale).
-3. **Scheme** `http`, **Forward Hostname / IP** `192.168.1.160`, **Forward Port** `8444`.
+3. **Scheme** `http`, **Forward Hostname / IP** `192.168.7.61`, **Forward Port** `8444`.
    È `http` perché il certificato lo gestisce già NPM.
 4. Controlla che **Websockets Support** sia attivo sul proxy host (scheda Details): serve anche
    alla console.

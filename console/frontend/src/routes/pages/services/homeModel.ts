@@ -31,7 +31,7 @@ export const mappedAddress = (home: Pick<Home, 'lan_network' | 'mapped_network'>
   toAddress(rangeOf(home.mapped_network).first + toInt(host) - rangeOf(home.lan_network).first);
 
 /**
- * Both ranges the way a person reads them: 192.168.1.x and 100.112.1.x. When the last numbers do not stay the same,
+ * Both ranges the way a person reads them: 192.168.7.x and 100.112.7.x. When the last numbers do not stay the same,
  * which happens only once the first ranges are used up, both are written out in full.
  */
 export function readable(network: string, mapped: string): { network: string; mapped: string } {

@@ -1015,7 +1015,7 @@ func TestCheck(t *testing.T) {
 	if err := good.check(); err != nil {
 		t.Fatal(err)
 	}
-	for _, screen := range []string{"", "192.168.1.5:5900", "0.0.0.0:5900", "nas:5900", "5900"} {
+	for _, screen := range []string{"", "192.168.7.5:5900", "0.0.0.0:5900", "nas:5900", "5900"} {
 		c := good
 		if c.Screen = screen; c.check() == nil {
 			t.Errorf("a screen server at %q was accepted", screen)

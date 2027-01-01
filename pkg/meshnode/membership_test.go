@@ -145,7 +145,7 @@ func TestAGuardedGatewayServesVLESSOnlyWithTheOperatorsServer(t *testing.T) {
 		served        bool
 	}{
 		{"", "www.example.com:443", false},
-		{"www.example.com:443", "192.168.1.10:445", false},
+		{"www.example.com:443", "192.168.7.10:445", false},
 		{"www.example.com:443", "www.example.com:443", true},
 	} {
 		g, err := newMembershipGuard(MembershipParams{KeysPath: keys, VLESSDest: c.allowed}, filepath.Join(dir, "id.key"), ownKey)

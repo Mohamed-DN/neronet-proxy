@@ -268,7 +268,7 @@ describe('services of a hidden group, and two opening passwords', () => {
     });
     await FileSpaces.changeProvider(ORG, 'spp-hp', { service_id: vaulted }, { sight: place.ada });
 
-    await pool.query("UPDATE services SET lan_host = '192.168.1.9', lan_port = 443, wake = TRUE WHERE id = $1", [
+    await pool.query("UPDATE services SET lan_host = '192.168.7.9', lan_port = 443, wake = TRUE WHERE id = $1", [
       vaulted
     ]);
     await pool.query(

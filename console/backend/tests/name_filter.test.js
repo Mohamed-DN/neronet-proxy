@@ -123,7 +123,7 @@ describe('the filter for names', () => {
   });
 
   it('tells a person whose names a filter at home sees', async () => {
-    assert.strictEqual((await choose(gateway, { mode: 'own', resolver: '192.168.1.5' })).status, 200);
+    assert.strictEqual((await choose(gateway, { mode: 'own', resolver: '192.168.7.5' })).status, 200);
     await pool.query(
       `INSERT INTO nodes (id, user_id, name, public_key, role, organization_id, overlay_ipv4, overlay_ipv6, device_kind, gateway_node_id)
        VALUES ('names-phone', 'names-member', 'phone', $1, 'CLIENT_ORIGIN', $2, '100.91.0.9', 'fd91::9', 'profile', $3)`,
@@ -291,9 +291,9 @@ describe('the filter for names', () => {
   });
 
   it('passes the questions to the filter of the home, and then uses no list', async () => {
-    const res = await choose(gateway, { mode: 'own', resolver: ' 192.168.1.5 ' });
+    const res = await choose(gateway, { mode: 'own', resolver: ' 192.168.7.5 ' });
     assert.strictEqual(res.status, 200);
-    assert.deepStrictEqual(await mapOf(gateway), { resolver: '192.168.1.5:53' });
+    assert.deepStrictEqual(await mapOf(gateway), { resolver: '192.168.7.5:53' });
     await NameLists.sweep();
     assert.deepStrictEqual(asked, []);
     assert.strictEqual((await choose(gateway, { mode: 'own', resolver: '10.0.0.2:5353' })).status, 200);
@@ -306,13 +306,13 @@ describe('the filter for names', () => {
       '127.0.0.1',
       '100.100.100.100',
       '169.254.1.1',
-      '192.168.1.5:0',
-      '192.168.1.5:70000',
-      '192.168.1',
+      '192.168.7.5:0',
+      '192.168.7.5:70000',
+      '192.168.7',
       'adguard.home',
       '',
       null,
-      ['192.168.1.5']
+      ['192.168.7.5']
     ]) {
       const res = await choose(gateway, { mode: 'own', resolver });
       assert.strictEqual(res.status, 400, String(resolver));
@@ -354,19 +354,19 @@ describe('the filter for names', () => {
     await beat(laptop, { state: 'silent' });
     assert.strictEqual((await pool.query('SELECT 1 FROM name_filters')).rowCount, 1);
     // Another choice starts from nothing.
-    device = deviceIn(await choose(gateway, { mode: 'own', resolver: '192.168.1.5' }), gateway);
+    device = deviceIn(await choose(gateway, { mode: 'own', resolver: '192.168.7.5' }), gateway);
     assert.deepStrictEqual([device.state, device.entries], [null, 0]);
     assert.strictEqual((await beat(gateway, { state: 'watching www.example.org' })).status, 400);
   });
 
   it('writes who chose what in the history', async () => {
-    await choose(gateway, { mode: 'own', resolver: '192.168.1.5' });
+    await choose(gateway, { mode: 'own', resolver: '192.168.7.5' });
     await send('admin', 'put', FILTER, { exceptions: ['shop.example'] });
     await settleAuditWrites();
     const { rows } = await pool.query(
       "SELECT event_type, message FROM audit_events WHERE event_type LIKE 'NAME_FILTER%' ORDER BY created_at DESC, id DESC LIMIT 2"
     );
     assert.deepStrictEqual(rows.map((r) => r.event_type).sort(), ['NAME_FILTER_CHANGED', 'NAME_FILTER_CHOSEN']);
-    assert.ok(rows.some((r) => r.message === 'home asks the filter at 192.168.1.5:53'));
+    assert.ok(rows.some((r) => r.message === 'home asks the filter at 192.168.7.5:53'));
   });
 });

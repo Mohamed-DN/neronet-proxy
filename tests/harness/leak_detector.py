@@ -63,7 +63,7 @@ class RFC1918LeakDetector:
         ("10.255.255.254", "Class A Private Upper"),
         ("172.16.0.1", "Class B Private (172.16.0.0/12)"),
         ("172.31.255.254", "Class B Private Upper"),
-        ("192.168.1.1", "Class C Private (192.168.0.0/16)"),
+        ("192.168.7.1", "Class C Private (192.168.0.0/16)"),
         ("192.168.100.254", "Class C Private Upper"),
         ("127.0.0.1", "Loopback (127.0.0.0/8)"),
         ("127.0.1.1", "Loopback Non-standard"),

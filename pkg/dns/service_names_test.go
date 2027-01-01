@@ -124,7 +124,7 @@ func TestASignedPageIsNobodyElse(t *testing.T) {
 		}
 		return ips[0].String()
 	}
-	home := []control.LANAccess{{Mapped: "100.112.1.0/24", Names: []control.LANName{{Name: name, Address: "100.112.1.5"}}}}
+	home := []control.LANAccess{{Mapped: "100.112.7.0/24", Names: []control.LANName{{Name: name, Address: "100.112.7.5"}}}}
 	other := page
 	other.Name, other.At = "photos.mesh", "100.127.0.9"
 	for what, c := range map[string]struct {

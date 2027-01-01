@@ -75,17 +75,17 @@ describe('MyServices', () => {
         protocol: 'ALL',
         port: null,
         home: {
-          network: '192.168.1.0/24',
-          mapped: '100.113.1.0/24',
+          network: '192.168.7.0/24',
+          mapped: '100.113.7.0/24',
           things: [
-            { name: 'nas', host: 'nas.casa.home.internal', home_address: '192.168.1.50', address: '100.113.1.50' }
+            { name: 'nas', host: 'nas.casa.home.internal', home_address: '192.168.7.60', address: '100.113.7.60' }
           ]
         }
       }
     ]);
-    expect(await screen.findByText('From outside, 192.168.1.x is 100.113.1.x.')).toBeInTheDocument();
+    expect(await screen.findByText('From outside, 192.168.7.x is 100.113.7.x.')).toBeInTheDocument();
     expect(screen.getByText('nas.casa.home.internal')).toBeInTheDocument();
-    expect(screen.getByText('100.113.1.50')).toBeInTheDocument();
+    expect(screen.getByText('100.113.7.60')).toBeInTheDocument();
     expect(screen.queryByText(/null/)).toBeNull();
     await expectNoAxeViolations(container);
   });

@@ -15,7 +15,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/dns"
 )
 
-const homeAt = "192.168.1.178"
+const homeAt = "192.168.7.62"
 
 func homeService(home, at, node string) ServiceAddress {
 	s := ServiceAddress{Proto: ProtoTCP, At: netip.MustParseAddrPort(at), Node: netip.MustParseAddrPort(node)}
@@ -44,9 +44,9 @@ func TestAPhoneOpensAServiceAtItsHomeAddress(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tr := newTriangle(t, devicePolicy(deviceAddr, []acl.CompiledFilterRule{
 				rule(host, acl.ProtocolTCP, 4451, acl.ActionAccept)}, nil), true)
-			phoneAtHomeAddress(t, tr, "192.168.1.179")
+			phoneAtHomeAddress(t, tr, "192.168.7.63")
 			list := services(t, homeService(homeAt+":445", serviceAt+":445", host+":4451"),
-				homeService("192.168.1.179:445", "100.127.0.9:445", host+":4453"))
+				homeService("192.168.7.63:445", "100.127.0.9:445", host+":4453"))
 			there := tr.n.peerEntry()
 			there.AllowedIPs = append(there.AllowedIPs, prefix32(serviceAt))
 			phone := tr.d.peerEntry()
@@ -76,7 +76,7 @@ func TestAPhoneOpensAServiceAtItsHomeAddress(t *testing.T) {
 				}
 			}
 			for what, address := range map[string]string{"another port at home": homeAt + ":80", "the device's port there": homeAt + ":4451",
-				"a service the phone may not use": "192.168.1.179:445"} {
+				"a service the phone may not use": "192.168.7.63:445"} {
 				if got, err := said(tr.d.dev, address, 3*time.Second); err == nil {
 					t.Errorf("%s answers %q", what, got)
 				}
@@ -222,7 +222,7 @@ func TestAnAnswerComesFromTheAddressCalledLast(t *testing.T) {
 	files, page := netip.MustParseAddrPort(meshAddr+":4451"), netip.MustParseAddrPort(meshAddr+":8080")
 	table := NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", files.String()),
 		homeService(homeAt+":80", "100.127.0.8:80", page.String()),
-		homeService("192.168.1.9:22", "100.127.0.9:22", meshAddr+":2222")}, files.Addr())
+		homeService("192.168.7.9:22", "100.127.0.9:22", meshAddr+":2222")}, files.Addr())
 	f, _ := homeGateway(t, table, files.Addr())
 	call := func(at string, node netip.AddrPort) bool {
 		to := netip.MustParseAddrPort(at)
@@ -322,14 +322,14 @@ func TestANameThatLeadsHomeLeadsToTheService(t *testing.T) {
 	node := netip.MustParseAddr(meshAddr)
 	f, may := homeGateway(t, NewServiceTable([]ServiceAddress{homeService(homeAt+":445", serviceAt+":445", meshAddr+":4451"),
 		homeService(homeAt+":80", "100.127.0.3:80", meshAddr+":8080"),
-		homeService("192.168.1.9:22", "100.127.0.9:22", meshAddr+":2222")}), node, 4451, 2222)
+		homeService("192.168.7.9:22", "100.127.0.9:22", meshAddr+":2222")}), node, 4451, 2222)
 	phone := netip.MustParseAddr(deviceAddr)
 	never := func([]byte) ([]byte, error) { t.Error("another question was asked"); return nil, io.EOF }
 	for _, c := range []struct{ name, said, want string }{
 		{"files.example.org.", homeAt, serviceAt}, // not 100.127.0.3, which this device may not open
 		{"photos.example.net.", homeAt, serviceAt},
-		{"box.example.org.", "192.168.1.9", "100.127.0.9"},
-		{"other.example.org.", "192.168.1.179", "192.168.1.179"},
+		{"box.example.org.", "192.168.7.9", "100.127.0.9"},
+		{"other.example.org.", "192.168.7.63", "192.168.7.63"},
 		{"public.example.org.", "192.0.2.7", "192.0.2.7"},
 	} {
 		query, answer := dnsAnswer(t, c.name, dnsmessage.TypeA, &dnsmessage.CNAMEResource{CNAME: dnsmessage.MustNewName("home.example.org.")}, aRecord(c.said))

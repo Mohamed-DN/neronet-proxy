@@ -101,7 +101,7 @@ func parseLANOwn(addresses, programs string) (LANOwn, error) {
 		}
 		at, err := netip.ParseAddrPort(text)
 		if err != nil || !at.Addr().Is4() || at.Port() == 0 {
-			return own, fmt.Errorf("SOVEREIGN_LAN_OWN_PROGRAMS: %q is not an address with a port, such as 192.168.1.10:2283", text)
+			return own, fmt.Errorf("SOVEREIGN_LAN_OWN_PROGRAMS: %q is not an address with a port, such as 192.168.7.10:2283", text)
 		}
 		own.Programs = append(own.Programs, at)
 	}

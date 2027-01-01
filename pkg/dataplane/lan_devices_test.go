@@ -26,8 +26,8 @@ func TestVirtualDeviceReachesAHomeOnlyIfItMay(t *testing.T) {
 func checkHomes(t *testing.T, g *testNode, devices []Peer, address string, dial dialFunc) {
 	t.Helper()
 	device := netip.MustParseAddr(address)
-	real := netip.MustParsePrefix("192.168.1.0/24")
-	here, there := netip.MustParsePrefix("100.112.1.0/24"), netip.MustParsePrefix("100.113.1.0/24")
+	real := netip.MustParsePrefix("192.168.7.0/24")
+	here, there := netip.MustParsePrefix("100.112.7.0/24"), netip.MustParsePrefix("100.113.7.0/24")
 	n := newTestNode(t, meshAddr+"/10", nil)
 	carrier := n.peerEntry()
 	carrier.AllowedIPs = append(carrier.AllowedIPs, there)
@@ -56,7 +56,7 @@ func checkHomes(t *testing.T, g *testNode, devices []Peer, address string, dial 
 		}
 	}
 	install(false)
-	homes := map[string]*home{"100.112.1.50:8080": newHome(t, "here", g), "100.113.1.50:8080": newHome(t, "there", n)}
+	homes := map[string]*home{"100.112.7.60:8080": newHome(t, "here", g), "100.113.7.60:8080": newHome(t, "there", n)}
 	refused := func(when string) {
 		t.Helper()
 		for at, h := range homes {

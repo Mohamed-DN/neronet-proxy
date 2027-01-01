@@ -85,7 +85,7 @@ func LANNetworksFromEnv() ([]netip.Prefix, error) {
 		return ParseLANNetworks(list)
 	}
 	if strings.TrimSpace(os.Getenv("SOVEREIGN_LAN_AUTO")) == "false" {
-		log.Printf("[LAN] SOVEREIGN_LAN_NETWORKS=auto cannot find the home network from inside this container, so none is open: name it, as in 192.168.1.0/24")
+		log.Printf("[LAN] SOVEREIGN_LAN_NETWORKS=auto cannot find the home network from inside this container, so none is open: name it, as in 192.168.7.0/24")
 		return nil, nil
 	}
 	// After a power cut the machine can be up before the router: there is nobody to talk to until then anyway.
@@ -110,7 +110,7 @@ func ParseLANNetworks(list string) ([]netip.Prefix, error) {
 		}
 		p, err := netip.ParsePrefix(text)
 		if err != nil {
-			return nil, fmt.Errorf("SOVEREIGN_LAN_NETWORKS: %q is not a network such as 192.168.1.0/24", text)
+			return nil, fmt.Errorf("SOVEREIGN_LAN_NETWORKS: %q is not a network such as 192.168.7.0/24", text)
 		}
 		p = p.Masked()
 		// A network that starts in 10/8, 172.16/12 or 192.168/16 and is no larger lies in it.

@@ -260,7 +260,7 @@
     "tooOld": "Update NeroNet on this device.",
     "address": "DNS server address",
     "addressHint": "For example AdGuard Home or Pi-hole, on the same local network as this device. The NeroNet blocklists are not used.",
-    "wrongAddress": "Enter a local network address, for example 192.168.1.5.",
+    "wrongAddress": "Enter a local network address, for example 192.168.7.5.",
     "use": "Use this DNS server",
     "what": "Blocked categories",
     "lists": {

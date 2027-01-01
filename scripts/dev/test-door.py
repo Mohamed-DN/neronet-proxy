@@ -55,7 +55,7 @@ PHOTOS, NOTES = f'photos.{ENDING}', f'notes.{ENDING}'
 PHOTOS_PORT, NOTES_PORT = 2342, 8443
 ACME, ROOTS, DNS, DNS_API, DESEC = 14000, 15000, 8053, 8055, 8099
 # The computer around the node, if this one were in a container.
-COMPUTER = '192.168.1.9'
+COMPUTER = '192.168.7.9'
 DOOR_USER = pwd.getpwnam('nobody')
 
 # A page that remembers how often it was changed, says who called, and answers on a WebSocket.

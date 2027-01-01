@@ -32,7 +32,7 @@ function parseResolver(value) {
   const [, address, port = '53'] =
     /^([\d.]{7,15})(?::(\d{1,5}))?$/.exec(typeof value === 'string' ? value.trim() : '') || [];
   if (!net.isIPv4(address) || !HOME.check(address) || Number(port) < 1 || Number(port) > 65535) {
-    throw refuse(400, 'not_a_home_address', 'the filter is an address of the home network, such as 192.168.1.5');
+    throw refuse(400, 'not_a_home_address', 'the filter is an address of the home network, such as 192.168.7.5');
   }
   return `${address}:${Number(port)}`;
 }

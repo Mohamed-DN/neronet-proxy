@@ -8,7 +8,7 @@ const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 
-const HOME = '192.168.1.0/24';
+const HOME = '192.168.7.0/24';
 
 describe('the administrator of an organisation', () => {
   let db;
@@ -67,7 +67,7 @@ describe('the administrator of an organisation', () => {
     ['post', '/services', { node_id: `${org}-node`, name: 'Casa', kind: 'network', lan_network: HOME }],
     ['post', '/decoys', { node_id: `${org}-node`, kind: 'ssh' }],
     ['put', '/devices/gateway', { node_id: `${org}-node`, endpoint: 'gw.example:51820' }],
-    ['put', `/name-filter/devices/${org}-node`, { mode: 'own', resolver: '192.168.1.5' }]
+    ['put', `/name-filter/devices/${org}-node`, { mode: 'own', resolver: '192.168.7.5' }]
   ];
 
   it('changes the network of their own organisation', async () => {

@@ -53,7 +53,7 @@ describe('things of the home network', () => {
     admin = { Authorization: `Bearer ${token}` };
     gateway = await enrol({
       capabilities: [HomeNetwork.CAPABILITY, 'decoy-v1'],
-      lan_networks: ['192.168.1.0/24', '8.8.8.0/24', '0.0.0.0/0']
+      lan_networks: ['192.168.7.0/24', '8.8.8.0/24', '0.0.0.0/0']
     });
   });
 
@@ -72,7 +72,7 @@ describe('things of the home network', () => {
         node_id: gateway.id,
         name: 'Printer',
         kind: 'printer',
-        lan_host: '192.168.1.50',
+        lan_host: '192.168.7.60',
         lan_port: 631,
         ...extra
       });
@@ -82,12 +82,12 @@ describe('things of the home network', () => {
 
   it('keeps only private networks of a device, and only from one that can open them', async () => {
     const { rows } = await pool.query('SELECT lan_networks FROM nodes WHERE id = $1', [gateway.id]);
-    assert.deepStrictEqual(rows[0].lan_networks, ['192.168.1.0/24']);
-    const old = await enrol({ lan_networks: ['192.168.1.0/24'] });
+    assert.deepStrictEqual(rows[0].lan_networks, ['192.168.7.0/24']);
+    const old = await enrol({ lan_networks: ['192.168.7.0/24'] });
     const res = await add({ node_id: old.id });
     assert.deepStrictEqual([res.status, res.body.code], [409, 'no_home_network']);
     const seen = await request(app).get(`/api/nodes/${gateway.id}`).set(admin);
-    assert.deepStrictEqual((seen.body.node || seen.body).lan_networks, ['192.168.1.0/24']);
+    assert.deepStrictEqual((seen.body.node || seen.body).lan_networks, ['192.168.7.0/24']);
   });
 
   it('does not take a computer behind the device for the screen of the device', async () => {
@@ -106,18 +106,18 @@ describe('things of the home network', () => {
     const first = await add();
     assert.strictEqual(first.status, 201, JSON.stringify(first.body));
     assert.strictEqual(first.body.service.port, 631);
-    const second = await add({ name: 'Upstairs', lan_host: '192.168.1.51' });
+    const second = await add({ name: 'Upstairs', lan_host: '192.168.7.51' });
     assert.strictEqual(second.body.service.port, 20000, 'the usual port is taken by the other printer');
     assert.deepStrictEqual(await shares(), [
-      { port: 631, host: '192.168.1.50', host_port: 631 },
-      { port: 20000, host: '192.168.1.51', host_port: 631 }
+      { port: 631, host: '192.168.7.60', host_port: 631 },
+      { port: 20000, host: '192.168.7.51', host_port: 631 }
     ]);
     // Nobody is on its list, so nobody gets in, as with every service.
     const rules = await require('../services/AclEngine').listRules(ORG);
     assert.ok(rules.some((r) => r.port_start === 20000 && r.action === 'DROP'));
 
     await request(app).delete(`/api/services/${first.body.service.id}`).set(admin);
-    assert.deepStrictEqual(await shares(), [{ port: 20000, host: '192.168.1.51', host_port: 631 }]);
+    assert.deepStrictEqual(await shares(), [{ port: 20000, host: '192.168.7.51', host_port: 631 }]);
   });
 
   it('has a sleeping computer woken when an administrator wants that and the device can', async () => {
@@ -132,7 +132,7 @@ describe('things of the home network', () => {
     );
     try {
       assert.strictEqual(await state(), 'unknown');
-      assert.deepStrictEqual(await shares(), [{ port: 631, host: '192.168.1.50', host_port: 631, wake: true }]);
+      assert.deepStrictEqual(await shares(), [{ port: 631, host: '192.168.7.60', host_port: 631, wake: true }]);
       const beat = (wakes) =>
         request(app)
           .post('/v4/control/heartbeat')
@@ -142,7 +142,7 @@ describe('things of the home network', () => {
       assert.strictEqual(await state(), 'ready');
       await change(id, { name: 'Computer' });
       assert.strictEqual(await state(), 'ready');
-      await change(id, { lan_host: '192.168.1.77' });
+      await change(id, { lan_host: '192.168.7.77' });
       assert.strictEqual(await state(), 'unknown', 'another computer has another card');
       await change(id, { wake: false });
       assert.strictEqual(await state(), 'off');
@@ -169,8 +169,8 @@ describe('things of the home network', () => {
     for (const [extra, status, code] of [
       [{ lan_host: '192.168.2.50' }, 400, 'outside_home_network'],
       [{ lan_host: '127.0.0.1' }, 400, 'outside_home_network'],
-      [{ lan_host: '192.168.1.0' }, 400, 'outside_home_network'],
-      [{ lan_host: '192.168.1.255' }, 400, 'outside_home_network'],
+      [{ lan_host: '192.168.7.0' }, 400, 'outside_home_network'],
+      [{ lan_host: '192.168.7.255' }, 400, 'outside_home_network'],
       [{ lan_host: 'printer.local' }, 400, 'invalid_address'],
       [{ lan_host: null }, 400, 'invalid_address'],
       [{ lan_port: undefined }, 400, 'invalid_port'],
@@ -181,18 +181,18 @@ describe('things of the home network', () => {
     }
     assert.deepStrictEqual(await listed(), []);
     // And says what it does offer, which is set on that computer.
-    assert.deepStrictEqual((await add({ lan_host: '192.168.2.50' })).body.networks, ['192.168.1.0/24']);
+    assert.deepStrictEqual((await add({ lan_host: '192.168.2.50' })).body.networks, ['192.168.7.0/24']);
   });
 
   it('follows a thing that got another address, and does not turn a program into one', async () => {
     const { id } = (await add()).body.service;
-    assert.strictEqual((await change(id, { lan_host: '192.168.1.77' })).status, 200);
-    assert.deepStrictEqual(await shares(), [{ port: 631, host: '192.168.1.77', host_port: 631 }]);
+    assert.strictEqual((await change(id, { lan_host: '192.168.7.77' })).status, 200);
+    assert.deepStrictEqual(await shares(), [{ port: 631, host: '192.168.7.77', host_port: 631 }]);
     assert.strictEqual((await change(id, { lan_host: '10.0.0.1' })).body.code, 'outside_home_network');
 
     const program = await add({ name: 'Web', kind: 'web', port: 80, lan_host: undefined, lan_port: undefined });
     assert.strictEqual(program.status, 201, JSON.stringify(program.body));
-    assert.strictEqual((await change(program.body.service.id, { lan_host: '192.168.1.2' })).status, 400);
+    assert.strictEqual((await change(program.body.service.id, { lan_host: '192.168.7.2' })).status, 400);
     assert.strictEqual((await shares()).length, 1);
   });
 
@@ -230,7 +230,7 @@ describe('things of the home network', () => {
 
     await change(id, { name: 'Printer in the study' });
     assert.strictEqual((await states())[id], 'no_answer');
-    await change(id, { lan_host: '192.168.1.77' });
+    await change(id, { lan_host: '192.168.7.77' });
     assert.strictEqual((await states())[id], null);
 
     // A device that opens its network no longer says nothing about it any more.
@@ -239,6 +239,6 @@ describe('things of the home network', () => {
     const { lan_host, lan_port } = (await listed()).find((s) => s.id === id);
     const renamed = await change(id, { name: 'Old printer', requestable: false, lan_host, lan_port });
     assert.strictEqual(renamed.status, 200, JSON.stringify(renamed.body));
-    assert.strictEqual((await change(id, { lan_host: '192.168.1.78' })).body.code, 'no_home_network');
+    assert.strictEqual((await change(id, { lan_host: '192.168.7.78' })).body.code, 'no_home_network');
   });
 });

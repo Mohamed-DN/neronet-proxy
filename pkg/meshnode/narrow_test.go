@@ -33,7 +33,7 @@ func behindDoc(t *testing.T, version uint64) *control.NetmapResponse {
 	doc.Identities = []control.NetmapIdentity{{NodeID: "behind", PublicKeyHex: keyOf(newKey), Addresses: []string{behindAt}, Via: "server", PersonID: "ada"},
 		{NodeID: "laptop", PublicKeyHex: keyOf(laptopKey), Addresses: []string{laptopAt}, PersonID: "bob"}}
 	doc.ExitClients = []control.ExitClient{{NodeID: "behind", AllowedIPs: []string{behindAt + "/32"}}, {NodeID: "laptop", AllowedIPs: []string{laptopAt + "/32"}}}
-	doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{
+	doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{
 		{NodeID: "behind", Addresses: []string{behindAt}}, {NodeID: "laptop", Addresses: []string{laptopAt}}}}}
 	doc.Self.SharedScreen = &control.SharedScreen{People: []control.ScreenGuest{{ID: "ada"}, {ID: "bob"}}, Devices: []control.ScreenGuest{{ID: "behind"}, {ID: "laptop"}}}
 	return doc
@@ -126,28 +126,28 @@ func TestTheRulesOfADeviceBehindThisNode(t *testing.T) {
 
 func TestALaterMapOnlyNarrowsWhatIsSetHere(t *testing.T) {
 	a := control.NetmapSelf{
-		RouterPort: true, Awg: &control.AwgConfig{}, Vless: &control.VlessConfig{}, NameFilter: &control.NameFilter{Resolver: "192.168.1.2:53"},
-		LANShares: []control.LANShare{{Port: 1, Host: "192.168.1.5", HostPort: 80}, {Port: 2, Host: "192.168.1.6", HostPort: 80}},
-		LANAccess: []control.LANAccess{{Mapped: "100.112.1.0/24"}, {Mapped: "100.112.2.0/24"}},
+		RouterPort: true, Awg: &control.AwgConfig{}, Vless: &control.VlessConfig{}, NameFilter: &control.NameFilter{Resolver: "192.168.7.2:53"},
+		LANShares: []control.LANShare{{Port: 1, Host: "192.168.7.5", HostPort: 80}, {Port: 2, Host: "192.168.7.6", HostPort: 80}},
+		LANAccess: []control.LANAccess{{Mapped: "100.112.7.0/24"}, {Mapped: "100.112.2.0/24"}},
 		DoorPages: []control.DoorPage{{ID: "p", Address: "127.0.0.1:1"}, {ID: "q"}}, DoorLinks: []control.DoorLink{{ID: "l"}, {ID: "m"}},
 		DoorEntrances: []string{"100.64.7.1"}, EntrancePages: []control.EntrancePage{{Name: "p"}, {Name: "q"}},
 		SharedScreen: &control.SharedScreen{People: []control.ScreenGuest{{ID: "u"}, {ID: "v"}}},
-		LANNetworks: []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{{NodeID: "x"}, {NodeID: "y"}}},
+		LANNetworks: []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{{NodeID: "x"}, {NodeID: "y"}}},
 			{Network: "192.168.2.0/24", Mapped: "100.112.2.0/24"}},
 	}
 	b := control.NetmapSelf{
-		LANShares:     []control.LANShare{{Port: 1, Host: "192.168.1.5", HostPort: 80}, {Port: 2, Host: "192.168.1.6", HostPort: 22}, {Port: 3}},
-		LANAccess:     []control.LANAccess{{Mapped: "100.112.1.0/24"}, {Mapped: "100.112.3.0/24"}},
+		LANShares:     []control.LANShare{{Port: 1, Host: "192.168.7.5", HostPort: 80}, {Port: 2, Host: "192.168.7.6", HostPort: 22}, {Port: 3}},
+		LANAccess:     []control.LANAccess{{Mapped: "100.112.7.0/24"}, {Mapped: "100.112.3.0/24"}},
 		DoorPages:     []control.DoorPage{{ID: "p", Address: "127.0.0.1:2"}, {ID: "q"}, {ID: "r"}},
 		DoorLinks:     []control.DoorLink{{ID: "m"}, {ID: "n"}},
 		DoorEntrances: []string{"100.64.7.2"}, EntrancePages: []control.EntrancePage{{Name: "q"}, {Name: "r"}},
 		SharedScreen: &control.SharedScreen{People: []control.ScreenGuest{{ID: "v"}, {ID: "w"}}},
-		LANNetworks:  []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{{NodeID: "y"}, {NodeID: "z"}}}},
+		LANNetworks:  []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{{NodeID: "y"}, {NodeID: "z"}}}},
 	}
 	want := control.NetmapSelf{NameFilter: a.NameFilter, LANShares: a.LANShares[:1], LANAccess: a.LANAccess[:1], DoorPages: a.DoorPages[1:],
 		DoorLinks: a.DoorLinks[1:], DoorEntrances: []string{"100.64.7.1", "100.64.7.2"}, EntrancePages: a.EntrancePages[1:],
 		SharedScreen: &control.SharedScreen{People: []control.ScreenGuest{{ID: "v"}}},
-		LANNetworks:  []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{{NodeID: "y"}}}}}
+		LANNetworks:  []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{{NodeID: "y"}}}}}
 	was, _ := json.Marshal(a)
 	if got := narrowedSelf(a, b); !reflect.DeepEqual(got, want) {
 		x, _ := json.MarshalIndent(got, "", " ")

@@ -76,7 +76,7 @@ describe('hours of an access', () => {
           `fd00:70::${ADDRESS[name].split('.')[3]}`,
           person,
           name === 'nas',
-          name === 'nas' ? ['192.168.1.0/24'] : [],
+          name === 'nas' ? ['192.168.7.0/24'] : [],
           [WholeNetwork.CAPABILITY]
         ]
       );
@@ -334,7 +334,7 @@ describe('hours of an access', () => {
   it('are told with a home network and with the people who may ask for a screen', async () => {
     await make([forEver('user', 'usr-hrs-anna', closing()), forEver('device', 'tv')], {
       kind: 'network',
-      lan_network: '192.168.1.0/24',
+      lan_network: '192.168.7.0/24',
       name: 'Home'
     });
     await make([forEver('user', 'usr-hrs-anna', closing())], { kind: 'desktop', port: 7610, name: 'Screen' });
@@ -418,7 +418,7 @@ describe('hours of an access', () => {
       call('post', '/services', {
         node_id: 'nas',
         kind: 'network',
-        lan_network: '192.168.1.0/24',
+        lan_network: '192.168.7.0/24',
         name: 'Home',
         access: [later]
       })
@@ -524,7 +524,7 @@ describe('hours of an access', () => {
   it('close a whole home network too', async () => {
     await make([forEver('user', 'usr-hrs-anna', shut()), forEver('device', 'tv', shut())], {
       kind: 'network',
-      lan_network: '192.168.1.0/24',
+      lan_network: '192.168.7.0/24',
       name: 'Home'
     });
     const clients = async () => {

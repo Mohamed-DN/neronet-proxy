@@ -33,7 +33,7 @@ describe('pages over https', () => {
       capability: {
         enabled: false,
         capabilities: ['service-names-v1', 'service-address-v1', ...capabilities],
-        lan_networks: ['192.168.1.0/24']
+        lan_networks: ['192.168.7.0/24']
       }
     });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
@@ -202,12 +202,12 @@ describe('pages over https', () => {
   });
 
   it('also open a thing of the home network', async () => {
-    await page({ lan_host: '192.168.1.50', lan_port: 80, port: undefined });
-    assert.strictEqual((await pages())[0].address, '192.168.1.50:80');
+    await page({ lan_host: '192.168.7.60', lan_port: 80, port: undefined });
+    assert.strictEqual((await pages())[0].address, '192.168.7.60:80');
   });
 
   it('close with the network that their device no longer offers', async () => {
-    await page({ lan_host: '192.168.1.50', lan_port: 80, port: undefined });
+    await page({ lan_host: '192.168.7.60', lan_port: 80, port: undefined });
     assert.deepStrictEqual([(await listed()).page.open, (await names())[0].at_port], [true, 443]);
     try {
       for (const networks of [[], ['192.168.2.0/24']]) {
@@ -217,7 +217,7 @@ describe('pages over https', () => {
         assert.strictEqual((await listed()).device_networks, undefined);
       }
     } finally {
-      await pool.query("UPDATE nodes SET lan_networks = '{192.168.1.0/24}' WHERE id = $1", [home.id]);
+      await pool.query("UPDATE nodes SET lan_networks = '{192.168.7.0/24}' WHERE id = $1", [home.id]);
     }
   });
 

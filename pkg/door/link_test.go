@@ -173,7 +173,7 @@ func TestALinkOpensItsPage(t *testing.T) {
 			k.Expires.After(link.EndsAt) || k.MaxAge > 3600 || k.MaxAge < 3500 || strings.Contains(k.Value, secret) || strings.Contains(k.Value, link.SecretSHA256) {
 			t.Errorf("the cookie: %v", k)
 		}
-		a, body = ask(t, c, "GET", "https://"+photos+"/album", map[string]string{"X-Forwarded-For": "192.168.1.7", "X-Real-Ip": "192.168.1.7", "Remote-User": "owner"})
+		a, body = ask(t, c, "GET", "https://"+photos+"/album", map[string]string{"X-Forwarded-For": "192.168.7.7", "X-Real-Ip": "192.168.7.7", "Remote-User": "owner"})
 		if a.StatusCode != 200 || body != "hello" || (a.ProtoMajor == 2) != http2 {
 			t.Fatalf("with the link: %d %q", a.StatusCode, body)
 		}

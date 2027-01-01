@@ -397,10 +397,10 @@ func oldMachine(t *testing.T, podman bool) *machine {
 		})
 	}
 	add("backup", map[string]string{"/repo": "home_backup_repo"}, nil, map[string]string{"/key": in("second.yml")}, "NERONET_BACKUP_SECONDARY=sftp:me@elsewhere:/backups")
-	add("frontend", nil, map[string][]binding{"8443/tcp": {{"192.168.1.10", "9443"}}},
-		map[string]string{"/run/secrets/console_tls_cert": in("certs/server.crt"), "/run/secrets/console_tls_key": in("certs/server.key")}, "NERONET_TRUSTED_PROXY=192.168.1.2")
+	add("frontend", nil, map[string][]binding{"8443/tcp": {{"192.168.7.10", "9443"}}},
+		map[string]string{"/run/secrets/console_tls_cert": in("certs/server.crt"), "/run/secrets/console_tls_key": in("certs/server.key")}, "NERONET_TRUSTED_PROXY=192.168.7.2")
 	add("gateway", map[string]string{"/var/lib/neronet": "home_identity-gateway"}, map[string][]binding{"51830/udp": {{"", "51820"}}, "51821/udp": {{"", "51821"}}},
-		map[string]string{"/run/secrets/control_plane_ca": in("certs/ca.crt")}, "SOVEREIGN_LAN_NETWORKS=192.168.1.0/24", "SOVEREIGN_AWG_LISTEN=:51821")
+		map[string]string{"/run/secrets/control_plane_ca": in("certs/ca.crt")}, "SOVEREIGN_LAN_NETWORKS=192.168.7.0/24", "SOVEREIGN_AWG_LISTEN=:51821")
 	add("backend", map[string]string{"/app/data": "home_backend_data"}, nil, nil,
 		"SOVEREIGN_JWT_SECRET=jwt-secret-of-old", "CORS_ORIGIN=https://vpn.example.org", "SOVEREIGN_REFRESH_SECRET=with a $ and a space")
 	add("valkey", map[string]string{"/data": "home_valkey_data"}, nil, nil)
@@ -459,9 +459,9 @@ func TestAServerStartedByHandIsTakenOver(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, line := range []string{
-			"POSTGRES_PASSWORD=postgres-of-old", "SOVEREIGN_REFRESH_SECRET='with a $ and a space'", "NERONET_CONSOLE_BIND=192.168.1.10",
-			"NERONET_CONSOLE_PORT=9443", "NERONET_GATEWAY_PORT=51820", "NERONET_AWG_PORT=51821", "NERONET_LAN_NETWORKS=192.168.1.0/24",
-			"NERONET_BACKUP_SECONDARY=sftp:me@elsewhere:/backups", "NERONET_TRUSTED_PROXY=192.168.1.2", "MINE=kept",
+			"POSTGRES_PASSWORD=postgres-of-old", "SOVEREIGN_REFRESH_SECRET='with a $ and a space'", "NERONET_CONSOLE_BIND=192.168.7.10",
+			"NERONET_CONSOLE_PORT=9443", "NERONET_GATEWAY_PORT=51820", "NERONET_AWG_PORT=51821", "NERONET_LAN_NETWORKS=192.168.7.0/24",
+			"NERONET_BACKUP_SECONDARY=sftp:me@elsewhere:/backups", "NERONET_TRUSTED_PROXY=192.168.7.2", "MINE=kept",
 			"SECOND_KEY=" + quoted(filepath.Join(m.folder, "second.yml")),
 		} {
 			if !slices.Contains(strings.Split(string(env), "\n"), line) {

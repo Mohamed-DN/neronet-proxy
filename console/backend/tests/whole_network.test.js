@@ -18,10 +18,10 @@ const SignedDeviceList = require('../services/SignedDeviceList');
 const WholeNetwork = require('../services/WholeNetwork');
 
 const ORG = 'org-homes';
-const HOME = '192.168.1.0/24';
+const HOME = '192.168.7.0/24';
 const PHONE = '100.64.50.100';
 /** What a node reports: its address at home, and the one the relays see the home at. */
-const seenAt = (outside, inside = '192.168.1.7') =>
+const seenAt = (outside, inside = '192.168.7.7') =>
   JSON.stringify([
     { ip_address: outside, port: 51820, protocol: 'udp', is_stun_discovered: true },
     { ip_address: inside, port: 51820, protocol: 'udp', is_stun_discovered: false }
@@ -131,16 +131,16 @@ describe('whole home networks', () => {
     for (const n of [1, 2, 3, 4, 5]) {
       const service = await opened(`home-${n}`, `Casa ${n}`, {
         access: [forEver('user', 'usr-hm-anna')],
-        lan_names: [{ name: 'NAS', host: '192.168.1.50' }]
+        lan_names: [{ name: 'NAS', host: '192.168.7.60' }]
       });
       ranges.push(service.mapped_network);
     }
     assert.deepStrictEqual(ranges, [
-      '100.112.1.0/24',
-      '100.113.1.0/24',
-      '100.114.1.0/24',
-      '100.115.1.0/24',
-      '100.116.1.0/24'
+      '100.112.7.0/24',
+      '100.113.7.0/24',
+      '100.114.7.0/24',
+      '100.115.7.0/24',
+      '100.116.7.0/24'
     ]);
 
     const gateway = await map('home-1');
@@ -149,7 +149,7 @@ describe('whole home networks', () => {
       phone.lan_access.map((a) => a.mapped),
       ranges
     );
-    assert.deepStrictEqual(phone.lan_access[1].names, [{ name: 'nas.casa-2.homes.neronet', address: '100.113.1.50' }]);
+    assert.deepStrictEqual(phone.lan_access[1].names, [{ name: 'nas.casa-2.homes.neronet', address: '100.113.7.60' }]);
     assert.deepStrictEqual(gateway.self.lan_networks, [
       { network: HOME, mapped: ranges[0], clients: [{ node_id: 'phone', addresses: [PHONE] }] }
     ]);
@@ -173,11 +173,11 @@ describe('whole home networks', () => {
     await pool.query(`UPDATE organizations SET default_policy = 'deny' WHERE id = $1`, [ORG]);
     await opened('home-2', 'Casa', { access: [forEver('device', 'phone'), forEver('device', 'laptop')] });
     const gateway = await map('home-1');
-    assert.deepStrictEqual(peer(gateway, 'home-2').allowed_ips, ['100.112.1.0/24'], 'the network, not the device');
+    assert.deepStrictEqual(peer(gateway, 'home-2').allowed_ips, ['100.112.7.0/24'], 'the network, not the device');
     assert.deepStrictEqual(peer(await map('home-2'), 'laptop').allowed_ips, ['100.64.50.101/32']);
     const laptop = await map('laptop');
-    assert.deepStrictEqual(peer(laptop, 'home-2').allowed_ips, ['100.112.1.0/24']);
-    assert.deepStrictEqual(laptop.self.lan_access, [{ mapped: '100.112.1.0/24' }]);
+    assert.deepStrictEqual(peer(laptop, 'home-2').allowed_ips, ['100.112.7.0/24']);
+    assert.deepStrictEqual(laptop.self.lan_access, [{ mapped: '100.112.7.0/24' }]);
     assert.deepStrictEqual(laptop.acl.outbound_rules, []);
   });
 
@@ -218,19 +218,19 @@ describe('whole home networks', () => {
       ['nobody', {}, 404, 'no_such_device'],
       ['home-2', { lan_network: '192.168.0.0/16' }, 409, 'network_not_offered'],
       ['home-2', { lan_network: '10.0.0.0/8' }, 400, 'network_too_large'],
-      ['home-2', { lan_network: '192.168.1' }, 400, 'invalid_network'],
+      ['home-2', { lan_network: '192.168.7' }, 400, 'invalid_network'],
       ['home-2', { lan_network: undefined }, 400, 'invalid_network'],
       ['home-2', { name: '家' }, 400, 'invalid_name'],
       ['home-2', { lan_names: [{ name: 'nas', host: '192.168.2.5' }] }, 400, 'outside_home_network'],
-      ['home-2', { lan_names: [{ name: 'nas', host: '192.168.1.255' }] }, 400, 'outside_home_network'],
-      ['home-2', { lan_names: [{ name: '-', host: '192.168.1.5' }] }, 400, 'invalid_names'],
+      ['home-2', { lan_names: [{ name: 'nas', host: '192.168.7.255' }] }, 400, 'outside_home_network'],
+      ['home-2', { lan_names: [{ name: '-', host: '192.168.7.5' }] }, 400, 'invalid_names'],
       ['home-2', { lan_names: 'nas' }, 400, 'invalid_names'],
       [
         'home-2',
         {
           lan_names: [
-            { name: 'NAS', host: '192.168.1.5' },
-            { name: 'nas', host: '192.168.1.6' }
+            { name: 'NAS', host: '192.168.7.5' },
+            { name: 'nas', host: '192.168.7.6' }
           ]
         },
         400,
@@ -250,7 +250,7 @@ describe('whole home networks', () => {
   });
 
   it('keeps closed what a stored rule closes', () => {
-    const service = { lan_network: HOME, mapped_network: '100.113.1.0/24' };
+    const service = { lan_network: HOME, mapped_network: '100.113.7.0/24' };
     const rule = (action, destination, extra = {}) => ({
       action,
       source_cidr: `${PHONE}/32`,
@@ -269,19 +269,19 @@ describe('whole home networks', () => {
       ['a rule about other addresses', [rule('DROP', '192.168.2.0/24'), rule('DROP', '100.64.50.9/32')], []],
       [
         'the router, by its address at home',
-        [rule('DROP', '192.168.1.1/32')],
-        [{ cidr: '100.113.1.1/32', ...all, action: 'DROP' }]
+        [rule('DROP', '192.168.7.1/32')],
+        [{ cidr: '100.113.7.1/32', ...all, action: 'DROP' }]
       ],
       [
         'the router, by its address in the mesh',
-        [rule('DROP', '100.113.1.1/32')],
-        [{ cidr: '100.113.1.1/32', ...all, action: 'DROP' }]
+        [rule('DROP', '100.113.7.1/32')],
+        [{ cidr: '100.113.7.1/32', ...all, action: 'DROP' }]
       ],
-      ['half of it', [rule('DROP', '192.168.1.128/25')], [{ cidr: '100.113.1.128/25', ...all, action: 'DROP' }]],
+      ['half of it', [rule('DROP', '192.168.7.128/25')], [{ cidr: '100.113.7.128/25', ...all, action: 'DROP' }]],
       [
         'one port everywhere',
         [rule('DROP', '0.0.0.0/0', { protocol: 'TCP', port_start: 22, port_end: 22 })],
-        [{ cidr: '100.113.1.0/24', protocol: 'TCP', port_start: 22, port_end: 22, action: 'DROP' }]
+        [{ cidr: '100.113.7.0/24', protocol: 'TCP', port_start: 22, port_end: 22, action: 'DROP' }]
       ],
       ['everything', [rule('DROP', '0.0.0.0/0')], null],
       ['the network at home', [rule('DROP', '192.168.0.0/16')], null],
@@ -295,41 +295,41 @@ describe('whole home networks', () => {
       ['let in first, then everything closed', [rule('ACCEPT', '0.0.0.0/0'), rule('DROP', '0.0.0.0/0')], []],
       [
         'one thing let in, then everything closed',
-        [rule('ACCEPT', '192.168.1.50/32'), rule('DROP', '0.0.0.0/0')],
+        [rule('ACCEPT', '192.168.7.60/32'), rule('DROP', '0.0.0.0/0')],
         [
-          { cidr: '100.113.1.50/32', ...all, action: 'ACCEPT' },
-          { cidr: '100.113.1.0/24', ...all, action: 'DROP' }
+          { cidr: '100.113.7.60/32', ...all, action: 'ACCEPT' },
+          { cidr: '100.113.7.0/24', ...all, action: 'DROP' }
         ]
       ],
-      ['one port of any', [rule('DROP', 'any', ssh)], [closed('100.113.1.0/24', ssh)]],
-      ['one protocol of *', [rule('DROP', '*', { protocol: 'UDP' })], [closed('100.113.1.0/24', { protocol: 'UDP' })]],
+      ['one port of any', [rule('DROP', 'any', ssh)], [closed('100.113.7.0/24', ssh)]],
+      ['one protocol of *', [rule('DROP', '*', { protocol: 'UDP' })], [closed('100.113.7.0/24', { protocol: 'UDP' })]],
       ['any', [rule('DROP', 'any')], null],
       ['a rule that is switched off', [rule('DROP', 'any', { enabled: false })], []],
       // Letting somebody at the device says nothing about the home behind it.
       ...['100.64.50.2/31', '100.64.0.0/10'].flatMap((devices) => [
         [
           `${devices} let in, the router closed`,
-          [rule('ACCEPT', devices), rule('DROP', '192.168.1.1/32')],
-          [closed('100.113.1.1/32'), open('100.113.1.0/24')]
+          [rule('ACCEPT', devices), rule('DROP', '192.168.7.1/32')],
+          [closed('100.113.7.1/32'), open('100.113.7.0/24')]
         ],
         [`${devices} let in, the home closed`, [rule('ACCEPT', devices), rule('DROP', HOME)], null],
         [`${devices} let in, everything else closed`, [rule('ACCEPT', devices), rule('DROP', '0.0.0.0/0')], null],
         [`${devices} let in, then the device closed`, [rule('ACCEPT', devices), rule('DROP', '100.64.50.2/32')], []],
         [
           `${devices} let in, one thing too, the rest of the home closed`,
-          [rule('ACCEPT', devices), rule('ACCEPT', '192.168.1.50/32'), rule('DROP', HOME)],
-          [open('100.113.1.50/32'), closed('100.113.1.0/24')]
+          [rule('ACCEPT', devices), rule('ACCEPT', '192.168.7.60/32'), rule('DROP', HOME)],
+          [open('100.113.7.60/32'), closed('100.113.7.0/24')]
         ]
       ]),
       [
         'everything let in, the router closed',
-        [rule('ACCEPT', '0.0.0.0/0'), rule('DROP', '192.168.1.1/32')],
-        [closed('100.113.1.1/32'), open('100.113.1.0/24')]
+        [rule('ACCEPT', '0.0.0.0/0'), rule('DROP', '192.168.7.1/32')],
+        [closed('100.113.7.1/32'), open('100.113.7.0/24')]
       ],
       [
         'a port closed everywhere before the thing is let in',
-        [rule('DROP', 'any', ssh), rule('ACCEPT', '192.168.1.50/32'), rule('DROP', HOME)],
-        [closed('100.113.1.0/24', ssh), open('100.113.1.50/32'), closed('100.113.1.0/24')]
+        [rule('DROP', 'any', ssh), rule('ACCEPT', '192.168.7.60/32'), rule('DROP', HOME)],
+        [closed('100.113.7.0/24', ssh), open('100.113.7.60/32'), closed('100.113.7.0/24')]
       ]
     ]) {
       assert.deepStrictEqual(judge(...rules), want, why);
@@ -390,17 +390,17 @@ describe('whole home networks', () => {
       organization_id: ORG,
       priority: 5,
       source_cidr: '0.0.0.0/0',
-      destination_cidr: '192.168.1.1/32',
+      destination_cidr: '192.168.7.1/32',
       protocol: 'ALL',
       action: 'DROP'
     });
     for (const [why, source, destination, protocol, verdict, by] of [
-      ['a thing', PHONE, '100.112.1.50', 'TCP', 'ACCEPT', null],
-      ['the router, closed by its address at home', PHONE, '100.112.1.1', 'TCP', 'DROP', rule],
-      ['somebody who is not on the list', '100.64.50.101', '100.112.1.50', 'TCP', 'DROP', null],
-      ['a ping', PHONE, '100.112.1.50', 'ICMP', 'DROP', null],
-      ['a range that stands for no home', PHONE, '100.113.1.50', 'TCP', 'DROP', null],
-      ['a home that calls', '100.112.1.50', PHONE, 'TCP', 'DROP', null]
+      ['a thing', PHONE, '100.112.7.60', 'TCP', 'ACCEPT', null],
+      ['the router, closed by its address at home', PHONE, '100.112.7.1', 'TCP', 'DROP', rule],
+      ['somebody who is not on the list', '100.64.50.101', '100.112.7.60', 'TCP', 'DROP', null],
+      ['a ping', PHONE, '100.112.7.60', 'ICMP', 'DROP', null],
+      ['a range that stands for no home', PHONE, '100.113.7.60', 'TCP', 'DROP', null],
+      ['a home that calls', '100.112.7.60', PHONE, 'TCP', 'DROP', null]
     ]) {
       const got = await AclEngine.simulatePacket({
         source_ip: source,
@@ -428,7 +428,7 @@ describe('whole home networks', () => {
     );
     await pool.query("UPDATE nodes SET compartment_id = 'cmp-h' WHERE id = 'phone'");
     const say = async (source_ip, sight) => {
-      const packet = { source_ip, destination_ip: '100.112.1.50', protocol: 'TCP', port: 443 };
+      const packet = { source_ip, destination_ip: '100.112.7.60', protocol: 'TCP', port: 443 };
       const { verdict, reason } = await AclEngine.simulatePacket({ ...packet, organizationId: ORG, sight });
       return { verdict, reason };
     };
@@ -436,7 +436,7 @@ describe('whole home networks', () => {
     assert.deepStrictEqual(await say(PHONE), await say('100.64.50.200'));
 
     const guard = require('../services/AclPolicyGuard');
-    const wanted = { destination_ip: '100.112.1.50', protocol: 'TCP', port: 443 };
+    const wanted = { destination_ip: '100.112.7.60', protocol: 'TCP', port: 443 };
     for (const source_ip of [PHONE, '100.64.50.200']) {
       await assert.rejects(guard.createTest(ORG, { ...wanted, source_ip, expect: 'ACCEPT' }), {
         code: 'no_such_address'
@@ -447,8 +447,8 @@ describe('whole home networks', () => {
   });
 
   it('gives a home no range that a device is in', async () => {
-    await device('imported', '100.112.1.9');
-    assert.strictEqual((await opened('home-2', 'Casa')).mapped_network, '100.113.1.0/24');
+    await device('imported', '100.112.7.9');
+    assert.strictEqual((await opened('home-2', 'Casa')).mapped_network, '100.113.7.0/24');
   });
 
   it('leaves a device in another place out of it', async () => {
@@ -505,7 +505,7 @@ describe('whole home networks', () => {
     const service = await opened('home-2', 'Casa', { access: [forEver('device', 'phone')] });
     const t = {
       source_ip: '100.64.50.101',
-      destination_ip: '100.112.1.50',
+      destination_ip: '100.112.7.60',
       protocol: 'TCP',
       port: 445,
       expect: 'DROP'
@@ -606,8 +606,8 @@ describe('whole home networks', () => {
     assert.strictEqual((await WholeNetwork.takeOver()).length, 1);
     const laptop = await map('laptop');
     assert.ok(laptop.version > version);
-    assert.ok(peer(laptop, 'home-3').allowed_ips.includes('100.112.1.0/24'), 'the same addresses as before');
-    assert.ok(!peer(laptop, 'home-2').allowed_ips.includes('100.112.1.0/24'));
+    assert.ok(peer(laptop, 'home-3').allowed_ips.includes('100.112.7.0/24'), 'the same addresses as before');
+    assert.ok(!peer(laptop, 'home-2').allowed_ips.includes('100.112.7.0/24'));
     assert.strictEqual((await map('home-2')).self.lan_networks, undefined);
 
     await pool.query("UPDATE nodes SET last_heartbeat = NOW() WHERE id = 'home-2'");
@@ -645,15 +645,15 @@ describe('whole home networks', () => {
   it('changes what a home is called, and nothing else of it', async () => {
     const service = await opened('home-2', 'Casa');
     const change = (body) => call('put', `/${service.id}`, body);
-    const things = [{ name: 'Tele del salotto', host: '192.168.1.7' }];
+    const things = [{ name: 'Tele del salotto', host: '192.168.7.7' }];
     const res = await change({ name: 'Nonna', lan_names: things, requestable: true });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
-    assert.deepStrictEqual(res.body.service.lan_names, [{ name: 'tele-del-salotto', host: '192.168.1.7' }]);
+    assert.deepStrictEqual(res.body.service.lan_names, [{ name: 'tele-del-salotto', host: '192.168.7.7' }]);
     for (const body of [
       { port: 80 },
       { kind: 'web' },
-      { lan_network: '192.168.1.0/25' },
-      { lan_host: '192.168.1.3' }
+      { lan_network: '192.168.7.0/25' },
+      { lan_host: '192.168.7.3' }
     ]) {
       assert.strictEqual((await change(body)).status, 400, JSON.stringify(body));
     }
@@ -665,13 +665,13 @@ describe('whole home networks', () => {
   it('shows a person where the things of a home are', async () => {
     await opened('home-2', 'Casa', {
       access: [forEver('user', 'usr-hm-anna')],
-      lan_names: [{ name: 'nas', host: '192.168.1.50' }]
+      lan_names: [{ name: 'nas', host: '192.168.7.60' }]
     });
     const [mine] = (await call('get', '/mine', undefined, 'anna')).body.services;
     assert.deepStrictEqual(mine.home, {
       network: HOME,
-      mapped: '100.112.1.0/24',
-      things: [{ name: 'nas', host: 'nas.casa.homes.neronet', home_address: '192.168.1.50', address: '100.112.1.50' }]
+      mapped: '100.112.7.0/24',
+      things: [{ name: 'nas', host: 'nas.casa.homes.neronet', home_address: '192.168.7.60', address: '100.112.7.60' }]
     });
     assert.strictEqual(mine.available, true);
     assert.strictEqual((await call('get', '/mine')).body.services.length, 0);
@@ -684,7 +684,7 @@ describe('whole home networks', () => {
     const routes = (id) => devices.find((d) => d.node_id === id).routes;
     assert.deepStrictEqual(
       [routes('home-2'), routes('home-3'), routes('home-4')],
-      [['100.112.1.0/24'], ['100.112.1.0/24'], undefined]
+      [['100.112.7.0/24'], ['100.112.7.0/24'], undefined]
     );
     // A node that checks the list and does not know homes yet would refuse all of it.
     await pool.query("UPDATE nodes SET node_capabilities = '{signed-membership-v1}' WHERE id = 'laptop'");

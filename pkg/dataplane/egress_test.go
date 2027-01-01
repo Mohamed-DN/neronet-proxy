@@ -26,7 +26,7 @@ func pkt(proto uint8, dst string, port uint16) Packet {
 
 func TestEgressDecideRefusesTheExitsPrivateNetworks(t *testing.T) {
 	c := &EgressClient{Via: EgressLocal}
-	for _, dst := range []string{"10.1.2.3", "172.16.0.9", "192.168.1.1", "100.64.0.2", "127.0.0.1", "169.254.169.254", "224.0.0.251", "0.1.2.3"} {
+	for _, dst := range []string{"10.1.2.3", "172.16.0.9", "192.168.7.1", "100.64.0.2", "127.0.0.1", "169.254.169.254", "224.0.0.251", "0.1.2.3"} {
 		if err := c.Decide(pkt(ProtoTCP, dst, 80)); !errors.Is(err, errEgressPrivate) {
 			t.Errorf("%s: got %v, want the private-range refusal", dst, err)
 		}
@@ -47,8 +47,8 @@ func TestEgressDecideRefusesTheExitsPrivateNetworks(t *testing.T) {
 
 func TestEgressDecideAllowLANNeverOpensLoopbackOrMetadata(t *testing.T) {
 	c := &EgressClient{Via: EgressLocal, AllowLAN: true}
-	if err := c.Decide(pkt(ProtoTCP, "192.168.1.1", 80)); err != nil {
-		t.Fatalf("a client allowed the LAN was refused 192.168.1.1: %v", err)
+	if err := c.Decide(pkt(ProtoTCP, "192.168.7.1", 80)); err != nil {
+		t.Fatalf("a client allowed the LAN was refused 192.168.7.1: %v", err)
 	}
 	for _, dst := range []string{"127.0.0.1", "169.254.169.254"} {
 		if err := c.Decide(pkt(ProtoTCP, dst, 80)); !errors.Is(err, errEgressPrivate) {

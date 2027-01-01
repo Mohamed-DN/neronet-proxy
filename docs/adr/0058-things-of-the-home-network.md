@@ -8,7 +8,7 @@
 A printer or a camera cannot run NeroNet. The usual answer is a subnet route: a device at
 home hands its whole network to the others. That brings three problems into a home:
 
-- Most homes use the same few address ranges. Away from home, `192.168.1.50` is often a
+- Most homes use the same few address ranges. Away from home, `192.168.7.60` is often a
   device of the network the visitor sits in, and the two cannot both be reached.
 - It opens everything in the house to reach one printer.
 - Each device that wants to use it has to install the route. A phone with a store app gets

@@ -5,7 +5,7 @@
 
 ## Context
 
-A file server at home is `192.168.1.178` there, and another address through NeroNet: that of the device beside it
+A file server at home is `192.168.7.62` there, and another address through NeroNet: that of the device beside it
 ([ADR 0058](0058-things-of-the-home-network.md)) or the service's own ([ADR 0065](0065-address-for-services.md)). In the
 Files app of a phone these are two entries, and the person has to pick the right one and to switch the VPN by hand. What
 they want is one entry that works at home with the VPN off and away with it on.
@@ -53,7 +53,7 @@ console names the gateways that do not. The device beside the thing needs nothin
   the two; the systems choose another port for each connection.
 - With the VPN on, a phone cannot reach a stranger's machine that has the same address in the network it visits. Only that
   one address is concerned.
-- Whoever wants to use the numbers themselves adds the address to the profile once (`192.168.1.178/32` in the allowed IPs).
+- Whoever wants to use the numbers themselves adds the address to the profile once (`192.168.7.62/32` in the allowed IPs).
   The app makes a route of it, which is narrower than that of a foreign network with the same range.
 - That is also the way for a device that does not ask the gateway: Windows may take the answer of the Wi-Fi it is in, and a
   browser can have a resolver of its own.

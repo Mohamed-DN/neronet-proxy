@@ -71,7 +71,7 @@ describe('The signed device list and hidden groups', () => {
     await query('UPDATE nodes SET node_capabilities = $2 WHERE id = $1', [NODES.h1.id, CHECKS]);
     await query(
       `INSERT INTO services (id, organization_id, node_id, name, kind, protocol, port, lan_host, lan_port, home_address)
-       VALUES ('svc-list', $1, $2, 'Files', 'files_smb', 'TCP', 4450, '192.168.1.9', 445, TRUE)`,
+       VALUES ('svc-list', $1, $2, 'Files', 'files_smb', 'TCP', 4450, '192.168.7.9', 445, TRUE)`,
       [ORG_A, NODES.v1.id]
     );
   });
@@ -102,7 +102,7 @@ describe('The signed device list and hidden groups', () => {
     const homes = (list) => list.devices.find((d) => d.node_id === NODES.v1.id).homes;
     const plain = await get('plain');
     assert.deepEqual(told(plain), [[NODES.v1.id], []]);
-    assert.deepEqual(homes(plain), [{ at: '192.168.1.9:445', port: 4450 }]);
+    assert.deepEqual(homes(plain), [{ at: '192.168.7.9:445', port: 4450 }]);
     for (const list of [await get('holder'), await whole()]) {
       assert.deepEqual(told(list), [[NODES.h1.id, NODES.v1.id], [NODES.h1.id]]);
       assert.equal(homes(list), undefined);

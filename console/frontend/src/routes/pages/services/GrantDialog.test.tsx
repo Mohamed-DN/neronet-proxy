@@ -17,7 +17,7 @@ const gateway = (part: object = {}) => ({
   overlay_ipv4: '100.64.0.1',
   is_healthy: true,
   last_heartbeat: now(),
-  lan_networks: ['192.168.1.50/32'],
+  lan_networks: ['192.168.7.60/32'],
   ...part
 });
 const service = (part: object = {}) => ({
@@ -112,7 +112,7 @@ describe('GrantDialog', () => {
       reason: '',
       created_at: now()
     });
-    await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.1.50:8006');
+    await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.7.60:8006');
     expect(screen.getByLabelText(/^Name/)).toHaveValue('Proxmox');
     await userEvent.click(grant());
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -122,7 +122,7 @@ describe('GrantDialog', () => {
         node_id: 'n-gw',
         name: 'Proxmox',
         kind: 'web_secure',
-        lan_host: '192.168.1.50',
+        lan_host: '192.168.7.60',
         lan_port: 8006,
         requestable: false,
         access: [{ subject: 'user', id: 'usr-marco', minutes: 10080, answers: 'orq-1' }]
@@ -132,21 +132,21 @@ describe('GrantDialog', () => {
 
   it('says which address no device may open and where that is allowed, and does not try', async () => {
     services = [];
-    nodes = [gateway({ lan_networks: ['192.168.1.77/32'] })];
+    nodes = [gateway({ lan_networks: ['192.168.7.77/32'] })];
     await show();
-    await userEvent.type(screen.getByLabelText(/^Address/), '192.168.1.50:8006');
+    await userEvent.type(screen.getByLabelText(/^Address/), '192.168.7.60:8006');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Proxmox');
-    expect(screen.getByText('No device is allowed to open 192.168.1.50')).toBeInTheDocument();
-    expect(screen.getByText('192.168.1.50/32')).toBeInTheDocument();
-    expect(screen.getByText('home-server can open: 192.168.1.77/32')).toBeInTheDocument();
+    expect(screen.getByText('No device is allowed to open 192.168.7.60')).toBeInTheDocument();
+    expect(screen.getByText('192.168.7.60/32')).toBeInTheDocument();
+    expect(screen.getByText('home-server can open: 192.168.7.77/32')).toBeInTheDocument();
     expect(grant()).toBeDisabled();
   });
 
   it('leads to the service that an address already has', async () => {
-    services = [service({ name: 'Proxmox', lan_host: '192.168.1.50', lan_port: 8006 })];
+    services = [service({ name: 'Proxmox', lan_host: '192.168.7.60', lan_port: 8006 })];
     await show();
     await pick(/^Service/, 'New local network address…');
-    await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.1.50:8006');
+    await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.7.60:8006');
     expect(grant()).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Use Proxmox' }));
     await userEvent.click(grant());
@@ -157,7 +157,7 @@ describe('GrantDialog', () => {
     services = [];
     nodes = [gateway({ last_heartbeat: '2020-01-01T00:00:00Z' })];
     await show();
-    await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.1.50');
+    await userEvent.type(screen.getByLabelText(/^Address/), 'https://192.168.7.60');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Pages');
     expect(screen.getByText(/can host several sites/)).toBeInTheDocument();
     expect(screen.getByText(/home-server isn't connected/)).toBeInTheDocument();
@@ -242,12 +242,12 @@ describe('GrantDialog', () => {
     services = [];
     refusal = {
       status: 400,
-      body: { error: 'no', code: 'outside_home_network', networks: ['192.168.1.77/32', '10.0.0.0/24'] }
+      body: { error: 'no', code: 'outside_home_network', networks: ['192.168.7.77/32', '10.0.0.0/24'] }
     };
     await show();
-    await userEvent.type(screen.getByLabelText(/^Address/), '192.168.1.50:8006');
+    await userEvent.type(screen.getByLabelText(/^Address/), '192.168.7.60:8006');
     await userEvent.type(screen.getByLabelText(/^Name/), 'Proxmox');
     await userEvent.click(grant());
-    expect(await screen.findByText(/allowed to open only 192.168.1.77\/32, 10.0.0.0\/24/)).toBeInTheDocument();
+    expect(await screen.findByText(/allowed to open only 192.168.7.77\/32, 10.0.0.0\/24/)).toBeInTheDocument();
   });
 });

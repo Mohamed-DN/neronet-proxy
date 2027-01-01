@@ -127,7 +127,7 @@ func TestUpstreamGatewayAntiBlacklistImmunity(t *testing.T) {
 		"100.64.12.34",    // SovereignMesh Client VIP
 		"127.0.0.1",       // Localhost
 		"10.0.0.1",        // RFC 1918 LAN Router
-		"192.168.1.1",     // RFC 1918 Home Gateway
+		"192.168.7.1",     // RFC 1918 Home Gateway
 		"172.16.0.1",      // RFC 1918 Enterprise Core
 		"169.254.169.254", // Cloud Instance Metadata
 	}

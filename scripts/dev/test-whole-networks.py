@@ -2,7 +2,7 @@
 """Five homes with the same addresses, whole and at once, from a phone with a store app (ADR 0061).
 
 Builds a small Internet on this machine out of network namespaces: the control plane, and five homes, each behind a
-router of its own that translates addresses. In every home the network is 192.168.1.0/24, the router is .1, a NAS is .50,
+router of its own that translates addresses. In every home the network is 192.168.7.0/24, the router is .1, a NAS is .60,
 and the node, `sovereign-node -dataplane netstack` as a server installs it, is .2. The router of the first home leads one
 UDP port to its node, which is the gateway of the phone. The phone holds a WireGuard profile as the console makes it, and
 `neronet up`; no NeroNet node. A laptop is a node of its own.
@@ -49,7 +49,7 @@ spec.loader.exec_module(joint)
 check, until, sh, CUT_LIMIT = joint.check, joint.until, joint.sh, joint.CUT_LIMIT
 
 HOMES = [1, 2, 3, 4, 5]
-NETWORK, ROUTER, NODE, SPARE, NAS = '192.168.1.0/24', '192.168.1.1', '192.168.1.2', '192.168.1.3', '192.168.1.50'
+NETWORK, ROUTER, NODE, SPARE, NAS = '192.168.7.0/24', '192.168.7.1', '192.168.7.2', '192.168.7.3', '192.168.7.60'
 GATEWAY_PORT, WEB, UDP, OWN = 51820, 80, 5000, 9090
 LISTS_PORT = 8088
 TAKEOVER_LIMIT = 90
@@ -448,7 +448,7 @@ def one_address(lab):
     check('nothing else there answers', not lab.ask('phone', NAS, UDP, 'udp') and not lab.ask('phone', ROUTER))
 
     lab.place('stranger')
-    for place, address in (('phone', '192.168.1.77'), ('stranger', NAS)):
+    for place, address in (('phone', '192.168.7.77'), ('stranger', NAS)):
         lab.links += 1
         link = f'njv{lab.links}'
         sh('ip', 'link', 'add', link, 'type', 'veth', 'peer', 'name', 'wifi', 'netns', joint.netns(place))
@@ -468,7 +468,7 @@ def one_address(lab):
     sh('ip', 'link', 'add', f'p{lab.links}', 'netns', joint.netns('router1'), 'type', 'veth', 'peer', 'name', 'wifi',
        'netns', joint.netns('phone'))
     sh(*inside('router1', 'ip', 'link', 'set', f'p{lab.links}', 'master', 'lan', 'up'))
-    lab.address_of('phone', 'wifi', '192.168.1.77/24')
+    lab.address_of('phone', 'wifi', '192.168.7.77/24')
     got = lab.ask('phone', NAS)
     check('at home with the tunnel left on it answers too', got == 'nas1 hello', got)
     lab.stop('phone')

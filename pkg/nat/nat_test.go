@@ -224,12 +224,12 @@ func TestICEGatheringAndProbing(t *testing.T) {
 }
 
 func TestLANDiscoveryBeaconing(t *testing.T) {
-	nodeA, err := NewLANDiscoveryManager("node-alpha", "pubkey-alpha-123", "100.64.0.10", []string{"192.168.1.10:51820"}, "prod-mesh")
+	nodeA, err := NewLANDiscoveryManager("node-alpha", "pubkey-alpha-123", "100.64.0.10", []string{"192.168.7.10:51820"}, "prod-mesh")
 	if err != nil {
 		t.Fatalf("NewLANDiscoveryManager nodeA failed: %v", err)
 	}
 
-	nodeB, err := NewLANDiscoveryManager("node-beta", "pubkey-beta-456", "100.64.0.11", []string{"192.168.1.11:51820"}, "prod-mesh")
+	nodeB, err := NewLANDiscoveryManager("node-beta", "pubkey-beta-456", "100.64.0.11", []string{"192.168.7.11:51820"}, "prod-mesh")
 	if err != nil {
 		t.Fatalf("NewLANDiscoveryManager nodeB failed: %v", err)
 	}
@@ -259,7 +259,7 @@ func TestLANDiscoveryBeaconing(t *testing.T) {
 	}
 
 	// Node B processes Node A's inbound beacon
-	peer, err := nodeB.ProcessInboundBeacon(data, &net.UDPAddr{IP: net.ParseIP("192.168.1.10"), Port: 51820})
+	peer, err := nodeB.ProcessInboundBeacon(data, &net.UDPAddr{IP: net.ParseIP("192.168.7.10"), Port: 51820})
 	if err != nil {
 		t.Fatalf("ProcessInboundBeacon failed: %v", err)
 	}

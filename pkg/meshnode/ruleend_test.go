@@ -43,7 +43,7 @@ type ruleGateway struct {
 
 func newRuleGateway(t *testing.T) *ruleGateway {
 	g := &ruleGateway{passGateway: newPassGateway(t)}
-	g.carrier = newLANCarrier(prefixes("192.168.1.0/24"), LANWhole{Allowed: true}, LANOwn{})
+	g.carrier = newLANCarrier(prefixes("192.168.7.0/24"), LANWhole{Allowed: true}, LANOwn{})
 	g.setLAN = func(table *dataplane.LANTable) error { g.homes = table; return nil }
 	g.judgePages = func() { g.judged = g.lanAdmits(netip.MustParseAddr(phoneAddress), 8443) }
 	return g
@@ -57,7 +57,7 @@ func ruleDoc(version uint64, until string) *control.NetmapResponse {
 	doc.Peers[1].ACL = serviceInAnOpenNetwork(phoneAddress, serverAddress, 9999, until)
 	access := []control.LANAccess{{Mapped: "100.112.2.0/24", Until: until}, {Mapped: "100.112.3.0/24"}}
 	doc.Peers[1].LANAccess, doc.Self.LANAccess = access, access
-	doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.1.0/24", Mapped: "100.112.1.0/24", Clients: []control.LANClient{
+	doc.Self.LANNetworks = []control.LANNetwork{{Network: "192.168.7.0/24", Mapped: "100.112.7.0/24", Clients: []control.LANClient{
 		{NodeID: "phone", Addresses: []string{phoneAddress}, Until: until}, {NodeID: "laptop", Addresses: []string{"100.64.40.8"}},
 	}}}
 	doc.Self.SharedScreen = &control.SharedScreen{People: []control.ScreenGuest{{ID: "u1", Until: until}, {ID: "u2"}},

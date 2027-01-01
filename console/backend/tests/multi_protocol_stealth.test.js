@@ -75,9 +75,9 @@ describe('WP-208: Multi-Protocol Transport & AmneziaWG Stealth', () => {
         id, user_id, organization_id, name, public_key, overlay_ipv4, overlay_ipv6,
         role, is_healthy, is_quarantined, transport, endpoints
       ) VALUES
-        ($1, $4, $5, 'Node Alpha', $6, '100.64.0.10', 'fd00::10', 'CLIENT_ORIGIN', TRUE, FALSE, 'wireguard', '["192.168.1.10:51820"]'::jsonb),
-        ($2, $4, $5, 'Node Beta', $7, '100.64.0.20', 'fd00::20', 'CLIENT_ORIGIN', TRUE, FALSE, 'wireguard', '["192.168.1.20:51820"]'::jsonb),
-        ($3, $4, $5, 'Node Gamma', $8, '100.64.0.30', 'fd00::30', 'CLIENT_ORIGIN', TRUE, FALSE, 'wireguard', '["192.168.1.30:51820"]'::jsonb)
+        ($1, $4, $5, 'Node Alpha', $6, '100.64.0.10', 'fd00::10', 'CLIENT_ORIGIN', TRUE, FALSE, 'wireguard', '["192.168.7.10:51820"]'::jsonb),
+        ($2, $4, $5, 'Node Beta', $7, '100.64.0.20', 'fd00::20', 'CLIENT_ORIGIN', TRUE, FALSE, 'wireguard', '["192.168.7.20:51820"]'::jsonb),
+        ($3, $4, $5, 'Node Gamma', $8, '100.64.0.30', 'fd00::30', 'CLIENT_ORIGIN', TRUE, FALSE, 'wireguard', '["192.168.7.30:51820"]'::jsonb)
       ON CONFLICT (id) DO NOTHING`,
       [nodeAId, nodeBId, nodeCId, userId, testOrgId, pubA, pubB, pubC]
     );

@@ -52,7 +52,7 @@ class TestSecurityDaemonLogic(unittest.TestCase):
         wm = daemon.WhitelistManager(daemon.DEFAULT_WHITELIST)
         self.assertTrue(wm.is_whitelisted('127.0.0.1'))
         self.assertTrue(wm.is_whitelisted('10.200.1.1'))
-        self.assertTrue(wm.is_whitelisted('192.168.1.50'))
+        self.assertTrue(wm.is_whitelisted('192.168.7.60'))
         self.assertTrue(wm.is_whitelisted('1.1.1.1'))
         self.assertTrue(wm.is_whitelisted('8.8.8.8'))
         self.assertTrue(wm.is_whitelisted('9.9.9.9'))

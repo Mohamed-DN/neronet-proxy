@@ -111,7 +111,7 @@ func TestNothingIsWokenForADeviceThatLostTheAccess(t *testing.T) {
 }
 
 func TestTheCardIsKeptOnTheNodeWhileTheThingIsOpen(t *testing.T) {
-	folder, host := t.TempDir(), netip.MustParseAddr("192.168.1.50")
+	folder, host := t.TempDir(), netip.MustParseAddr("192.168.7.60")
 	w := newLANWaker(folder)
 	w.card = func(netip.Addr) net.HardwareAddr { return cardOfTheComputer }
 	w.learn(host)
@@ -125,12 +125,12 @@ func TestTheCardIsKeptOnTheNodeWhileTheThingIsOpen(t *testing.T) {
 }
 
 func TestTheHelperSeesTheHomeForANodeInAContainer(t *testing.T) {
-	socket, host := t.TempDir()+"/wake.sock", netip.MustParseAddr("192.168.1.50")
+	socket, host := t.TempDir()+"/wake.sock", netip.MustParseAddr("192.168.7.60")
 	woken := make(chan string, 4)
 	ctx, stop := context.WithCancel(t.Context())
 	ended := make(chan error, 1)
 	go func() {
-		ended <- serveWaking(ctx, socket, []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")},
+		ended <- serveWaking(ctx, socket, []netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")},
 			func(a netip.Addr) net.HardwareAddr {
 				if a == host {
 					return cardOfTheComputer
@@ -143,14 +143,14 @@ func TestTheHelperSeesTheHomeForANodeInAContainer(t *testing.T) {
 	w.useHelper(socket)
 	eventually(t, "the card from the helper", func() bool { w.learn(host); return w.knows(host) })
 	w.wake(host)
-	if got := <-woken; got != "00:11:22:33:44:55 192.168.1.50" {
+	if got := <-woken; got != "00:11:22:33:44:55 192.168.7.60" {
 		t.Errorf("woken: %q", got)
 	}
 	if err := w.send(cardOfTheComputer, netip.MustParseAddr("192.168.2.50")); err == nil || len(woken) != 0 {
 		t.Error("the helper wakes something outside the home network")
 	}
-	w.learn(netip.MustParseAddr("192.168.1.51"))
-	if w.knows(netip.MustParseAddr("192.168.1.51")) {
+	w.learn(netip.MustParseAddr("192.168.7.51"))
+	if w.knows(netip.MustParseAddr("192.168.7.51")) {
 		t.Error("a computer without a card is known")
 	}
 	stop()
@@ -161,12 +161,12 @@ func TestTheHelperSeesTheHomeForANodeInAContainer(t *testing.T) {
 
 func TestCardInReadsTheTableOfLinux(t *testing.T) {
 	table := []byte(`IP address       HW type     Flags       HW address            Mask     Device
-192.168.1.50     0x1         0x2         00:11:22:33:44:55     *        eth0
-192.168.1.51     0x1         0x0         00:00:00:00:00:00     *        eth0
-192.168.1.52     0x1         0x2         01:00:5e:00:00:01     *        eth0
+192.168.7.60     0x1         0x2         00:11:22:33:44:55     *        eth0
+192.168.7.51     0x1         0x0         00:00:00:00:00:00     *        eth0
+192.168.7.52     0x1         0x2         01:00:5e:00:00:01     *        eth0
 `)
 	for host, want := range map[string]string{
-		"192.168.1.50": "00:11:22:33:44:55", "192.168.1.51": "", "192.168.1.52": "", "192.168.1.5": "",
+		"192.168.7.60": "00:11:22:33:44:55", "192.168.7.51": "", "192.168.7.52": "", "192.168.7.5": "",
 	} {
 		if got := cardIn(table, netip.MustParseAddr(host)).String(); got != want {
 			t.Errorf("%s: %q, want %q", host, got, want)
@@ -179,7 +179,7 @@ func TestTheWakePacket(t *testing.T) {
 	if len(p) != 102 || !bytes.Equal(p[:6], []byte{255, 255, 255, 255, 255, 255}) || !bytes.Equal(p[6:12], cardOfTheComputer) || !bytes.Equal(p[96:], cardOfTheComputer) {
 		t.Errorf("% x is not the packet a card wakes up for", p)
 	}
-	for network, want := range map[string]string{"192.168.1.7/24": "192.168.1.255", "10.1.2.3/14": "10.3.255.255"} {
+	for network, want := range map[string]string{"192.168.7.7/24": "192.168.7.255", "10.1.2.3/14": "10.3.255.255"} {
 		if got := everybodyIn(netip.MustParsePrefix(network)).String(); got != want {
 			t.Errorf("%s: %s, want %s", network, got, want)
 		}

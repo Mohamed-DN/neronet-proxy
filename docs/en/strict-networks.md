@@ -82,7 +82,7 @@ On the NeroNet host:
 
    ```sh
    NERONET_EXTRA_COMPOSE_FILE="docker-compose.proxy.yml docker-compose.gateway.yml docker-compose.wss.yml"
-   NERONET_WSS_BIND=192.168.1.160     # the address Nginx Proxy Manager reaches
+   NERONET_WSS_BIND=192.168.7.61     # the address Nginx Proxy Manager reaches
    NERONET_WSS_PORT=8444              # any free TCP port on the host
    ```
 
@@ -95,7 +95,7 @@ In Nginx Proxy Manager, on the **existing** proxy host for the console's name (f
 1. Open the host, tab **Custom locations**, **Add location**.
 2. **Define location**: `/` followed by the value of `NERONET_WSS_PATH_PREFIX` from `.env`, for
    example `/3f9c…` (the whole value, no trailing slash).
-3. **Scheme** `http`, **Forward Hostname / IP** `192.168.1.160`, **Forward Port** `8444`
+3. **Scheme** `http`, **Forward Hostname / IP** `192.168.7.61`, **Forward Port** `8444`
    (the `NERONET_WSS_PORT` above). It is `http` because NPM already terminated TLS; the
    tunnel listens for plain WebSocket.
 4. Turn **Websockets Support** on for the host (Details tab) if it is not on already; the

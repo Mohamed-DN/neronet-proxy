@@ -569,7 +569,7 @@ and the steps for each kind of device. Write the name of the folder on the file 
 folder" of the service: the address then opens it at once.
 
 **To give one person one thing**, open **Access > Users > Network members** and press "Grant access" beside them. Choose a
-service, or write the address that opens at home (`https://192.168.1.50:8006`), and until when. The same page shows what they
+service, or write the address that opens at home (`https://192.168.7.60:8006`), and until when. The same page shows what they
 have already, with "Revoke", and what would keep it from working: no device yet, a device that is not assigned to them, a
 computer that is off, or an address that the gateway may not open (`NERONET_LAN_NETWORKS`, changed on that computer only).
 Invite such a person with the role User: who administers the network can change accesses and rules. NeroNet opens the way; what a
@@ -650,7 +650,7 @@ by itself, as below, or whoever runs the device puts the files there.
    `https://photos.casa.example.com`; no longer at the port of its program. Who types the name without `https` is sent there.
 
 In the container the pages are things of the home network. That computer itself stays closed, because the console and more
-runs there: name a program of it that may have a page, such as `192.168.1.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`
+runs there: name a program of it that may have a page, such as `192.168.7.10:2283`, in `NERONET_LAN_OWN_PROGRAMS`
 ("Programs of this computer" in the guide of `neronet-server`, the port alone).
 In `NERONET_LAN_OWN` goes that computer alone: the address of another machine there closes the services of that machine.
 
@@ -741,7 +741,7 @@ They cannot run NeroNet, but a device beside them can open them, one at a time.
 
 1. Open the guide of your NeroNet server and press **Turn on** under "Printers and cameras
    at home". It is off until you do. On any other node, set `SOVEREIGN_LAN_NETWORKS`, for
-   example to `192.168.1.0/24`.
+   example to `192.168.7.0/24`.
 2. In the router, give the printer or the camera a fixed address.
 3. In **Access > Services** add a service, choose the device, then "Elsewhere on its local network
    network", and write that address.
@@ -752,7 +752,7 @@ printer by itself through NeroNet; add it once by the address that **My devices*
 
 **The same name at home and away.** This is for anything in the home network: files, photos, web pages, desktops.
 
-1. In your DNS, make a name that leads to the address it has at home, for example `files.example.org` to `192.168.1.178`.
+1. In your DNS, make a name that leads to the address it has at home, for example `files.example.org` to `192.168.7.62`.
    Each service can have its own.
 2. Change the service and tick "Use the same name away from home too". It is off until you do.
 
@@ -767,7 +767,7 @@ can have one name, each with its own port. Only the people on the list of each g
   whoever has that address there: use long passwords that you use nowhere else.
 - Windows sometimes asks the Wi-Fi it is in for the name, and a browser can have a DNS of its own. If the name does not open
   away from home, add the home address to the allowed IPs (`AllowedIPs`) in the WireGuard app once, for example
-  `192.168.1.178/32`. The address with the numbers then works too.
+  `192.168.7.62/32`. The address with the numbers then works too.
 - A computer that uses the NeroNet program in place of WireGuard opens the service by its NeroNet name.
 - Of two homes with the same address and port, one can use it.
 - Put a password on every program that you open this way, web pages too.
@@ -800,7 +800,7 @@ Five homes with the same addresses can be open at once.
    and `SOVEREIGN_LAN_WHOLE=true`. Update the server first.
 2. In **Access > Services**, under "Local networks", press **Share whole network**,
    give the place a name and choose who may use it and until when.
-3. The card shows the addresses: `192.168.1.50` at home is, for example, `100.112.1.50` from
+3. The card shows the addresses: `192.168.7.60` at home is, for example, `100.112.7.60` from
    outside. A phone with the WireGuard app needs no new code. A thing can also have a name.
 
 The people you choose reach everything there, also what has no password. The device that opens
@@ -812,7 +812,7 @@ the router got a new address while the first one was off, nobody takes over unti
 address you set by hand (`SOVEREIGN_PUBLIC_ENDPOINT`) is believed: do not give the same one to
 devices in two places.
 
-To close a home with a rule, name its range, `100.112.1.0/24` for example. A rule for the device
+To close a home with a rule, name its range, `100.112.7.0/24` for example. A rule for the device
 that opens it closes the home as well only when it closes everything on that device; one port of
 the device is about the device alone.
 
@@ -822,7 +822,7 @@ card, or switch it off on the machine; open connections end at once.
 
 A node in a container sees only the container's addresses. Name those of the computer around it
 in `SOVEREIGN_LAN_OWN`, separated by commas, or its own programs can be opened too. Those that may be opened one by one go in
-`SOVEREIGN_LAN_OWN_PROGRAMS`, such as `192.168.1.10:2283`; one that is open today and not named there closes. Name only
+`SOVEREIGN_LAN_OWN_PROGRAMS`, such as `192.168.7.10:2283`; one that is open today and not named there closes. Name only
 that one computer: the address of another machine of the home, such as a NAS, closes the services of that machine. Then
 write the network itself, at its real size: with a `/16` in place of a `/24` the node does not know
 the home's broadcast address and does not refuse it. The gateway of the server does not accept `auto`. The guide of the
@@ -890,8 +890,8 @@ gateway or exit:
   lists once a day, and the devices get them from the server. If a site does not open, write its name under "Allowed domains":
   if it is on a list, it opens again within a few minutes. If a page opens but works badly, the name on the list is another
   one that it uses: untick "Strict protection", or choose "No filtering" for a moment to see whether it is the filter.
-- **Custom DNS server**, such as AdGuard Home or Pi-hole. Write its address, for example `192.168.1.5`, or
-  `192.168.1.5:5353` if it is not on the usual port. The device must be in the same home network. Your filter then decides
+- **Custom DNS server**, such as AdGuard Home or Pi-hole. Write its address, for example `192.168.7.5`, or
+  `192.168.7.5:5353` if it is not on the usual port. The device must be in the same home network. Your filter then decides
   alone, and NeroNet's lists are not used. It sees all these devices as one, the gateway. If it is off, everything passes
   until it is back, and the page says so. **Take the gateway out of its limit of questions**, because it asks for many
   people at once: in AdGuard Home write its address under "Rate-limiting allowlist" in the DNS settings; in Pi-hole set

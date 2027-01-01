@@ -8,7 +8,7 @@ ALTER TABLE nodes ADD COLUMN IF NOT EXISTS lan_whole BOOLEAN NOT NULL DEFAULT FA
 ALTER TABLE services ALTER COLUMN port DROP NOT NULL;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS lan_network CIDR;
 ALTER TABLE services ADD COLUMN IF NOT EXISTS mapped_network CIDR;
--- The things in it that have a name: [{"name": "nas", "host": "192.168.1.50"}].
+-- The things in it that have a name: [{"name": "nas", "host": "192.168.7.60"}].
 ALTER TABLE services ADD COLUMN IF NOT EXISTS lan_names JSONB NOT NULL DEFAULT '[]';
 
 ALTER TABLE services DROP CONSTRAINT IF EXISTS services_kind_check;

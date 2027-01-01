@@ -183,7 +183,7 @@ class EmpiricalStressSuite:
     def test_nat_traversal_and_derp_fallback(self):
         print("[3/6] Stress-Testing Disco-v4 NAT Traversal & DERP Fallback...")
         # Scenario 1: Symmetric Sequential NAT to Cone NAT -> Sequential Port Spraying
-        node_cone = SimulatedEndpoint("node-cone", "192.168.1.50", 5000, NATBehavior(NATType.FULL_CONE, "198.51.100.20"))
+        node_cone = SimulatedEndpoint("node-cone", "192.168.7.60", 5000, NATBehavior(NATType.FULL_CONE, "198.51.100.20"))
         node_seq = SimulatedEndpoint("node-seq", "10.0.0.5", 6000, NATBehavior(NATType.SYMMETRIC_SEQUENTIAL, "203.0.113.10", port_step=1))
 
         res_seq = DiscoV4Simulator.attempt_traversal(node_cone, node_seq, spray_count=16)
@@ -283,7 +283,7 @@ class EmpiricalStressSuite:
             ("10.254.254.254", 443),
             ("172.16.0.1", 8080),
             ("172.31.255.255", 443),
-            ("192.168.1.1", 80),
+            ("192.168.7.1", 80),
             ("192.168.100.50", 3000),
             ("127.0.0.1", 80),
             ("127.0.0.1", 22),
@@ -325,7 +325,7 @@ class EmpiricalStressSuite:
 
         for loss in loss_rates:
             sim = NetworkSimulator(base_latency_ms=30.0, jitter_ms=10.0, packet_loss_rate=loss, corruption_rate=0.02)
-            src = SimulatedEndpoint("src", "192.168.1.10", 5000, NATBehavior(NATType.FULL_CONE, "198.51.100.10"))
+            src = SimulatedEndpoint("src", "192.168.7.10", 5000, NATBehavior(NATType.FULL_CONE, "198.51.100.10"))
             dst = SimulatedEndpoint("dst", "192.168.2.20", 6000, NATBehavior(NATType.FULL_CONE, "203.0.113.20"))
 
             packets = 2000

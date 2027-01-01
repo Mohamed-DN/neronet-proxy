@@ -49,7 +49,7 @@ const within = (outer, inner) => {
 function parseNetwork(value) {
   const [address, bits, ...rest] = String(value ?? '').split('/');
   if (rest.length > 0 || !net.isIPv4(address) || !/^\d{1,2}$/.test(bits || '') || Number(bits) > 32) {
-    throw refuse(400, 'invalid_network', 'lan_network must be a network such as 192.168.1.0/24');
+    throw refuse(400, 'invalid_network', 'lan_network must be a network such as 192.168.7.0/24');
   }
   if (Number(bits) < SHORTEST_PREFIX) {
     throw refuse(400, 'network_too_large', `a network of at most /${SHORTEST_PREFIX} can be opened whole`);
@@ -82,8 +82,8 @@ const mapped = (service, host) =>
   toAddress(split(service.mapped_network).first + (toInt(host) - split(service.lan_network).first));
 
 /**
- * A free range for a network. The last two numbers stay those of home where they can, so that 192.168.1.50 is
- * 100.112.1.50 in one home and 100.113.1.50 in the next. The caller holds the policy lock.
+ * A free range for a network. The last two numbers stay those of home where they can, so that 192.168.7.60 is
+ * 100.112.7.60 in one home and 100.113.7.60 in the next. The caller holds the policy lock.
  */
 async function rangeFor(client, network) {
   const { first, size, bits } = split(network);

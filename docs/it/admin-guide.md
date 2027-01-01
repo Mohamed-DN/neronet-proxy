@@ -592,7 +592,7 @@ della cartella sul server dei file, per esempio `NeroFS`, in «Cartella condivis
 quella.
 
 **Per dare una sola cosa a una persona**, apri **Accesso > Utenti > Membri della rete** e premi «Concedi accesso» accanto al nome.
-Scegli un servizio, oppure scrivi l'indirizzo che si apre a casa (`https://192.168.1.50:8006`), e fino a quando. La stessa pagina
+Scegli un servizio, oppure scrivi l'indirizzo che si apre a casa (`https://192.168.7.60:8006`), e fino a quando. La stessa pagina
 mostra gli accessi che ha già, con «Revoca», e che cosa impedirebbe di aprirlo: nessun dispositivo, un dispositivo non
 assegnato, un computer spento, o un indirizzo che il gateway non è autorizzato ad aprire (`NERONET_LAN_NETWORKS`, si cambia
 solo su quel computer). Invita questa persona con il ruolo Utente: chi amministra la rete può cambiare accessi e regole. NeroNet apre
@@ -675,7 +675,7 @@ e rinnovarlo da solo, come spiegato sotto, oppure mette i file sul dispositivo c
    `https://foto.casa.example.com`, e non più alla porta del suo programma. Chi scrive il nome senza `https` arriva lì lo stesso.
 
 Con il container le pagine sono cose della rete di casa. Quel computer resta chiuso, perché lì ci sono anche la console e
-altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.1.10:2283`
+altro: scrivi in `NERONET_LAN_OWN_PROGRAMS` un suo programma che può avere una pagina, per esempio `192.168.7.10:2283`
 (nella guida di `neronet-server`: «Programmi di questo computer», solo la porta).
 In `NERONET_LAN_OWN` va solo quel computer: l'indirizzo di un'altra macchina chiude i servizi di quella macchina.
 
@@ -767,7 +767,7 @@ Non possono avere NeroNet, ma un dispositivo accanto può aprirle, una alla volt
 
 1. Apri la guida del tuo server NeroNet e premi **Attiva** sotto «Stampanti e telecamere di
    casa». Finché non lo fai è spento. Su un altro nodo imposta `SOVEREIGN_LAN_NETWORKS`, per
-   esempio a `192.168.1.0/24`.
+   esempio a `192.168.7.0/24`.
 2. Nel router dai alla stampante o alla telecamera un indirizzo fisso.
 3. In **Accesso > Servizi** aggiungi un servizio, scegli il dispositivo, poi «Altrove nella sua rete locale», e scrivi quell'indirizzo.
 
@@ -778,7 +778,7 @@ in **I miei dispositivi**.
 
 **Lo stesso nome a casa e fuori.** Vale per ogni cosa della rete di casa: file, foto, pagine web, desktop.
 
-1. Nel tuo DNS crea un nome che porta all'indirizzo che ha in casa, per esempio `file.example.org` a `192.168.1.178`. Ogni
+1. Nel tuo DNS crea un nome che porta all'indirizzo che ha in casa, per esempio `file.example.org` a `192.168.7.62`. Ogni
    servizio può avere il suo.
 2. Modifica il servizio e spunta «Stesso nome anche fuori dalla rete locale». È spento finché non lo fai.
 
@@ -793,7 +793,7 @@ possono avere lo stesso nome, ognuno con la sua porta. Entra solo chi è nell'el
   lì: usa password lunghe, che non usi altrove.
 - Windows a volte chiede il nome al Wi-Fi in cui si trova, e un browser può avere un suo DNS. Se fuori casa il nome non si
   apre, nell'app WireGuard aggiungi una volta l'indirizzo di casa agli IP consentiti (`AllowedIPs`), per esempio
-  `192.168.1.178/32`. Così funziona anche l'indirizzo con i numeri.
+  `192.168.7.62/32`. Così funziona anche l'indirizzo con i numeri.
 - Un computer che usa il programma NeroNet al posto di WireGuard apre il servizio con il suo nome NeroNet.
 - Di due case con lo stesso indirizzo e la stessa porta può usarlo una sola.
 - Metti una password a ogni programma che apri così, anche alle pagine web.
@@ -827,8 +827,8 @@ case con gli stessi indirizzi possono essere aperte insieme.
    `SOVEREIGN_LAN_WHOLE=true`. Prima aggiorna il server.
 2. In **Accesso > Servizi**, sotto «Reti locali», premi **Condividi tutta la rete**,
    dai un nome al posto e scegli chi può usarlo e fino a quando.
-3. La scheda mostra gli indirizzi: `192.168.1.50` in casa da fuori è, per esempio,
-   `100.112.1.50`. Un telefono con l'app WireGuard non ha bisogno di un codice nuovo. Una cosa
+3. La scheda mostra gli indirizzi: `192.168.7.60` in casa da fuori è, per esempio,
+   `100.112.7.60`. Un telefono con l'app WireGuard non ha bisogno di un codice nuovo. Una cosa
    può anche avere un nome.
 
 Le persone che scegli raggiungono tutto quello che c'è, anche quello senza password. Il
@@ -840,7 +840,7 @@ Se il router ha cambiato indirizzo mentre il primo era spento, nessuno subentra 
 un indirizzo scritto a mano (`SOVEREIGN_PUBLIC_ENDPOINT`) NeroNet crede: non dare lo stesso a
 dispositivi in due posti.
 
-Per chiudere una casa con una regola indica il suo intervallo, per esempio `100.112.1.0/24`. Una
+Per chiudere una casa con una regola indica il suo intervallo, per esempio `100.112.7.0/24`. Una
 regola sul dispositivo che la apre chiude anche la casa solo se chiude tutto su quel dispositivo;
 quella su una sua porta riguarda soltanto lui.
 
@@ -851,7 +851,7 @@ aperti finiscono subito.
 
 Un nodo in un contenitore vede solo gli indirizzi del contenitore. Scrivi quelli del computer
 che lo ospita in `SOVEREIGN_LAN_OWN`, separati da virgole, altrimenti si possono aprire anche i suoi programmi. Quelli che
-vuoi poter aprire uno per uno vanno in `SOVEREIGN_LAN_OWN_PROGRAMS`, per esempio `192.168.1.10:2283`; uno che oggi è
+vuoi poter aprire uno per uno vanno in `SOVEREIGN_LAN_OWN_PROGRAMS`, per esempio `192.168.7.10:2283`; uno che oggi è
 aperto e che lì non c'è si chiude. Scrivi solo quel computer: l'indirizzo di un'altra macchina della casa, per esempio un
 NAS, chiude i servizi di quella macchina. Poi scrivi la rete per esteso, con la sua misura vera: con `/16` al posto di `/24` il nodo non conosce
 l'indirizzo di broadcast della casa e non lo rifiuta. Il gateway del server non accetta `auto`. La guida
@@ -920,7 +920,7 @@ niente. È spento finché non scegli, per ogni gateway o uscita:
   scrivi il suo nome in "Domini consentiti": se è in una lista, si riapre entro pochi minuti. Se una pagina si apre ma
   funziona male, il nome bloccato è un altro che lei usa: togli "Protezione rigorosa", oppure scegli per un momento "Nessun filtro" per capire se dipende dal filtro.
 - **Server DNS personalizzato**, per esempio AdGuard Home o Pi-hole. Scrivi il suo indirizzo, per esempio
-  `192.168.1.5`, oppure `192.168.1.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
+  `192.168.7.5`, oppure `192.168.7.5:5353` se non sta sulla porta abituale. Il dispositivo deve essere nella stessa rete di
   casa. Da quel momento decide solo il tuo filtro, e le liste di NeroNet non si usano. Il filtro vede tutti questi
   dispositivi come uno solo, il gateway. Se è spento, passa tutto finché non torna, e la pagina lo dice.
   **Togli il gateway dal suo limite di domande**, perché chiede per molte persone insieme: in AdGuard Home scrivi il suo

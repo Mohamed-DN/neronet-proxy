@@ -9,7 +9,7 @@
 for a printer. Somebody with a NAS, two computers, a router and six cameras wants the house as
 it is, and somebody with five places wants all five at once.
 
-The usual way, a subnet route, sends `192.168.1.0/24` into the tunnel. Most homes have that same
+The usual way, a subnet route, sends `192.168.7.0/24` into the tunnel. Most homes have that same
 range, so two of them cannot be reached together, and neither can be from a third place that has
 it too. Tailscale answers with IPv6 addresses that carry the number of the site
 ([4via6](https://tailscale.com/docs/features/subnet-routers/4via6-subnets)), NetBird with a choice
@@ -22,7 +22,7 @@ For each device, whoever runs the network chooses: only the device, or the netwo
 
 1. **Every home gets a range of its own.** The server takes one of the same size out of
    `100.112.0.0/12`, where no device has an address, and the device at home translates one to
-   one. `192.168.1.50` is `100.112.1.50` in the first home and `100.113.1.50` in the second: the
+   one. `192.168.7.60` is `100.112.7.60` in the first home and `100.113.7.60` in the second: the
    last numbers stay. Nobody installs a route to a home address, so equal ranges do not meet, a
    network cannot loop through two devices, and a device that is at home keeps talking to the
    things there directly.
