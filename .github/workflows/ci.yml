@@ -99,10 +99,16 @@ jobs:
           govulncheck ./...
 
   backend:
-    name: backend
+    name: backend (run ${{ matrix.run }} of 3)
     runs-on: ubuntu-latest
-    # The three runs below take 24 to 30 minutes, depending on the machine.
+    # One run takes 14 to 18 minutes, depending on the machine.
     timeout-minutes: 45
+    # A test that passes once and fails once is a defect, and a single run hides it. Each has a machine of its own: one after
+    # the other they took 43 minutes and more.
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
     services:
       valkey:
         image: valkey/valkey:9.1-alpine
@@ -147,16 +153,7 @@ jobs:
       - name: format:check
         run: npm run format:check
 
-      # Three runs in one job. A test that passes once and fails once is a defect,
-      # and a single run hides it.
-      - name: npm test (run 1 of 3)
-        run: npm test
-
-      - name: npm test (run 2 of 3)
-        run: npm test
-
-      - name: npm test (run 3 of 3)
-        run: npm test
+      - run: npm test
 
   frontend:
     name: frontend
