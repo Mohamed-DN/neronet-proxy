@@ -183,20 +183,30 @@ func TestAPrinterIsKnownWhileItIsOpen(t *testing.T) {
 // What answers and is no printer is left alone for as long as a printer, and one that only starts is not.
 func TestANoIsRememberedAndTroubleIsNot(t *testing.T) {
 	var asked atomic.Int32
-	var status atomic.Int32
+	var status, other atomic.Int32
 	trouble := ippAnswer(laser...)
 	trouble[2] = 5
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)
-		switch status.Load() {
+		says := status.Load()
+		if r.URL.Path == "/ipp" {
+			says = other.Load()
+		}
+		switch says {
 		case 0x0500:
 			_, _ = w.Write(trouble)
 		default:
-			w.WriteHeader(int(status.Load()))
+			w.WriteHeader(int(says))
 		}
 	}))
 	t.Cleanup(srv.Close)
-	for _, c := range []struct{ status, asked int32 }{{http.StatusNotFound, 2}, {http.StatusServiceUnavailable, 4}, {0x0500, 4}} {
+	for _, c := range []struct{ status, other, asked int32 }{
+		{http.StatusNotFound, http.StatusNotFound, 2},
+		{http.StatusServiceUnavailable, http.StatusServiceUnavailable, 4},
+		{0x0500, 0x0500, 4},
+		{http.StatusServiceUnavailable, http.StatusNotFound, 4},
+		{http.StatusNotFound, 0x0500, 4},
+	} {
 		l := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, netip.MustParseAddr("127.0.0.1"),
 			func(string, string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }, func(netip.Addr, uint16) bool { return true })
 		l.dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -204,12 +214,13 @@ func TestANoIsRememberedAndTroubleIsNot(t *testing.T) {
 		}
 		l.open[inTheStudy] = &lanShare{}
 		status.Store(c.status)
+		other.Store(c.other)
 		asked.Store(0)
 		for range 2 {
 			l.lookAtPrinter(t.Context(), inTheStudy)
 		}
 		if asked.Load() != c.asked || l.printer(631) != nil {
-			t.Errorf("%d: asked %d times, %q", c.status, asked.Load(), l.printer(631))
+			t.Errorf("%d and %d: asked %d times, %q", c.status, c.other, asked.Load(), l.printer(631))
 		}
 	}
 }
