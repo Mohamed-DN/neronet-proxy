@@ -110,7 +110,6 @@ export function ColourSwatches({
               {chosen && (
                 <Check
                   size={14}
-                  strokeWidth={3}
                   className={
                     !shown
                       ? 'text-ink'
