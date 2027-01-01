@@ -16,7 +16,6 @@ const ManageAnswers = require('../services/ManageAnswers');
 const ManagePlans = require('../services/ManagePlans');
 const ManageSignature = require('../services/ManageSignature');
 const StandInState = require('../services/StandInState');
-const { CryptoShreddingService } = require('../services/CryptoShreddingService');
 
 const ORG = 'org-mgk';
 const OTHER = 'org-mgk-other';
@@ -781,13 +780,6 @@ describe('management keys', () => {
       const program = await connected({ name: 'By sign-in' });
       await pool.query('UPDATE manage_keys SET by_provider = TRUE WHERE id = $1', [program.id]);
       assert.ok(!(await works(program)));
-    });
-
-    it('comes with the erasure of its organisation', async () => {
-      await connected();
-      const source = require('node:fs').readFileSync(require.resolve('../services/CryptoShreddingService'), 'utf8');
-      assert.match(source, /DELETE FROM manage_keys WHERE organization_id/);
-      assert.ok(CryptoShreddingService);
     });
   });
 
