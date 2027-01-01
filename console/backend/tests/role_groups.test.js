@@ -70,7 +70,7 @@ describe('groups that follow a role', () => {
 
   beforeEach(async () => {
     await settleAuditWrites();
-    await pool.query("DELETE FROM audit_events WHERE event_type = 'ACCESS_TESTS_FAILED'");
+    await pool.query("DELETE FROM audit_events WHERE event_type IN ('ACCESS_TESTS_FAILED', 'ROLE_NOT_GIVEN')");
     for (const table of [
       'services',
       'acl_policy_tests',
@@ -144,7 +144,7 @@ describe('groups that follow a role', () => {
   async function told() {
     await settleAuditWrites();
     const { rows } = await pool.query(
-      "SELECT message, target_id, metadata_json AS more FROM audit_events WHERE event_type = 'ACCESS_TESTS_FAILED' ORDER BY id"
+      "SELECT message, target_id, metadata_json AS more FROM audit_events WHERE event_type IN ('ACCESS_TESTS_FAILED', 'ROLE_NOT_GIVEN') ORDER BY id"
     );
     return rows;
   }
@@ -266,6 +266,24 @@ describe('groups that follow a role', () => {
       "SELECT metadata_json AS more FROM audit_events WHERE event_type = 'ORG_MEMBER_ROLE_CHANGE' ORDER BY id DESC LIMIT 1"
     );
     assert.strictEqual(rows[0].more?.opens, undefined);
+
+    // Nobody at the page, and the only test that refuses it is about the hidden one: no word of a test.
+    await member('bruno', 'member');
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-rg' WHERE id = 'node-rg-pc'");
+    await pool.query(
+      `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
+       VALUES ('tst-rg-deep', $1, $2, $3, 'TCP', 80, 'DROP')`,
+      [ORG, BRUNO, at(9)]
+    );
+    const user = (await pool.query("SELECT * FROM users WHERE id = 'usr-rg-bruno'")).rows[0];
+    const { change } = await Oidc.inTransaction((client) =>
+      Oidc.applyRole(client, user, ORG, 'admin', { mayGive: true })
+    );
+    await Oidc.noteRoleChange(change);
+    assert.strictEqual(await roleOf('usr-rg-bruno'), 'member');
+    const [one] = await told();
+    assert.match(one.message, /rg-bruno did not get the role admin/);
+    assert.doesNotMatch(JSON.stringify(one), /test/i);
   });
 
   it('let a policy test refuse what opens, and never what closes', async () => {
@@ -290,7 +308,7 @@ describe('groups that follow a role', () => {
       () => call('put', '/users/usr-rg-bruno', { status: 'suspended' }, 'root')
     ]) {
       await settleAuditWrites();
-      await pool.query("DELETE FROM audit_events WHERE event_type = 'ACCESS_TESTS_FAILED'");
+      await pool.query("DELETE FROM audit_events WHERE event_type IN ('ACCESS_TESTS_FAILED', 'ROLE_NOT_GIVEN')");
       await pool.query(
         "UPDATE users SET status = 'active', blocked_in_organization_id = NULL, removed_from_organization_id = NULL WHERE id = 'usr-rg-bruno'"
       );
@@ -303,6 +321,23 @@ describe('groups that follow a role', () => {
       await ok(close());
       assert.strictEqual(await opensTo(BRUNO), false, String(close));
     }
+  });
+
+  it('tell of a test that fails because an account was deleted, with its name', async () => {
+    // Somebody else installed the computer, so it stays and only the person goes.
+    await person('fabio', 'admin');
+    await pool.query("UPDATE nodes SET person_user_id = 'usr-rg-fabio' WHERE id = 'node-rg-nas'");
+    await device('server', 7, null);
+    await photos('admins', 'node-rg-server');
+    await pool.query(
+      `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
+       VALUES ('tst-rg-gone', $1, $2, $3, 'TCP', $4, 'ACCEPT')`,
+      [ORG, NAS, at(7), PORT]
+    );
+    await ok(call('delete', '/users/usr-rg-fabio', undefined, 'root'));
+    const [one, ...others] = await told();
+    assert.match(one?.message ?? '', /standing of rg-fabio changed/);
+    assert.deepStrictEqual([one.more.tests, others.length], [['tst-rg-gone'], 0]);
   });
 
   it('ask the same when somebody is added, comes back from a block or gets an account', async () => {

@@ -164,7 +164,8 @@
     "refusedTitle": "Nessuna modifica apportata. Questi test fallirebbero. Modifica la regola o elimina i test.",
     "failuresTitle": "Test che fallirebbero",
     "failureLine": "{{packet}}: deve essere {{expect}}, diventerebbe {{got}}",
-    "organization": "Organizzazione {{org}}"
+    "organization": "Organizzazione {{org}}",
+    "unseen": "Un test che non puoi vedere qui non verrebbe superato. Chiedi a un proprietario."
   },
   "services": {
     "all": "Tutto",

@@ -513,7 +513,7 @@
       "opens": "Opens {{names}}",
       "opensNothing": "Not used by any service"
     },
-    "deviceUnread": "Couldn't load its details. Close this window and try again."
+    "deviceUnread": "Couldn't load this device's details. Close this window and try again."
   },
   "who": {
     "hint": "Choose a group, a user or a device.",

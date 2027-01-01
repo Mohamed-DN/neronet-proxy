@@ -66,6 +66,7 @@ export function SharedConnectionCard({ orgId }: { orgId: string }) {
         />
       </div>
       <div className="space-y-5">
+        {now.configured && now.enabled && <p className="text-body text-muted">{t('connection.newcomers')}</p>}
         {now.configured && (
           <>
             {now.trouble && (

@@ -147,43 +147,51 @@ async function unlessRefused(client, work, otherwise) {
 }
 
 /** Once a day for the same thing: a renewal of a sign-in asks for the same role every few minutes. */
-const say = async (organizationId, { userId, message, failures, metadata = {} }) => {
+const say = async (organizationId, { eventType, userId, message, metadata }) => {
   const { rowCount } = await getPgPool().query(
-    `SELECT 1 FROM audit_events WHERE event_type = 'ACCESS_TESTS_FAILED' AND organization_id = $1 AND message = $2
+    `SELECT 1 FROM audit_events WHERE event_type = $3 AND organization_id = $1 AND message = $2
         AND created_at > NOW() - INTERVAL '1 day' LIMIT 1`,
-    [organizationId, message]
+    [organizationId, message, eventType]
   );
   if (rowCount > 0) return;
-  const told = await AclPolicyGuard.seenBy(failures, NONE);
   logAuditEvent({
-    eventType: 'ACCESS_TESTS_FAILED',
+    eventType,
     organizationId,
     severity: 'warn',
     targetId: userId,
     targetType: 'user',
     message,
-    metadata: { ...metadata, tests: told.map((f) => f.test_id) }
+    metadata
   });
 };
 
-/** A change that took something away made tests fail. Tests about something hidden are not for the readers of the log. */
-async function tellBroken(organizationId, userId, broken = []) {
-  if ((await AclPolicyGuard.seenBy(broken, NONE)).length === 0) return;
+/** The tests a reader of the log may know of. That there are others is not said. */
+const toldOf = async (failures) => (await AclPolicyGuard.seenBy(failures, NONE)).map((f) => f.test_id);
+
+/** A change that took something away made tests fail. `name` is for an account that is gone with it. */
+async function tellBroken(organizationId, userId, broken = [], name = null) {
+  const tests = await toldOf(broken);
+  if (tests.length === 0) return;
   await say(organizationId, {
+    eventType: 'ACCESS_TESTS_FAILED',
     userId,
-    failures: broken,
-    message: `Policy tests fail since the role or the standing of ${await nameOf(userId)} changed`
+    message: `Policy tests fail since the role or the standing of ${name ?? (await nameOf(userId))} changed`,
+    metadata: { tests }
   });
 }
 
 /** Nobody was at the page, so the administrators hear why somebody has a lower role than was meant, or none. */
-const tellNotGiven = (organizationId, { userId = null, username, role, failures }) =>
-  say(organizationId, {
+async function tellNotGiven(organizationId, { userId = null, username, role, failures }) {
+  const tests = await toldOf(failures);
+  await say(organizationId, {
+    eventType: 'ROLE_NOT_GIVEN',
     userId,
-    failures,
-    metadata: { role },
-    message: `${username} did not get the role ${role}: policy tests would fail`
+    message:
+      `${username} did not get the role ${role}: ` +
+      (tests.length > 0 ? 'policy tests would fail' : 'an owner has to look at it'),
+    metadata: { role, ...(tests.length > 0 && { tests }) }
   });
+}
 
 async function nameOf(userId) {
   const { rows } = await getPgPool().query('SELECT username FROM users WHERE id = $1', [userId]);

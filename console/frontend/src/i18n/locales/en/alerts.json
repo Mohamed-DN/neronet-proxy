@@ -40,7 +40,7 @@
     "key-ends": "API key about to expire",
     "link-used": "Link opened for the first time",
     "lists-silent": "Couldn't check certificate lists",
-    "role-tests": "Policy tests failed after a role change",
+    "role-tests": "Role change needs a review",
     "administrator": "New administrator or password",
     "password": "Your password was changed by someone else",
     "own-device": "New device with access to your devices",

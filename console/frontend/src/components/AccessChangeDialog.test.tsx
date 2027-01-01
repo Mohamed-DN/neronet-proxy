@@ -39,6 +39,23 @@ describe('AccessChangeDialog', () => {
     expect(send.mock.calls).toEqual([[undefined], [{ agreed: 'one' }], [{ agreed: 'two' }]]);
   });
 
+  it('asks one thing at a time', async () => {
+    renderUI(<AccessChangeDialog />);
+    const sends = ['Photos', 'Music'].map((name) =>
+      vi
+        .fn()
+        .mockRejectedValueOnce(asks(change(name, { opens: { ...none, services: [{ id: name, name }] } })))
+        .mockResolvedValueOnce(name)
+    );
+    let both: Promise<unknown[]>;
+    act(() => void (both = Promise.all(sends.map((send) => agreeing(send)))));
+    for (const name of ['Photos', 'Music']) {
+      expect(await screen.findByText(name)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    }
+    await expect(both!).resolves.toEqual(['Photos', 'Music']);
+  });
+
   it('sends nothing more after a no, and lets every other refusal through', async () => {
     renderUI(<AccessChangeDialog />);
     const send = vi.fn().mockRejectedValue(asks(change('one')));

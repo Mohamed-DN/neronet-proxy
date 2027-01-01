@@ -164,7 +164,8 @@
     "refusedTitle": "No changes were made. These tests would fail. Change the rule or delete the tests.",
     "failuresTitle": "Tests that would fail",
     "failureLine": "{{packet}}: should be {{expect}}, would become {{got}}",
-    "organization": "Organization {{org}}"
+    "organization": "Organization {{org}}",
+    "unseen": "A test you can't see here would fail. Ask an owner."
   },
   "services": {
     "all": "Everything",

@@ -231,6 +231,7 @@
     "ACCESS_GROUP_DELETED": "Gruppo eliminato",
     "ACCESS_GROUP_MEMBERS_ADDED": "Membro aggiunto a un gruppo",
     "ACCESS_GROUP_MEMBER_REMOVED": "Membro rimosso da un gruppo",
+    "ROLE_NOT_GIVEN": "Ruolo non assegnato",
     "ACCESS_TESTS_FAILED": "Test delle regole non superati per un cambio di ruolo",
     "ACCESS_GROUP_TIED": "Gruppo connesso o disconnesso da NeroID",
     "DECOY_TOUCHED": "Accesso a un honeypot",
