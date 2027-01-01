@@ -5,11 +5,11 @@ Builds on ADR 0053 (services), 0082 (groups), 0084 (keys for other programs), 01
 
 ## Context
 
-Adding one service takes an administrator about eleven steps. They want a program, above all an AI on their PC, to do that
-work, with a key like those of a cloud provider: a name, an end, and read or write for each area.
+Adding one service takes an administrator about eleven steps. They want a program of their choice, a script, a tool or an
+assistant, to do that work, with a key like those of a cloud provider: a name, an end, and read or write for each area.
 
-The keys of ADR 0084 cannot become that: they promise that a stolen key opens no door. And an AI reads names that other people
-gave. One of them may be written to give it orders, so what protects the network must not depend on what the program thinks.
+The keys of ADR 0084 cannot become that: they promise that a stolen key opens no door. And some programs read names that
+other people gave and act on them. One of them may be written to give orders, so what protects the network must not depend on what the program thinks.
 
 ## Decision
 
@@ -29,6 +29,8 @@ gave. One of them may be written to give it orders, so what protects the network
 5. **What is approved is what was shown.** The approval carries the SHA-256 of what the page got. The server does the list
    again, works the same out again, and commits only if it is the same. If a name, an address or a member changed meanwhile,
    nothing is done and the list is over.
+   One thing is left out of the page: a hidden device that is in the group, or has an access to the service, that the list
+   changes. Naming it would give it away to whoever approves.
 6. **One thing happens at once**: taking an access away from somebody who does not run the network, in a list of nothing else, ten
    times a day in an organisation. Everything else waits, also what concerns only the maker of the key, and also what takes
    away: a group may be there to keep somebody out.
@@ -43,7 +45,7 @@ gave. One of them may be written to give it orders, so what protects the network
 11. **While a stand-in may be in command** (survival mode) nothing is prepared and nothing approved.
 12. **The log** says who approved, through which key, and each change as if it had been made in the console.
 
-## What a stolen PC or a misled AI gives
+## What a stolen PC or a misled program gives
 
 It can read what the key reads, and put lists in front of an administrator. It can take up to ten accesses a day from people who
 do not run the network. It opens nothing. Somebody who approves without reading is the weak point that remains: this is why the

@@ -569,13 +569,13 @@ program: it is shown once.
 - Restoring a backup ends all keys. After you put back a snapshot of the whole machine, look at the list: a key you had ended
   since then works again.
 
-#### Management keys
+#### Management API keys
 
-With the type **Management** a program, such as an AI on your PC, prepares changes for you. You read them and approve them with one press
+With the type **Management** a program of yours, such as a script, a tool or an assistant, prepares changes for you. You read them and approve them with one press
 ([ADR 0108](../adr/0108-keys-that-prepare-changes.md)).
 
 1. On the PC, start `powershell -ExecutionPolicy Bypass -File nero.ps1 connect https://neronet.example.org`. It shows a code and four words. The
-   program is `tools/nero.ps1`, one file, nothing to install.
+   program is `tools/nero.ps1`, one file, nothing to install. Check it first: `Get-FileHash nero.ps1` must give the sum in `tools/nero.ps1.sha256`.
 2. In **Settings > API keys > Create API key** choose **Management** and type the code. Compare the four words: they must be the same.
 3. Give it a name, an expiration and, for each area, **None**, **Read** or **Edit**.
 
@@ -584,8 +584,14 @@ There is no secret to copy. The private half of the key is made on the PC, in it
 - **Changes wait under "Changes to approve" in the overview**, for a day at most, with an alert. Each list is done whole or not at all. If
   something it was based on changes in the meantime, nothing is done and the program has to ask again.
 - One thing happens at once: taking an access away from somebody who does not run the network, ten times a day at most.
+- **Every administrator can connect several programs**, each with its own key, name and permissions, up to 10 in an organization. To keep more
+  than one key for the same computer user, set `NERONET_PROFILE` to a name of your choice before each command.
+- **For another program of yours**, the requests and how they are signed are in [api/openapi.yaml](../../api/openapi.yaml), under `/manage/v1`.
+- **For a program that decides by itself**, such as an assistant, let `can`, `get`, `try`, `plan` and `state` run without asking you each time. Let it ask before `do`, `connect` and `forget`.
+- A list you reject comes back no more for a day, but one that differs in a letter can. If you don't know why a program asks, press
+  **Reject and revoke the key**.
 - No key reaches accounts, passwords, other keys, hidden segments or Nero Nuke. Rules, users, alerts and the log can only be read.
-- What a program reads leaves your network when it is an AI in the cloud.
+- The program receives what its key can read. Choose only the areas it needs.
 - Other programs of the same Windows user can have that key sign too. If a PC is lost or infected, press **Revoke**.
 - It works from the home network and through NeroNet, never from the internet.
 - It ends on its date, after 90 days without use when it has none, when you press **Revoke**, when its creator changes the password, is

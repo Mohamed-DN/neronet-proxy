@@ -132,9 +132,6 @@ export function useManagementKeyForm(codes: boolean, onClose: () => void) {
             ))}
           </ul>
         </fieldset>
-        <p className="rounded-control bg-surface-sunken p-3">
-          {t('waits')} {name.trim() ? t('leaves', { name: name.trim() }) : t('leavesProgram')}
-        </p>
         {proof.fields}
         {make.isError && !proof.told && !aboutCode && (
           <Refusal>

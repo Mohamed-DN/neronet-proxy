@@ -187,7 +187,7 @@ async function create(organizationId, { code, fingerprint, name, can, days }, ac
       made: rows[0],
       audit: await record(client, actor, organizationId, rows[0], {
         eventType: 'MANAGE_KEY_CREATED',
-        message: `Management key ${name} made by ${actor.username}: ${areas.join(', ')}`,
+        message: `Management API key ${name} made by ${actor.username}: ${areas.join(', ')}`,
         metadata: { can, expires_at: rows[0].expires_at, asked_from: asked.asked_from },
         ipAddress
       })
@@ -201,7 +201,7 @@ async function create(organizationId, { code, fingerprint, name, can, days }, ac
         severity: 'warn',
         actorUserId: actor.id,
         actorUsername: actor.username,
-        message: `Management key not made: wrong second factor of ${actor.username}`,
+        message: `Management API key not made: wrong second factor of ${actor.username}`,
         ipAddress
       });
     }
@@ -225,7 +225,7 @@ async function endIn(client, organizationId, id, actor, ipAddress) {
   );
   const audit = await record(client, actor, organizationId, rows[0], {
     eventType: 'MANAGE_KEY_ENDED',
-    message: `Management key ${rows[0].name} ended by ${actor.username}`,
+    message: `Management API key ${rows[0].name} ended by ${actor.username}`,
     ipAddress
   });
   return { ended: rows[0], audit };

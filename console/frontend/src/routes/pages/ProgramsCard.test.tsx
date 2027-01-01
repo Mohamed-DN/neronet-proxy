@@ -43,7 +43,7 @@ const PROGRAM = {
 };
 const manageKey = (fields: object) => ({
   id: 'mgk-1',
-  name: 'Claude',
+  name: 'Automation',
   can: { services: 'write', devices: 'read' },
   created_at: '2026-12-26T10:00:00Z',
   expires_at: null,
@@ -96,9 +96,7 @@ describe('ProgramsCard', () => {
       ]
     });
     const { container } = show();
-    expect(
-      await screen.findByText(/devices, turns on NAS · expires on .*\d{1,2}.* · last used on/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/^expires on .*\d{1,2}.*, last used on/)).toBeInTheDocument();
     expect(screen.getByText(/its creator is no longer an administrator/)).toBeInTheDocument();
     expect(screen.getByText(/because a backup was restored/)).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Revoke the API key/ })).toHaveLength(1);
@@ -250,7 +248,7 @@ describe('ProgramsCard', () => {
     const user = userEvent.setup();
     const fetch = answer({ keys: [key({ can: ['tell'], wakes: null, bot: 'Kuma bot' })] });
     show();
-    expect(await screen.findByText(/notifications through Kuma bot · expires on/)).toBeInTheDocument();
+    expect(await screen.findByText(/notifications through Kuma bot/)).toBeInTheDocument();
     const dialog = await opened(user);
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.endsWith('/bots'))).toBe(true));
     expect(within(dialog).queryByRole('checkbox', { name: 'Send notifications' })).toBeNull();
@@ -276,16 +274,15 @@ describe('ProgramsCard', () => {
         ]
       });
       const { container } = show();
-      expect(
-        await screen.findByText('Management: edit services; read devices · no expiration · never used')
-      ).toBeInTheDocument();
+      expect((await screen.findAllByText('Management: can edit services; can read devices'))[0]).toBeInTheDocument();
+      expect(screen.getAllByText('no expiration, never used')).toHaveLength(1);
       expect(screen.getByText(/creator's password changed/)).toBeInTheDocument();
       expect(screen.getByText(/after 90 days of inactivity/)).toBeInTheDocument();
       expect(screen.getByText(/suspended: sign in with NeroID/)).toBeInTheDocument();
       await expectNoAxeViolations(container);
-      await user.click(screen.getByRole('button', { name: 'Keep the API key Claude' }));
+      await user.click(screen.getByRole('button', { name: 'Keep the API key Automation' }));
       await waitFor(() => expect(sent(fetch, 'POST').map(([url]) => url)).toEqual(['/api/manage-keys/mgk-1/keep']));
-      await user.click(screen.getByRole('button', { name: 'Revoke the API key Claude' }));
+      await user.click(screen.getByRole('button', { name: 'Revoke the API key Automation' }));
       await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke' }));
       await waitFor(() => expect(sent(fetch, 'DELETE').map(([url]) => url)).toEqual(['/api/manage-keys/mgk-1']));
     });
@@ -296,7 +293,7 @@ describe('ProgramsCard', () => {
       show();
       const dialog = await open(user);
       const make = within(dialog).getByRole('button', { name: 'Create API key' });
-      await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Claude');
+      await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Automation');
       await user.click(
         within(within(dialog).getByRole('radiogroup', { name: 'Services' })).getByRole('radio', { name: 'Edit' })
       );
@@ -309,14 +306,14 @@ describe('ProgramsCard', () => {
       await user.type(within(dialog).getByRole('textbox', { name: /^Program code/ }), 'bdfg-hjkm');
       expect(await within(dialog).findByText('lusab babad gutih tugad')).toBeInTheDocument();
       expect(within(dialog).getByText('Requested from 192.168.7.20')).toBeInTheDocument();
-      expect(within(dialog).getByText(/waits for your approval. What Claude reads leaves your network/)).toBeVisible();
+      expect(within(dialog).getByText(/waits for your approval/)).not.toBeVisible();
       await expectNoAxeViolations(dialog);
       await user.type(within(dialog).getByLabelText(/^Your password/), 'own password');
       await user.click(make);
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       const made = sent(fetch, 'POST').find(([url]) => url === '/api/manage-keys');
       expect(JSON.parse(String(made?.[1]?.body))).toEqual({
-        name: 'Claude',
+        name: 'Automation',
         can: { services: 'write' },
         days: 90,
         code: 'bdfg-hjkm',
@@ -332,7 +329,7 @@ describe('ProgramsCard', () => {
       const dialog = await open(user);
       await user.type(within(dialog).getByRole('textbox', { name: /^Program code/ }), 'BDFGHJKM');
       await within(dialog).findByText('lusab babad gutih tugad');
-      await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Claude');
+      await user.type(within(dialog).getByRole('textbox', { name: /^Name/ }), 'Automation');
       await user.click(
         within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: 'Read' })
       );

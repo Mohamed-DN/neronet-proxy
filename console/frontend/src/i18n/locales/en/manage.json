@@ -4,7 +4,7 @@
     "read": "Application",
     "manage": "Management"
   },
-  "kindHint": "Application reads the network status or sends notifications. Management prepares changes for you, and you approve them.",
+  "kindHint": "An application key reads the network status or sends notifications. A management key prepares changes for you to approve.",
   "code": "Program code",
   "codeHint": "Run \"nero.ps1 connect\" on the PC. The program shows a code of eight characters, valid for ten minutes.",
   "words": "Verification words",
@@ -22,7 +22,7 @@
   },
   "expiryHint": "Without an expiration, the key ends after 90 days of inactivity.",
   "may": "Permissions",
-  "mayHint": "No API key can reach accounts, passwords, keys, hidden segments or Nero Nuke.",
+  "mayHint": "Every change waits for your approval, except revoking a user's access: up to 10 times a day, never for administrators. No API key can change users, or access passwords, keys, hidden segments or Nero Nuke.",
   "level": {
     "none": "None",
     "read": "Read",
@@ -46,21 +46,18 @@
     "alerts": "Active ones only. Read-only.",
     "log": "Who did what and when, without addresses. Read-only."
   },
-  "waits": "Every change that opens access waits for your approval.",
-  "leaves": "What {{name}} reads leaves your network.",
-  "leavesProgram": "What the program reads leaves your network.",
   "made": "{{name}} is connected",
   "errors": {
     "no_such_code": "Wrong or expired code. Generate a new one on the PC.",
     "another_program": "This code now belongs to another program. Enter it again and compare the words.",
     "name_in_use": "An API key with this name already exists.",
-    "too_many_keys": "You've reached the limit of 10 management keys. Revoke one first.",
+    "too_many_keys": "You've reached the limit of 10 management API keys. Revoke one first.",
     "invalid_name": "Use at least one letter or number, without NeroNet, NeroFS or NeroID.",
     "second_factor_setup": "Set up two-factor authentication on your account first."
   },
   "list": {
-    "write": "edit {{areas}}",
-    "read": "read {{areas}}",
+    "write": "can edit {{areas}}",
+    "read": "can read {{areas}}",
     "noEnd": "no expiration",
     "signIn": "suspended: sign in with NeroID to resume it",
     "needed": "Still needed?",
@@ -132,7 +129,7 @@
       "device": "Device"
     },
     "access": "Access: {{who}}",
-    "nobody": "Access: nobody",
+    "nobody": "Access: no one",
     "already": "Already has access: {{who}}",
     "loses": "Loses access: {{who}}",
     "still": "Keeps access through: {{who}}",
@@ -142,12 +139,19 @@
     "added": "Added: {{who}}",
     "removed": "Removed: {{who}}",
     "uses": "Also applies to: {{what}}",
-    "rule": "rule \"{{name}}\"",
-    "ruleUnnamed": "an access rule",
+    "rule": "rule \"{{name}}\" ({{does}})",
+    "ruleUnnamed": "an access rule ({{does}})",
     "unseen": "items you can't see",
     "everyone": "The whole network",
     "group": "group {{name}} ({{members}})",
     "groupEmpty": "group {{name}} (no members)",
-    "former": "Recently renamed. Before: {{was}}"
+    "former": "Recently renamed. Before: {{was}}",
+    "memberDevice": "device {{device}}",
+    "opens": "Warning: a rule blocks this group. Whoever is removed is no longer blocked.",
+    "rules": {
+      "off": "off",
+      "blocks": "blocks",
+      "allows": "allows"
+    }
   }
 }

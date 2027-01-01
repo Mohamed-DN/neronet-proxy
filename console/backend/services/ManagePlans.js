@@ -105,7 +105,7 @@ async function recordAll(client, { plan, key, actor, all, event, ipAddress }) {
         severity: 'warn',
         actorUserId: actor.id,
         actorUsername: actor.username,
-        message: `${message} (management key ${key.name})`,
+        message: `${message} (management API key ${key.name})`,
         metadata: { ...metadata, ...through },
         ipAddress,
         ...one
