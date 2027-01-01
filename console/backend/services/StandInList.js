@@ -51,6 +51,14 @@ function readable({ last, entries, complete }) {
   return { good, trouble: whole ? null : 'cut_short' };
 }
 
+/** Whether something in it was never applied here. */
+async function hasNews({ number, entries }) {
+  if (!Array.isArray(entries) || entries.length === 0) return false;
+  const { rows } = await getPgPool().query('SELECT n FROM stand_in_entries WHERE number = $1', [number]);
+  const here = new Set(rows.map((r) => Number(r.n)));
+  return entries.some((entry) => !here.has(entry?.n));
+}
+
 /**
  * Blocks the device with this key as an administrator would. A key that is not known here must not come in later either.
  * `nodes` are the devices it belongs to, also one that was removed.
@@ -350,4 +358,4 @@ async function view(sight) {
   }));
 }
 
-module.exports = { BLOCKED, BY, apply, readable, lift, lifted, isHidden, view };
+module.exports = { BLOCKED, BY, apply, hasNews, readable, lift, lifted, isHidden, view };

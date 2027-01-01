@@ -230,7 +230,8 @@ async function settle(number, body, row) {
 
 /**
  * Whether the list is one from before the judge was changed: nothing here can say that somebody asked for what it closed. The
- * stand-in keeps that closed, and the page says so unless this server had read it.
+ * stand-in keeps that closed, and the page says so unless this server had read it. It may also never have heard of that
+ * survival, when the judge lost its memory before this server was back: then only the entries tell.
  */
 async function ofAnotherJudge({ list, grant }, row) {
   const known = (type, envelope, key) => {
@@ -240,9 +241,13 @@ async function ofAnotherJudge({ list, grant }, row) {
       return null;
     }
   };
-  const number = list && grant ? known('list', list, row.server_key)?.number : null;
+  const theirs = list && grant ? known('list', list, row.server_key) : null;
+  const number = theirs?.number;
   if (!number || number >= (row.running_number ?? row.number) || known('grant', grant, row.judge_key)) return false;
-  if (number === row.unread_number) await State.change({ list_trouble: 'other_judge' });
+  if (number === row.unread_number || (await List.hasNews(theirs))) {
+    // Until it is settled it is unread, so that the stand-in gets no box that says that it is over.
+    await State.change({ unread_number: number, list_trouble: 'other_judge' });
+  }
   return true;
 }
 
