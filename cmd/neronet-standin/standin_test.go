@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -616,19 +617,126 @@ func TestAMemoryThatCannotBeReadIsNotForgotten(t *testing.T) {
 	}
 }
 
-// A code may have been used in the last survival. Home forgets them all afterwards, so those of a box from before count no more.
-func TestCodesEndWithTheSurvival(t *testing.T) {
+// Home forgets the codes once it commands again, because one may have been used. So those of a box from before count no more in
+// the next survival, unless home has said nothing since: then it has forgotten none, and the used ones are known here.
+func TestCodesEndOnceHomeHasSpoken(t *testing.T) {
+	again := func(b *bench, number uint64) {
+		b.take(word{Phase: "closing", Number: number, Stop: true})
+		b.give(number+2, standin.KindPeople)
+	}
+	opens := func(b *bench, want bool, codes ...int) {
+		b.Helper()
+		for _, n := range codes {
+			if got := b.browser().signIn(code(n)) == http.StatusSeeOther; got != want {
+				b.Errorf("code %d opens the page: %v", n, got)
+			}
+		}
+	}
+	for what, c := range map[string]struct {
+		between func(*bench)
+		want    bool
+	}{
+		"nothing":                 {func(*bench) {}, true},
+		"home asked for the list": {func(b *bench) { b.readList() }, false},
+		"home asked with an old counter": {func(b *bench) {
+			b.homeCounter = 1 << 40
+			if status, _ := b.homeAsks(`{"counter":1,"want":"list"}`); status != 409 {
+				b.Fatal(status)
+			}
+		}, false},
+		"home asked for something else": {func(b *bench) {
+			if status, _ := b.homeAsks(`{"counter":900,"want":"tea"}`); status != 400 {
+				b.Fatal(status)
+			}
+		}, false},
+		"a newer box": {func(b *bench) { b.put(2, func(x *box) { x.SurvivalNumber = 4 }) }, false},
+		"a box that is too old": {func(b *bench) {
+			if status := b.put(1, nil); status != 409 {
+				b.Fatal(status)
+			}
+		}, false},
+		"somebody else": {func(b *bench) {
+			e := must(standin.Sign(ownKey, standin.TypeStandInRequest, json.RawMessage(`{"counter":900,"want":"list"}`)))
+			if w := b.send("POST", "/v1/list", must(json.Marshal(e)), nil); w.Code != 401 {
+				b.Fatal(w.Code)
+			}
+		}, true},
+	} {
+		t.Run(what, func(t *testing.T) {
+			b := newBench(t)
+			b.put(1, nil)
+			b.give(5, standin.KindPeople)
+			opens(b, true, 1)
+			b.wait(time.Second)
+			c.between(b)
+			again(b, 5)
+			b.start() // a power cut between the two
+			b.give(7, standin.KindPeople)
+			opens(b, false, 1)
+			opens(b, c.want, 2)
+			again(b, 7)
+			opens(b, false, 1, 2)
+			opens(b, c.want, 3)
+			// The codes of a box made afterwards count.
+			b.put(3, func(x *box) { x.SurvivalNumber = 10 })
+			opens(b, false, 1)
+		})
+	}
+}
+
+// Another box under the same number, as a server sends it that was loaded from a backup.
+func TestCodesOfAnotherBoxWithTheSameNumberDoNotCount(t *testing.T) {
 	b := newBench(t)
 	b.put(1, nil)
 	b.give(5, standin.KindPeople)
 	b.take(word{Phase: "closing", Number: 5, Stop: true})
+	b.wait(time.Second)
+	if err := os.WriteFile(filepath.Join(b.store.dir, "box-1.json"), b.boxBody(1, nil), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.start()
 	b.give(7, standin.KindPeople)
 	if w := b.browser(); w.signIn(code(2)) == http.StatusSeeOther {
-		t.Fatal("a code of the survival before opened the page")
+		t.Fatal("a code opened the page")
 	}
-	b.put(2, func(x *box) { x.SurvivalNumber = 6 })
+}
+
+// Home hears nothing that the disk does not know: after a power cut the codes would count again.
+func TestHomeGetsNoAnswerWhenItsWordCannotBeKept(t *testing.T) {
+	b := newBench(t)
+	b.put(1, nil)
+	b.give(5, standin.KindPeople)
+	write := b.store.write
+	b.store.write = func(string, []byte, os.FileMode) error { return errors.New("full") }
+	if status, _ := b.homeAsks(`{"counter":900,"want":"list"}`); status != http.StatusInsufficientStorage {
+		t.Errorf("the list: %d", status)
+	}
+	if status := b.put(2, nil); status != http.StatusInsufficientStorage {
+		t.Errorf("a box: %d", status)
+	}
+	b.store.write = write
+	if b.memory.SheetBox == "" {
+		t.Error("it forgot what the disk remembers")
+	}
+}
+
+// Who was closed in the survival before stays closed, and so do their codes.
+func TestTheCodesOfWhoWasClosedBeforeStayShut(t *testing.T) {
+	b := newBench(t)
+	b.put(1, nil)
+	b.give(5, standin.KindPeople)
+	w := b.browser()
+	w.signIn(code(1))
+	if got := w.block("person", "bruno"); got != http.StatusSeeOther {
+		t.Fatal(got)
+	}
+	b.take(word{Phase: "closing", Number: 5, Stop: true})
+	b.give(7, standin.KindPeople)
+	if w := b.browser(); w.signIn(code(3)) == http.StatusSeeOther {
+		t.Fatal("a code of somebody who was closed opened the page")
+	}
 	if w := b.browser(); w.signIn(code(2)) != http.StatusSeeOther {
-		t.Fatal("a code made afterwards does not")
+		t.Fatal("nobody can go on blocking")
 	}
 }
 
