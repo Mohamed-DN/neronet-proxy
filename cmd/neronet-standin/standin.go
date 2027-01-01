@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -45,6 +47,7 @@ type server struct {
 
 // boxNote is what is known of the newest box while it is sealed.
 type boxNote struct {
+	sha256   string // of the whole box as home sent it
 	number   uint64
 	madeAt   int64
 	survival uint64
@@ -102,14 +105,15 @@ func newServer(key ed25519.PrivateKey, home, judge string, st *store, now func()
 			logf("box %d on the disk is not in order and is left out: %v", n, err)
 			continue
 		}
-		s.box = noteOf(b)
+		s.box = noteOf(b, raw)
 		break
 	}
 	return s, nil
 }
 
-func noteOf(b *box) *boxNote {
-	return &boxNote{number: b.Number, madeAt: b.MadeAt, survival: b.SurvivalNumber, relay: b.RelayKeys}
+func noteOf(b *box, raw []byte) *boxNote {
+	sum := sha256.Sum256(raw)
+	return &boxNote{sha256: hex.EncodeToString(sum[:]), number: b.Number, madeAt: b.MadeAt, survival: b.SurvivalNumber, relay: b.RelayKeys}
 }
 
 // keep changes what must survive a power cut. Nothing of the change counts before it is on the disk. Call it with mu held.
@@ -252,8 +256,15 @@ func (s *server) begin(g standin.Grant, w word) error {
 		if g.Kind == standin.KindPeople {
 			unread = s.unread(g.Number)
 		}
+		sheet := ""
+		if s.box != nil && !s.oldCodes(g.Number) {
+			sheet = s.box.sha256
+		}
 		if err := s.keep(func(m *memory) {
 			m.begin(g, w.Grant, now)
+			if g.Kind == standin.KindPeople {
+				m.SheetBox = sheet
+			}
 			// Nobody under a network grant could close anything, so the list is empty here.
 			l := &m.Lists[len(m.Lists)-1]
 			for _, e := range unread {
@@ -529,6 +540,17 @@ func (s *server) over(number uint64) bool {
 	return number < newest.Number || number <= s.memory.Home || newest.Number == number && newest.Stopped
 }
 
+// homeIsThere is called for everything that home signed, before it gets an answer: from now on home may have forgotten the codes
+// that could be used in a survival. When that cannot be written down, home gets no answer.
+func (s *server) homeIsThere() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.memory.SheetBox == "" {
+		return nil
+	}
+	return s.keep(func(m *memory) { m.SheetBox = "" })
+}
+
 // homeSpoke counts a signed request of home. A counter that does not rise is a request that was seen before.
 func (s *server) homeSpoke(counter int64) bool {
 	s.mu.Lock()
@@ -559,6 +581,9 @@ func (s *server) putBox(raw []byte) (number uint64, err error) {
 	if err != nil {
 		return 0, err
 	}
+	if err := s.homeIsThere(); err != nil {
+		return 0, errDisk
+	}
 	s.putting.Lock()
 	defer s.putting.Unlock()
 	numbers, err := s.store.boxes()
@@ -579,7 +604,7 @@ func (s *server) putBox(raw []byte) (number uint64, err error) {
 	defer s.mu.Unlock()
 	s.heardHome = s.now().unix()
 	if s.box == nil || s.box.number != b.Number {
-		s.box = noteOf(b)
+		s.box = noteOf(b, raw)
 		if s.current() != nil {
 			s.open()
 		}

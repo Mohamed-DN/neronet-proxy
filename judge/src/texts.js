@@ -61,8 +61,14 @@ const it = {
   home: () => 'Il server principale ha ripreso il controllo. Modalità sopravvivenza terminata.',
   home_unread: () =>
     'Il server principale ha ripreso il controllo, ma non ha ancora letto tutti i blocchi. Verranno applicati appena il server di riserva risponde.',
-  nobody: () =>
-    'Modalità sopravvivenza disattivata. Il server principale non risponde e il server di riserva non lo sostituisce. Per riattivarla: /sopravvivenza',
+  nobody: ({ codes }) =>
+    [
+      'Modalità sopravvivenza disattivata. Il server principale non risponde e il server di riserva non lo sostituisce. Per riattivarla: /sopravvivenza',
+      codes &&
+        'I codici di blocco non usati restano validi finché non torna il server principale. Se qualcuno può averli presi, riattiva la modalità e blocca per primo il loro proprietario.'
+    ]
+      .filter(Boolean)
+      .join('\n'),
   home_back: () => 'Il server principale risponde di nuovo.',
   away: () =>
     'Il server principale non risponde da almeno 5 minuti, e nemmeno il server di riserva. Impossibile attivare la modalità sopravvivenza. Controlla alimentazione e connessione Internet.',
@@ -136,8 +142,14 @@ const en = {
   home: () => 'The primary server has taken back control. Survival mode has ended.',
   home_unread: () =>
     "The primary server has taken back control but hasn't read all blocks yet. They will be applied as soon as the standby server responds.",
-  nobody: () =>
-    "Survival mode is off. The primary server isn't responding and the standby server isn't replacing it. To turn it on again: /survival",
+  nobody: ({ codes }) =>
+    [
+      "Survival mode is off. The primary server isn't responding and the standby server isn't replacing it. To turn it on again: /survival",
+      codes &&
+        'Unused blocking codes stay valid until the primary server is back. If someone may have taken them, turn survival mode on again and block their owner first.'
+    ]
+      .filter(Boolean)
+      .join('\n'),
   home_back: () => 'The primary server is responding again.',
   away: () =>
     "The primary server hasn't responded for at least 5 minutes, and neither has the standby server. Survival mode can't be turned on. Check power and internet connection.",

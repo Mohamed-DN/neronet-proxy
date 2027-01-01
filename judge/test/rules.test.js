@@ -456,6 +456,21 @@ test('survival: stopped with home away, nobody commands and nobody is asked', ()
   assert.equal(bench.hello({ number, up_to: 0 }).unread, null);
 });
 
+test('survival: stopped with home away, the message says that the blocking codes still count, if any could be used', () => {
+  for (const people of [false, true]) {
+    const bench = new Bench();
+    const number = bench.survive();
+    if (people) bench.press('people');
+    bench.watch();
+    bench.press('stop');
+    bench.watch({ stopped: number });
+    const { key, params } = bench.written.findLast((message) => message.do === 'send');
+    assert.deepEqual([key, params.codes], ['nobody', people]);
+    assert.equal(/codici di blocco/.test(textOf('it', key, params, T0)), people);
+    assert.equal(/blocking codes/.test(textOf('en', key, params, T0)), people);
+  }
+});
+
 test('return: only when home has read the whole list', () => {
   const bench = new Bench();
   const number = bench.survive();
@@ -904,7 +919,7 @@ test('texts: the same keys in both languages, no link, no dash as punctuation, a
   for (const language of ['it', 'en']) {
     for (const key of Object.keys(languages[language])) {
       if (key === 'since' || key === 'buttons') continue;
-      const text = textOf(language, key, { ...params, phase: 'home', declined: true, unread: true }, T0);
+      const text = textOf(language, key, { ...params, phase: 'home', declined: true, unread: true, codes: true }, T0);
       assert.doesNotMatch(text, /https?:|www\.|\s[-–—]\s|–|—|undefined|NaN/, key);
     }
   }
