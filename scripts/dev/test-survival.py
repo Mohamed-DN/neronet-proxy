@@ -17,13 +17,15 @@ an hour.
              the server has it blocked once the drill is over
   emptied    the judge lost everything, its key too, while a list was not read: what the console says, and the way out of
              it, until the next survival works again
+  copy       the same, but the server is loaded from a copy of before the way out: nothing opens. Then the judge loses
+             everything once more, and the next survival counts from a low number
 
 Run as root on a disposable machine, with an empty database:
 
   DATABASE_URL=postgresql://... VALKEY_URL=redis://... \\
     scripts/dev/test-survival.py --node ./sovereign-node --standin ./neronet-standin
 
-Needs node, openssl, iproute2, nftables, util-linux and psql, console/backend and judge with their dependencies installed.
+Needs node, openssl, iproute2, nftables, util-linux, psql and pg_dump, console/backend and judge with their dependencies installed.
 """
 import argparse
 import base64
@@ -554,7 +556,8 @@ def test_drill(lab):
     check('the three are ready again', until(ready(lab), 4 * MINUTE) is not None, f'{lab.standin_check()}')
 
 
-def test_emptied(lab):
+def judge_lost(lab):
+    """The judge comes back as another one while the server is dark and two blocks were not read. One is then made here too."""
     lab.codes = codes_of(lab)
     lab.dark()
     page = survive(lab)
@@ -563,11 +566,7 @@ def test_emptied(lab):
     check('both lose the network', lab.loses('other', 5 * MINUTE) is not None and lab.loses('third', MINUTE) is not None)
     # Both are away when the server comes back, and the judge comes back as another one.
     lab.stop('standin')
-    lab.stop('judge')
-    shutil.rmtree(lab.work / 'judge')
-    old = lab.judge_key
-    lab.judge_up()
-    check('the judge has another key', lab.judge_key != old)
+    empty_judge(lab)
     lab.control_plane_up()
     waited = until(lambda: lab.view()['judge']['trouble'] not in (None, 'silent'), 3 * MINUTE)
     check('the console says that it is not the judge it knows', waited is not None, f"{lab.view()['judge']['trouble']}")
@@ -580,6 +579,60 @@ def test_emptied(lab):
     lab.api('POST', f"/nodes/{lab.node_id['third']}/quarantine", {'reason': 'lost'})
     check('one of them is blocked here as well, the other is left', lab.view()['list']['left'] == [lab.names['other']])
 
+
+def empty_judge(lab):
+    lab.stop('judge')
+    shutil.rmtree(lab.work / 'judge')
+    old = lab.judge_key
+    lab.judge_up()
+    check('the judge has another key', lab.judge_key != old)
+
+
+def test_copy(lab):
+    judge_lost(lab)
+    copy = sh('pg_dump', '--clean', '--if-exists', os.environ['DATABASE_URL'], capture_output=True, text=True).stdout
+    lab.stop('standin')
+    former = lab.state, lab.standin_key
+    lab.standin_new('standin-2')
+    lab.standin_up()
+    turn_on(lab)
+    check('a new stand-in, and the three are ready', until(ready(lab), 4 * MINUTE) is not None, f'{lab.standin_check()}')
+    time.sleep(40)
+
+    for name in ('control-plane', 'standin'):
+        lab.stop(name)
+    sh('psql', '-Xq1', '-v', 'ON_ERROR_STOP=1', os.environ['DATABASE_URL'], input=copy, text=True, stdout=subprocess.DEVNULL)
+    lab.state, lab.standin_key = former
+    lab.standin_up()
+    lab.control_plane_up()
+    turn_on(lab)
+    check('the server is loaded from the copy, and the three are ready', until(ready(lab), 4 * MINUTE) is not None, f'{lab.standin_check()}')
+    check('its page warns again', until(lambda: lab.view()['list']['trouble'] == 'other_judge', 2 * MINUTE) is not None, f"{lab.view()['list']}")
+    opened, began = set(), time.monotonic()
+    while time.monotonic() - began < 65 * MINUTE:
+        opened |= {host for host in ('other', 'third') if lab.opens_page(host)}
+        time.sleep(10)
+    check('nothing opens, also once the grant of the lost judge is over', not opened, f'{opened}')
+    check('the others go on', lab.opens_page('allowed'))
+
+    lab.sign_in()
+    empty_judge(lab)
+    turn_on(lab)
+    check('another judge once more, and the three are ready', until(ready(lab), 4 * MINUTE) is not None, f'{lab.standin_check()}')
+    lab.codes = codes_of(lab)
+    lab.dark()
+    page = survive(lab)
+    check('the next survival works: a device is blocked', page.sign_in(lab.codes[0]) and page.block(lab.names['allowed']))
+    check('it loses the network', lab.loses('allowed', 5 * MINUTE) is not None)
+    lab.control_plane_up()
+    check('and the server has command back', commands(lab) is not None, f"{lab.view()['list']}")
+    view = lab.view()
+    print(f"      closed {[(e['number'], e['devices']) for e in view['closed']]}, list {view['list']}", flush=True)
+    check('all three stay out', not any(lab.opens_page(h) for h in ('allowed', 'other', 'third')))
+
+
+def test_emptied(lab):
+    judge_lost(lab)
     # "Another judge" in the steps for the other computer: a new key of the stand-in, in a new folder. One device is off then.
     lab.stop('standin')
     lab.stop('node-server')
@@ -615,7 +668,7 @@ def test_emptied(lab):
 
 
 TESTS = {'ready': test_ready, 'nobody': test_nobody_answers, 'blocks': test_blocks, 'twice': test_twice, 'line': test_line, 'drill': test_drill,
-         'emptied': test_emptied}
+         'emptied': test_emptied, 'copy': test_copy}
 
 
 def main():
