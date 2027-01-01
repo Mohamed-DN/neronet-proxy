@@ -1,12 +1,12 @@
 import { forwardRef } from 'react';
-import type { LucideIcon } from 'lucide-react';
+import type { SymbolIcon } from './icons';
 
 import { cn } from './cn';
 
 export type IconButtonVariant = 'secondary' | 'ghost' | 'danger';
 
 export interface IconButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
-  icon: LucideIcon;
+  icon: SymbolIcon;
   /**
    * What the button does, in words. Required: a button whose only content is a
    * picture has no accessible name without it, and `title` is not a label.
@@ -40,7 +40,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       )}
       {...props}
     >
-      <Icon aria-hidden="true" className={size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+      <Icon aria-hidden="true" className={size === 'sm' ? '' : ''} />
     </button>
   );
 });

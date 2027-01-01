@@ -1,5 +1,5 @@
 import { useCallback, useId, useMemo } from 'react';
-import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronsUpDown } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -201,12 +201,12 @@ export function Table<Row>({
                       <span>{column.headerLabel ?? column.header}</span>
                       {isSorted ? (
                         sort.direction === 'asc' ? (
-                          <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+                          <ChevronUp aria-hidden="true" className="text-accent" />
                         ) : (
-                          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+                          <ChevronDown aria-hidden="true" className="text-accent" />
                         )
                       ) : (
-                        <ChevronsUpDown aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
+                        <ChevronsUpDown aria-hidden="true" className="opacity-60" />
                       )}
                       <span className="sr-only">
                         {isSorted

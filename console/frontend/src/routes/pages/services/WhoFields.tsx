@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, KeyRound, Plus } from 'lucide-react';
+import { ChevronRight, KeyRound, Plus } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useGroups } from '../../../services/queries/groups';
@@ -116,7 +116,7 @@ export function WhoFields({ value, onChange, people, nodes, host }: WhoFieldsPro
                 <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-body font-medium text-content focus-visible:outline-focus">
                   <ChevronRight
                     aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-90"
+                    className="shrink-0 text-ink-muted transition-transform group-open:rotate-90"
                   />
                   {t(`who.${kind}`)}
                   <span className="ml-auto text-caption font-normal text-ink-muted">
@@ -141,7 +141,7 @@ export function WhoFields({ value, onChange, people, nodes, host }: WhoFieldsPro
                           />
                           {one.note && (
                             <span className="ml-auto flex shrink-0 items-center gap-1 text-caption text-ink-muted">
-                              {one.synced && <KeyRound aria-label={t('who.synced')} className="h-3.5 w-3.5" />}
+                              {one.synced && <KeyRound aria-label={t('who.synced')} />}
                               {one.note}
                             </span>
                           )}

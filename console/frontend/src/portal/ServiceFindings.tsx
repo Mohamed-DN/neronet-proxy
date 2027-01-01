@@ -1,4 +1,4 @@
-import { Check, CircleHelp, LoaderCircle, X } from 'lucide-react';
+import { Check, CircleHelp, Loader, X } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../i18n/format';
@@ -8,7 +8,7 @@ const ICONS = {
   good: { icon: Check, tone: 'text-success' },
   bad: { icon: X, tone: 'text-danger' },
   unknown: { icon: CircleHelp, tone: 'text-muted' },
-  busy: { icon: LoaderCircle, tone: 'text-muted animate-spin motion-reduce:animate-none' }
+  busy: { icon: Loader, tone: 'text-muted animate-spin motion-reduce:animate-none' }
 };
 type State = keyof typeof ICONS;
 
@@ -50,7 +50,7 @@ export function ServiceFindings({ found, who }: { found: Findings; who?: string 
         const { icon: Icon, tone } = ICONS[state];
         return (
           <li key={key} className="flex items-start gap-2 text-body text-content">
-            <Icon aria-hidden="true" className={`mt-0.5 h-5 w-5 shrink-0 ${tone}`} />
+            <Icon aria-hidden="true" className={`symbol-line ${tone}`} />
             <span className="min-w-0 break-words">{text}</span>
           </li>
         );

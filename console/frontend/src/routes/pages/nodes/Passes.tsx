@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { AlertTriangle, Download } from 'lucide-react';
+import { TriangleAlert, Download } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { KeyGenerationUnavailable, generateDeviceKeys } from '../../../devices/keys';
@@ -74,7 +74,7 @@ function Handover({ made, config }: { made: NewPass; config: string }) {
   return (
     <div className="space-y-5 text-body text-content">
       <p className="flex items-start gap-2 font-medium">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
         {t('pass.once')}
       </p>
       <ol className="list-decimal space-y-5 ps-5 marker:text-muted">

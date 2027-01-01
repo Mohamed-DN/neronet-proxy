@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { AlertTriangle, Globe, Share2, TriangleAlert } from 'lucide-react';
+import { TriangleAlert, Globe, Share2 } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { QrCode } from '../../../devices/QrCode';
@@ -63,7 +63,7 @@ function Handover({ made, url, record }: { made: NewLink; url: string; record: b
   return (
     <div className="space-y-5 text-body text-content">
       <p className="flex items-start gap-2 font-medium">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
         {t('once')}
       </p>
       <CodeText copyable>{url}</CodeText>
@@ -382,7 +382,7 @@ export function EntranceCard() {
         {error && <ReloadFailed title={t('loadFailed')} error={error} onRetry={() => void links.refetch()} />}
         {entrance ? (
           <p className="flex items-center gap-2">
-            <Globe aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <Globe aria-hidden="true" />
             {entrance.name ?? t('entrance.hidden')}
           </p>
         ) : (
@@ -390,7 +390,7 @@ export function EntranceCard() {
         )}
         {(trouble ?? unsure) && (
           <p className="flex items-start gap-2 text-warning">
-            <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <TriangleAlert aria-hidden="true" className="symbol-line" />
             {trouble ?? t('entrance.unsure')}
           </p>
         )}

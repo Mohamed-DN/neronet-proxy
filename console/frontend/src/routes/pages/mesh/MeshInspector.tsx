@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink, Link2, Scissors, X } from 'lucide-react';
+import { ExternalLink, Link2, Scissors, X } from '../../../ui/icons';
 import type { TopologyLink, TopologyNode } from '../../../services/types';
 import { mapTone } from '../../../charts/TransitMap';
 import { Badge } from '../../../ui/Badge';

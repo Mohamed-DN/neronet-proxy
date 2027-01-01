@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleCheck, Loader } from 'lucide-react';
+import { CircleCheck, Loader } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -147,7 +147,7 @@ export function AgentSetup() {
           </div>
         ) : joined ? (
           <>
-            <CircleCheck aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-success" />
+            <CircleCheck aria-hidden="true" className="symbol-line text-success" />
             <span>
               <span className="font-medium">
                 {t('devices.agent.joined', { name: joined.name, address: joined.overlay_ipv4 ?? '' })}
@@ -159,10 +159,7 @@ export function AgentSetup() {
           </>
         ) : (
           <>
-            <Loader
-              aria-hidden="true"
-              className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-muted motion-reduce:animate-none"
-            />
+            <Loader aria-hidden="true" className="symbol-line animate-spin text-muted motion-reduce:animate-none" />
             <span>{t('devices.agent.waiting', { name: asked.name })}</span>
           </>
         )}

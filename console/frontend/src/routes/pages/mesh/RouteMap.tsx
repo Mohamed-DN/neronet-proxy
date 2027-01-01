@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link2 } from 'lucide-react';
+import { Link2 } from '../../../ui/icons';
 
 import type { TopologyLink, TopologyNode } from '../../../services/types';
 import { WAY_TONE, wayStroke } from '../../../charts/ways';

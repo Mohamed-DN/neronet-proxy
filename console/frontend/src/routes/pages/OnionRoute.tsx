@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { TriangleAlert } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
@@ -132,7 +132,7 @@ export default function OnionRoute() {
         <PageHeader title={t('title')} hint={t('glossary:terms.onion.body')} />
 
         <div className="flex items-start gap-3 rounded-control bg-warning/10 p-4">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <TriangleAlert className="symbol-line text-warning" aria-hidden="true" />
           <div className="space-y-1">
             <p className="flex items-center gap-1 font-medium text-content">
               {t('banner.title')}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '../../../ui/Button';

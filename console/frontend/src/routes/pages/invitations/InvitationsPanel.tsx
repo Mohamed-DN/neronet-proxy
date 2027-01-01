@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { AlertTriangle, Copy, UserPlus } from 'lucide-react';
+import { TriangleAlert, Copy, UserPlus } from '../../../ui/icons';
 
 import { useAuth } from '../../../context/AuthContext';
 import { QrCode } from '../../../devices/QrCode';
@@ -352,7 +352,7 @@ function InvitationResult({ created, onDone }: { created: CreatedInvitation; onD
   return (
     <div className="space-y-5 pt-2">
       <p className="flex items-start gap-2 rounded-control bg-warning-subtle p-3 text-body text-content">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
         <span>{t('result.warning')}</span>
       </p>
 

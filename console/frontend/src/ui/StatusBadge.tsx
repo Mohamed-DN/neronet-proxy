@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleHelp, CircleOff, CheckCircle2, XCircle, type LucideIcon } from 'lucide-react';
+import { TriangleAlert, CircleHelp, CircleOff, Clock, CircleCheck, AlertCircle, type SymbolIcon } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -8,11 +8,12 @@ import { cn } from './cn';
  *
  *   unknown       a value arrived and the console cannot classify it
  *   not-measured  no value has ever arrived
+ *   waiting       asked, and the answer is on its way
  *
  * A node whose posture was never reported is not a node with unknown posture:
  * the first is a gap in the product, the second is a finding about the node.
  */
-export type Status = 'ok' | 'warning' | 'critical' | 'unknown' | 'not-measured';
+export type Status = 'ok' | 'warning' | 'critical' | 'unknown' | 'not-measured' | 'waiting';
 
 export interface StatusBadgeProps {
   status: Status;
@@ -23,12 +24,13 @@ export interface StatusBadgeProps {
   className?: string;
 }
 
-const ICONS: Record<Status, LucideIcon> = {
-  ok: CheckCircle2,
-  warning: AlertTriangle,
-  critical: XCircle,
+const ICONS: Record<Status, SymbolIcon> = {
+  ok: CircleCheck,
+  warning: TriangleAlert,
+  critical: AlertCircle,
   unknown: CircleHelp,
-  'not-measured': CircleOff
+  'not-measured': CircleOff,
+  waiting: Clock
 };
 
 const TONES: Record<Status, string> = {
@@ -36,7 +38,8 @@ const TONES: Record<Status, string> = {
   warning: 'bg-warning-subtle text-warning border-warning/30',
   critical: 'bg-danger-subtle text-danger border-danger/30',
   unknown: 'bg-surface-sunken text-muted border-border',
-  'not-measured': 'bg-surface-sunken text-muted'
+  'not-measured': 'bg-surface-sunken text-muted',
+  waiting: 'bg-surface-sunken text-muted border-border'
 };
 
 const LABEL_KEYS: Record<Status, string> = {
@@ -44,7 +47,8 @@ const LABEL_KEYS: Record<Status, string> = {
   warning: 'status.warning',
   critical: 'status.critical',
   unknown: 'status.unknown',
-  'not-measured': 'status.notMeasured'
+  'not-measured': 'status.notMeasured',
+  waiting: 'status.waiting'
 };
 
 /**
@@ -62,12 +66,12 @@ export function StatusBadge({ status, label, compact = false, className }: Statu
       data-status={status}
       title={compact ? text : undefined}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-control border px-1.5 py-0.5 text-micro font-medium',
+        'inline-flex items-center gap-1.5 rounded-control border px-2 py-1 text-micro font-medium',
         TONES[status],
         className
       )}
     >
-      <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      <Icon />
       <span className={cn(compact && 'sr-only')}>{text}</span>
     </span>
   );

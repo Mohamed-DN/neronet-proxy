@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -45,7 +45,7 @@ export function SettingsOverview({ organization }: { organization: Organization 
                       ) : (
                         <span className="min-w-0 max-w-[50%] break-words text-end text-ink-muted">{state.text}</span>
                       ))}
-                    <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
+                    <ChevronRight aria-hidden="true" className="shrink-0 text-ink-muted" />
                   </Link>
                 </li>
               );
@@ -65,7 +65,7 @@ export function AllSettings() {
       to={ROUTES.settings}
       className="inline-flex min-h-9 items-center gap-2 rounded-control text-body font-medium text-ink hover:underline focus-visible:outline-focus max-xl:min-h-11"
     >
-      <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+      <ArrowLeft aria-hidden="true" />
       {t('all')}
     </Link>
   );

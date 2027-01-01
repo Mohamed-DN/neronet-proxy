@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, CircleCheck, Info, X } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -25,7 +25,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const ICONS: Record<ToastTone, typeof Info> = {
   info: Info,
-  success: CheckCircle2,
+  success: CircleCheck,
   danger: AlertCircle
 };
 
@@ -133,7 +133,7 @@ function ToastList({
               TONES[toast.tone]
             )}
           >
-            <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <Icon aria-hidden="true" className="symbol-line" />
             <p className="min-w-0 flex-1 break-words text-body text-content">{toast.message}</p>
             <IconButton icon={X} label={closeLabel} size="sm" onClick={() => onDismiss(toast.id)} />
           </div>

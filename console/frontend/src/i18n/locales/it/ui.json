@@ -18,7 +18,8 @@
     "warning": "Degradato",
     "critical": "Critico",
     "unknown": "Sconosciuto",
-    "notMeasured": "Non misurato"
+    "notMeasured": "Non misurato",
+    "waiting": "In attesa"
   },
   "empty": {
     "title": "Nessun dato"

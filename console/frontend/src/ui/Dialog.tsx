@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { X } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -120,7 +120,7 @@ export function Dialog({
                 aria-label={t('dialog.close')}
                 className="inline-flex items-center justify-center rounded-control p-1 text-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
               >
-                <X aria-hidden="true" className="h-4 w-4" />
+                <X aria-hidden="true" />
               </RadixDialog.Close>
             )}
           </div>

@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
@@ -310,7 +310,7 @@ export default function AddDeviceRoute() {
           tabIndex={-1}
           className="mb-6 flex items-start gap-2 rounded-card bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
         >
-          <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+          <AlertCircle aria-hidden="true" className="symbol-line text-danger" />
           <p>{alert}</p>
         </div>
       )}

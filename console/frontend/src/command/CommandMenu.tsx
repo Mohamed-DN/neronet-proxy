@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Search } from 'lucide-react';
+import { Search } from '../ui/icons';
 
 import { useAuth } from '../context/AuthContext';
 import { useFeatures, useNodes } from '../services/queries';
@@ -87,7 +87,7 @@ export default function CommandMenu({ onAddDevice }: CommandMenuProps) {
         aria-haspopup="dialog"
         className="inline-flex min-h-9 max-xl:min-h-11 max-xl:min-w-11 items-center justify-center gap-2 rounded-control px-2.5 text-body text-ink transition-colors hover:bg-surface-hover focus-visible:outline-focus"
       >
-        <Search aria-hidden="true" className="h-4 w-4" />
+        <Search aria-hidden="true" />
         <span className="hidden xl:inline">{t('trigger')}</span>
         <kbd
           aria-hidden="true"

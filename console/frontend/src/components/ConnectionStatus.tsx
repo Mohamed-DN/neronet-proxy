@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CloudOff, RefreshCcw, WifiOff } from 'lucide-react';
+import { CloudOff, RefreshCcw, WifiOff } from '../ui/icons';
 
 import { getConnectionState, subscribeToConnection, type ConnectionState } from '../services/connection';
 import { cn } from '../ui';
@@ -39,7 +39,7 @@ export default function ConnectionStatus({ className }: { className?: string }) 
         offline ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning'
       )}
     >
-      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      <Icon aria-hidden="true" className="symbol-line" />
       <div className="min-w-0">
         <p className="font-semibold">
           {t(offline ? 'connection.offline' : state.fault ? 'connection.fault' : 'connection.degraded')}

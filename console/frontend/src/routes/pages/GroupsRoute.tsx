@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { KeyRound, Laptop, Pencil, Plus, Trash2, User, UserPlus, X } from 'lucide-react';
+import { KeyRound, Laptop, Pencil, Plus, Trash2, User, UserPlus, X } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
@@ -133,7 +133,7 @@ export default function GroupsRoute() {
                     return (
                       <li key={member.id} className="flex items-center justify-between gap-3 py-2">
                         <p className="flex min-w-0 items-center gap-2 text-body text-content">
-                          <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
+                          <Icon aria-hidden="true" className="shrink-0 text-ink-muted" />
                           <span className="min-w-0 break-words">{member.name}</span>
                           <span className="shrink-0 text-caption text-ink-muted">
                             {member.user_id ? t('card.devices', { count: member.devices ?? 0 }) : t('card.device')}

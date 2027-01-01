@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -44,7 +44,7 @@ export interface GrantDialogProps {
 function Notice({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex items-start gap-2 rounded-control bg-warning-subtle p-3 text-body text-content">
-      <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
       <div className="min-w-0 space-y-2 break-words">
         <div>{children}</div>
         {action}

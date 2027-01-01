@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { AlertOctagon } from 'lucide-react';
+import { AlertCircle } from '../ui/icons';
 
 import { Button, Card, CodeText, Logo } from '../ui';
 import { newErrorId, reportError } from './errorId';
@@ -37,7 +37,7 @@ export function RouteError() {
     <Card className="mx-auto max-w-2xl">
       <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
         <Logo wordmark size="md" ground="plate" />
-        <AlertOctagon aria-hidden="true" className="h-6 w-6 text-danger" />
+        <AlertCircle aria-hidden="true" className="h-6 w-6 text-danger" />
         <h1 className="text-title font-semibold text-content" tabIndex={-1}>
           {t('routeError.title')}
         </h1>

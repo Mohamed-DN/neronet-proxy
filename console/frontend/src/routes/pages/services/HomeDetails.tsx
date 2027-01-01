@@ -1,4 +1,4 @@
-import { TriangleAlert, X } from 'lucide-react';
+import { TriangleAlert, X } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useChangeCarrier } from '../../../services/queries/services';
@@ -39,7 +39,7 @@ export function HomeDetails({ home, mayDecide }: { home: Home; mayDecide: boolea
           return (
             <li key={carrier.node_id} className="flex items-center justify-between gap-3 text-caption">
               <span className={trouble ? 'flex items-start gap-1.5 text-warning' : 'text-ink-muted'}>
-                {trouble && <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+                {trouble && <TriangleAlert aria-hidden="true" className="symbol-line" />}
                 {t(`home.carrier.${trouble ?? (carrier.active ? 'active' : 'ready')}`, { device: carrier.name })}
               </span>
               {mayDecide && carriers.length > 1 && (

@@ -1,4 +1,4 @@
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { RefreshCw, Trash2 } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../i18n/format';

@@ -94,6 +94,14 @@
 }
 
 @layer utilities {
+  /* A symbol before a text that may run over several lines: as tall as one in a badge, in the middle of the first line. */
+  .symbol-line {
+    flex-shrink: 0;
+    width: 1.1em;
+    height: 1.1em;
+    margin-top: calc((var(--line-height-normal) * 1em - 1.1em) / 2);
+  }
+
   /* Scrollbars follow the theme instead of the browser default. */
   * {
     scrollbar-color: rgb(var(--color-border-strong)) transparent;

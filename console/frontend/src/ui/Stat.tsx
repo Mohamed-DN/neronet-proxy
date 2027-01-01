@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleOff, ShieldAlert } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleOff, ShieldAlert } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -67,7 +67,7 @@ export function Stat({ label, value, unit, delta, hint, note, alarm, className }
           title={t('notMeasured.explain')}
           className="inline-flex items-center gap-1.5 text-lead font-semibold text-muted"
         >
-          <CircleOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <CircleOff aria-hidden="true" />
           {t('state.notMeasured')}
         </span>
       ) : (

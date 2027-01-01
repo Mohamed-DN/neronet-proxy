@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
-import { Check, Copy, FileLock2, ShieldCheck } from 'lucide-react';
+import { Check, Copy, FileLock2, ShieldCheck } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { QrCode } from '../devices/QrCode';
@@ -112,7 +112,7 @@ export default function DropRoute() {
 
       <details className="mt-10 rounded-card border border-border-subtle p-4 text-body text-content">
         <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-medium focus-visible:outline-focus">
-          <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
+          <ShieldCheck aria-hidden="true" className="shrink-0 text-accent" />
           {t('privacy.summary')}
         </summary>
         <div className="mt-3 space-y-3 text-muted">
@@ -619,7 +619,7 @@ function ReceivePanel({
       {done ? (
         <div className="mt-4 space-y-3">
           <p role="status" className="flex items-start gap-2 text-body">
-            <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+            <ShieldCheck aria-hidden="true" className="symbol-line text-success" />
             {t('receive.done')}
           </p>
           <a

@@ -18,7 +18,8 @@
     "warning": "Degraded",
     "critical": "Critical",
     "unknown": "Unknown",
-    "notMeasured": "Not measured"
+    "notMeasured": "Not measured",
+    "waiting": "Waiting"
   },
   "empty": {
     "title": "No data"

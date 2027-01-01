@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { ChevronDown, EyeOff, HelpCircle, KeyRound, LogOut, Send, Smartphone } from 'lucide-react';
+import { ChevronDown, EyeOff, CircleHelp, KeyRound, LogOut, Send, Smartphone } from '../ui/icons';
 
 import CommandMenu from '../command/CommandMenu';
 import { useAuth } from '../context/AuthContext';
@@ -43,7 +43,7 @@ function AccountMenu() {
           <span aria-hidden="true" className="hidden max-w-[8rem] truncate xl:inline">
             {name}
           </span>
-          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
+          <ChevronDown aria-hidden="true" className="text-muted" />
         </>
       }
       triggerClassName="inline-flex h-9 max-xl:h-11 items-center gap-2 rounded-control pl-1.5 pr-2 text-body text-ink transition-colors hover:bg-surface-hover focus-visible:outline-focus"
@@ -65,35 +65,35 @@ function AccountMenu() {
       </div>
       <hr className="my-1 border-rule" />
       <Link to={ROUTES.account} className={MENU_ITEM}>
-        <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+        <KeyRound aria-hidden="true" className="shrink-0 text-muted" />
         {t('nav.items.account')}
       </Link>
       {/* The member's own space: every role has one, and it is where a phone is
           connected. */}
       {canSeeRoute('me', role) && (
         <Link to={ROUTES.me} className={MENU_ITEM}>
-          <Smartphone aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+          <Smartphone aria-hidden="true" className="shrink-0 text-muted" />
           {t('nav.items.me')}
         </Link>
       )}
       {canSeeRoute('drop', role) && sends && (
         <Link to={ROUTES.drop} className={MENU_ITEM}>
-          <Send aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+          <Send aria-hidden="true" className="shrink-0 text-muted" />
           {t('nav.items.drop')}
         </Link>
       )}
       <Link to={ROUTES.privacy} className={MENU_ITEM}>
-        <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+        <EyeOff aria-hidden="true" className="shrink-0 text-muted" />
         {t('nav.items.privacy')}
       </Link>
       <Link to={ROUTES.glossary} className={MENU_ITEM}>
-        <HelpCircle aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+        <CircleHelp aria-hidden="true" className="shrink-0 text-muted" />
         {t('nav.items.glossary')}
       </Link>
       <hr className="my-1 border-rule" />
       {/* The console had no way to end a session short of destroying the account. */}
       <button type="button" className={`${MENU_ITEM} w-full text-left`} onClick={() => void logout()}>
-        <LogOut aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+        <LogOut aria-hidden="true" className="shrink-0 text-muted" />
         {t('header.signOut')}
       </button>
     </Disclosure>

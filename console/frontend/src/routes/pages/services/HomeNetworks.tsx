@@ -1,4 +1,4 @@
-import { House } from 'lucide-react';
+import { House } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import type { NetworkService } from '../../../services/queries/services';

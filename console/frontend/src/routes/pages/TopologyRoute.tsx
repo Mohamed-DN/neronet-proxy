@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
-import { History, List, Network, Plus, Route, Search, ShieldAlert } from 'lucide-react';
+import { History, List, Network, Plus, Route, Search, ShieldAlert } from '../../ui/icons';
 
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';

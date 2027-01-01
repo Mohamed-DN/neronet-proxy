@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, History } from 'lucide-react';
+import { ArrowLeft, ArrowRight, History } from '../../../ui/icons';
 
 import { apiRequest } from '../../../services/apiClient';
 import { queryKeys } from '../../../services/queries';

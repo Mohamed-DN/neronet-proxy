@@ -1,4 +1,4 @@
-import { AlertCircle, CircleOff, Construction, SearchX, type LucideIcon } from 'lucide-react';
+import { AlertCircle, CircleOff, Construction, SearchX, type SymbolIcon } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -52,7 +52,7 @@ function EmptyLine() {
 
 interface StateSurfaceProps {
   /** Left out for an empty state, which draws a line with no stops on it yet. */
-  icon?: LucideIcon;
+  icon?: SymbolIcon;
   title: string;
   body?: React.ReactNode;
   hint?: string;
@@ -262,7 +262,7 @@ export function NotMeasured({ inline = true, className }: NotMeasuredProps) {
       title={t('notMeasured.explain')}
       className={cn('inline-flex items-center gap-1 text-caption text-muted', className)}
     >
-      <CircleOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      <CircleOff aria-hidden="true" />
       {t('state.notMeasured')}
     </span>
   );

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { KeyRound, TriangleAlert } from 'lucide-react';
+import { KeyRound, TriangleAlert } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from '../../../i18n/format';
@@ -17,12 +17,12 @@ export function ProviderState({ provider }: { provider: NonNullable<AccessGroup[
   return (
     <div className="space-y-1 text-body">
       <p className="flex items-center gap-2 text-content">
-        <KeyRound aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
+        <KeyRound aria-hidden="true" className="shrink-0 text-ink-muted" />
         <span className="min-w-0 break-words">{t('provider.from', { name: provider.name })}</span>
       </p>
       {provider.state !== 'fine' && (
         <p className="flex items-center gap-2 text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t(`provider.${provider.state}`, {
             when: provider.answered_at ? formatDateTime(i18n.language, provider.answered_at) : ''
           })}

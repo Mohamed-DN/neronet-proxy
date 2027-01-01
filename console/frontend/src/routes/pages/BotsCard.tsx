@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -172,7 +172,7 @@ function BotRow({
             <Disclosure
               align="end"
               triggerLabel={t('bots.more', { name })}
-              trigger={<Ellipsis aria-hidden="true" className="h-4 w-4" />}
+              trigger={<Ellipsis aria-hidden="true" />}
               triggerClassName="inline-flex h-9 w-9 items-center justify-center rounded-control text-muted hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
               panelClassName={MENU_CONTENT}
             >

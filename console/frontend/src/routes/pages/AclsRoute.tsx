@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react';
-import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Edit2 } from 'lucide-react';
+import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Pencil } from '../../ui/icons';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
@@ -404,7 +404,7 @@ export default function AclsRoute() {
               onClick={() => handleOpenEdit(r)}
               aria-label={t('rowEdit', { name: nameOf(t, r, nodes, groups) })}
             >
-              <Edit2 aria-hidden="true" className="h-4 w-4" />
+              <Pencil aria-hidden="true" />
             </Button>
             <Button
               size="sm"
@@ -412,7 +412,7 @@ export default function AclsRoute() {
               onClick={() => setDeleteTarget(r)}
               aria-label={t('rowDelete', { name: nameOf(t, r, nodes, groups) })}
             >
-              <Trash2 aria-hidden="true" className="h-4 w-4" />
+              <Trash2 aria-hidden="true" />
             </Button>
           </div>
         ),
@@ -491,12 +491,12 @@ export default function AclsRoute() {
           <>
             {canProtect && (
               <Button variant="secondary" onClick={() => setProtectOpen(true)} data-testid="protect-device-button">
-                <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                <ShieldCheck aria-hidden="true" />
                 {t('protect.open')}
               </Button>
             )}
             <Button variant="secondary" onClick={() => setPreviewOpen(true)} data-testid="preview-simulator-button">
-              <Play aria-hidden="true" className="h-4 w-4" />
+              <Play aria-hidden="true" />
               {t('previewSimulate')}
             </Button>
           </>
@@ -504,7 +504,7 @@ export default function AclsRoute() {
         primaryAction={
           canManageAcls ? (
             <Button variant="primary" onClick={handleOpenCreate} data-testid="add-rule-button">
-              <Plus aria-hidden="true" className="h-4 w-4" />
+              <Plus aria-hidden="true" />
               {t('addRule')}
             </Button>
           ) : undefined
@@ -513,7 +513,7 @@ export default function AclsRoute() {
 
       {policyIsOpen && (
         <div className="flex items-start gap-3 rounded-plate bg-warning-subtle p-4">
-          <ShieldAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+          <ShieldAlert aria-hidden="true" className="symbol-line text-warning" />
           <div>
             <p className="text-body font-bold text-warning">{t('statusBanner.openTitle')}</p>
             <p className="text-body text-ink">{t('statusBanner.openDesc')}</p>
@@ -595,7 +595,7 @@ export default function AclsRoute() {
                 rules.length === 0 ? (
                   canManageAcls ? (
                     <Button variant="primary" onClick={handleOpenCreate}>
-                      <Plus aria-hidden="true" className="h-4 w-4" />
+                      <Plus aria-hidden="true" />
                       {t('addRule')}
                     </Button>
                   ) : undefined
@@ -624,7 +624,7 @@ export default function AclsRoute() {
               rules.length === 0 ? (
                 canManageAcls ? (
                   <Button variant="primary" onClick={handleOpenCreate}>
-                    <Plus aria-hidden="true" className="h-4 w-4" />
+                    <Plus aria-hidden="true" />
                     {t('addRule')}
                   </Button>
                 ) : undefined
@@ -978,7 +978,7 @@ export default function AclsRoute() {
                 className="w-full"
                 data-testid="simulate-packet-submit"
               >
-                <Play aria-hidden="true" className="h-4 w-4" />
+                <Play aria-hidden="true" />
                 {t('preview.simButton')}
               </Button>
               {simError && (

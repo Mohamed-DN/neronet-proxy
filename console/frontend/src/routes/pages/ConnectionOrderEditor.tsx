@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
@@ -268,7 +268,7 @@ export function ConnectionOrderEditor({
                 >
                   <GripVertical
                     aria-hidden="true"
-                    className={cn('h-4 w-4 shrink-0', item.enabled ? 'cursor-grab' : 'opacity-30')}
+                    className={cn('shrink-0', item.enabled ? 'cursor-grab' : 'opacity-30')}
                   />
                   <span aria-hidden="true" className="w-5 shrink-0 text-center text-caption font-semibold tabular-nums">
                     {position ?? '–'}

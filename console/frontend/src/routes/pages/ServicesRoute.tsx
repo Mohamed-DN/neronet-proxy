@@ -1,5 +1,5 @@
 import { Suspense, lazy, useContext, useState } from 'react';
-import { Plus, TriangleAlert } from 'lucide-react';
+import { Plus, TriangleAlert } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
@@ -112,7 +112,7 @@ export default function ServicesRoute() {
         <div className="space-y-4">
           {outdated.length > 0 && (
             <p className="flex max-w-prose items-start gap-2 text-body text-warning">
-              <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              <TriangleAlert aria-hidden="true" className="symbol-line" />
               {t('card.nameWaits', { devices: outdated.join(', ') })}
             </p>
           )}

@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { AlertCircle, CheckCircle2, MonitorSmartphone } from 'lucide-react';
+import { AlertCircle, CircleCheck, MonitorSmartphone } from '../ui/icons';
 
 import { APP_CONNECT_PATH } from '../routes/paths';
 import { ApiError } from '../services/apiClient';
@@ -181,7 +181,7 @@ export default function AppConnectRoute() {
       tabIndex={-1}
       className="flex items-start gap-2 rounded-control bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
     >
-      <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+      <AlertCircle aria-hidden="true" className="symbol-line text-danger" />
       <p>{error}</p>
     </div>
   );
@@ -195,7 +195,7 @@ export default function AppConnectRoute() {
           tabIndex={-1}
           className="flex items-center gap-2 text-heading font-semibold text-content focus-visible:outline-focus"
         >
-          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-success" />
+          <CircleCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-success" />
           {t(`done.${step.outcome}.title`)}
         </h2>
         <p className="text-body text-content">{t(`done.${step.outcome}.body`)}</p>

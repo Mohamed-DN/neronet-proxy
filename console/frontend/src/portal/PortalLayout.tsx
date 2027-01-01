@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { ChevronDown, LogOut, ShieldCheck } from 'lucide-react';
+import { ChevronDown, LogOut, ShieldCheck } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
@@ -68,7 +68,7 @@ export default function PortalLayout() {
                   <span aria-hidden="true" className="max-w-[9rem] truncate">
                     {name}
                   </span>
-                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-muted" />
+                  <ChevronDown aria-hidden="true" className="text-muted" />
                 </>
               }
               triggerClassName="inline-flex h-11 items-center gap-2 rounded-control px-3 text-body text-ink hover:bg-surface-hover focus-visible:outline-focus"
@@ -111,14 +111,14 @@ export default function PortalLayout() {
               {!isSelf && (
                 <li>
                   <Link to={ROUTES.overview} className={cn(NAV_LINK, 'gap-2')}>
-                    <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 " />
+                    <ShieldCheck aria-hidden="true" />
                     {t('layout.adminConsole')}
                   </Link>
                 </li>
               )}
               <li className="ms-auto">
                 <button type="button" onClick={() => void signOut()} className={cn(NAV_LINK, 'gap-2')}>
-                  <LogOut aria-hidden="true" className="h-4 w-4 shrink-0 text-muted" />
+                  <LogOut aria-hidden="true" className="shrink-0 text-muted" />
                   {t('layout.signOut')}
                 </button>
               </li>

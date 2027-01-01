@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Printer } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -92,7 +92,7 @@ export default function FamilySheetRoute() {
           to={ROUTES.me}
           className="mb-4 inline-flex min-h-11 items-center gap-2 text-body text-muted focus-visible:outline-focus"
         >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+          <ArrowLeft aria-hidden="true" />
           {t('back')}
         </Link>
         <PageHeader title={t('title')} hint={t('description')} className="mb-7" />
