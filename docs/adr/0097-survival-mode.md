@@ -19,6 +19,9 @@ Three parts, each with keys of its own: this server, a small stand-in elsewhere,
 3. **The box.** Every five minutes, and soon after each change, the stand-in gets what it needs in two sealed parts, one for each kind of
    grant. Half of each key is at the judge. What goes in is named field by field in `StandInBox.js`. A device shows the stand-in a
    credential that counts nowhere else. After a person or a group was erased no older box stays there, and the halves are new.
+   A code opens the page of the stand-in once. This server forgets all codes of a survival once it commands again, because it is not
+   told which were used. While it has said nothing at all since then, the unused ones count in the next survival too: whoever
+   ended one by mistake can still block. The message on Telegram says so, because a sheet that was lost counts on as well.
 4. **After each start** this server asks the judge and the stand-in who commands before it answers anybody, for 60 seconds at most, also
    without internet.
 5. **The list** of what was closed is applied here once, in one transaction with how far it was read. Without a grant of the second kind

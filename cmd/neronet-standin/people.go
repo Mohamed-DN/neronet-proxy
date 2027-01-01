@@ -69,8 +69,12 @@ func (s *server) pageOpen() bool {
 }
 
 // oldCodes is whether the codes in the box could already be used in an earlier survival: home forgets them all afterwards,
-// and says with the number in a newer box that it did. Call it with mu held.
+// and says with the number in a newer box that it did. While home has said nothing at all since then, it has forgotten none, and
+// those that were not used count on. Call it with mu held.
 func (s *server) oldCodes(number uint64) bool {
+	if s.memory.SheetBox != "" && s.memory.SheetBox == s.box.sha256 {
+		return false
+	}
 	before := s.memory.People
 	if before == number {
 		before = s.memory.PeopleBefore
