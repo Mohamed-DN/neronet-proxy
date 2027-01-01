@@ -652,6 +652,26 @@ describe('the list of the stand-in', () => {
     });
   }
 
+  it('says so too of a survival that it never heard of, because the judge had lost everything', async () => {
+    const { sendBox } = require('../services/StandInCalls');
+    const phone = await p.device('unheard-of', 'member');
+    Object.assign(s().standIn, { silent: true });
+    takeover([device(1, phone)], { over: { complete: false } });
+    const first = number;
+    Object.assign(s().keys.judge, Envelope.newPair());
+    s().judge.state = { phase: 'home', commands: true, number: first + 1, grant: s().grant(first + 1, 'home') };
+    const res = await p.call('boss', 'put', '/stand-in', { ...p.settings(), ...p.own() });
+    assert.strictEqual(res.status, 200, res.text);
+    assert.strictEqual((await p.row()).unread_number, null);
+    s().standIn.silent = false;
+    await StandIn.tick();
+    assert.strictEqual((await page()).list.trouble, 'other_judge');
+    assert.strictEqual(await sendBox(), true);
+    assert.strictEqual(s().standIn.boxes.at(-1).survival_number, first, 'the stand-in keeps it closed');
+    assert.strictEqual(await blocked(phone.id), false, 'nothing here can say that somebody asked for it');
+    number = first + 1;
+  });
+
   it('blocks a person with their session and their devices', async () => {
     await p.person('leaver');
     await p.signIn();
