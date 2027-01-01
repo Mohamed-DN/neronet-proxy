@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,7 +68,7 @@ function stub(handler: (url: string, init?: RequestInit) => Response | undefined
 function inClient(ui: React.ReactElement) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { retry: false, refetchOnWindowFocus: false } });
-  return renderUI(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return { ...renderUI(<QueryClientProvider client={client}>{ui}</QueryClientProvider>), client };
 }
 
 describe('ConnectionOrderCard (Settings)', () => {
@@ -93,7 +93,7 @@ describe('ConnectionOrderCard (Settings)', () => {
     await screen.findByText(/, then /);
     await u.click(screen.getByRole('radio', { name: 'Custom' }));
     await u.click(screen.getByRole('button', { name: 'Move port 443 up' }));
-    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Protocol priority' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     const preview = calls.find((c) => c.url === '/api/connection-order/preview');
     expect(preview?.body).toEqual({
@@ -114,7 +114,7 @@ describe('ConnectionOrderCard (Settings)', () => {
       return undefined;
     });
     inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
-    await u.click(await screen.findByRole('switch', { name: 'People can choose' }));
+    await u.click(await screen.findByRole('switch', { name: 'User choice' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ members_may_choose: true }));
   });
 
@@ -122,17 +122,17 @@ describe('ConnectionOrderCard (Settings)', () => {
     stub((url) => (url === '/api/connection-order/organization' ? json(ORG) : undefined));
     inClient(<ConnectionOrderCard user={{ role: 'user', org_role: 'member' }} />);
     await screen.findByText(/, then /);
-    expect(screen.getByRole('switch', { name: 'People can choose' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Save: Connection order' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'User choice' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save: Protocol priority' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Only the organization owner or an administrator can change the connection order.')
+      screen.getByText('Only the owner or an administrator can change the protocol priority.')
     ).toBeInTheDocument();
   });
 
   it('offers a retry when the order cannot be loaded', async () => {
     stub(() => json({ error: 'boom' }, 500));
     inClient(<ConnectionOrderCard user={{ role: 'admin' }} />);
-    expect(await screen.findByText('Could not load the connection order')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the protocol priority")).toBeInTheDocument();
   });
 });
 
@@ -142,9 +142,9 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
   it('shows where the order comes from, by line name', async () => {
     stub((url) => (url === '/api/connection-order/devices/dev-1' ? json(DEVICE) : undefined));
     const { container } = inClient(<DeviceConnectionOrderCard device={phone} />);
-    expect(await screen.findByText('port 443, then WireGuard (from line Viaggiatori)')).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Inherit from line Viaggiatori' })).toBeChecked();
-    expect(screen.getByText("This device's connection is made for WireGuard.")).toBeInTheDocument();
+    expect(await screen.findByText('port 443, then WireGuard (from segment Viaggiatori)')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Inherit from segment Viaggiatori' })).toBeChecked();
+    expect(screen.getByText('The device is set up for WireGuard.')).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -161,8 +161,8 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     await screen.findByText(/, then /);
     await u.click(screen.getByRole('radio', { name: 'Custom' }));
     expect(screen.queryByRole('switch', { name: 'Use AmneziaWG' })).not.toBeInTheDocument();
-    await u.click(screen.getByRole('switch', { name: 'Force only the first' }));
-    await u.click(screen.getByRole('button', { name: 'Save: Connection order' }));
+    await u.click(screen.getByRole('switch', { name: 'Use only the first' }));
+    await u.click(screen.getByRole('button', { name: 'Save: Protocol priority' }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
         order: ['wireguard-wss', 'wireguard'],
@@ -202,9 +202,9 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
     );
     inClient(<DeviceConnectionOrderCard device={phone} />);
     await screen.findByText(/^WireGuard \(/);
-    expect(screen.queryByRole('button', { name: 'Save: Connection order' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save: Protocol priority' })).not.toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Lock this setting' })).not.toBeInTheDocument();
-    expect(screen.getAllByText(/An administrator locked this setting/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Locked by an administrator/).length).toBeGreaterThan(0);
   });
 
   it('warns when no method of the order is one the gateway runs', async () => {
@@ -214,12 +214,35 @@ describe('DeviceConnectionOrderCard (device detail)', () => {
         : undefined
     );
     inClient(<DeviceConnectionOrderCard device={phone} />);
-    expect(await screen.findByText(/The device cannot connect\./)).toBeInTheDocument();
+    expect(await screen.findByText(/The device can't connect/)).toBeInTheDocument();
   });
 
   it('renders nothing for a device the person may not see', async () => {
     stub(() => json({ error: 'no_such_device' }, 404));
     const { container } = inClient(<DeviceConnectionOrderCard device={phone} />);
     await waitFor(() => expect(container.textContent).toBe(''));
+  });
+});
+
+describe('a later read that fails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['organization', <ConnectionOrderCard key="o" user={{ role: 'admin' }} />, ORG],
+    ['device', <DeviceConnectionOrderCard key="d" device={phone} />, DEVICE]
+  ])('keeps the order being made for the %s', async (_what, card, answer) => {
+    const u = userEvent.setup();
+    stub(() => json(answer));
+    const { client } = inClient(card);
+    await u.click(await screen.findByRole('radio', { name: 'Custom' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    expect(await screen.findByText(/Couldn't load/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Custom' })).toBeChecked();
   });
 });

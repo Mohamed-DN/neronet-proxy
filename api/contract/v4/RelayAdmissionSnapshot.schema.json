@@ -13,6 +13,9 @@
     },
     "max_staleness_seconds": {
       "type": "integer"
+    },
+    "max_silence_seconds": {
+      "type": "integer"
     }
   },
   "additionalProperties": false,

@@ -24,6 +24,7 @@ function authFor(role: string): AuthValue {
     switchRole: () => {},
     login: async () => user,
     loginFromShared: async () => user,
+    loginWithPasskey: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
@@ -118,16 +119,14 @@ describe('DeviceGatewayCard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Move Ada phone to Branch?' });
     expect(
       within(dialog).getByText(
-        'After the move, this device cannot connect until its WireGuard profile is replaced. A WireGuard profile names one gateway, so the person must import a new profile on the device.'
+        "The device can't connect until its user imports a new WireGuard profile. Each profile works with one gateway only."
       )
     ).toBeInTheDocument();
     expect(moves).toEqual([]);
     await u.click(within(dialog).getByRole('button', { name: 'Move device' }));
 
     await waitFor(() => expect(moves).toEqual([{ gateway_node_id: 'node-gw2' }]));
-    const done = (await screen.findByText(/Ada phone now goes through Branch/)).closest(
-      '[role="status"]'
-    ) as HTMLElement;
+    const done = (await screen.findByText(/Ada phone now uses Branch/)).closest('[role="status"]') as HTMLElement;
     expect(done).not.toBeNull();
     expect(within(done).getByText(BRANCH.public_key)).toBeInTheDocument();
     expect(within(done).getByText('branch.example.org:51820')).toBeInTheDocument();
@@ -140,13 +139,13 @@ describe('DeviceGatewayCard', () => {
     await u.click(screen.getByRole('button', { name: 'Move device' }));
     const dialog = await screen.findByRole('dialog', { name: 'Move Ada phone to Branch?' });
     await u.click(within(dialog).getByRole('button', { name: 'Move device' }));
-    expect(await screen.findByText(/^The device was not moved\. The server has a fault/)).toBeInTheDocument();
-    expect(screen.queryByText(/now goes through/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/^Couldn't move the device\. Try again\. Server error/)).toBeInTheDocument();
+    expect(screen.queryByText(/now uses/)).not.toBeInTheDocument();
   });
 
   it('offers no move when the organization has one gateway, and says where to add another', async () => {
     render({ gateways: [HQ] });
-    expect(await screen.findByText('There is no other gateway. Add one in Settings.')).toBeInTheDocument();
+    expect(await screen.findByText('There are no other gateways. Add one in “Settings”.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move device' })).not.toBeInTheDocument();
   });
 
@@ -161,12 +160,12 @@ describe('DeviceGatewayCard', () => {
     const u = userEvent.setup();
     await setLanguage('it');
     render();
-    await screen.findByText('Si collega attraverso HQ Gateway su gw.example.org:51820');
+    await screen.findByText('Si connette tramite HQ Gateway su gw.example.org:51820');
     await u.click(screen.getByRole('button', { name: 'Sposta dispositivo' }));
     const dialog = await screen.findByRole('dialog', { name: 'Spostare Ada phone su Branch?' });
     expect(
       within(dialog).getByText(
-        'Dopo lo spostamento questo dispositivo non può collegarsi finché il suo profilo WireGuard non viene sostituito. Un profilo WireGuard indica un solo gateway, quindi la persona deve importare un nuovo profilo sul dispositivo.'
+        'Il dispositivo non potrà connettersi finché il suo utente non importa un nuovo profilo WireGuard. Ogni profilo vale per un solo gateway.'
       )
     ).toBeInTheDocument();
   });

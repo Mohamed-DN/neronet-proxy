@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
-import { X } from 'lucide-react';
+import { X } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -63,7 +63,8 @@ export function Dialog({
    * onto the document body when it closes.
    */
   const openerRef = useRef<HTMLElement | null>(null);
-  const wasOpen = useRef(open);
+  // False at first: most dialogs are drawn only once they are open, and theirs is that first render.
+  const wasOpen = useRef(false);
   if (open && !wasOpen.current) {
     openerRef.current = document.activeElement as HTMLElement | null;
   }
@@ -119,7 +120,7 @@ export function Dialog({
                 aria-label={t('dialog.close')}
                 className="inline-flex items-center justify-center rounded-control p-1 text-muted transition-colors hover:bg-surface-hover hover:text-content focus-visible:outline-focus max-xl:h-11 max-xl:w-11"
               >
-                <X aria-hidden="true" className="h-4 w-4" />
+                <X aria-hidden="true" />
               </RadixDialog.Close>
             )}
           </div>
@@ -127,7 +128,7 @@ export function Dialog({
           {children && <div className="p-5 empty:p-0 max-md:flex-1">{children}</div>}
 
           {footer && (
-            <div className="flex justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle p-5 max-md:sticky max-md:bottom-0 max-md:z-sticky max-md:bg-surface-raised max-md:pb-[calc(1rem+env(safe-area-inset-bottom))]">
               {footer}
             </div>
           )}

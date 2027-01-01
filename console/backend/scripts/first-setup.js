@@ -14,6 +14,7 @@ const DeviceAdmission = require('../services/DeviceAdmission');
 const Gateways = require('../services/ProfileGatewayService');
 const AclEngine = require('../services/AclEngine');
 const SignedDeviceList = require('../services/SignedDeviceList');
+const { EVERYTHING } = require('../services/HiddenGroups');
 const AccessMethods = require('../services/AccessMethodService');
 const { USERNAME_PATTERN } = require('../services/InvitationService');
 const { passwordProblem } = require('../utils/passwordRule');
@@ -105,7 +106,7 @@ async function lastThrough() {
 }
 
 async function signedList() {
-  const { bundle, waiting } = await SignedDeviceList.exportFor(ORG);
+  const { bundle, waiting } = await SignedDeviceList.exportFor(ORG, EVERYTHING);
   return { bundle, waiting: waiting ? [...waiting.new, ...waiting.changed, ...waiting.removed] : [] };
 }
 

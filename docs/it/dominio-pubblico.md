@@ -84,7 +84,7 @@ arriva, togli `NERONET_ACME_DIRECTORY` e riavvia per quello vero. Dettagli e rin
 
 ## Scegliere il gateway per telefoni e computer
 
-Nella console, come amministratore: **Impostazioni → Gateway per telefoni e computer**, scegli
+Nella console, come amministratore: **Impostazioni > Gateway**, scegli
 il nodo e scrivi l'indirizzo pubblico, per esempio `gw.vpn.esempio.it:51820`. Da quel momento il
 portale `/me` genera profili con quell'indirizzo, da aprire con l'app WireGuard (su iPhone l'app
 ufficiale dall'App Store).
@@ -105,14 +105,14 @@ reindirizzamento, senza errori di certificato.
 
 Una linea domestica cambia ogni tanto IP pubblico. Il kit in `scripts/ops/cloudflare-ddns/`
 controlla l'IP ogni minuto e, solo se è cambiato, corregge i due record A su Cloudflare
-(`neronet.darknero.com` e `gw.neronet.darknero.com` nell'esempio). I server DNS possono ricordare
+(`neronet.example.com` e `gw.neronet.example.com` nell'esempio). I server DNS possono ricordare
 l'indirizzo per un minuto, quindi dopo un cambio il nome torna giusto in circa due. Un telefono già
 collegato tiene l'indirizzo che ha: spegni e riaccendi una volta la sua VPN. Il kit non crea mai
 record: creali una volta a mano, "Solo DNS", poi il kit li tiene aggiornati.
 
 **Il token, in parole semplici.** Su Cloudflare, Profilo, Token API, crea un token personalizzato
 con un solo permesso: **Zona, DNS, Modifica**, e in "Risorse della zona" scegli **solo la tua zona**
-(per esempio `darknero.com`). Quel token può cambiare i record DNS di quella sola zona e nient'altro:
+(per esempio `example.com`). Quel token può cambiare i record DNS di quella sola zona e nient'altro:
 non legge gli altri domini, la fatturazione o l'account. Se mai trapelasse, eliminalo su Cloudflare
 e ne crei un altro. Non incollarlo nel repository, in chat o in una riga di comando.
 
@@ -144,7 +144,7 @@ Test: `sh scripts/ops/cloudflare-ddns/test.sh` (Cloudflare finto, mai quello ver
 
 Se un reverse proxy occupa già le porte 80 e 443 della tua rete, metti la console dietro di lui:
 
-1. Nel proxy crea un **Proxy Host** per il tuo nome (per esempio `neronet.darknero.com`). Inoltra con
+1. Nel proxy crea un **Proxy Host** per il tuo nome (per esempio `neronet.example.com`). Inoltra con
    schema **https** all'indirizzo della VM e alla **porta della console** (`NERONET_CONSOLE_PORT`,
    vedi [tls-certificates.md](tls-certificates.md)). La console usa un suo certificato, quindi il
    proxy non deve verificare il certificato a monte (in Nginx Proxy Manager con https è già così).
@@ -158,5 +158,5 @@ Se un reverse proxy occupa già le porte 80 e 443 della tua rete, metti la conso
    Controlla che il proxy stesso non usi la 8443; se la usa, sposta la porta di amministrazione del proxy.
 5. Lascia i record DNS "Solo DNS" e puntati all'IP pubblico (vedi la sezione sopra).
 
-Verifica: da fuori `curl -I https://neronet.darknero.com/` risponde normalmente con certificato
+Verifica: da fuori `curl -I https://neronet.example.com/` risponde normalmente con certificato
 valido, e un nodo si collega ancora.

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const QRCode = require('qrcode');
+const { PRODUCTS } = require('../utils/products');
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -125,7 +126,7 @@ class TotpService {
   /**
    * Generate otpauth:// URI and QR code data URL
    */
-  static async generateQrCode(username, secret, issuer = 'NeroNet') {
+  static async generateQrCode(username, secret, issuer = PRODUCTS.NeroNet) {
     const encodedIssuer = encodeURIComponent(issuer);
     const encodedUser = encodeURIComponent(username);
     const otpauthUri = `otpauth://totp/${encodedIssuer}:${encodedUser}?secret=${secret}&issuer=${encodedIssuer}&algorithm=SHA1&digits=6&period=30`;

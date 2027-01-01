@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,8 +17,9 @@ beforeEach(() => {
   data = {
     history_days: 365,
     record_addresses: true,
+    show_past: true,
     may_change: true,
-    keeps: { sessions_days: 1, requests_days: 90, decoys_days: 90, traffic_days: 7 },
+    keeps: { sessions_days: 1, requests_days: 90, decoys_days: 90, alerts_days: 7, traffic_days: 7 },
     history: { events: 12, oldest: '2026-03-01T10:00:00Z', copies: 0, on_hold: false }
   };
   answer = { status: 200, extra: {} };
@@ -45,15 +46,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function open(readOnly = false) {
+  const client = createQueryClient();
   const view = renderUI(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <PrivacyRoute readOnly={readOnly} />
       </MemoryRouter>
     </QueryClientProvider>
   );
   await screen.findByRole('heading', { name: 'Kept' });
-  return view;
+  return { ...view, client };
 }
 
 const term = (name: string) => screen.getByRole('radio', { name });
@@ -81,14 +83,14 @@ describe('privacy page', () => {
     await user.click(term('30 days'));
     await user.click(await screen.findByRole('button', { name: 'Delete and keep 30 days' }));
     await waitFor(() => expect(term('30 days')).toBeChecked());
-    expect(sent).toEqual([{ history_days: 30, record_addresses: true }]);
+    expect(sent).toEqual([{ history_days: 30, record_addresses: true, show_past: true }]);
   });
 
   it('keeps the log longer without asking', async () => {
     const user = userEvent.setup();
     await open();
-    await user.click(term('No end'));
-    await waitFor(() => expect(sent).toEqual([{ history_days: null, record_addresses: true }]));
+    await user.click(term('Unlimited'));
+    await waitFor(() => expect(sent).toEqual([{ history_days: null, record_addresses: true, show_past: true }]));
   });
 
   it('stops writing addresses, and says when that was not saved', async () => {
@@ -96,12 +98,34 @@ describe('privacy page', () => {
     await open();
     answer.status = 500;
     await user.click(screen.getByRole('switch', { name: 'Network addresses' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved');
-    expect(screen.getByRole('switch')).toBeChecked();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save the change");
+    const addresses = () => screen.getByRole('switch', { name: 'Network addresses' });
+    expect(addresses()).toBeChecked();
     answer.status = 200;
-    await user.click(screen.getByRole('switch'));
-    await waitFor(() => expect(screen.getByRole('switch')).not.toBeChecked());
-    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: false });
+    await user.click(addresses());
+    await waitFor(() => expect(addresses()).not.toBeChecked());
+    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: false, show_past: true });
+  });
+
+  it('turns the past on the map off, and tells it to who only reads', async () => {
+    const user = userEvent.setup();
+    const view = await open();
+    const past = () => screen.getByRole('switch', { name: 'Connection history' });
+    answer.status = 500;
+    await user.click(past());
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save the change");
+    expect(past()).toBeChecked();
+    answer.status = 200;
+    await user.click(past());
+    await waitFor(() => expect(past()).not.toBeChecked());
+    expect(sent.at(-1)).toEqual({ history_days: 365, record_addresses: true, show_past: false });
+    view.unmount();
+
+    data = { ...data, may_change: false };
+    await open();
+    expect(screen.queryByRole('switch')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Traffic and connection times/ }));
+    expect(await screen.findAllByText(/“Connection history” is off/)).not.toHaveLength(0);
   });
 
   it('says why nothing was deleted', async () => {
@@ -124,6 +148,23 @@ describe('privacy page', () => {
     await open();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.getByText(/Only the person who runs the server/)).toBeInTheDocument();
+    expect(screen.getByText(/Only whoever runs the server can change this/)).toBeInTheDocument();
+  });
+});
+
+describe('a later read that fails', () => {
+  it('keeps the question that is open', async () => {
+    const { client } = await open();
+    await userEvent.click(term('30 days'));
+    await screen.findByRole('dialog');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByRole('button', { name: 'Delete and keep 30 days' })).toBeInTheDocument();
   });
 });

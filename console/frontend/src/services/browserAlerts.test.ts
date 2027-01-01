@@ -39,12 +39,12 @@ describe('an alert as it is shown', () => {
     await fire('push', message({ kind: 'silent-files', count: 1, language: 'en' }));
     await fire('push', message({ kind: 'erase-soon', count: 1, language: 'it' }));
     expect(shown.map(([title, options]) => [title, options.data])).toEqual([
-      ['Qualcuno ha toccato una trappola (2)', '/decoys'],
-      ['An important device is silent', '/nodes'],
-      ["L'archivio non risponde", '/'],
-      ['Un amministratore è nuovo o ha una password nuova', '/users'],
-      ['Nothing is heard from the file server', '/'],
-      ['Tra poco si cancella tutto sul server', '/nuke?tab=countdown']
+      ['Accesso a un honeypot (2)', '/decoys'],
+      ['Important device unreachable', '/nodes'],
+      ['NeroFS non risponde', '/'],
+      ['Nuovo amministratore o password modificata', '/users'],
+      ['File server unreachable', '/'],
+      ['Cancellazione definitiva imminente', '/nuke?tab=countdown']
     ]);
   });
 
@@ -54,8 +54,8 @@ describe('an alert as it is shown', () => {
     await fire('push', message({ kind: 'server-off', count: 1, language: 'it', from, to, away: 0 }));
     await fire('push', message({ kind: 'server-off', count: 1, language: 'en', from, to, away: 2 }));
     expect(shown.map(([title, options]) => [title, options.body?.replace(/\s/g, ' '), options.data])).toEqual([
-      ['Il server si era spento', '3:12 – 3:40. È tornato tutto.', '/'],
-      ['The server was off', '3:12 AM – 3:40 AM. Not back yet: 2.', '/nodes']
+      ['Server riavviato', '3:12 – 3:40. Tutti i dispositivi sono di nuovo connessi.', '/'],
+      ['Server back on', '3:12 AM – 3:40 AM. Devices not connected yet: 2.', '/nodes']
     ]);
   });
 
@@ -67,10 +67,10 @@ describe('an alert as it is shown', () => {
     await fire('push', message({ kind: 'server-away', count: 1, language: 'it', from, to }));
     await fire('push', message({ kind: 'server-trial', count: 1, language: 'en' }));
     expect(shown.map(([title, options]) => [title, options.body, options.tag])).toEqual([
-      ['Il tuo server non risponde', 'Da circa 5 minuti, visto da fuori.', 'server'],
-      ['Il server si era spento', '9:07 – 9:14.', 'server'],
-      ['Il server non era raggiungibile', 'Era acceso, ma da fuori non rispondeva: 9:07 – 9:14.', 'server'],
-      ['The trial from outside arrived', 'This is how you hear of it when the server does not answer.', 'server-trial']
+      ['Server non raggiungibile', 'Non risponde da circa 5 minuti.', 'server'],
+      ['Server riavviato', '9:07 – 9:14.', 'server'],
+      ['Server di nuovo raggiungibile', 'Il server era acceso ma non raggiungibile: 9:07 – 9:14.', 'server'],
+      ['External bot test successful', 'If the server stops responding, you get an alert here.', 'server-trial']
     ]);
   });
 
@@ -79,7 +79,7 @@ describe('an alert as it is shown', () => {
     await fire('push', { data: null });
     await fire('push', message({ kind: 'constructor' }));
     await fire('push', message(null));
-    expect(shown.map(([title]) => title)).toEqual(Array(3).fill('Something is waiting for you'));
+    expect(shown.map(([title]) => title)).toEqual(Array(3).fill('New alert'));
     // Without a sound where nothing can be read: whoever stole a signature could send as many as they like (ADR 0085).
     expect(shown.map(([, options]) => [options.silent, options.renotify])).toEqual([
       [true, false],

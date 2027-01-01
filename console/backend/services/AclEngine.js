@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { getDatabase, isPostgres, getPgPool } = require('../db/index');
 const logger = require('../utils/logger');
 const { rangeBeside, groupsOf, withMembers, withNames, atOneMoment } = require('./AccessGroups');
+const { NONE, EVERYTHING, closedTo } = require('./HiddenGroups');
 
 // --- IPv4 CIDR helpers -------------------------------------------------------
 
@@ -222,11 +223,12 @@ function withServices(rules) {
  * Enabled rules, in evaluation order.
  *
  * With an organisation, the rules that apply to its nodes: its own and the platform's
- * (organization_id NULL), and two kinds that are stored nowhere: those its services stand for (ADR 0053), which carry
- * service_id, and those for the devices of one person (ADR 0088), which carry `own` and come last.
- * Without one, every stored rule, for the platform super-admin.
+ * (organization_id NULL), and three kinds that are stored nowhere: those its services stand for (ADR 0053), which carry
+ * service_id, those that close a pass (ADR 0090) or the entrance for links (ADR 0092), which carry `pass`, and those for
+ * the devices of one person (ADR 0088), which carry `own` and come last.
+ * Without one, every stored rule, for the platform super-admin. `everyHour`: see ServiceAccess.blocksOf.
  */
-async function listRules(organizationId, client = null) {
+async function listRules(organizationId, client = null, { everyHour = false } = {}) {
   if (organizationId === undefined) {
     return query(
       `SELECT * FROM acl_rules WHERE enabled = TRUE ORDER BY ${RULE_ORDER}`,
@@ -236,9 +238,11 @@ async function listRules(organizationId, client = null) {
     );
   }
   const stored = await ownRules(organizationId, client);
-  const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined);
+  const services = await require('./ServiceAccess').blocksOf(organizationId, client || undefined, { everyHour });
   const own = isPostgres() ? await require('./OwnDevices').rulesOf(organizationId, client || undefined) : [];
-  return withServices([...stored, ...services, ...own]);
+  const passes = await require('./Passes').rulesOf(organizationId, client || undefined);
+  const entrance = await require('./Links').rulesOf(organizationId, client || undefined);
+  return withServices([...stored, ...services, ...passes, ...entrance, ...own]);
 }
 
 async function ownRules(organizationId, client) {
@@ -371,9 +375,11 @@ function opensByDefault(rules, defaultPolicy) {
  * empty rule set delivered to a fleet would black-hole all traffic the moment ACL
  * delivery was switched on. A mesh with no policy written is open; it becomes an
  * allow-list when the first ACCEPT rule is written. See opensByDefault for DROPs.
+ *
+ * With `ends` a rule says when it ends (`until`): only for a node that knows it (utils/ends.js).
  */
-async function compilePolicyFor(nodeId) {
-  return compileFor(nodeId);
+async function compilePolicyFor(nodeId, { ends = false } = {}) {
+  return compileFor(nodeId, { ends });
 }
 
 // A node with no compartment is in its organisation's default one, `cmp-<org>`, the id
@@ -422,7 +428,7 @@ async function nodeScope(nodeId) {
  * decides: "open" permits every peer, "deny" none, and so does an organisation whose
  * policy cannot be read. See opensByDefault for how rules change that.
  */
-async function compileFor(nodeId, { candidateRule = null } = {}) {
+async function compileFor(nodeId, { candidateRule = null, ends = false } = {}) {
   // First, so that a change meanwhile gives new rules under the old number, and they are asked for once more. The other
   // way round old rules would count as the newest.
   const epoch = await getEpoch('acl');
@@ -484,7 +490,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
 
   for (const rule of rules) {
     const portRanges = [portRangeOf(rule)];
-    const tag = candidateRule ? { rule_id: rule.id } : {};
+    const tag = { ...(candidateRule && { rule_id: rule.id }), ...(ends && rule.until && { until: rule.until }) };
 
     for (const peer of peers) {
       // Outbound: this node is the source, the peer is the destination.
@@ -530,7 +536,7 @@ async function compileFor(nodeId, { candidateRule = null } = {}) {
     epoch
   };
   if (!candidateRule) {
-    const stored = rules.filter((r) => !r.service_id);
+    const stored = rules.filter((r) => !r.service_id && !r.pass);
     outbound.unshift(...(await require('./DecoyService').attemptsFor(policy, stored, self.organization_id)));
   }
   return policy;
@@ -631,22 +637,23 @@ async function updateRule(id, updates = {}) {
  * same compartment, or two joined by an "allow" peering. Null when either address is
  * not a node of the organisation, since the compartment boundary then says nothing.
  *
- * Below the root tier a node in a hidden compartment is not a node of the organisation
- * as far as the caller can tell: answering "different sub-networks" for its address and
- * something else for an unused one would confirm that it exists.
+ * A node in a group hidden from this sight is not a node of the organisation as far as
+ * the caller can tell: answering "different sub-networks" for its address and something
+ * else for an unused one would confirm that it exists.
  */
-async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 'standard') {
+async function compartmentsConnected(organizationId, vipA, vipB, sight = NONE) {
   const org = organizationId || DEFAULT_ORG;
-  const hiddenOf = `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND hc.is_hidden = TRUE)`;
+  const hiddenOf = (param) =>
+    `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND ${closedTo('hc', param)})`;
   const rows = await query(
-    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf} AS is_hidden FROM nodes n
+    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf('$4')} AS is_hidden FROM nodes n
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND n.overlay_ipv4 IN ($2, $3)`,
-    [org, vipA, vipB],
-    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf} AS is_hidden FROM nodes n
+    [org, vipA, vipB, sight],
+    `SELECT n.overlay_ipv4, ${EFFECTIVE_COMPARTMENT} AS compartment_id, ${hiddenOf(null)} AS is_hidden FROM nodes n
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = ? AND n.overlay_ipv4 IN (?, ?)`,
     [org, vipA, vipB]
   );
-  const visible = (r) => accessTier === 'root' || !r.is_hidden;
+  const visible = (r) => sight === EVERYTHING || !r.is_hidden;
   const a = rows.find((r) => r.overlay_ipv4 === vipA && visible(r));
   const b = rows.find((r) => r.overlay_ipv4 === vipB && visible(r));
   if (!a || !b) return null;
@@ -663,15 +670,15 @@ async function compartmentsConnected(organizationId, vipA, vipB, accessTier = 's
   return peered.length > 0;
 }
 
-/** Which of these addresses are devices of hidden compartments. */
-async function hiddenAmong(organizationId, addresses, client) {
+/** Which of these addresses are devices of groups hidden from this sight. */
+async function hiddenAmong(organizationId, addresses, sight, client) {
   const org = organizationId || DEFAULT_ORG;
-  const hidden = `EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND hc.is_hidden = TRUE)`;
-  const read = (first, second, third) =>
+  const read = (first, second, third, param) =>
     `SELECT n.overlay_ipv4 FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = ${first}
-        AND n.overlay_ipv4 IN (${second}, ${third}) AND ${hidden}`;
+        AND n.overlay_ipv4 IN (${second}, ${third})
+        AND EXISTS (SELECT 1 FROM compartments hc WHERE hc.id = ${EFFECTIVE_COMPARTMENT} AND ${closedTo('hc', param)})`;
   const params = [org, ...addresses];
-  const rows = await query(read('$1', '$2', '$3'), params, read('?', '?', '?'), params, client);
+  const rows = await query(read('$1', '$2', '$3', '$4'), [...params, sight], read('?', '?', '?', null), params, client);
   return new Set(rows.map((r) => r.overlay_ipv4));
 }
 
@@ -703,8 +710,8 @@ const matchedRule = (rule) => ({
 /**
  * Simulate packet evaluation against current ACL rules and mesh default policy.
  *
- * Below the root tier the device of a hidden compartment gets the answer of an address nobody has, whatever really
- * becomes of its packets: any other answer would say that it is there.
+ * The device of a group hidden from this sight gets the answer of an address nobody has, whatever really becomes of
+ * its packets: any other answer would say that it is there.
  */
 async function simulatePacket({
   source_ip,
@@ -713,8 +720,9 @@ async function simulatePacket({
   port = 0,
   defaultPolicy = 'deny',
   organizationId,
-  accessTier = 'standard',
+  sight = NONE,
   rules: candidateRules = null,
+  everyHour = false,
   client
 }) {
   // A candidate set (already in evaluation order) is evaluated as given: the policy
@@ -724,12 +732,7 @@ async function simulatePacket({
   const portNum = Number(port) || 0;
 
   // The address of a service stands for a port of its device, and the rules are about that (ADR 0065).
-  const meant = await require('./ServiceNames').deviceBehind(
-    destination_ip,
-    organizationId,
-    accessTier === 'root',
-    client
-  );
+  const meant = await require('./ServiceNames').deviceBehind(destination_ip, organizationId, sight, client);
   if (meant) {
     const packet = { source_ip, destination_ip, protocol: proto, port: portNum };
     if (proto !== meant.protocol || !meant.at_ports.includes(portNum)) {
@@ -742,15 +745,16 @@ async function simulatePacket({
       port: meant.port,
       defaultPolicy,
       organizationId,
-      accessTier,
+      sight,
       rules,
+      everyHour,
       client
     });
     return { ...said, packet };
   }
 
   const unseen =
-    accessTier === 'root' ? new Set() : await hiddenAmong(organizationId, [source_ip, destination_ip], client);
+    sight === EVERYTHING ? new Set() : await hiddenAmong(organizationId, [source_ip, destination_ip], sight, client);
 
   // An address that stands for something at home (ADR 0061).
   const home = await require('./WholeNetwork').simulate({
@@ -760,7 +764,8 @@ async function simulatePacket({
     protocol: proto,
     port: portNum,
     rules,
-    seesHidden: accessTier === 'root',
+    sight,
+    everyHour,
     client
   });
   if (home) {
@@ -773,7 +778,7 @@ async function simulatePacket({
   }
 
   // The compartment boundary comes before every rule, as it does in compileFor.
-  if ((await compartmentsConnected(organizationId, source_ip, destination_ip, accessTier)) === false) {
+  if ((await compartmentsConnected(organizationId, source_ip, destination_ip, sight)) === false) {
     return {
       verdict: 'DROP',
       matched_rule: null,
@@ -800,6 +805,15 @@ async function simulatePacket({
         verdict: 'ACCEPT',
         matched_rule: null,
         reason: 'No rule matched, and both devices belong to the same person',
+        packet: { source_ip, destination_ip, protocol: proto, port: portNum }
+      };
+    }
+
+    if (rule.pass) {
+      return {
+        verdict: 'DROP',
+        matched_rule: null,
+        reason: rule.description,
         packet: { source_ip, destination_ip, protocol: proto, port: portNum }
       };
     }

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { groupName } from '../groupName';
 import { apiRequest } from '../apiClient';
+import type { Hours } from '../../i18n/hours';
 import { queryKeys } from './keys';
 import type { Trouble } from './serviceCheck';
 
@@ -32,8 +34,12 @@ export interface ServiceAccess {
   /** For a group (ADR 0082); `devices` are then those of all who are in it. */
   group_id?: string | null;
   group_name?: string | null;
+  group_follows?: string | null;
   /** Null when it has no end. */
   expires_at: string | null;
+  /** The days and hours it holds on, and whether it rests now because of them (ADR 0091). */
+  hours?: Hours | null;
+  outside_hours?: boolean;
   devices: number;
   devices_open: number;
   kept_out_by_rule: { id: string; description: string | null } | null;
@@ -194,6 +200,10 @@ export interface AccessToGive {
   id?: string;
   /** Null for an access without an end. */
   minutes: number | null;
+  hours?: Hours;
+  time_zone?: string;
+  /** The request in their own words that it answers (openRequests.ts). */
+  answers?: string;
 }
 
 /** A service as the person who may use it sees it. Where it is comes only with the access. */
@@ -224,6 +234,9 @@ export type MyService = {
       host: string;
       address: string;
       available: boolean;
+      /** `hours`: it is not open only because of the time. */
+      reason?: string;
+      hours?: Hours | null;
       needs_device: boolean;
       expires_at: string | null;
       /** It came with a space on these file servers, and is only the way there. */
@@ -241,7 +254,12 @@ export function useServices(enabled = true, poll = true): UseQueryResult<Network
     enabled,
     queryFn: async ({ signal }) => {
       const res = await apiRequest<{ services?: NetworkService[] }>('/services', { signal });
-      return Array.isArray(res?.services) ? res.services : [];
+      return (Array.isArray(res?.services) ? res.services : []).map((service) => ({
+        ...service,
+        access: service.access?.map((one) =>
+          one.group_name ? { ...one, group_name: groupName({ name: one.group_name, follows: one.group_follows }) } : one
+        )
+      }));
     },
     staleTime: 10_000,
     refetchInterval: poll && REFRESH_MS
@@ -287,7 +305,7 @@ export function useMyServices(): UseQueryResult<MyService[], Error> {
 }
 
 /** Every change to a service changes who reaches what, so the previews of the rules are read again too. */
-function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
+export function useServiceMutation<T, R = unknown>(request: (input: T) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: request,
@@ -357,8 +375,8 @@ export const useChangeCarrier = () =>
   );
 
 export const useGiveAccess = () =>
-  useServiceMutation(({ service, ...body }: AccessToGive & { service: string }) =>
-    apiRequest(`${pathOf(service)}/access`, { method: 'POST', body })
+  useServiceMutation(({ service, access }: { service: string; access: AccessToGive[] }) =>
+    apiRequest(`${pathOf(service)}/access`, { method: 'POST', body: { access } })
   );
 
 export const useWithdrawAccess = () =>
@@ -370,8 +388,16 @@ export const useWithdrawAccess = () =>
   );
 
 export const useAnswerRequest = () =>
-  useServiceMutation(({ request, approve }: { request: string; approve: boolean }) =>
-    apiRequest(`/services/requests/${encodeURIComponent(request)}/${approve ? 'approve' : 'deny'}`, { method: 'POST' })
+  useServiceMutation(
+    ({
+      request,
+      approve,
+      ...body
+    }: { request: string; approve: boolean } & Pick<AccessToGive, 'hours' | 'time_zone'>) =>
+      apiRequest(`/services/requests/${encodeURIComponent(request)}/${approve ? 'approve' : 'deny'}`, {
+        method: 'POST',
+        ...(body.hours ? { body } : {})
+      })
   );
 
 export const useAskForService = () =>

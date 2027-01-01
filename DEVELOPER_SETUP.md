@@ -243,8 +243,9 @@ stack uses; only the variables below matter to the running stack.
 
 The relay refuses to start without TLS, a relay credential or an https admission URL. Nothing is
 admitted before the first snapshot, and the snapshot carries its own lifetime
-(`SOVEREIGN_RELAY_ADMISSION_MAX_STALENESS_SECONDS` on the backend): with the control
-plane unreachable past it, the relay closes every session.
+(`SOVEREIGN_RELAY_ADMISSION_MAX_STALENESS_SECONDS` on the backend). While the control plane is silent it is
+`SOVEREIGN_RELAY_ADMISSION_MAX_SILENCE_SECONDS`, an hour at most; past it the relay closes every session. A relay that
+is refused closes them at once ([ADR 0096](docs/adr/0096-a-relay-that-waits-for-home.md)).
 
 ### Backend
 

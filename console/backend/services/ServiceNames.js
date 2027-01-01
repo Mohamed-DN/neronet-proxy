@@ -3,8 +3,9 @@
  * service, so it comes, changes and goes with it, and the resolvers of the nodes learn it with their netmap.
  */
 const { getPgPool, isPostgres } = require('../db/index');
-const { lockNames, labelsInUse } = require('../utils/deviceName');
+const { NOT_FREE, lockNames, labelsInUse } = require('../utils/deviceName');
 const DoorPages = require('./DoorPages');
+const { hiddenNode } = require('./HiddenGroups');
 const { slugLabel, isReservedLabel, labelWithSuffix, effectiveSearchDomain } = require('../utils/meshNames');
 
 /** The node answers the names of services, each to those who may open its port. */
@@ -18,12 +19,14 @@ const HTTPS = 443;
 const HTTP = 80;
 
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
+const notFree = () => refuse(409, 'dns_name_in_use', NOT_FREE);
 
 /** What somebody wrote, as a label: "Nero FS" is nero-fs. */
 function parseLabel(value) {
   const label = typeof value === 'string' && value.length <= 64 ? slugLabel(value) : '';
   if (!label) throw refuse(400, 'invalid_dns_name', 'the name in the network needs a letter from a to z or a digit');
-  if (isReservedLabel(label)) throw refuse(400, 'reserved_dns_name', `computers look for ${label} by themselves`);
+  // Computers look for these by themselves.
+  if (isReservedLabel(label)) throw notFree();
   return label;
 }
 
@@ -40,13 +43,9 @@ async function choose(client, organizationId, { name, wanted, exceptId = '', ...
        FROM resting_service_names WHERE organization_id = $1 AND until > NOW()`,
     [organizationId, place.node_id, place.protocol, place.port]
   );
-  const held = new Map(resting.map((r) => [r.dns_label, r.same]));
-  for (const [label, same] of held) if (same) taken.delete(label);
+  for (const { dns_label: label, same } of resting) if (same) taken.delete(label);
   if (wanted) {
-    if (held.get(wanted) === false) {
-      throw refuse(409, 'dns_name_resting', `${wanted} was the name of another service until a short time ago`);
-    }
-    if (taken.has(wanted)) throw refuse(409, 'dns_name_in_use', `${wanted} is the name of something else`);
+    if (taken.has(wanted)) throw notFree();
     return wanted;
   }
   const label = slugLabel(name) || 'service';
@@ -168,7 +167,7 @@ async function openedAs(organizationId, own) {
 }
 
 /** The device and the port behind the address of a service, or null for any other address. */
-async function deviceBehind(address, organizationId, seesHidden, client) {
+async function deviceBehind(address, organizationId, sight, client) {
   if (!isPostgres() || !/^100[.]127([.][0-9]{1,3}){2}$/.test(String(address))) return null;
   const { rows } = await (client || getPgPool()).query(
     `SELECT s.name, s.protocol, s.port, COALESCE(s.lan_port, s.port) AS at_port, n.overlay_ipv4 AS address,
@@ -176,9 +175,8 @@ async function deviceBehind(address, organizationId, seesHidden, client) {
             o.slug AS org_slug, s.lan_host, n.lan_networks AS device_networks
        FROM services s JOIN nodes n ON n.id = s.node_id JOIN organizations o ON o.id = s.organization_id
       WHERE HOST(s.mesh_address) = $1 AND s.organization_id = $2 AND n.overlay_ipv4 IS NOT NULL
-        AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
-              AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))`,
-    [address, organizationId || DEFAULT_ORG, seesHidden]
+        AND NOT ${hiddenNode('n', '$3')}`,
+    [address, organizationId || DEFAULT_ORG, sight]
   );
   if (!rows[0]) return null;
   const { name, protocol, port, at_port: atPort, address: device } = rows[0];

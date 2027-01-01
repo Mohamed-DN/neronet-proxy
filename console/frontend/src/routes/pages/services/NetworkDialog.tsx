@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -71,13 +71,12 @@ export function NetworkDialog({ offer, home, people, nodes, services, onClose, o
       if (joined) await join.mutateAsync({ service: joined.id, node: offer!.node.id, add: true });
       else if (home) await update.mutateAsync({ id: home.id, ...fields });
       else {
-        const first = accessOf(access);
         await create.mutateAsync({
           ...fields,
           node_id: offer!.node.id,
           kind: 'network',
           lan_network: network,
-          access: first ? [first] : []
+          access: accessOf(access)
         });
       }
     } catch {
@@ -143,14 +142,7 @@ export function NetworkDialog({ offer, home, people, nodes, services, onClose, o
               </FormField>
             )}
             {offer && (
-              <AccessFields
-                value={access}
-                onChange={setAccess}
-                people={people}
-                nodes={nodes}
-                host={offer.node.id}
-                allowNobody
-              />
+              <AccessFields value={access} onChange={setAccess} people={people} nodes={nodes} host={offer.node.id} />
             )}
             <fieldset className="space-y-2">
               <legend className="flex items-center gap-1 text-label font-medium text-content">
@@ -186,11 +178,14 @@ export function NetworkDialog({ offer, home, people, nodes, services, onClose, o
                 {t('home.addThing')}
               </Button>
             </fieldset>
-            <Checkbox
-              label={t('form.requestable')}
-              checked={requestable}
-              onChange={(e) => setRequestable(e.target.checked)}
-            />
+            <div>
+              <Checkbox
+                label={t('section.requestable')}
+                checked={requestable}
+                onChange={(e) => setRequestable(e.target.checked)}
+              />
+              <p className="text-body text-ink-muted">{t('section.requestableHint')}</p>
+            </div>
             {offer && (
               <div className="space-y-2 rounded-control border border-warning/40 bg-warning-subtle p-3 text-body text-content">
                 <p>{t('home.opens')}</p>

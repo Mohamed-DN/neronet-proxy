@@ -12,9 +12,11 @@ import {
   CardHeader,
   Checkbox,
   ErrorState,
+  ReloadFailed,
   FormField,
   Select,
   Skeleton,
+  Unsaved,
   WithHint,
   useToast
 } from '../../ui';
@@ -36,6 +38,12 @@ interface View {
 }
 
 const KEY = [...queryKeys.acl, 'own-devices'] as const;
+
+export const useOwnDevices = () =>
+  useQuery({
+    queryKey: KEY,
+    queryFn: ({ signal }): Promise<View> => apiGet('/acl/own-devices', { signal })
+  });
 
 function Choices({ view, open }: { view: View; open: boolean }) {
   const { t } = useTranslation('settings');
@@ -112,6 +120,7 @@ function Choices({ view, open }: { view: View; open: boolean }) {
           {because(t('failed'), save.error)}
         </p>
       )}
+      <Unsaved when={changed} what={t('own.title')} />
       <Button
         aria-label={`${t('btnSave')}: ${t('own.title')}`}
         disabled={!changed || impact.checking}
@@ -128,16 +137,16 @@ function Choices({ view, open }: { view: View; open: boolean }) {
 /** Whether the devices of one person reach each other without a rule for each (ADR 0088). */
 export function OwnDevicesCard({ organization }: { organization: Organization }) {
   const { t } = useTranslation('settings');
-  const view = useQuery({
-    queryKey: KEY,
-    queryFn: ({ signal }): Promise<View> => apiGet('/acl/own-devices', { signal })
-  });
+  const view = useOwnDevices();
   return (
     <Card>
       <CardHeader as="h2" title={t('own.title')} hint={t('own.hint')} />
+      {view.isError && view.data && (
+        <ReloadFailed title={t('own.loadError')} error={view.error} onRetry={() => void view.refetch()} />
+      )}
       {view.isPending ? (
         <Skeleton lines={2} />
-      ) : view.isError ? (
+      ) : !view.data ? (
         <ErrorState title={t('own.loadError')} error={view.error} onRetry={() => void view.refetch()} />
       ) : (
         <Choices

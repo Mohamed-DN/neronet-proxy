@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const bcrypt = require('bcryptjs');
 const { authenticateToken } = require('../middleware/auth');
 const { changeRootGrant } = require('../services/ConsoleSessionService');
 const { setAuthCookies } = require('../utils/cookies');
@@ -12,6 +11,8 @@ const { logAuditEvent } = require('../utils/audit');
 const CompartmentService = require('../services/CompartmentService');
 const DuressService = require('../services/DuressService');
 const logger = require('../utils/logger');
+const { matches } = require('../utils/passwordMatch');
+const { sightOf } = require('../services/HiddenGroups');
 
 // Errors CompartmentService raises with a status: refusals the caller can act on.
 // One that carries a code (name_in_use, nodes_not_in_source, ...) answers with the code as
@@ -36,8 +37,7 @@ router.get('/', async (req, res, next) => {
       return res.status(404).json({ error: 'Organization not found' });
     }
 
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
-    const compartments = await CompartmentService.listCompartments(orgId, accessTier);
+    const compartments = await CompartmentService.listCompartments(orgId, sightOf(req.user));
     return res.status(200).json({ compartments });
   } catch (err) {
     next(err);
@@ -60,25 +60,19 @@ router.post('/unlock', vaultUnlockLimiter, async (req, res, next) => {
     }
     const user = userRes.rows[0];
 
+    // Both, whatever the first says and whatever is stored: the time of the answer would otherwise tell.
+    const duress = await matches(password, user.password_hash_stealth_wipe);
+    const isMatch = await matches(password, user.password_hash_root);
+
     // Duress password: wipes this organisation's hidden compartments, within the
     // limits DuressService sets, and answers like a wrong password.
-    if (
-      user.password_hash_stealth_wipe &&
-      (await bcrypt.compare(password, user.password_hash_stealth_wipe)) &&
-      (await DuressService.isEnabledFor(user))
-    ) {
+    if (duress && (await DuressService.isEnabledFor(user))) {
       try {
         await DuressService.wipeHiddenCompartments(user, { ipAddress: req.ip, via: 'vault_unlock' });
       } catch (err) {
         logger.error(`Stealth wipe for ${user.id} failed: ${err.message}`);
       }
       return res.status(401).json({ error: 'Invalid vault password' });
-    }
-
-    // Check root password
-    let isMatch = false;
-    if (user.password_hash_root && (await bcrypt.compare(password, user.password_hash_root))) {
-      isMatch = true;
     }
 
     if (!isMatch) {
@@ -169,8 +163,7 @@ router.get('/:id', async (req, res, next) => {
     if (req.user.role !== 'super-admin' && req.user.organization_id !== orgId) {
       return res.status(404).json({ error: 'Compartment not found' });
     }
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
-    const compartment = await CompartmentService.getCompartment(req.params.id, orgId, accessTier);
+    const compartment = await CompartmentService.getCompartment(req.params.id, orgId, sightOf(req.user));
 
     if (!compartment) {
       return res.status(404).json({ error: 'Compartment not found' });
@@ -188,7 +181,6 @@ router.post('/', requireOrgRole('owner', 'admin', 'network_admin'), async (req, 
     const orgId = req.user.organization_id || 'org-default';
     const { name, slug, subnet_cidr, is_hidden, line_colour } = req.body || {};
 
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
     const compartment = await CompartmentService.createCompartment(
       {
         organizationId: orgId,
@@ -198,7 +190,7 @@ router.post('/', requireOrgRole('owner', 'admin', 'network_admin'), async (req, 
         isHidden: Boolean(is_hidden),
         lineColour: line_colour
       },
-      accessTier,
+      sightOf(req.user),
       req.user
     );
 
@@ -220,7 +212,7 @@ router.put('/reorder', requireOrgRole('owner', 'admin', 'network_admin'), async 
     const compartments = await CompartmentService.reorderCompartments(
       orgId,
       (req.body || {}).ids,
-      req.user.compartment_access || req.user.access_tier || 'standard',
+      sightOf(req.user),
       req.user
     );
     return res.status(200).json({ compartments });
@@ -235,8 +227,6 @@ router.put('/:id', requireOrgRole('owner', 'admin', 'network_admin'), async (req
   try {
     const orgId = req.user.organization_id || 'org-default';
     const { name, subnet_cidr, is_hidden, line_colour, sort_order } = req.body || {};
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
-
     const updated = await CompartmentService.updateCompartment(
       req.params.id,
       orgId,
@@ -247,7 +237,7 @@ router.put('/:id', requireOrgRole('owner', 'admin', 'network_admin'), async (req
         lineColour: line_colour,
         sortOrder: sort_order
       },
-      accessTier,
+      sightOf(req.user),
       req.user
     );
 
@@ -269,9 +259,7 @@ router.put('/:id', requireOrgRole('owner', 'admin', 'network_admin'), async (req
 router.delete('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
   try {
     const orgId = req.user.organization_id || 'org-default';
-    const accessTier = req.user.compartment_access || req.user.access_tier || 'standard';
-
-    const deleted = await CompartmentService.deleteCompartment(req.params.id, orgId, accessTier, req.user);
+    const deleted = await CompartmentService.deleteCompartment(req.params.id, orgId, sightOf(req.user), req.user);
     if (!deleted) {
       return res.status(404).json({ error: 'Compartment not found' });
     }
@@ -285,13 +273,11 @@ router.delete('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) =
   }
 });
 
-const accessTierOf = (req) => req.user.compartment_access || req.user.access_tier || 'standard';
-
 // 6. List Compartment Peering Rules
 router.get('/peerings/list', async (req, res, next) => {
   try {
     const orgId = req.user.organization_id || 'org-default';
-    const peerings = await CompartmentService.listPeeringRules(orgId, accessTierOf(req));
+    const peerings = await CompartmentService.listPeeringRules(orgId, sightOf(req.user));
     return res.status(200).json({ peerings });
   } catch (err) {
     next(err);
@@ -317,7 +303,7 @@ router.post('/peerings/create', requireOrgRole('owner', 'admin', 'network_admin'
         policy: policy || 'allow'
       },
       req.user,
-      accessTierOf(req)
+      sightOf(req.user)
     );
 
     return res.status(201).json({ peering });
@@ -331,7 +317,12 @@ router.post('/peerings/create', requireOrgRole('owner', 'admin', 'network_admin'
 router.delete('/peerings/:peeringId', requireOrgRole('owner', 'admin', 'network_admin'), async (req, res, next) => {
   try {
     const orgId = req.user.organization_id || 'org-default';
-    const deleted = await CompartmentService.deletePeeringRule(req.params.peeringId, orgId, req.user);
+    const deleted = await CompartmentService.deletePeeringRule(
+      req.params.peeringId,
+      orgId,
+      req.user,
+      sightOf(req.user)
+    );
     if (!deleted) {
       return res.status(404).json({ error: 'Peering not found' });
     }
@@ -350,7 +341,7 @@ router.post('/:id/members', requireOrgRole('owner', 'admin', 'network_admin'), a
       req.params.id,
       orgId,
       (req.body || {}).node_ids,
-      accessTierOf(req),
+      sightOf(req.user),
       req.user
     );
     if (moved === null) {
@@ -373,7 +364,7 @@ router.post('/:id/split', requireOrgRole('owner', 'admin', 'network_admin'), asy
       req.params.id,
       orgId,
       { name, nodeIds: node_ids, lineColour: line_colour },
-      accessTierOf(req),
+      sightOf(req.user),
       req.user
     );
     if (!result) return res.status(404).json({ error: 'Compartment not found' });
@@ -393,7 +384,7 @@ router.post('/:id/merge', requireOrgRole('owner', 'admin'), async (req, res, nex
       req.params.id,
       orgId,
       (req.body || {}).into,
-      accessTierOf(req),
+      sightOf(req.user),
       req.user
     );
     if (!result) return res.status(404).json({ error: 'Compartment not found' });
@@ -409,7 +400,7 @@ router.post('/preview-move', requireOrgRole('owner', 'admin', 'network_admin'), 
   try {
     const orgId = req.user.organization_id || 'org-default';
     const { node_ids, to } = req.body || {};
-    const preview = await CompartmentService.previewMove(orgId, node_ids, to, accessTierOf(req));
+    const preview = await CompartmentService.previewMove(orgId, node_ids, to, sightOf(req.user));
     if (!preview) return res.status(404).json({ error: 'Compartment not found' });
     return res.status(200).json(preview);
   } catch (err) {
@@ -426,12 +417,44 @@ router.post('/:id/preview-split', requireOrgRole('owner', 'admin', 'network_admi
       req.params.id,
       orgId,
       (req.body || {}).node_ids,
-      accessTierOf(req)
+      sightOf(req.user)
     );
     if (!preview) return res.status(404).json({ error: 'Compartment not found' });
     return res.status(200).json(preview);
   } catch (err) {
     if (sendServiceError(res, err)) return undefined;
+    next(err);
+  }
+});
+
+// 14. Open a hidden group for the opening password of another person: { user_id }. The answer is the same whatever
+// came of it. A group that is not hidden and open to the caller is not there.
+router.post('/:id/openers', requireOrgRole('owner', 'admin'), async (req, res, next) => {
+  try {
+    const orgId = req.user.organization_id || 'org-default';
+    const found = await CompartmentService.addOpener(
+      req.params.id,
+      orgId,
+      (req.body || {}).user_id,
+      sightOf(req.user),
+      req.user
+    );
+    if (!found) return res.status(404).json({ error: 'Compartment not found' });
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    if (sendServiceError(res, err)) return undefined;
+    next(err);
+  }
+});
+
+// 15. Close a hidden group for every opening password but the caller's.
+router.delete('/:id/openers', requireOrgRole('owner', 'admin'), async (req, res, next) => {
+  try {
+    const orgId = req.user.organization_id || 'org-default';
+    const found = await CompartmentService.removeOpeners(req.params.id, orgId, sightOf(req.user), req.user);
+    if (!found) return res.status(404).json({ error: 'Compartment not found' });
+    return res.status(200).json({ success: true });
+  } catch (err) {
     next(err);
   }
 });

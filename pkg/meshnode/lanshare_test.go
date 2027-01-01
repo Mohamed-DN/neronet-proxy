@@ -16,15 +16,15 @@ import (
 )
 
 func TestOnlyPrivateNetworksCanBeOffered(t *testing.T) {
-	got, err := ParseLANNetworks(" 192.168.1.7/24, 10.0.0.0/8,,172.20.0.0/16 ")
-	if err != nil || len(got) != 3 || got[0].String() != "192.168.1.0/24" {
+	got, err := ParseLANNetworks(" 192.168.7.7/24, 10.0.0.0/8,,172.20.0.0/16 ")
+	if err != nil || len(got) != 3 || got[0].String() != "192.168.7.0/24" {
 		t.Fatalf("%v, %v", got, err)
 	}
 	if got, err := ParseLANNetworks(""); err != nil || got != nil {
 		t.Fatalf("offered without being asked: %v, %v", got, err)
 	}
 	for _, bad := range []string{
-		"192.168.1.1", "8.8.8.0/24", "192.0.0.0/8", "172.0.0.0/8", "0.0.0.0/0", "127.0.0.0/8", "169.254.0.0/16",
+		"192.168.7.1", "8.8.8.0/24", "192.0.0.0/8", "172.0.0.0/8", "0.0.0.0/0", "127.0.0.0/8", "169.254.0.0/16",
 		"100.64.0.0/10", "fd00::/8", "x",
 	} {
 		if got, err := ParseLANNetworks(bad); err == nil {
@@ -71,14 +71,14 @@ func TestAThingOfTheHomeNetworkIsReachedThroughTheNode(t *testing.T) {
 	a, b := newOverlayNode(t, "100.64.0.71/10"), newOverlayNode(t, "100.64.0.72/10")
 	printer := thing(t)
 	ma := managerFor(t, a)
-	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
 	var mu sync.Mutex
 	var dialled []string
 	lan.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 		mu.Lock()
 		dialled = append(dialled, address)
 		mu.Unlock()
-		if address != "192.168.1.50:631" {
+		if address != "192.168.7.60:631" {
 			return nil, io.ErrUnexpectedEOF
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, printer.Addr().String())
@@ -91,7 +91,7 @@ func TestAThingOfTheHomeNetworkIsReachedThroughTheNode(t *testing.T) {
 		doc.Self.LANShares = shares
 		return doc
 	}
-	good := control.LANShare{Port: 6310, Host: "192.168.1.50", HostPort: 631}
+	good := control.LANShare{Port: 6310, Host: "192.168.7.60", HostPort: 631}
 	outside := control.LANShare{Port: 5432, Host: "172.18.0.5", HostPort: 5432}
 	if err := ma.Apply(document(1, good, outside), time.Now()); err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestAThingOfTheHomeNetworkIsReachedThroughTheNode(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	for _, address := range dialled {
-		if address != "192.168.1.50:631" {
+		if address != "192.168.7.60:631" {
 			t.Errorf("dialled %s", address)
 		}
 	}
@@ -177,7 +177,7 @@ func TestAThingThatChangesKeepsItsPort(t *testing.T) {
 	a, b := newOverlayNode(t, "100.64.0.77/10"), newOverlayNode(t, "100.64.0.78/10")
 	printer := thing(t)
 	ma, mb := managerFor(t, a), managerFor(t, b)
-	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
 	lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, printer.Addr().String())
 	}
@@ -201,14 +201,14 @@ func TestAThingThatChangesKeepsItsPort(t *testing.T) {
 		}
 		return c
 	}
-	apply(1, control.LANShare{Port: 6310, Host: "192.168.1.50", HostPort: 631})
+	apply(1, control.LANShare{Port: 6310, Host: "192.168.7.60", HostPort: 631})
 	if err := mb.Apply(netmapFor(1, b.addr, allowAllPolicy("b", b.addr, a.addr), a.peerEntry("a")), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if c := dial(); !heard(c) {
 		t.Fatal("the printer is not reached")
 	}
-	apply(2, control.LANShare{Port: 6310, Host: "192.168.1.51", HostPort: 631})
+	apply(2, control.LANShare{Port: 6310, Host: "192.168.7.51", HostPort: 631})
 	if c := dial(); !heard(c) {
 		t.Error("the printer at its new address is not reached")
 	}
@@ -221,9 +221,9 @@ func TestAThingThatDoesNotAnswerIsSaidSo(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = busy.Close() }()
-	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, everybody)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, a.dev.LocalAddr(), a.dev.Listen, everybody)
 	lan.dial = func(context.Context, string, string) (net.Conn, error) { return nil, io.ErrUnexpectedEOF }
-	wanted := []control.LANShare{{Port: 554, Host: "192.168.1.60", HostPort: 554}, {Port: 80, Host: "192.168.1.60", HostPort: 80}}
+	wanted := []control.LANShare{{Port: 554, Host: "192.168.7.60", HostPort: 554}, {Port: 80, Host: "192.168.7.60", HostPort: 80}}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go lan.run(ctx)
@@ -265,12 +265,12 @@ func lanHere(t *testing.T, admits func(netip.Addr, uint16) bool) (*lanShares, co
 	}
 	port := free.Addr().(*net.TCPAddr).AddrPort().Port()
 	_ = free.Close()
-	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, netip.MustParseAddr("127.0.0.1"), net.Listen, admits)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, netip.MustParseAddr("127.0.0.1"), net.Listen, admits)
 	lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, printer.Addr().String())
 	}
 	t.Cleanup(lan.close)
-	return lan, control.LANShare{Port: port, Host: "192.168.1.50", HostPort: 631}, func() net.Conn {
+	return lan, control.LANShare{Port: port, Host: "192.168.7.60", HostPort: 631}, func() net.Conn {
 		c, err := net.Dial("tcp", netip.AddrPortFrom(lan.self, port).String())
 		if err != nil {
 			t.Fatal(err)
@@ -290,7 +290,7 @@ func heard(c net.Conn) bool {
 func TestAMachineBesideTheNodeDoesNotReachTheThing(t *testing.T) {
 	a := newOverlayNode(t, "100.64.0.74/10")
 	m := managerFor(t, a)
-	peer, other, beside := netip.MustParseAddr("100.64.0.75"), netip.MustParseAddr("100.64.0.76"), netip.MustParseAddr("192.168.1.9")
+	peer, other, beside := netip.MustParseAddr("100.64.0.75"), netip.MustParseAddr("100.64.0.76"), netip.MustParseAddr("192.168.7.9")
 	if m.lanAdmits(peer, 631) {
 		t.Error("a device gets in without a policy")
 	}
@@ -485,10 +485,10 @@ func TestANodeOutOfTheMeshClosesTheThings(t *testing.T) {
 }
 
 func TestOnlyThingsAreOffered(t *testing.T) {
-	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, netip.Addr{}, net.Listen, everybody)
-	lan.own = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.168.1.20")} }
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, netip.Addr{}, net.Listen, everybody)
+	lan.own = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("192.168.7.20")} }
 	for host, want := range map[string]bool{
-		"192.168.1.50": true, "192.168.1.20": false, "192.168.1.0": false, "192.168.1.255": false, "192.168.2.50": false, "printer": false,
+		"192.168.7.60": true, "192.168.7.20": false, "192.168.7.0": false, "192.168.7.255": false, "192.168.2.50": false, "printer": false,
 	} {
 		if got := lan.offered(control.LANShare{Port: 1, Host: host, HostPort: 1}); got != want {
 			t.Errorf("%s: %v", host, got)
@@ -502,7 +502,7 @@ func TestAContainerDoesNotOfferTheNetworkOfItsContainers(t *testing.T) {
 	if got, err := LANNetworksFromEnv(); err != nil || len(got) != 0 {
 		t.Errorf("%v, %v", got, err)
 	}
-	t.Setenv("SOVEREIGN_LAN_NETWORKS", "192.168.1.0/24")
+	t.Setenv("SOVEREIGN_LAN_NETWORKS", "192.168.7.0/24")
 	if got, err := LANNetworksFromEnv(); err != nil || len(got) != 1 {
 		t.Errorf("a network that is named: %v, %v", got, err)
 	}
@@ -571,7 +571,7 @@ func visit(t *testing.T, idle, every time.Duration, missed int, stuck time.Durat
 	}
 	t.Cleanup(func() { _ = service.Close() })
 	ma, mb := managerFor(t, a), managerFor(t, b)
-	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
+	lan := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, a.dev.LocalAddr(), a.dev.Listen, ma.lanAdmits)
 	lan.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, service.Addr().String())
 	}
@@ -583,7 +583,7 @@ func visit(t *testing.T, idle, every time.Duration, missed int, stuck time.Durat
 	t.Cleanup(lan.close)
 	ma.lan = lan
 	doc := netmapFor(1, a.addr, allowAllPolicy("a", a.addr, b.addr), b.peerEntry("b"))
-	doc.Self.LANShares = []control.LANShare{{Port: 4450, Host: "192.168.1.50", HostPort: 445}}
+	doc.Self.LANShares = []control.LANShare{{Port: 4450, Host: "192.168.7.60", HostPort: 445}}
 	if err := ma.Apply(doc, time.Now()); err != nil {
 		t.Fatal(err)
 	}

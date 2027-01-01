@@ -70,11 +70,16 @@ func (e *excludedError) Is(target error) bool { return target == ErrExcluded }
 type Client struct {
 	serverURL  string
 	httpClient *http.Client
-	conns      openConns
+	// standInClient is for AskStandIn alone, whose server may have a certificate that this client does not accept for the
+	// control plane and the relays (askStandInWith). nil: httpClient.
+	standInClient *http.Client
+	conns         openConns
 
 	// urlErr is why serverURL may not be used, nil when it may. Every request returns
 	// it before anything is sent (url.go).
 	urlErr error
+	// insecure is AllowInsecureURL.
+	insecure bool
 
 	// enrolToken is the fleet-wide enrolment token. It authorises enrolling a key
 	// and listing exit bridges; it does not identify a node, and the control plane
@@ -101,9 +106,11 @@ type Client struct {
 	storageRefused atomic.Pointer[string]
 	pagesRefused   atomic.Pointer[string]
 	filterRefused  atomic.Pointer[string]
+	splitRefused   atomic.Pointer[string]
 	routerRefused  atomic.Pointer[string]
 	requestRefused atomic.Pointer[string]
 	watchRefused   atomic.Pointer[string]
+	linksRefused   atomic.Pointer[string]
 	wakesRefused   atomic.Pointer[string]
 	// unknown is until when to leave out a field that the control plane does not know (heartbeatExtra.field).
 	unknown sync.Map
@@ -225,6 +232,10 @@ func (c *Client) TransportTLSConfig() *tls.Config {
 // its control plane's CA must not accept a certificate some other CA issued for the
 // same name, which is what adding to the system pool would allow.
 func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
+	return newClientWithCA(serverURL, caPEM, x509.SystemCertPool)
+}
+
+func newClientWithCA(serverURL string, caPEM []byte, system func() (*x509.CertPool, error)) (*Client, error) {
 	if u, err := url.Parse(serverURL); err != nil || !strings.EqualFold(u.Scheme, "https") {
 		return nil, errors.New("a control plane CA was given, but the address is not an https URL")
 	}
@@ -239,6 +250,7 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 	c := NewClient(serverURL)
 	c.conns.track(transport)
 	c.httpClient.Transport = transport
+	c.askStandInWith(caPEM, system)
 	return c, nil
 }
 
@@ -248,17 +260,23 @@ func NewClientWithCA(serverURL string, caPEM []byte) (*Client, error) {
 // to whoever breaks the curve later. The relays reached with TransportTLSConfig are held to
 // the same. Call it before the first request.
 func (c *Client) RequireHybridTLS() error {
-	transport, ok := c.httpClient.Transport.(*http.Transport)
-	if !ok {
-		return errors.New("this client's TLS cannot be set")
+	clients := []*http.Client{c.httpClient}
+	if c.standInClient != nil {
+		clients = append(clients, c.standInClient)
 	}
-	cfg := &tls.Config{}
-	if transport.TLSClientConfig != nil {
-		cfg = transport.TLSClientConfig.Clone()
+	for _, client := range clients {
+		transport, ok := client.Transport.(*http.Transport)
+		if !ok {
+			return errors.New("this client's TLS cannot be set")
+		}
+		cfg := &tls.Config{}
+		if transport.TLSClientConfig != nil {
+			cfg = transport.TLSClientConfig.Clone()
+		}
+		cfg.MinVersion = tls.VersionTLS13
+		cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
+		transport.TLSClientConfig = cfg
 	}
-	cfg.MinVersion = tls.VersionTLS13
-	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
-	transport.TLSClientConfig = cfg
 	return nil
 }
 
@@ -370,6 +388,10 @@ type heartbeatExtra struct {
 func (c *Client) heartbeatExtras() []heartbeatExtra {
 	type body = HeartbeatRequest
 	return []heartbeatExtra{
+		{"split_dns", "the state of split DNS", &c.splitRefused,
+			func(b *body) bool { return b.SplitDNS != nil }, func(b *body) { b.SplitDNS = nil }},
+		{"link_uses", "when the links of the door were used", &c.linksRefused,
+			func(b *body) bool { return len(b.LinkUses) > 0 }, func(b *body) { b.LinkUses = nil }},
 		{"server_watch", "the state of the watch", &c.watchRefused,
 			func(b *body) bool { return b.ServerWatch != nil }, func(b *body) { b.ServerWatch = nil }},
 		{"router_port", "the open port of the router", &c.routerRefused,

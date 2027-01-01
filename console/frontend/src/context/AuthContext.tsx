@@ -16,10 +16,12 @@ import {
   rememberRole,
   signIn,
   signInFromShared,
+  signInWithPasskey,
   signOut,
   type ConsoleUser
 } from '../services/session';
 import { createQueryClient } from '../services/queries/client';
+import { forgetSecondStep } from '../services/sharedSignIn';
 
 /**
  * The session, as the console sees it.
@@ -43,8 +45,11 @@ export interface AuthValue {
   login: (username: string, password: string) => Promise<ConsoleUser>;
   /** With what the browser brought back from the shared sign-in. Throws as login does. */
   loginFromShared: (code: string, state: string) => Promise<ConsoleUser>;
+  loginWithPasskey: () => Promise<ConsoleUser>;
   completeMfaSignIn: (mfaToken: string, proof: { code: string } | { recovery_code: string }) => Promise<ConsoleUser>;
   logout: () => Promise<void>;
+  /** What the server said of this session after the hidden segments were shown or hidden again. */
+  noteAccess?: (access: string) => void;
   refreshUser: () => Promise<void>;
 }
 
@@ -190,6 +195,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       stopAsking();
       try {
         const signedIn = await attempt();
+        forgetSecondStep();
         if (ticket !== admissionTicket.current) throw new DOMException('The sign-in was superseded', 'AbortError');
         setUser(signedIn);
         setRole(signedIn.role ?? 'user');
@@ -219,14 +225,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       login: (username, password) => admit(() => signIn(username, password)),
       loginFromShared: (code, state) => admit(() => signInFromShared(code, state)),
+      loginWithPasskey: () => admit(signInWithPasskey),
       completeMfaSignIn: (mfaToken, proof) => admit(() => completeMfa(mfaToken, proof)),
       async logout() {
         admissionTicket.current++;
         const ending = signOut();
+        forgetSecondStep();
         stopAsking();
         forget(false);
         setLoading(false);
         await ending;
+      },
+      noteAccess(access) {
+        setUser((current) => current && { ...current, compartment_access: access });
       },
       async refreshUser() {
         const ticket = ++readTicket.current;

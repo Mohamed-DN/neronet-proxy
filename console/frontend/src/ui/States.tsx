@@ -1,4 +1,4 @@
-import { AlertCircle, CircleOff, Construction, SearchX, type LucideIcon } from 'lucide-react';
+import { AlertCircle, CircleOff, Construction, SearchX, type SymbolIcon } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -52,7 +52,7 @@ function EmptyLine() {
 
 interface StateSurfaceProps {
   /** Left out for an empty state, which draws a line with no stops on it yet. */
-  icon?: LucideIcon;
+  icon?: SymbolIcon;
   title: string;
   body?: React.ReactNode;
   hint?: string;
@@ -152,6 +152,36 @@ export function ErrorState({ title, body, detail, onRetry, error, className }: E
   );
 }
 
+export interface ReloadFailedProps {
+  title: string;
+  error: unknown;
+  onRetry: () => void;
+}
+
+/**
+ * A later read failed while there is something on screen. Said beside it and never in its place: swapping the
+ * page for an error throws away what is being typed, and what is shown only once.
+ */
+export function ReloadFailed({ title, error, onRetry }: ReloadFailedProps) {
+  const { t } = useTranslation('ui');
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center gap-3 border-l-2 border-danger pl-3 text-body text-content"
+    >
+      <div className="min-w-0">
+        <p className="font-medium">{title}</p>
+        <p className="text-caption text-muted">{because('', error)}</p>
+      </div>
+      {worthRetrying(error) && (
+        <Button size="sm" onClick={onRetry}>
+          {t('error.retry')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export interface FilteredEmptyStateProps {
   title?: string;
   body?: React.ReactNode;
@@ -232,7 +262,7 @@ export function NotMeasured({ inline = true, className }: NotMeasuredProps) {
       title={t('notMeasured.explain')}
       className={cn('inline-flex items-center gap-1 text-caption text-muted', className)}
     >
-      <CircleOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      <CircleOff aria-hidden="true" />
       {t('state.notMeasured')}
     </span>
   );

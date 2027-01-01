@@ -1,6 +1,6 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { cn } from '../ui/cn';
 import { PageHeader } from '../ui/PageHeader';
 import { EmptyState, ErrorState, Skeleton } from '../ui/States';
+import { useLayoutSize } from '../ui/useLayoutSize';
 import { useToast } from '../ui/Toast';
 import { deviceStatus } from './deviceStatus';
 import { DeviceList } from './DeviceList';
@@ -24,6 +25,9 @@ import SignedInApps from './SignedInApps';
 // Its own piece: most people never connect one.
 const MyAccessCard = lazy(() => import('../components/MyAccessCard'));
 const SharedAccountCard = lazy(() => import('../components/SharedAccountCard'));
+const EmergencyPasswordsCard = lazy(() => import('../components/EmergencyPasswordsCard'));
+const DeadManCard = lazy(() => import('../components/DeadManCard'));
+const DeleteAccountCard = lazy(() => import('../components/DeleteAccountCard'));
 
 // Drawn after the devices, so it does not weigh on the first load of a phone.
 const OwnDevices = lazy(() => import('./OwnDevices'));
@@ -44,6 +48,7 @@ export default function MeRoute() {
   const { t } = useTranslation('portal');
   const { user } = useAuth();
   const nodes = useNodes();
+  const phone = useLayoutSize() === 'phone';
   const now = Date.now();
   const { notify } = useToast();
   const removeDevice = useDeleteOwnDevice();
@@ -90,7 +95,10 @@ export default function MeRoute() {
   // The gateway that serves the organisation's WireGuard profiles is infrastructure, not
   // a personal device: removing it would cut every profile device, so it is not listed here.
   const mine = useMemo(
-    () => (user ? (nodes.data ?? []).filter((node) => node.user_id === user.id && !isProfileGateway(node)) : []),
+    () =>
+      user
+        ? (nodes.data ?? []).filter((node) => node.user_id === user.id && !isProfileGateway(node) && !node.pass_ends_at)
+        : [],
     [nodes.data, user]
   );
   const statuses = mine.map((node) => ({ node, status: deviceStatus(node, now) }));
@@ -106,7 +114,7 @@ export default function MeRoute() {
 
   return (
     <>
-      <PageHeader title={t('me.title')} className="mb-7" />
+      <PageHeader title={t('me.title')} actions={hasList && !phone && addLink} className="mb-7" />
 
       {nodes.isPending ? (
         <div className="space-y-3">
@@ -126,7 +134,7 @@ export default function MeRoute() {
               role="status"
               className="mb-6 flex items-start gap-2 rounded-card bg-warning-subtle p-3 text-body text-content"
             >
-              <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
               <span>{t('me.blocked', { count: blocked })}</span>
             </p>
           )}
@@ -179,8 +187,8 @@ export default function MeRoute() {
 
       <Suspense fallback={null}>
         <OwnDevices />
-        <NamesSeen />
         <MyServices />
+        <NamesSeen />
         <MySpaces />
       </Suspense>
 
@@ -188,24 +196,22 @@ export default function MeRoute() {
 
       <Suspense fallback={null}>
         <MyAccessCard className="mt-10" />
+        <EmergencyPasswordsCard className="mt-10" />
+        <DeadManCard className="mt-10" />
         <SharedAccountCard className="mt-10" />
+        <DeleteAccountCard className="mt-10" />
       </Suspense>
 
       <HomeScreenHint />
 
       <DownloadApps />
 
-      {/* The fixed bar repeats the empty state's own call to action, so it exists only with a list. On a
-          phone PortalLayout leaves room for it under its footer. */}
-      {hasList && (
-        <div
-          className={cn(
-            'fixed inset-x-0 bottom-0 z-sticky border-t border-border-subtle bg-surface-raised p-4',
-            'pb-[max(1rem,env(safe-area-inset-bottom))] sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:pt-8'
-          )}
-        >
-          <div className="mx-auto flex w-full max-w-[640px] sm:justify-end">
-            <Link to="/me/add" className={cn(PRIMARY_LARGE, 'w-full sm:w-auto')}>
+      {/* The fixed bar repeats the empty state's own call to action, so it exists only with a list, and on a
+          phone; elsewhere the action stands beside the title. PortalLayout leaves room for it under its footer. */}
+      {hasList && phone && (
+        <div className="fixed inset-x-0 bottom-0 z-sticky border-t border-border-subtle bg-surface-raised p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mx-auto flex w-full max-w-[640px]">
+            <Link to="/me/add" className={cn(PRIMARY_LARGE, 'w-full')}>
               {t('me.add')}
             </Link>
           </div>

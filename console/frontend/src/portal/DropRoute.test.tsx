@@ -1,7 +1,7 @@
 import { webcrypto } from 'node:crypto';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,7 +68,7 @@ function stubFetch(extra: Handler = () => undefined, overrides: { config?: unkno
 
 function renderDrop(path = '/drop') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return renderUI(
+  const page = renderUI(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -77,6 +77,7 @@ function renderDrop(path = '/drop') {
       </MemoryRouter>
     </QueryClientProvider>
   );
+  return { ...page, client };
 }
 
 async function blobBytes(body: unknown): Promise<Uint8Array> {
@@ -161,7 +162,7 @@ describe('DropRoute: send', () => {
     renderDrop();
     await user.click(await screen.findByRole('button', { name: 'Encrypt and send' }));
     expect(await screen.findByText('Choose a file.')).toBeInTheDocument();
-    expect(screen.getByText('Choose who to send it to.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a recipient.')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
   });
 
@@ -187,7 +188,7 @@ describe('DropRoute: send', () => {
     const calls = stubFetch(({ method }) => (method === 'PUT' ? json(200, {}) : undefined), { config });
     renderDrop();
     const puts = () => calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(String(c.init?.body)));
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow file transfer in this organization' }));
     expect(await screen.findByText(/files already sent can no longer be downloaded/)).toBeVisible();
     expect(puts()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
@@ -195,7 +196,7 @@ describe('DropRoute: send', () => {
     config.enabled = false;
     cleanup();
     renderDrop();
-    await user.click(await screen.findByRole('switch', { name: 'Allow NeroDrop in this organization' }));
+    await user.click(await screen.findByRole('switch', { name: 'Allow file transfer in this organization' }));
     await waitFor(() => expect(puts()).toEqual([{ enabled: false }, { enabled: true }]));
   });
 
@@ -319,7 +320,7 @@ describe('DropRoute: receive', () => {
     });
     const user = userEvent.setup();
     renderDrop();
-    expect(await screen.findByText('Received files could not be loaded')).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load received files")).toBeInTheDocument();
     expect(screen.queryByText('No files')).toBeNull();
     await user.click(screen.getByRole('button', { name: /try again|retry/i }));
     expect(await screen.findByText('No files')).toBeInTheDocument();
@@ -329,6 +330,26 @@ describe('DropRoute: receive', () => {
     stubFetch(undefined, { inbox: [INBOX_ITEM] });
     renderDrop();
     expect(await screen.findByText('From anna')).toBeInTheDocument();
-    expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(/The link holds the key/);
+    expect(screen.getByLabelText('Paste the link you received')).toHaveAccessibleDescription(
+      /The link contains the key that opens the file/
+    );
+  });
+});
+
+describe('a later read that fails', () => {
+  it('keeps the file that was chosen', async () => {
+    stubFetch();
+    const { client } = renderDrop();
+    const field = () => screen.getByLabelText<HTMLInputElement>('File');
+    await userEvent.upload(await screen.findByLabelText('File'), new File(['x'], 'note.txt', { type: 'text/plain' }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => client.refetchQueries());
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(field().files?.[0]?.name).toBe('note.txt');
   });
 });

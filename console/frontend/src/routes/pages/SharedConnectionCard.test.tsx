@@ -72,7 +72,7 @@ describe('the connection with NeroID', () => {
     await press('Connect NeroID');
     const dialog = screen.getByRole('dialog', { name: 'Connect NeroID' });
     expect(within(dialog).queryByLabelText(/^Secret/)).toBeNull();
-    await userEvent.type(within(dialog).getByLabelText(/Address of NeroID/), `${ISSUER}{Enter}`);
+    await userEvent.type(within(dialog).getByLabelText(/NeroID address for NeroNet/), `${ISSUER}{Enter}`);
     expect(await within(dialog).findByText('bbbb-new-print')).toBeInTheDocument();
     await expectNoAxeViolations(dialog);
     await userEvent.type(within(dialog).getByLabelText(/^Secret/), 's3cret');
@@ -101,23 +101,24 @@ describe('the connection with NeroID', () => {
     expect(await screen.findByText('On')).toBeInTheDocument();
   });
 
-  it('keeps in sight what a block in NeroID leaves open, while it is on', async () => {
+  it('keeps in sight what a block in NeroID leaves open, while it is online', async () => {
     connection = ON;
     const { unmount } = show();
-    expect(await screen.findByText(/does not stop the devices/)).toBeVisible();
+    expect(await screen.findByText(/Blocking a user in NeroID doesn't stop their devices/)).toBeVisible();
+    expect(screen.getByText(/for the first time becomes a member/)).toBeVisible();
     unmount();
     connection = { ...ON, enabled: false };
     show();
     expect(await screen.findByText(ISSUER)).toBeVisible();
-    expect(screen.queryByText(/does not stop the devices/)).toBeNull();
+    expect(screen.queryByText(/Blocking a user in NeroID doesn't stop their devices/)).toBeNull();
   });
 
   it('has to be compared again when another address is written', async () => {
     show();
     await press('Connect NeroID');
-    await userEvent.type(screen.getByLabelText(/Address of NeroID/), `${ISSUER}{Enter}`);
+    await userEvent.type(screen.getByLabelText(/NeroID address for NeroNet/), `${ISSUER}{Enter}`);
     await userEvent.click(await screen.findByRole('checkbox', { name: /I compared it/ }));
-    await userEvent.type(screen.getByLabelText(/Address of NeroID/), '2');
+    await userEvent.type(screen.getByLabelText(/NeroID address for NeroNet/), '2');
     expect(screen.queryByText('bbbb-new-print')).toBeNull();
     await press('Read the key');
     expect(await screen.findByRole('checkbox', { name: /I compared it/ })).not.toBeChecked();
@@ -126,7 +127,7 @@ describe('the connection with NeroID', () => {
   it('tells of a new key and accepts only the one that was shown', async () => {
     connection = { ...ON, trouble: 'new_key', trouble_since: '2026-12-24T10:00:00Z' };
     show();
-    expect(await screen.findByRole('alert')).toHaveTextContent('signs with a key I do not know');
+    expect(await screen.findByRole('alert')).toHaveTextContent('NeroID has signed with an unknown key since');
     await press('Check the key');
     await userEvent.click(await screen.findByRole('checkbox', { name: /I compared it/ }));
     await password();
@@ -148,10 +149,10 @@ describe('the connection with NeroID', () => {
   it('is not removed over people who would be shut out until that is said', async () => {
     connection = { ...ON, people_without_password: 2 };
     show();
-    await press('Remove the connection');
+    await press('Remove connection');
     await password();
     expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('checkbox', { name: /2 people without a password/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /2 users without a password/ }));
     await press('Remove');
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual(['DELETE /shared-sign-in/connection', { leave_people: true, current_password: 'mine' }]);
@@ -167,7 +168,7 @@ describe('the connection with NeroID', () => {
     await press('Turn off');
     await password('not-mine');
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn off' }));
-    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
+    expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
     expect(sent).toEqual([['PATCH /shared-sign-in/connection', { enabled: false, current_password: 'not-mine' }]]);
   });
 
@@ -175,7 +176,7 @@ describe('the connection with NeroID', () => {
     connection = ON;
     shared = true;
     show();
-    expect(await screen.findByText(/come back with your NeroNet password/)).toBeInTheDocument();
+    expect(await screen.findByText(/out, then sign in with your NeroNet password/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
   });
 });

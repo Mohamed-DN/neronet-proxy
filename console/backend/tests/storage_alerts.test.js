@@ -350,7 +350,7 @@ describe('alerts of the storage servers', () => {
       } = await FileSpaces.addProvider(
         ORG,
         { name: 'Casa', host: 'fs.example.org', max_gib: 100, everyone_may_ask: true },
-        { actorId: 'usr-sto-admin', seesHidden: false }
+        { actorId: 'usr-sto-admin', sight: 'standard' }
       ));
     });
     after(() => pool.query('DELETE FROM space_providers'));
@@ -400,7 +400,7 @@ describe('alerts of the storage servers', () => {
       const other = await FileSpaces.addProvider(
         ORG,
         { name: 'Attic', host: 'attic.example.org', max_gib: 1, everyone_may_ask: false },
-        { actorId: 'usr-sto-admin', seesHidden: false }
+        { actorId: 'usr-sto-admin', sight: 'standard' }
       );
       await bring(list([problem('disk-low')])).expect(204);
       await bring(list([]), { by: other.token }).expect(204);

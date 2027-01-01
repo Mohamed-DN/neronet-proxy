@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { because } from '../services/because';
+import { formatDateTime } from '../i18n/format';
 import { APP_CONNECT_PATH } from '../routes/paths';
 import { useAppSessions, useRevokeAppSession, type AppSession } from '../services/queries/appSessions';
 import { Badge } from '../ui/Badge';
@@ -28,8 +29,7 @@ export default function SignedInApps() {
   // Apps that work, and apps whose approval ended and can be put right or removed for good.
   const active = (sessions.data ?? []).filter((s) => s.status === 'active' || s.status === 'suspended');
   const forGood = asking?.status === 'suspended';
-  const format = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  const format = (iso: string) => formatDateTime(i18n.language, iso) ?? '';
 
   return (
     <section aria-labelledby="signed-in-apps" className="mt-10 space-y-3">

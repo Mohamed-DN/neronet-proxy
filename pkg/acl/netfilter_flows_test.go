@@ -169,7 +169,7 @@ func TestAReplyIsForTheAddressThatSent(t *testing.T) {
 	if err := nf.EvaluateOutbound4Tuple(self, 5000, peer, 443, ProtocolTCP); err != nil {
 		t.Fatal(err)
 	}
-	if nf.EvaluateInboundAnswerable(peer, 443, net.ParseIP("192.168.1.5"), 5000, ProtocolTCP) == nil {
+	if nf.EvaluateInboundAnswerable(peer, 443, net.ParseIP("192.168.7.5"), 5000, ProtocolTCP) == nil {
 		t.Error("a packet for another address counts as the reply")
 	}
 	if err := nf.EvaluateInboundAnswerable(peer, 443, self, 5000, ProtocolTCP); err != nil {

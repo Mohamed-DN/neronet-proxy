@@ -85,7 +85,7 @@ func LANNetworksFromEnv() ([]netip.Prefix, error) {
 		return ParseLANNetworks(list)
 	}
 	if strings.TrimSpace(os.Getenv("SOVEREIGN_LAN_AUTO")) == "false" {
-		log.Printf("[LAN] SOVEREIGN_LAN_NETWORKS=auto cannot find the home network from inside this container, so none is open: name it, as in 192.168.1.0/24")
+		log.Printf("[LAN] SOVEREIGN_LAN_NETWORKS=auto cannot find the home network from inside this container, so none is open: name it, as in 192.168.7.0/24")
 		return nil, nil
 	}
 	// After a power cut the machine can be up before the router: there is nobody to talk to until then anyway.
@@ -110,7 +110,7 @@ func ParseLANNetworks(list string) ([]netip.Prefix, error) {
 		}
 		p, err := netip.ParsePrefix(text)
 		if err != nil {
-			return nil, fmt.Errorf("SOVEREIGN_LAN_NETWORKS: %q is not a network such as 192.168.1.0/24", text)
+			return nil, fmt.Errorf("SOVEREIGN_LAN_NETWORKS: %q is not a network such as 192.168.7.0/24", text)
 		}
 		p = p.Masked()
 		// A network that starts in 10/8, 172.16/12 or 192.168/16 and is no larger lies in it.
@@ -175,8 +175,10 @@ type lanShares struct {
 	// because the connections that ended here hold a closed one for a minute.
 	resting map[uint16]*lanShare
 	state   map[control.LANShare]string
-	busy    map[uint16]time.Time // since when a port is in use by something else
-	kick    chan struct{}
+	// printers are those that answered what they can do (printer.go).
+	printers map[control.LANShare]printer
+	busy     map[uint16]time.Time // since when a port is in use by something else
+	kick     chan struct{}
 }
 
 func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, string) (net.Listener, error), admits func(netip.Addr, uint16) bool) *lanShares {
@@ -186,7 +188,7 @@ func newLANShares(networks []netip.Prefix, self netip.Addr, listen func(string, 
 	return &lanShares{
 		networks: networks, listen: listen, self: self, dial: (&net.Dialer{Timeout: lanDialTime}).DialContext,
 		admits: admits, own: machineAddresses, ask: askVisitor,
-		open: map[control.LANShare]*lanShare{}, resting: map[uint16]*lanShare{}, state: map[control.LANShare]string{}, busy: map[uint16]time.Time{}, kick: make(chan struct{}, 1),
+		open: map[control.LANShare]*lanShare{}, resting: map[uint16]*lanShare{}, state: map[control.LANShare]string{}, printers: map[control.LANShare]printer{}, busy: map[uint16]time.Time{}, kick: make(chan struct{}, 1),
 	}
 }
 
@@ -261,6 +263,7 @@ func (l *lanShares) keep(wanted []control.LANShare) {
 	for s := range l.state {
 		if !slices.Contains(wanted, s) {
 			delete(l.state, s)
+			delete(l.printers, s)
 		}
 	}
 	for port := range l.busy {
@@ -394,15 +397,19 @@ func (l *lanShares) run(ctx context.Context) {
 	defer check.Stop()
 	again := time.NewTicker(lanPortEvery)
 	defer again.Stop()
+	silent := time.NewTicker(printerSilentEvery)
+	defer silent.Stop()
 	defer l.close()
 	for {
-		all := false
+		all, printers := false, false
 		select {
 		case <-ctx.Done():
 			return
 		case <-l.kick:
 		case <-check.C:
 			all = true
+		case <-silent.C:
+			printers = true
 		case <-again.C:
 		}
 		l.mu.Lock()
@@ -411,7 +418,8 @@ func (l *lanShares) run(ctx context.Context) {
 		}
 		var look []control.LANShare
 		for s := range l.open {
-			if all || l.state[s] == "" {
+			// Somebody who adds a printer and switches it on then waits for it in front of the list.
+			if all || l.state[s] == "" || printers && s.HostPort == printerPort && l.state[s] == lanNoAnswer {
 				look = append(look, s)
 			}
 		}
@@ -424,6 +432,7 @@ func (l *lanShares) run(ctx context.Context) {
 				defer func() { <-turn }()
 				if c, err := l.reach(ctx, s); err == nil {
 					_ = c.Close()
+					l.lookAtPrinter(ctx, s)
 				}
 			})
 		}

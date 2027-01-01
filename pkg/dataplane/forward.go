@@ -59,11 +59,13 @@ var errTTLExpired = errors.New("dataplane: forwarded packet's TTL expired")
 // its policy, so the conntrack of established flows survives a netmap change.
 type ForwardTable struct {
 	devices map[netip.Addr]*acl.NetstackFilter
+	// passes are the addresses of devices that get no names but the mesh's here (ADR 0090).
+	passes map[netip.Addr]bool
 }
 
 // NewForwardTable returns an empty table.
 func NewForwardTable() *ForwardTable {
-	return &ForwardTable{devices: map[netip.Addr]*acl.NetstackFilter{}}
+	return &ForwardTable{devices: map[netip.Addr]*acl.NetstackFilter{}, passes: map[netip.Addr]bool{}}
 }
 
 // AddDevice registers one address of a profile device and the filter enforcing its
@@ -75,6 +77,12 @@ func (t *ForwardTable) AddDevice(addr netip.Addr, nf *acl.NetstackFilter) {
 	}
 	t.devices[addr.Unmap()] = nf
 }
+
+// SetPass says that a device's address is that of a pass.
+func (t *ForwardTable) SetPass(addr netip.Addr) { t.passes[addr.Unmap()] = true }
+
+// IsPass is whether an address is that of a pass.
+func (t *ForwardTable) IsPass(a netip.Addr) bool { return t != nil && t.passes[a.Unmap()] }
 
 // Len reports how many device addresses the table holds.
 func (t *ForwardTable) Len() int {

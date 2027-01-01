@@ -1,248 +1,129 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Navigate, useLocation, useParams } from 'react-router';
 
-import SharedAccountCard from '../../components/SharedAccountCard';
-import MyAccessCard from '../../components/MyAccessCard';
 import { useAuth } from '../../context/AuthContext';
-import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
-import { useOrganization, useOrganizationModules, useUpdateOrganizationSettings } from '../../services/queries/users';
-import { DeviceAdmissionCard } from './DeviceAdmissionCard';
-import { OwnDevicesCard } from './OwnDevicesCard';
+import { useOrganization } from '../../services/queries/users';
+import { effectiveRole } from '../../services/roles';
+import type { ConsoleUser } from '../../services/session';
+import type { Organization } from '../../services/types';
+import { ErrorState, PageHeader, ReloadFailed, Skeleton, useLayoutSize } from '../../ui';
+import { ROUTES } from '../paths';
 import { AccessMethodsCard } from './AccessMethodsCard';
-import { AlertsCard } from './AlertsCard';
+import { AloneCard } from './AloneCard';
 import { ConnectionOrderCard } from './ConnectionOrderCard';
+import { DeviceAdmissionCard } from './DeviceAdmissionCard';
 import { EndingCard } from './EndingCard';
-import { NameFilterCard } from './NameFilterCard';
 import { GatewaysCard } from './GatewaysCard';
+import { LevelCard } from './LevelCard';
+import { NameFilterCard } from './NameFilterCard';
+import { OwnDevicesCard } from './OwnDevicesCard';
 import { ProgramsCard } from './ProgramsCard';
 import { QuantumCard } from './QuantumCard';
 import { SharedConnectionCard } from './SharedConnectionCard';
-import { ServerWatchCard } from './ServerWatchCard';
-import { TelegramCard } from './TelegramCard';
 import { SignedListCard } from './SignedListCard';
-import { RestPolicyDialog } from './acl/RestPolicyDialog';
-import { SectionLine } from './settings/SectionLine';
-import { effectiveRole, mayDecideAccess } from '../../services/roles';
-import {
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  ErrorState,
-  FormField,
-  Input,
-  PageHeader,
-  Select,
-  Skeleton,
-  useLayoutSize,
-  useToast
-} from '../../ui';
+import { SplitDnsCard } from './SplitDnsCard';
+import { folderOf, isCard, mayHaveCard, movedPath, type SettingsCard } from './settings/cards';
+import { AllSettings, SettingsOverview, SettingsTree } from './settings/SettingsTree';
 
-const MIN_STALENESS_SECONDS = 60;
+/** Most never open it. */
+const SurvivalCard = lazy(() => import('./survival/SurvivalCard'));
+
+type CardOf = (props: { org: Organization; user: ConsoleUser | null }) => React.ReactNode;
+
+const CARD: Record<SettingsCard, CardOf> = {
+  admission: ({ org }) => <DeviceAdmissionCard organization={org} />,
+  signed: ({ org, user }) => <SignedListCard orgId={org.id} user={user} />,
+  gateway: ({ user }) => <GatewaysCard user={user} />,
+  methods: ({ org, user }) => <AccessMethodsCard orgId={org.id} user={user} />,
+  order: ({ user }) => <ConnectionOrderCard user={user} />,
+  quantum: ({ org }) => <QuantumCard organization={org} />,
+  filter: ({ user }) => <NameFilterCard user={user} />,
+  split: ({ user }) => <SplitDnsCard user={user} />,
+  ending: ({ org }) => <EndingCard organization={org} />,
+  own: ({ org }) => <OwnDevicesCard organization={org} />,
+  connection: ({ org }) => <SharedConnectionCard orgId={org.id} />,
+  programs: ({ user }) => <ProgramsCard user={user} />,
+  alone: ({ org }) => <AloneCard organization={org} />,
+  survival: ({ user }) => (
+    <Suspense fallback={<Skeleton lines={6} />}>
+      <SurvivalCard user={user} />
+    </Suspense>
+  ),
+  level: ({ org }) => <LevelCard organization={org} />
+};
+
+/** One entry, with the folders beside it where there is room. */
+function Entry({ card, org }: { card: SettingsCard; org: Organization }) {
+  const { t } = useTranslation(['settings', 'command']);
+  const { user } = useAuth();
+  const size = useLayoutSize();
+  const content = useRef<HTMLElement>(null);
+  const Shown = CARD[card];
+  // Whoever chose it lands on it, at its top.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    content.current?.focus({ preventScroll: true });
+  }, [card]);
+  return (
+    <div className="grid gap-x-10 gap-y-4 xl:grid-cols-[17rem_minmax(0,1fr)]">
+      {size === 'desktop' && <SettingsTree here={card} />}
+      <section
+        ref={content}
+        tabIndex={-1}
+        aria-label={t(`command:cards.${card}.title`)}
+        className="min-w-0 max-w-[56rem] focus-visible:outline-none focus-visible:shadow-none"
+      >
+        {size !== 'desktop' && (
+          <p className="mb-2 text-caption font-semibold text-ink-muted">{t(`folders.${folderOf(card)}.title`)}</p>
+        )}
+        {/* What is being typed for one organisation is nothing for another. */}
+        <Shown key={`${card} ${org.id}`} org={org} user={user} />
+      </section>
+    </div>
+  );
+}
 
 /**
- * The organisation's settings, read from and written to the control plane.
- *
- * This page used to be a form of switches -- onion circuits, ShadowTLS, VLESS
- * Reality, port hopping, MTU, cipher suite -- held in local state, whose "Apply"
- * button waited 400 ms and said it was done. None of it reached the control plane,
- * and several of the options did not exist anywhere. It now shows only settings the
- * control plane applies, and saves them with PUT /api/organizations/:id. What happens to
- * traffic without a rule goes the way of the access rules instead: checked, and asked first.
+ * The organisation's settings, read from and written to the control plane: folders by purpose, and one page for each entry
+ * (`/settings/gateway`). It shows only settings that the control plane applies. What happens to traffic without a rule is
+ * on the page of the access rules, and where alerts arrive under the alerts.
  */
 export default function SettingsRoute() {
-  const size = useLayoutSize();
-  const content = useRef<HTMLDivElement>(null);
-  const { t } = useTranslation(['settings', 'ui']);
+  const { t } = useTranslation(['settings', 'command']);
   const { user } = useAuth();
-  const { notify } = useToast();
+  const { card } = useParams();
+  const { hash } = useLocation();
   // No fallback org: a session without one must not read or write a hard-coded organisation.
   const orgId = (user?.organization_id as string | undefined) || null;
-
   const org = useOrganization(orgId);
-  const modules = useOrganizationModules(orgId);
-  const update = useUpdateOrganizationSettings(orgId ?? '');
 
-  const policy = org.data?.default_policy ?? 'deny';
-  const [nextPolicy, setNextPolicy] = useState<'open' | 'deny' | null>(null);
-  const [staleness, setStaleness] = useState('');
-
-  const storedStaleness = String(org.data?.max_netmap_staleness_seconds ?? '');
-  // Only when the stored number changes: an answer about something else must not undo what is being typed.
-  useEffect(() => setStaleness(storedStaleness), [storedStaleness]);
-
-  const stalenessValue = Number(staleness);
-  const stalenessInvalid =
-    staleness.trim() === '' || !Number.isInteger(stalenessValue) || stalenessValue < MIN_STALENESS_SECONDS;
-
-  const save = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!orgId || stalenessInvalid) return;
-    try {
-      // The number alone: with the policy beside it, an old tab would put back what somebody has since changed.
-      await update.mutateAsync({ max_netmap_staleness_seconds: stalenessValue });
-      notify(t('saved'), { tone: 'success' });
-    } catch (err) {
-      const message = err instanceof ApiError && err.status === 403 ? t('forbidden') : because(t('failed'), err);
-      notify(message, { tone: 'danger' });
-    }
-  };
-
-  if (!orgId) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title={t('title')} />
-        <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
-          {t('noOrganization')}
-        </p>
-      </div>
-    );
-  }
-
-  if (org.isError) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title={t('title')} />
-        <ErrorState title={t('loadError')} error={org.error} onRetry={() => org.refetch()} />
-      </div>
-    );
-  }
-
-  const regulated = org.data?.profile === 'regulated';
+  if (card === undefined ? hash : !isCard(card) || !mayHaveCard(card, effectiveRole(user)))
+    return <Navigate replace to={(card === undefined && movedPath(hash.slice(1))) || ROUTES.settings} />;
 
   return (
     <div className="space-y-6">
+      {isCard(card) && <AllSettings />}
       <PageHeader title={t('title')} />
-
-      <div className="grid gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
-        {size === 'desktop' ? <SectionLine root={content} label={t('sections')} /> : null}
-        <div ref={content} className="min-w-0 max-w-[56rem] space-y-6">
-          {org.isLoading ? (
-            <Skeleton lines={6} />
-          ) : (
-            <Card>
-              <CardHeader as="h2" title={t('sectionPolicy')} hint={t('sectionPolicyDesc')} />
-              <FormField label={t('sectionPolicy')} hideLabel>
-                <Select
-                  value={policy}
-                  disabled={!mayDecideAccess(user)}
-                  onValueChange={(value) => value !== policy && setNextPolicy(value === 'open' ? 'open' : 'deny')}
-                  options={[
-                    { value: 'deny', label: t('policyDeny') },
-                    { value: 'open', label: t('policyOpen') }
-                  ]}
-                />
-              </FormField>
-              <form onSubmit={save} className="mt-6 space-y-4">
-                <FormField
-                  label={t('fieldStaleness')}
-                  hint={t('fieldStalenessHint')}
-                  error={staleness !== '' && stalenessInvalid ? t('stalenessInvalid') : null}
-                >
-                  <Input
-                    type="number"
-                    min={MIN_STALENESS_SECONDS}
-                    step={1}
-                    mono
-                    value={staleness}
-                    invalid={staleness !== '' && stalenessInvalid}
-                    onChange={(e) => setStaleness(e.target.value)}
-                  />
-                </FormField>
-
-                <Button
-                  type="submit"
-                  aria-label={`${t('btnSave')}: ${t('fieldStaleness')}`}
-                  loading={update.isPending}
-                  loadingLabel={t('saving')}
-                  disabled={stalenessInvalid}
-                >
-                  {t('btnSave')}
-                </Button>
-              </form>
-              {nextPolicy && (
-                <RestPolicyDialog
-                  next={nextPolicy}
-                  onClose={() => setNextPolicy(null)}
-                  onSaved={() => notify(t('saved'), { tone: 'success' })}
-                />
-              )}
-            </Card>
-          )}
-
-          {org.data && mayDecideAccess(user) && <OwnDevicesCard key={`${org.data.id} own`} organization={org.data} />}
-
-          {org.data && <DeviceAdmissionCard key={org.data.id} organization={org.data} />}
-
-          {org.data && <EndingCard key={`${org.data.id} ending`} organization={org.data} />}
-
-          <AlertsCard />
-
-          <TelegramCard mayManage={effectiveRole(user) === 'super-admin'} codes={Boolean(user?.totp_enabled)} />
-
-          {effectiveRole(user) === 'super-admin' && <ServerWatchCard codes={Boolean(user?.totp_enabled)} />}
-
-          <MyAccessCard />
-
-          <SharedAccountCard />
-
-          {effectiveRole(user) === 'super-admin' && <SharedConnectionCard orgId={orgId} />}
-
-          <GatewaysCard user={user} />
-
-          <NameFilterCard user={user} />
-
-          <AccessMethodsCard orgId={orgId} user={user} />
-
-          <ProgramsCard user={user} />
-
-          <ConnectionOrderCard user={user} />
-
-          <SignedListCard orgId={orgId} user={user} />
-
-          {org.data && <QuantumCard organization={org.data} />}
-
-          {!org.isLoading && (
-            <>
-              <Card>
-                <CardHeader
-                  as="h2"
-                  title={t('sectionProfile')}
-                  hint={regulated ? t('profileRegulatedDesc') : t('profileStandardDesc')}
-                  actions={
-                    <Badge tone={regulated ? 'warning' : 'neutral'}>
-                      {regulated ? t('profileRegulated') : t('profileStandard')}
-                    </Badge>
-                  }
-                />
-              </Card>
-
-              <Card>
-                <CardHeader as="h2" title={t('sectionModules')} />
-                {modules.isLoading ? (
-                  <Skeleton lines={3} />
-                ) : modules.isError ? (
-                  <ErrorState title={t('modulesError')} error={modules.error} onRetry={() => modules.refetch()} />
-                ) : (
-                  <ul className="space-y-2">
-                    {(modules.data ?? []).map((m) => (
-                      <li key={m.module_id} className="flex items-center justify-between text-body">
-                        <span className="text-content">
-                          {t(`moduleNames.${m.module_id}`, { defaultValue: m.module_id })}
-                        </span>
-                        <Badge tone={m.enabled ? 'success' : 'neutral'}>
-                          {m.enabled ? t('moduleOn') : t('moduleOff')}
-                        </Badge>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
-            </>
-          )}
-        </div>
-      </div>
+      {/* The window reads the organisation again when it gets the focus: a card open, or a key shown once, stays. */}
+      {org.isError && org.data && (
+        <ReloadFailed title={t('loadError')} error={org.error} onRetry={() => void org.refetch()} />
+      )}
+      {!orgId ? (
+        <p role="alert" className="rounded-control bg-danger-subtle p-3 text-caption text-danger">
+          {t('noOrganization')}
+        </p>
+      ) : !org.data ? (
+        org.isError ? (
+          <ErrorState title={t('loadError')} error={org.error} onRetry={() => org.refetch()} />
+        ) : (
+          <Skeleton lines={6} />
+        )
+      ) : isCard(card) ? (
+        <Entry card={card} org={org.data} />
+      ) : (
+        <SettingsOverview organization={org.data} />
+      )}
     </div>
   );
 }

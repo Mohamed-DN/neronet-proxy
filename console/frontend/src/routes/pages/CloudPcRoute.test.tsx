@@ -106,13 +106,13 @@ describe('Virtual computers page', () => {
     renderPage();
 
     await user.click(await screen.findByRole('tab', { name: /Domains/ }));
-    await user.click(await screen.findByRole('button', { name: 'Remove the link for desktop.company.com' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove the domain desktop.company.com' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Remove the link for desktop.company.com?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Remove the domain desktop.company.com?' });
     expect(confirm).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
 
-    await user.click(within(dialog).getByRole('button', { name: 'Remove link' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Remove domain' }));
     await waitFor(() =>
       expect(calls).toContainEqual({ method: 'DELETE', url: expect.stringContaining('desktop.company.com') })
     );
@@ -122,10 +122,10 @@ describe('Virtual computers page', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Create an access link' }));
+    await user.click(await screen.findByRole('button', { name: 'Create access link' }));
 
     expect(
-      await screen.findByText('The link will not connect yet: the streaming service is not running.')
+      await screen.findByText("The link won't connect yet. The streaming service isn't running.")
     ).toBeInTheDocument();
   });
 
@@ -142,7 +142,7 @@ describe('Virtual computers page', () => {
     renderPage();
 
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('The virtual computers could not be loaded')).toBeInTheDocument();
+    expect(within(alert).getByText("Couldn't load the virtual machines")).toBeInTheDocument();
   });
 
   it('has no axe violations in light and dark', async () => {

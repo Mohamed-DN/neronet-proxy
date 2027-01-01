@@ -37,7 +37,7 @@ tutti i desktop.
 `neronet-desk` accetta le persone anche come opzioni, in aggiunta a quelle della console. `-ask 'usr-1234=Anna'` indica
 chi entra dopo un sì davanti allo schermo; `-owner 'usr-1=Io'` chi entra senza domanda, per il tuo computer quando non c'è
 nessuno. La prima visita da ogni dispositivo di un proprietario ha comunque bisogno di un sì davanti allo schermo: falla
-mentre sei lì. "Solo guardare" non vale per la volta dopo. I codici sono quelli degli account nella console. La console
+mentre sei lì. "Solo visualizzazione" non vale per la volta dopo. I codici sono quelli degli account nella console. La console
 non può nominare un proprietario così, e un dispositivo che assegna all'account del proprietario va consentito una volta
 come tutti gli altri: altrimenti chi la controllasse potrebbe guardare il tuo schermo senza chiedere. I dispositivi sono
 ricordati in `~/.local/state/neronet-desk/owner-devices.json`; cancella il file per tornare subito alla domanda. Un
@@ -60,7 +60,7 @@ computer. Con un file della password, un server che non la chiede viene rifiutat
   più domande, togli quella persona dal servizio o chiudi la finestra.
 - La visita si chiude quando il nodo non può dire con certezza che il visitatore ha ancora accesso, per esempio se la
   console manca da circa 45 secondi.
-- "Solo guardare" è imposto dal computer condiviso, e `-watch-only` lo impone a tutti.
+- "Solo visualizzazione" è imposto dal computer condiviso, e `-watch-only` lo impone a tutti.
 - Gli appunti non si condividono, in nessuna direzione, e nemmeno file e audio.
 - `-owner` rinuncia alla domanda e alla finestra che chiude la visita: l'ingresso è solo annunciato di passaggio. Chi ha in mano il telefono sbloccato di quella persona ha in mano il computer.
 - Il browser scrive "non sicuro" perché la pagina è http. Il traffico è cifrato da NeroNet. Un telefono entrato con un'app

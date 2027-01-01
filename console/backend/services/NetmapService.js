@@ -41,6 +41,8 @@ const DevicePersonService = require('./DevicePersonService');
 const ProfileGatewayService = require('./ProfileGatewayService');
 const AccessMethodService = require('./AccessMethodService');
 const ConnectionOrderService = require('./ConnectionOrderService');
+const Passes = require('./Passes');
+const { CAPABILITY: RULE_END, endOf } = require('../utils/ends');
 
 // --- Configured constants ----------------------------------------------------
 //
@@ -149,6 +151,11 @@ function parseIPv4(text) {
   return octets;
 }
 
+const OVERLAY_V6 = new net.BlockList();
+OVERLAY_V6.addSubnet('fd7a:115c:a1e0::', 48, 'ipv6');
+const V4_INSIDE_V6 = new net.BlockList();
+V4_INSIDE_V6.addSubnet('::ffff:0:0', 96, 'ipv6');
+
 /**
  * Reject an address a peer could never dial.
  *
@@ -167,6 +174,8 @@ function classifyAddress(text) {
     if (octets[0] === 127) return { ok: false, reason: 'loopback' };
     if (octets[0] === 169 && octets[1] === 254) return { ok: false, reason: 'link-local' };
     if (octets.every((o) => o === 0)) return { ok: false, reason: 'unspecified' };
+    // An address of the mesh is inside the tunnel: whoever dialled it would dial the tunnel through itself, or somebody else.
+    if (octets[0] === 100 && octets[1] >= 64 && octets[1] < 128) return { ok: false, reason: 'overlay' };
     return { ok: true, family: 4, address: octets.join('.') };
   }
 
@@ -181,6 +190,10 @@ function classifyAddress(text) {
   if (lower === '::') return { ok: false, reason: 'unspecified' };
   // fe80::/10 is fe80: through febf:.
   if (/^fe[89ab][0-9a-f]:/.test(lower)) return { ok: false, reason: 'link-local' };
+
+  if (OVERLAY_V6.check(lower, 'ipv6')) return { ok: false, reason: 'overlay' };
+  // An IPv4 address written as IPv6 would pass by the look at the first (::ffff:7f00:1). No node reports one.
+  if (V4_INSIDE_V6.check(lower, 'ipv6')) return { ok: false, reason: 'malformed' };
 
   return { ok: true, family: 6, address: lower };
 }
@@ -544,12 +557,12 @@ function meshNameOf({ name, dns_name: stored, device_kind: kind, search_domain: 
  */
 async function compileNetmap(nodeId) {
   const selfRows = await query(
-    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, n.router_port, n.lan_networks, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, CASE WHEN o.old_search_domain_until > NOW() THEN o.old_search_domain END AS old_search_domain, o.slug as org_slug
+    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.daita_mode, n.transports_built, n.node_capabilities, n.router_port, n.lan_networks, n.awg_port, n.vless_port, n.device_kind, n.profile_gateway_endpoint, n.role, o.search_domain, CASE WHEN o.old_search_domain_until > NOW() THEN o.old_search_domain END AS old_search_domain, o.slug as org_slug
        FROM nodes n
        LEFT JOIN organizations o ON n.organization_id = o.id
       WHERE n.id = $1`,
     [nodeId],
-    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.stealth_config, n.daita_mode, n.transports_built, n.node_capabilities, NULL AS awg_port, NULL AS vless_port, 'mesh' AS device_kind, NULL AS profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
+    `SELECT n.id, n.name, n.dns_name, n.organization_id, n.overlay_ipv4, n.overlay_ipv6, n.is_quarantined, n.transport, n.daita_mode, n.transports_built, n.node_capabilities, NULL AS awg_port, NULL AS vless_port, 'mesh' AS device_kind, NULL AS profile_gateway_endpoint, n.role, o.search_domain, o.slug as org_slug
        FROM nodes n
        LEFT JOIN organizations o ON n.organization_id = o.id
       WHERE n.id = ?`,
@@ -559,13 +572,16 @@ async function compileNetmap(nodeId) {
   if (selfRows.length === 0) return null;
   const self = selfRows[0];
   const searchDomain = effectiveSearchDomain(self.search_domain, self.org_slug);
+  const knows = (capability) => parseJsonColumn(self.node_capabilities, []).includes(capability);
+  const ends = { ends: knows(RULE_END) };
 
   // First, and alone: a change that comes in between must give a new document an old number, which is fetched again, and
   // never an old document the new number.
   const version = await getVersion();
-  const [policy, revokedKeys] = await Promise.all([
-    AclEngine.compilePolicyFor(nodeId),
-    RevocationEngine.activeRevocations()
+  const [policy, revokedKeys, revokedForSelf] = await Promise.all([
+    AclEngine.compilePolicyFor(nodeId, ends),
+    RevocationEngine.activeRevocations(),
+    RevocationEngine.activeRevocations(self)
   ]);
 
   const routeList = await RouteEngine.routesFor(nodeId);
@@ -632,17 +648,18 @@ async function compileNetmap(nodeId) {
         // Same organisation only. The compiled policy already limits peers to it; this
         // keeps another tenant's keys and endpoints out of the document even if the
         // policy were ever to name one.
-        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
+        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
-                device_kind, preshared_key, profile_gateway_endpoint, gateway_node_id, access_method, vless_uuid, role,
+                device_kind, COALESCE(pass_preshared_key, preshared_key) AS preshared_key, pass_ends_at,
+                profile_gateway_endpoint, gateway_node_id, access_method, vless_uuid, role,
                 user_id, person_user_id, compartment_id, connection_order, connection_forced, connection_locked, connection_owner_set
            FROM nodes
           WHERE id <> $1 AND is_quarantined = FALSE AND is_healthy = TRUE
             AND COALESCE(organization_id, 'org-default') = $2`,
         [nodeId, self.organization_id || 'org-default'],
-        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, stealth_config, daita_mode,
+        `SELECT id, name, dns_name, public_key, overlay_ipv4, overlay_ipv6, endpoints, transport, daita_mode,
                 transports_built, node_capabilities, relay_homes, relay_homes_reported_at,
-                'mesh' AS device_kind, NULL AS preshared_key, NULL AS profile_gateway_endpoint, NULL AS gateway_node_id, 'wireguard' AS access_method, NULL AS vless_uuid, role,
+                'mesh' AS device_kind, NULL AS preshared_key, NULL AS pass_ends_at, NULL AS profile_gateway_endpoint, NULL AS gateway_node_id, 'wireguard' AS access_method, NULL AS vless_uuid, role,
                 NULL AS user_id, NULL AS person_user_id, NULL AS compartment_id, NULL AS connection_order, 0 AS connection_forced,
                 0 AS connection_locked, 0 AS connection_owner_set
            FROM nodes
@@ -690,6 +707,8 @@ async function compileNetmap(nodeId) {
 
   const servedDevice = (row) => {
     if (row.device_kind !== 'profile') return null;
+    // ADR 0090: a gateway that does not end a pass by its own clock gets none, however it came to serve it.
+    if (row.pass_ends_at && gatewayOf(row) === self.id && !knows(Passes.CAPABILITY)) return null;
     const deviceKey = normalisePublicKeyHex(row.public_key);
     const psk = Buffer.from(String(row.preshared_key || ''), 'base64');
     if (!deviceKey || revoked.has(deviceKey.toLowerCase()) || psk.length !== 32) return null;
@@ -727,7 +746,7 @@ async function compileNetmap(nodeId) {
   // the network, and that device holds them, or the gateway in front of them.
   const homePlan =
     isPostgres() && !self.is_quarantined ? await WholeNetwork.planOf(self.organization_id || 'org-default') : [];
-  const carried = WholeNetwork.carriedBy(homePlan, self.id);
+  const carried = WholeNetwork.carriedBy(homePlan, self.id, ends);
   const lanClientIps = new Map(
     carried.flatMap((n) => n.clients).map((c) => [c.node_id, c.addresses.map((a) => `${a}/32`)])
   );
@@ -749,7 +768,7 @@ async function compileNetmap(nodeId) {
   if (selfIsGateway) {
     for (const row of sorted) {
       if (!servedDevice(row) || gatewayOf(row) !== self.id) continue;
-      const devicePolicy = await AclEngine.compilePolicyFor(row.id);
+      const devicePolicy = await AclEngine.compilePolicyFor(row.id, ends);
       devicePolicies.set(row.id, devicePolicy);
       reachHomesOf(row.id);
       for (const vip of permittedPeerVIPs(devicePolicy)) deviceReach.add(vip);
@@ -809,10 +828,11 @@ async function compileNetmap(nodeId) {
         if (order.connection_order.length > 0) deviceEntry.connection_order = order.connection_order;
         deviceEntry.connection_origin = order.connection_origin;
       }
+      if (row.pass_ends_at) deviceEntry.ends_at = endOf(row.pass_ends_at);
       if (devicePolicies.get(row.id)) deviceEntry.acl = devicePolicies.get(row.id);
       const exitAssignment = exitPlan && exitPlan.devices.get(row.id);
       if (exitAssignment) deviceEntry.exit = ExitService.exitEntry(exitAssignment);
-      const homes = WholeNetwork.accessOf(homePlan, row.id);
+      const homes = WholeNetwork.accessOf(homePlan, row.id, ends);
       if (homes.length > 0) deviceEntry.lan_access = homes;
       if (row.name) deviceEntry.name = row.name;
       // ADR 0034: the gateway answers mesh names for its devices from this entry.
@@ -903,10 +923,6 @@ async function compileNetmap(nodeId) {
     if (row.transport && row.transport !== 'wireguard') {
       peerEntry.transport = row.transport;
     }
-    const peerStealth = parseJsonColumn(row.stealth_config, null);
-    if (peerStealth) {
-      peerEntry.stealth = peerStealth;
-    }
     if (row.daita_mode && row.daita_mode !== 'off') {
       peerEntry.daita_mode = row.daita_mode;
     }
@@ -953,10 +969,6 @@ async function compileNetmap(nodeId) {
   if (self.transport && self.transport !== 'wireguard') {
     selfObj.transport = self.transport;
   }
-  const selfStealth = parseJsonColumn(self.stealth_config, null);
-  if (selfStealth) {
-    selfObj.stealth = selfStealth;
-  }
   if (self.daita_mode && self.daita_mode !== 'off') {
     selfObj.daita_mode = self.daita_mode;
   }
@@ -970,11 +982,14 @@ async function compileNetmap(nodeId) {
   if (doorPages.length > 0) selfObj.door_pages = doorPages;
   const doorCertificate = await require('./DoorCertificates').forNode(self);
   if (doorCertificate) selfObj.door_certificate = doorCertificate;
+  Object.assign(selfObj, await require('./Links').forNode(self));
   const nameFilter = await require('./NameFilter').forNode(self);
   if (nameFilter) selfObj.name_filter = nameFilter;
+  const splitDns = await require('./SplitDns').forNode(self);
+  if (splitDns) selfObj.split_dns = splitDns;
   if (self.router_port && !self.is_quarantined && require('./RouterPort').canAsk(self)) selfObj.router_port = true;
   if (carried.length > 0) selfObj.lan_networks = carried;
-  const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id);
+  const ownHomes = self.device_kind === 'profile' ? [] : WholeNetwork.accessOf(homePlan, self.id, ends);
   if (ownHomes.length > 0) selfObj.lan_access = ownHomes;
   if (awg) selfObj.awg = awg;
   if (vless) selfObj.vless = vless;
@@ -982,6 +997,11 @@ async function compileNetmap(nodeId) {
   const signedList = isPostgres()
     ? await SignedDeviceList.forNode(self.organization_id || 'org-default', parseJsonColumn(self.node_capabilities, []))
     : null;
+
+  const standIn =
+    isPostgres() && !self.is_quarantined && knows('stand-in-v1')
+      ? await require('./StandInCalls').netmapPart(self.id)
+      : undefined;
 
   const asking = new Set([self.overlay_ipv4]);
   for (const row of sorted) if (devicePolicies.has(row.id)) asking.add(row.overlay_ipv4);
@@ -1002,7 +1022,7 @@ async function compileNetmap(nodeId) {
     peers,
     acl: policy,
     routes: routeList,
-    revoked_keys: revokedKeys.slice().sort(),
+    revoked_keys: revokedForSelf.sort(),
     dns: {
       magic_dns: true,
       search_domains: [...new Set([searchDomain, self.old_search_domain, 'mesh', 'neronet'].filter(Boolean))],
@@ -1013,6 +1033,7 @@ async function compileNetmap(nodeId) {
     ...(appExitId ? { use_exit: appExitId } : {}),
     ...(signedList ? { membership_list: signedList } : {}),
     ...(identities.length > 0 ? { identities } : {}),
+    ...(standIn ? { stand_in: standIn } : {}),
     max_staleness_seconds: MAX_STALENESS_SECONDS,
     ...transports.document
   };

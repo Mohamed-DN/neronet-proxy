@@ -86,7 +86,7 @@ func TestFilter(t *testing.T) {
 
 func TestFilterHomeNetworks(t *testing.T) {
 	doc := &control.NetmapResponse{Self: control.NetmapSelf{LANNetworks: []control.LANNetwork{{
-		Network: "192.168.1.0/24", Mapped: "100.112.1.0/24",
+		Network: "192.168.7.0/24", Mapped: "100.112.7.0/24",
 		Clients: []control.LANClient{
 			{NodeID: "phone", Addresses: []string{"100.64.0.4", "100.64.0.1"}},
 			{NodeID: "intruder", Addresses: []string{"100.64.0.9"}},
@@ -238,11 +238,11 @@ func TestFilterIdentities(t *testing.T) {
 
 func TestRoutesThatWouldTakeInEverythingAreRefused(t *testing.T) {
 	for route, fine := range map[string]bool{
-		"10.0.0.0/8": true, "192.168.1.0/24": true, "fd00:1234::/32": true, "2001:db8::/32": true,
+		"10.0.0.0/8": true, "192.168.7.0/24": true, "fd00:1234::/32": true, "2001:db8::/32": true,
 		"0.0.0.0/1": false, "128.0.0.0/1": false, "8000::/1": false, "100.64.0.0/10": false, "100.64.0.7/32": false,
 		"100.0.0.0/8": false, "fd7a:115c:a1e0::/64": false,
 		// The range of a home network (ADR 0061).
-		"100.112.1.0/24": true, "100.127.0.0/16": true, "100.112.0.0/12": false, "100.112.0.0/15": false, "100.111.1.0/24": false,
+		"100.112.7.0/24": true, "100.127.0.0/16": true, "100.112.0.0/12": false, "100.112.0.0/15": false, "100.111.1.0/24": false,
 	} {
 		l := sample()
 		l.Devices[0].Routes = []string{route}
@@ -265,26 +265,26 @@ func TestRefusalsCannotForgeALogLine(t *testing.T) {
 func TestAHomeNetworkIsSignedForEachDeviceThatCarriesIt(t *testing.T) {
 	l := sample()
 	for i := range 2 {
-		l.Devices[i].Routes = []string{"100.112.1.0/24"}
+		l.Devices[i].Routes = []string{"100.112.7.0/24"}
 	}
 	if err := l.Check(); err != nil {
 		t.Fatal(err)
 	}
 	got, refused := l.Filter(&control.NetmapResponse{Peers: []control.NetmapPeer{
-		peer("server", "a", "100.64.0.1/32", "100.112.1.0/24"), peer("gateway", "c", "100.64.0.3/32", "100.112.1.0/24"),
+		peer("server", "a", "100.64.0.1/32", "100.112.7.0/24"), peer("gateway", "c", "100.64.0.3/32", "100.112.7.0/24"),
 	}})
 	if len(got.Peers[0].AllowedIPs) != 2 || len(got.Peers[1].AllowedIPs) != 1 || len(refused) != 1 {
 		t.Errorf("%+v, refused %v", got.Peers, refused)
 	}
 	// Another home is fine; one that takes in a part of the first would receive its traffic.
-	for route, fine := range map[string]bool{"100.112.2.0/24": true, "100.112.0.0/16": false, "100.112.1.128/25": false} {
+	for route, fine := range map[string]bool{"100.112.2.0/24": true, "100.112.0.0/16": false, "100.112.7.128/25": false} {
 		l.Devices[2].Routes = []string{route}
 		if err := l.Check(); (err == nil) != fine {
-			t.Errorf("a home of %s beside one of 100.112.1.0/24: %v", route, err)
+			t.Errorf("a home of %s beside one of 100.112.7.0/24: %v", route, err)
 		}
 	}
 	l.Devices[2].Routes = nil
-	l.Devices[4].Addresses = []string{"100.112.1.9/32"}
+	l.Devices[4].Addresses = []string{"100.112.7.9/32"}
 	if l.Check() == nil {
 		t.Error("a home network that covers a device was accepted")
 	}
@@ -378,7 +378,7 @@ func TestPagesAreSignedAsAWhole(t *testing.T) {
 // A service answers at a home address only where the list has that for its device: by itself, or by the network around it.
 func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 	l := sample()
-	l.Devices[1].Homes = []Home{{"192.168.1.178:445", 4451}, {"10.1.0.9:80", 4453}}
+	l.Devices[1].Homes = []Home{{"192.168.7.62:445", 4451}, {"10.1.0.9:80", 4453}}
 	if err := l.Check(); err != nil {
 		t.Fatal(err)
 	}
@@ -388,21 +388,21 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 		device, home string
 		kept         bool
 	}{
-		{l, "100.64.0.2", "192.168.1.178:445", true},
-		{l, "100.64.0.1", "192.168.1.178:445", false},
-		{l, "100.64.0.2", "192.168.1.178:446", false},
-		{l, "100.64.0.2", "192.168.1.179:445", false},
-		{l, "", "192.168.1.178:445", false},
-		{l, "100.64.0.9", "192.168.1.178:445", false},
-		{l, "100.64.0.2", "[::ffff:192.168.1.178]:445", false},
-		{l, "100.64.0.2", "192.168.1.178", false},
+		{l, "100.64.0.2", "192.168.7.62:445", true},
+		{l, "100.64.0.1", "192.168.7.62:445", false},
+		{l, "100.64.0.2", "192.168.7.62:446", false},
+		{l, "100.64.0.2", "192.168.7.63:445", false},
+		{l, "", "192.168.7.62:445", false},
+		{l, "100.64.0.9", "192.168.7.62:445", false},
+		{l, "100.64.0.2", "[::ffff:192.168.7.62]:445", false},
+		{l, "100.64.0.2", "192.168.7.62", false},
 		// Server carries 10.1.0.0/16, and one address there was signed for another device.
 		{l, "100.64.0.1", "10.1.0.5:445", true},
 		{l, "100.64.0.2", "10.1.0.5:445", false},
 		{l, "100.64.0.2", "10.1.0.9:80", true},
 		{l, "100.64.0.1", "10.1.0.9:80", false},
-		{sample(), "100.64.0.2", "192.168.1.178:445", false},
-		{none, "100.64.0.2", "192.168.1.178:445", false},
+		{sample(), "100.64.0.2", "192.168.7.62:445", false},
+		{none, "100.64.0.2", "192.168.7.62:445", false},
 	} {
 		port := uint16(4451)
 		if c.home == "10.1.0.9:80" {
@@ -423,25 +423,25 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 			t.Error("the document that arrived was changed")
 		}
 	}
-	other := control.ServiceName{Name: "files.home.example.org", Address: "100.64.0.2", Port: 4452, Home: "192.168.1.178:445"}
+	other := control.ServiceName{Name: "files.home.example.org", Address: "100.64.0.2", Port: 4452, Home: "192.168.7.62:445"}
 	out, refused := l.Filter(&control.NetmapResponse{DNS: &control.DNSConfig{Services: []control.ServiceName{other}}})
 	if out.DNS.Services[0].Home != "" || len(refused) != 1 {
 		t.Errorf("behind another port of the device: %+v, %q", out.DNS.Services, refused)
 	}
-	for _, wrong := range []string{"", "192.168.1.178", "192.168.1.178:0", "192.0.2.1:445", "100.64.0.1:445", "[fd00::1]:445",
-		"[::ffff:192.168.1.178]:445", "192.168.1.178:0445", "192.168.1.178:445"} {
+	for _, wrong := range []string{"", "192.168.7.62", "192.168.7.62:0", "192.0.2.1:445", "100.64.0.1:445", "[fd00::1]:445",
+		"[::ffff:192.168.7.62]:445", "192.168.7.62:0445", "192.168.7.62:445"} {
 		l := sample()
-		l.Devices[0].Homes, l.Devices[1].Homes = []Home{{"192.168.1.178:445", 4451}}, []Home{{wrong, 4451}}
+		l.Devices[0].Homes, l.Devices[1].Homes = []Home{{"192.168.7.62:445", 4451}}, []Home{{wrong, 4451}}
 		if l.Check() == nil {
 			t.Errorf("a list with the home address %q was accepted", wrong)
 		}
 	}
 	l = sample()
-	l.Devices[0].Homes = []Home{{At: "192.168.1.178:445"}}
+	l.Devices[0].Homes = []Home{{At: "192.168.7.62:445"}}
 	if l.Check() == nil {
 		t.Error("a home address without a port of the device was accepted")
 	}
-	l.Devices[0].Homes = []Home{{"192.168.1.178:445", 4451}, {"192.168.1.179:445", 4451}}
+	l.Devices[0].Homes = []Home{{"192.168.7.62:445", 4451}, {"192.168.7.63:445", 4451}}
 	if l.Check() == nil {
 		t.Error("two home addresses behind one port of a device were accepted")
 	}
@@ -454,8 +454,8 @@ func TestAHomeAddressIsSignedWithItsDevice(t *testing.T) {
 // A port that the owner signed for one thing at home opens no other. Ports that are not on the list are as before.
 func TestASignedPortLeadsToItsThing(t *testing.T) {
 	l := sample()
-	l.Devices[0].Homes = []Home{{"192.168.1.178:445", 4451}}
-	signed, other := control.LANShare{Port: 4451, Host: "192.168.1.178", HostPort: 445}, control.LANShare{Port: 6310, Host: "192.168.1.50", HostPort: 631}
+	l.Devices[0].Homes = []Home{{"192.168.7.62:445", 4451}}
+	signed, other := control.LANShare{Port: 4451, Host: "192.168.7.62", HostPort: 445}, control.LANShare{Port: 6310, Host: "192.168.7.60", HostPort: 631}
 	var none *List
 	for _, c := range []struct {
 		list  *List
@@ -464,9 +464,9 @@ func TestASignedPortLeadsToItsThing(t *testing.T) {
 		kept  bool
 	}{
 		{l, "a", signed, true},
-		{l, "A", control.LANShare{Port: 4451, Host: "192.168.1.179", HostPort: 445}, false},
-		{l, "a", control.LANShare{Port: 4451, Host: "192.168.1.178", HostPort: 446}, false},
-		{l, "b", control.LANShare{Port: 4451, Host: "192.168.1.179", HostPort: 445}, true},
+		{l, "A", control.LANShare{Port: 4451, Host: "192.168.7.63", HostPort: 445}, false},
+		{l, "a", control.LANShare{Port: 4451, Host: "192.168.7.62", HostPort: 446}, false},
+		{l, "b", control.LANShare{Port: 4451, Host: "192.168.7.63", HostPort: 445}, true},
 		{sample(), "a", signed, true},
 		{none, "a", signed, true},
 	} {

@@ -21,12 +21,9 @@ describe('the budget of a person', () => {
   });
 
   it('counts a request once, from every address, and for this person alone', async () => {
-    const left = async (address, token) => {
-      const res = await request(app)
-        .get('/api/nodes')
-        .set('X-Forwarded-For', address)
-        .set('Authorization', `Bearer ${token}`);
-      assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    const left = async (address, token, path = '/api/nodes', status = 200) => {
+      const res = await request(app).get(path).set('X-Forwarded-For', address).set('Authorization', `Bearer ${token}`);
+      assert.strictEqual(res.status, status, JSON.stringify(res.body));
       return Number(res.headers['ratelimit-remaining']);
     };
     const first = await left('192.0.2.1', fx.tokens.memberA);
@@ -34,6 +31,8 @@ describe('the budget of a person', () => {
       [await left('192.0.2.2', fx.tokens.memberA), await left('192.0.2.3', fx.tokens.memberA)],
       [first - 1, first - 2]
     );
+    // Two routers read the sign-in of this one.
+    assert.strictEqual(await left('192.0.2.5', fx.tokens.memberA, '/api/nodes/none/nothing', 404), first - 3);
     assert.strictEqual(await left('192.0.2.4', fx.tokens.adminA), first);
   });
 });

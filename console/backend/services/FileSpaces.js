@@ -15,6 +15,7 @@ const logger = require('../utils/logger');
 const ServiceAccess = require('./ServiceAccess');
 const { refuseWithSpaces } = require('./AccessGroups');
 const StorageAlerts = require('./StorageAlerts');
+const { EVERYTHING } = require('./HiddenGroups');
 const { isMember } = require('./DevicePersonService');
 
 const DEFAULT_ORG = 'org-default';
@@ -95,7 +96,7 @@ async function order(client, spaceId, kind, { sizeGib = null, actorId = null } =
 const newToken = () => `nfs_${crypto.randomBytes(32).toString('base64url')}`;
 
 /** The token is in the answer and nowhere else. */
-async function addProvider(organizationId, fields, { actorId, seesHidden }) {
+async function addProvider(organizationId, fields, { actorId, sight }) {
   const token = newToken();
   const provider = await transaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('space-providers'), hashtext($1))", [organizationId]);
@@ -105,7 +106,7 @@ async function addProvider(organizationId, fields, { actorId, seesHidden }) {
     if (count.rows[0].n >= MAX_PROVIDERS) {
       throw refuse(409, 'too_many_providers', `at most ${MAX_PROVIDERS} file servers`);
     }
-    if (fields.service_id) await ServiceAccess.requireService(client, organizationId, fields.service_id, seesHidden);
+    if (fields.service_id) await ServiceAccess.requireService(client, organizationId, fields.service_id, sight);
     const { rows } = await client.query(
       `INSERT INTO space_providers (id, organization_id, name, host, max_gib, everyone_may_ask, service_id, token_hash, created_by)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
@@ -127,11 +128,11 @@ async function addProvider(organizationId, fields, { actorId, seesHidden }) {
   return { provider, token };
 }
 
-async function changeProvider(organizationId, providerId, fields, { seesHidden }) {
+async function changeProvider(organizationId, providerId, fields, { sight }) {
   const changed = await transaction(async (client) => {
     const before = await lockProvider(client, organizationId, providerId);
     const next = { ...before, ...fields };
-    if (fields.service_id) await ServiceAccess.requireService(client, organizationId, fields.service_id, seesHidden);
+    if (fields.service_id) await ServiceAccess.requireService(client, organizationId, fields.service_id, sight);
     const { rows } = await client.query(
       `UPDATE space_providers SET name = $2, host = $3, max_gib = $4, everyone_may_ask = $5, service_id = $6
         WHERE id = $1 RETURNING *`,
@@ -226,7 +227,7 @@ async function ask(organizationId, providerId, { userId, isAdministrator, name, 
     if (!isAdministrator && !rights[0] && !provider.everyone_may_ask) {
       throw refuse(404, 'no_such_provider', 'no such file server');
     }
-    if (sizeGib > provider.max_gib) throw refuse(400, 'too_large', `at most ${provider.max_gib} GiB`);
+    if (sizeGib > provider.max_gib) throw refuse(400, 'too_large', `at most ${provider.max_gib} GB`);
     const free = isAdministrator || (await isFree(client, rights[0], { providerId, userId, sizeGib }));
     await client.query("SELECT pg_advisory_xact_lock(hashtext('space-requests'), hashtext($1))", [userId]);
     const { rows: asked } = await client.query(
@@ -281,7 +282,7 @@ async function decide(organizationId, spaceId, { approve, sizeGib }, actorId) {
     if (space.status !== 'waiting') throw refuse(409, 'already_answered', 'this request was answered already');
     const size = sizeGib ?? space.size_gib;
     if (approve) {
-      if (size > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GiB`);
+      if (size > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GB`);
       if (!space.user_id || !(await isMember(organizationId, space.user_id, client))) {
         throw refuse(409, 'person_gone', 'this person is not in the organisation any more');
       }
@@ -299,7 +300,7 @@ async function resize(organizationId, spaceId, sizeGib, actorId) {
   return transaction(async (client) => {
     const space = await lockSpace(client, organizationId, spaceId);
     if (space.status !== 'open') throw refuse(409, 'not_open', 'this space is not open');
-    if (sizeGib > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GiB`);
+    if (sizeGib > space.max_gib) throw refuse(400, 'too_large', `at most ${space.max_gib} GB`);
     await client.query(
       "UPDATE space_orders SET status = 'expired' WHERE space_id = $1 AND kind = 'limit' AND status = 'waiting'",
       [spaceId]
@@ -457,7 +458,7 @@ async function mine(organizationId, userId, isAdministrator) {
 }
 
 /** Everything, for the people who run the network. */
-async function list(organizationId, { seesHidden }) {
+async function list(organizationId, { sight }) {
   const pool = getPgPool();
   const { rows: providers } = await pool.query(
     `SELECT id, kind, name, host, max_gib, everyone_may_ask, service_id, token_made_at, last_seen_at, gives_spaces,
@@ -480,7 +481,7 @@ async function list(organizationId, { seesHidden }) {
       WHERE s.provider_id = ANY($1) AND s.status <> 'withdrawn' ORDER BY s.status <> 'waiting', s.created_at, s.id`,
     [ids]
   );
-  const services = await ServiceAccess.visibleOf(organizationId, seesHidden);
+  const services = await ServiceAccess.visibleOf(organizationId, sight);
   const at = (rows, id) => rows.filter((r) => r.provider_id === id);
   return providers.map((p) => ({
     ...p,
@@ -655,7 +656,7 @@ async function settleAccess() {
 
 async function settleAccessAlone() {
   const pool = getPgPool();
-  const actor = { actorId: null, seesHidden: true };
+  const actor = { actorId: null, sight: EVERYTHING };
   const { rows: over } = await pool.query(
     `SELECT g.id, g.service_id, v.organization_id
        FROM space_grants m JOIN service_grants g ON g.id = m.grant_id JOIN services v ON v.id = g.service_id

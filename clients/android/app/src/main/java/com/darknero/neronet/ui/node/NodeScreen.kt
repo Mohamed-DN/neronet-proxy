@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.darknero.neronet.R
+import com.darknero.neronet.node.NodeExits
 import com.darknero.neronet.node.NodeUiState
 import com.darknero.neronet.ui.resolve
 
@@ -168,7 +169,8 @@ fun NodeScreen(state: NodeUiState, actions: NodeScreenActions, modifier: Modifie
 /** The exits this person may use: none, or one of them. A choice applies at the next connection. */
 @Composable
 private fun ExitChoice(state: NodeUiState, onChoose: (String) -> Unit) {
-    val exits = state.exits ?: return
+    val gone = state.status.exit.takeIf { state.status.exitGone }.orEmpty()
+    val exits = state.exits ?: if (gone.isEmpty()) return else NodeExits(canChoose = true, exits = emptyList())
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.node_exit_title), style = MaterialTheme.typography.titleMedium)
         if (!exits.canChoose || exits.exits.isEmpty()) {
@@ -176,11 +178,15 @@ private fun ExitChoice(state: NodeUiState, onChoose: (String) -> Unit) {
                 stringResource(if (exits.canChoose) R.string.node_exit_none_offered else R.string.node_exit_not_allowed),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            return
+            if (gone.isEmpty()) return
         }
         Text(stringResource(R.string.node_exit_line), style = MaterialTheme.typography.bodyMedium)
-        val chosen = exits.exits.firstOrNull { it.selected }?.name.orEmpty()
+        val chosen = exits.exits.firstOrNull { it.selected }?.name ?: gone
         ExitRow(stringResource(R.string.node_exit_no_exit), selected = chosen.isEmpty(), enabled = true) { onChoose("") }
+        if (gone.isNotEmpty() && exits.exits.none { it.name == gone }) {
+            ExitRow(stringResource(R.string.node_exit_offline, gone), selected = true, enabled = false) {}
+        }
+        if (!exits.canChoose) return
         exits.exits.forEach { exit ->
             val label = if (exit.online) exit.name else stringResource(R.string.node_exit_offline, exit.name)
             ExitRow(label, selected = exit.name == chosen, enabled = exit.online || exit.name == chosen) { onChoose(exit.name) }

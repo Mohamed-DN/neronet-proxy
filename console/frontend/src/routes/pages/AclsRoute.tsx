@@ -1,10 +1,10 @@
 import { useContext, useMemo, useState } from 'react';
-import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Edit2 } from 'lucide-react';
+import { Play, Plus, Search, ShieldAlert, ShieldCheck, Trash2, Pencil } from '../../ui/icons';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { mayDecideAccess } from '../../services/roles';
 import { PolicyTestFailures, PolicyTestsCard } from './PolicyTestsCard';
@@ -25,6 +25,7 @@ import {
   trafficOf,
   toRule,
   type NamedGroup,
+  type Protocol,
   type RuleDraft,
   leavesTheMesh,
   rulesOf
@@ -44,7 +45,13 @@ import {
   useUpdateAclRule
 } from '../../services/queries';
 import { useGroups } from '../../services/queries/groups';
-import type { AclPolicyTestFailure, AclRule, AclSimulationResult, MeshNode } from '../../services/types';
+import type {
+  AclPolicyTestFailure,
+  AclRule,
+  AclSimulationResult,
+  CompiledPolicyRule,
+  MeshNode
+} from '../../services/types';
 import {
   Badge,
   Button,
@@ -284,7 +291,8 @@ export default function AclsRoute() {
       const failures = policyTestFailuresOf(err);
       if (failures) setPolicyFailures(failures);
       else if (err?.code === 'provider_group_blocks') setFormError(t('errors.providerGroupBlocks'));
-      else setFormError(because(t('errors.saveRule'), err));
+      else if (err?.code === 'role_group_blocks') setFormError(t('errors.role_group_blocks', { ns: 'groups' }));
+      else setFormError(changeFailed(t('errors.saveRule'), err));
     }
   };
 
@@ -334,7 +342,7 @@ export default function AclsRoute() {
       setTestError(
         err instanceof ApiError && err.code === 'no_such_address'
           ? t('errors.testAddress')
-          : because(t('errors.saveTest'), err)
+          : changeFailed(t('errors.saveTest'), err)
       );
     }
   };
@@ -396,7 +404,7 @@ export default function AclsRoute() {
               onClick={() => handleOpenEdit(r)}
               aria-label={t('rowEdit', { name: nameOf(t, r, nodes, groups) })}
             >
-              <Edit2 aria-hidden="true" className="h-4 w-4" />
+              <Pencil aria-hidden="true" />
             </Button>
             <Button
               size="sm"
@@ -404,7 +412,7 @@ export default function AclsRoute() {
               onClick={() => setDeleteTarget(r)}
               aria-label={t('rowDelete', { name: nameOf(t, r, nodes, groups) })}
             >
-              <Trash2 aria-hidden="true" className="h-4 w-4" />
+              <Trash2 aria-hidden="true" />
             </Button>
           </div>
         ),
@@ -415,13 +423,28 @@ export default function AclsRoute() {
     return all.filter((c) => canManageAcls || c.id !== 'actions');
   }, [t, canManageAcls, nodes, groups, organizationId]);
 
-  if (isLoading && !aclData) {
-    return <Skeleton className="h-[400px] w-full rounded-plate" />;
+  // Without the list the page still says which one it is, while it waits and when nothing came.
+  if ((isLoading || error) && !aclData) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title={t('title')} hint={t('description')} />
+        {error ? (
+          <ErrorState error={error} onRetry={() => refetch()} />
+        ) : (
+          <Skeleton className="h-[400px] w-full rounded-plate" />
+        )}
+      </div>
+    );
   }
 
-  if (error && !aclData) {
-    return <ErrorState error={error} onRetry={() => refetch()} />;
-  }
+  // The server's ACCEPT, DROP and ALL, in the words of the list of rules.
+  const decision = (action: string) => t(action === 'ACCEPT' ? 'form.actionAccept' : 'form.actionDrop');
+  const traffic = (rule: CompiledPolicyRule) =>
+    rule.port_ranges
+      .map(({ start, end }) =>
+        trafficWords(t, { protocol: rule.protocol as Protocol, port_start: start, port_end: end })
+      )
+      .join(', ');
 
   const actionOptions: SelectOption[] = [
     { value: 'ALL', label: t('filterActionAll') },
@@ -447,7 +470,12 @@ export default function AclsRoute() {
       : hasAllowRule
         ? t('defaultPolicyCard.noEffect')
         : t('defaultPolicyCard.openExpl');
-  const restLine = <RuleLine open={policyIsOpen} word={policyIsOpen ? t('stats.valueOpen') : t('stats.valueDeny')} />;
+  const restLine = (
+    <RuleLine
+      open={policyIsOpen}
+      word={t(policyIsOpen ? 'defaultPolicyCard.confirmAllow' : 'defaultPolicyCard.confirmDeny')}
+    />
+  );
   // While an allowing rule is on, the traffic without a rule is blocked anyway: the button would change nothing.
   const restSwitch = canManageAcls && (defaultPolicy === 'deny' || !hasAllowRule) && (
     <Button onClick={() => setPolicyConfirmOpen(true)} data-testid="toggle-default-policy-button">
@@ -463,12 +491,12 @@ export default function AclsRoute() {
           <>
             {canProtect && (
               <Button variant="secondary" onClick={() => setProtectOpen(true)} data-testid="protect-device-button">
-                <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                <ShieldCheck aria-hidden="true" />
                 {t('protect.open')}
               </Button>
             )}
             <Button variant="secondary" onClick={() => setPreviewOpen(true)} data-testid="preview-simulator-button">
-              <Play aria-hidden="true" className="h-4 w-4" />
+              <Play aria-hidden="true" />
               {t('previewSimulate')}
             </Button>
           </>
@@ -476,7 +504,7 @@ export default function AclsRoute() {
         primaryAction={
           canManageAcls ? (
             <Button variant="primary" onClick={handleOpenCreate} data-testid="add-rule-button">
-              <Plus aria-hidden="true" className="h-4 w-4" />
+              <Plus aria-hidden="true" />
               {t('addRule')}
             </Button>
           ) : undefined
@@ -485,7 +513,7 @@ export default function AclsRoute() {
 
       {policyIsOpen && (
         <div className="flex items-start gap-3 rounded-plate bg-warning-subtle p-4">
-          <ShieldAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+          <ShieldAlert aria-hidden="true" className="symbol-line text-warning" />
           <div>
             <p className="text-body font-bold text-warning">{t('statusBanner.openTitle')}</p>
             <p className="text-body text-ink">{t('statusBanner.openDesc')}</p>
@@ -567,7 +595,7 @@ export default function AclsRoute() {
                 rules.length === 0 ? (
                   canManageAcls ? (
                     <Button variant="primary" onClick={handleOpenCreate}>
-                      <Plus aria-hidden="true" className="h-4 w-4" />
+                      <Plus aria-hidden="true" />
                       {t('addRule')}
                     </Button>
                   ) : undefined
@@ -596,7 +624,7 @@ export default function AclsRoute() {
               rules.length === 0 ? (
                 canManageAcls ? (
                   <Button variant="primary" onClick={handleOpenCreate}>
-                    <Plus aria-hidden="true" className="h-4 w-4" />
+                    <Plus aria-hidden="true" />
                     {t('addRule')}
                   </Button>
                 ) : undefined
@@ -867,9 +895,9 @@ export default function AclsRoute() {
                             className="flex items-center justify-between gap-4 border-t border-border-subtle py-2 text-body"
                           >
                             <span>
-                              {t('preview.peerVip')}: <CodeText>{ir.allowed_peer_vip}</CodeText> • {ir.protocol}
+                              {t('preview.peerVip')}: <CodeText>{ir.allowed_peer_vip}</CodeText> • {traffic(ir)}
                             </span>
-                            <Badge tone={ir.action === 'ACCEPT' ? 'success' : 'danger'}>{ir.action}</Badge>
+                            <Badge tone={ir.action === 'ACCEPT' ? 'success' : 'danger'}>{decision(ir.action)}</Badge>
                           </div>
                         ))}
                       </div>
@@ -889,9 +917,11 @@ export default function AclsRoute() {
                             className="flex items-center justify-between gap-4 border-t border-border-subtle py-2 text-body"
                           >
                             <span>
-                              {t('preview.peerVip')}: <CodeText>{orRule.allowed_peer_vip}</CodeText> • {orRule.protocol}
+                              {t('preview.peerVip')}: <CodeText>{orRule.allowed_peer_vip}</CodeText> • {traffic(orRule)}
                             </span>
-                            <Badge tone={orRule.action === 'ACCEPT' ? 'success' : 'danger'}>{orRule.action}</Badge>
+                            <Badge tone={orRule.action === 'ACCEPT' ? 'success' : 'danger'}>
+                              {decision(orRule.action)}
+                            </Badge>
                           </div>
                         ))}
                       </div>
@@ -948,7 +978,7 @@ export default function AclsRoute() {
                 className="w-full"
                 data-testid="simulate-packet-submit"
               >
-                <Play aria-hidden="true" className="h-4 w-4" />
+                <Play aria-hidden="true" />
                 {t('preview.simButton')}
               </Button>
               {simError && (

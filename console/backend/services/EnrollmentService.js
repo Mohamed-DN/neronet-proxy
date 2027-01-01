@@ -1,5 +1,6 @@
 const { getPgPool, transaction: inTransaction } = require('../db/index');
 const logger = require('../utils/logger');
+const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
 
 // Shared with destruction governance. Keep this in the core: enrollment must not
 // depend on an optional destruction module being installed or enabled.
@@ -85,4 +86,37 @@ async function authorizeConsole(client, actor, organizationIdAtIssue = actor.org
   return authorizeOwner(client, actor.id, organizationIdAtIssue, { consoleActor: true });
 }
 
-module.exports = { transaction, authorizeOwner, authorizeConsole, denied, refusedByProvider, LIFECYCLE_LOCK_ID };
+/**
+ * Whether an administrator has blocked a device of this person, who then may not add another by any way: it would undo the block.
+ * A block that the risk engine set by itself does not count (the score can recover). `actor` is what authorizeOwner answers.
+ */
+async function hasBlockedDevice(client, actor) {
+  if (isAdministrator(actor)) return false;
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
+        AND is_quarantined AND pass_ends_at IS NULL
+        AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
+    [actor.id, actor.organization_id || 'org-default', NOT_A_JUDGEMENT]
+  );
+  return rowCount > 0;
+}
+
+const BLOCKED_DEVICE = 'You have a blocked device; an administrator must unblock it before you add another.';
+
+async function mayAddDevice(client, actor) {
+  if (await hasBlockedDevice(client, actor)) {
+    throw Object.assign(denied(409, BLOCKED_DEVICE), { code: 'owner_has_blocked_device' });
+  }
+}
+
+module.exports = {
+  transaction,
+  authorizeOwner,
+  authorizeConsole,
+  hasBlockedDevice,
+  mayAddDevice,
+  BLOCKED_DEVICE,
+  denied,
+  refusedByProvider,
+  LIFECYCLE_LOCK_ID
+};

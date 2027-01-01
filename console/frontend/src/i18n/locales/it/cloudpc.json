@@ -1,37 +1,37 @@
 {
-  "title": "Computer virtuali",
-  "description": "I computer virtuali e i domini aziendali che portano a loro; la visione da remoto non si collega ancora.",
+  "title": "Macchine virtuali",
+  "description": "Macchine virtuali e domini aziendali che puntano a loro, per ora senza visualizzazione remota.",
   "tabs": {
-    "label": "Computer virtuali e domini",
-    "computers": "Computer virtuali ({{count}})",
+    "label": "Macchine virtuali e domini",
+    "computers": "Macchine virtuali ({{count}})",
     "domains": "Domini ({{count}})",
-    "computersPlain": "Computer virtuali",
+    "computersPlain": "Macchine virtuali",
     "domainsPlain": "Domini"
   },
   "primary": {
-    "linkDomain": "Collega un dominio"
+    "linkDomain": "Aggiungi dominio"
   },
   "resources": {
     "cpu": "Processori (vCPU)",
     "ram": "Memoria (RAM)",
-    "disk": "Disco veloce (NVMe)",
+    "disk": "Disco (NVMe)",
     "gpu": "Scheda grafica",
     "gpuAvailable": "Disponibile",
     "gb": "{{value}} GB"
   },
   "status": {
     "running": "In esecuzione",
-    "stopped": "Fermo",
+    "stopped": "Arrestata",
     "unknown": "Non noto"
   },
   "computers": {
-    "createLink": "Crea un link di accesso"
+    "createLink": "Crea link di accesso"
   },
   "link": {
     "title": "Link di accesso per {{name}}",
-    "preparing": "Preparazione del link di accesso in corso...",
+    "preparing": "Creazione del link di accesso…",
     "created": "Link di accesso creato.",
-    "notConnecting": "Il link non si collega ancora: il servizio di trasmissione non è attivo.",
+    "notConnecting": "Il link non si connette ancora. Il servizio di streaming non è in funzione.",
     "viewerLabel": "Link di accesso",
     "copy": "Copia link",
     "copied": "Link copiato.",
@@ -41,13 +41,13 @@
     "code": "Codice di accesso",
     "format": "Formato video richiesto",
     "close": "Chiudi",
-    "error": "Il link di accesso non è stato creato.",
-    "description": "Condividi questo link solo con chi deve raggiungere questo computer."
+    "error": "Impossibile creare il link di accesso.",
+    "description": "Condividi questo link solo con chi deve raggiungere questa macchina virtuale."
   },
   "domains": {
     "columns": {
       "domain": "Dominio",
-      "computer": "Computer virtuale",
+      "computer": "Macchina virtuale",
       "status": "Stato del dominio e del certificato",
       "access": "Protezione d'accesso",
       "actions": "Azioni"
@@ -55,45 +55,45 @@
     "pointsTo": "Punta a {{target}}",
     "dns": "DNS: {{status}}",
     "tls": "Certificato (TLS): {{status}}",
-    "sso": "Accesso aziendale (SSO) richiesto",
-    "noSso": "Accesso aziendale non richiesto",
-    "mfa": "+ Codice dell'app obbligatorio",
-    "verify": "Controlla il link",
-    "verifyFor": "Controlla il link per {{domain}}",
-    "remove": "Togli collegamento",
-    "removeFor": "Togli il collegamento per {{domain}}",
-    "removeTitle": "Togliere il collegamento per {{domain}}?",
-    "removeBody": "Il dominio smette di portare a quel computer.",
-    "removeConfirm": "Togli collegamento",
-    "removed": "Il collegamento per {{domain}} è stato tolto.",
-    "verified": "{{domain}} è collegato correttamente.",
+    "sso": "Single Sign-On (SSO) richiesto",
+    "noSso": "Single Sign-On non richiesto",
+    "mfa": "+ Codice di verifica obbligatorio",
+    "verify": "Verifica dominio",
+    "verifyFor": "Verifica il dominio {{domain}}",
+    "remove": "Rimuovi dominio",
+    "removeFor": "Rimuovi il dominio {{domain}}",
+    "removeTitle": "Rimuovere il dominio {{domain}}?",
+    "removeBody": "Il dominio smette di puntare a quella macchina virtuale.",
+    "removeConfirm": "Rimuovi dominio",
+    "removed": "Il dominio {{domain}} è stato rimosso.",
+    "verified": "{{domain}} è configurato correttamente.",
     "notVerified": "{{domain}} non ha superato il controllo: {{reason}}",
-    "checkFailed": "il controllo non è stato superato",
+    "checkFailed": "motivo non indicato",
     "empty": {
-      "title": "Nessun dominio collegato",
-      "body": "Collega un dominio aziendale a un computer virtuale per raggiungerlo con il suo nome."
+      "title": "Nessun dominio",
+      "body": "Aggiungi un dominio aziendale per raggiungere una macchina virtuale per nome."
     },
-    "linked": "{{domain}} è collegato."
+    "linked": "{{domain}} è stato aggiunto."
   },
   "addDomain": {
-    "title": "Collega un dominio",
+    "title": "Aggiungi dominio",
     "domainLabel": "Dominio",
     "placeholder": "desktop.azienda.it",
-    "computerLabel": "Computer virtuale",
-    "noComputers": "Non ci sono ancora computer virtuali a cui collegarlo.",
-    "sso": "Richiedi l'accesso aziendale (SSO)",
-    "mfa": "Richiedi un codice dal telefono (MFA)",
-    "submit": "Collega dominio",
+    "computerLabel": "Macchina virtuale",
+    "noComputers": "Non ci sono ancora macchine virtuali.",
+    "sso": "Richiedi Single Sign-On (SSO)",
+    "mfa": "Richiedi un codice di verifica (MFA)",
+    "submit": "Aggiungi dominio",
     "cancel": "Annulla",
-    "error": "Il dominio non è stato collegato.",
-    "description": "Il dominio punterà al computer virtuale che scegli."
+    "error": "Impossibile aggiungere il dominio.",
+    "description": "Il dominio punterà alla macchina virtuale che scegli."
   },
   "empty": {
-    "title": "Nessun computer virtuale",
-    "body": "I computer virtuali compaiono qui quando un amministratore ne crea uno."
+    "title": "Nessuna macchina virtuale",
+    "body": "Le macchine virtuali compaiono qui quando un amministratore ne crea una."
   },
   "error": {
-    "load": "Impossibile caricare i computer virtuali",
-    "action": "L'operazione non è riuscita."
+    "load": "Impossibile caricare le macchine virtuali",
+    "action": "Operazione non riuscita."
   }
 }

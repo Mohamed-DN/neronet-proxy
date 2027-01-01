@@ -447,6 +447,8 @@ describe('app sign-in by device code', () => {
         ['post', /^\/v4\/control\/(challenge|register)$/],
         ['post', /^\/api\/auth\/oidc\/callback$/],
         ['get', /^\/api\/shared-sign-in\/$/],
+        // Says yes or no: whether the sign-in page has a reason to offer passkeys.
+        ['get', /^\/api\/auth\/passkeys\/offer$/],
         ['post', /^\/api\/shared-sign-in\/start$/]
       ];
       // Bodies the node routes accept, so that the credential check, not a 400 about the shape, is

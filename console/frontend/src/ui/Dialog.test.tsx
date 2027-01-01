@@ -44,6 +44,25 @@ describe('Dialog', () => {
     await waitFor(() => expect(opener).toHaveFocus());
   });
 
+  it('returns the focus also when the page draws the dialog only once it is open', async () => {
+    const user = userEvent.setup();
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>Rename</Button>
+          {open && <Dialog open onOpenChange={setOpen} title="Name" />}
+        </>
+      );
+    }
+    renderUI(<Page />);
+
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    await screen.findByRole('dialog', { name: 'Name' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename' })).toHaveFocus());
+  });
+
   it('keeps Tab inside the dialog while it is open', async () => {
     const user = userEvent.setup();
     renderUI(<DialogHarness />);
@@ -107,7 +126,7 @@ describe('ConfirmDialog', () => {
     const input = screen.getByLabelText('Confirmation phrase');
     await user.type(input, 'relay-d');
     expect(confirm).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('The phrase does not match yet.');
+    expect(screen.getByRole('alert')).toHaveTextContent("The phrase doesn't match yet.");
 
     await user.type(input, 'e');
     expect(confirm).toBeEnabled();
@@ -119,7 +138,7 @@ describe('ConfirmDialog', () => {
   it('writes the word to type inside its sentence', () => {
     renderUI(<ConfirmHarness onConfirm={vi.fn()} />);
     const word = screen.getByText('relay-de', { selector: 'code' });
-    expect(word.parentElement).toHaveTextContent('This cannot be undone. Type relay-de to confirm.');
+    expect(word.parentElement).toHaveTextContent("This can't be undone. Type relay-de to confirm.");
   });
 
   it('does not confirm on Enter from the phrase field', async () => {

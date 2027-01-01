@@ -355,6 +355,33 @@ describe('decoys', () => {
     assert.deepStrictEqual([without.source_address, without.last_address], ['', null]);
   });
 
+  it('that stood on a hidden device is named in the log only to who has the hidden groups open', async () => {
+    await active();
+    await say(nas, { active: [445], touches: [touch({ spoke: 1 })] });
+    await pool.query(
+      `INSERT INTO compartments (id, organization_id, name, slug, is_hidden) VALUES ('cmp-dcy-hidden', $1, 'Hidden', 'dcy-hidden', TRUE)`,
+      [ORG]
+    );
+    await pool.query("UPDATE nodes SET compartment_id = 'cmp-dcy-hidden' WHERE id = $1", [nas.id]);
+    const token = await issueConsoleTestToken({
+      sub: 'usr-dcy-admin',
+      id: 'usr-dcy-admin',
+      username: 'admin',
+      role: 'admin',
+      organization_id: ORG,
+      compartment_access: 'root'
+    });
+    const opened = { Authorization: `Bearer ${token}` };
+    const [seen] = (await request(app).get('/api/decoys').set(opened)).body.touches;
+    await request(app).post(`/api/decoys/touches/${seen.id}/review`).set(opened).send({}).expect(200);
+    await settleAuditWrites();
+    const looked = async (headers) =>
+      (await request(app).get('/api/audit/events').set(headers).expect(200)).body.audit_logs.filter(
+        (entry) => entry.event_type === 'DECOY_REVIEWED' && entry.details?.touch_id === seen.id
+      ).length;
+    assert.deepStrictEqual([await looked(opened), await looked(as.admin)], [1, 0]);
+  });
+
   it('forgets after three months', async () => {
     await active();
     await say(nas, { active: [445], touches: [touch({ spoke: 1 })] });

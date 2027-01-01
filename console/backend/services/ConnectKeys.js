@@ -9,7 +9,7 @@ const MfaSessionService = require('./MfaSessionService');
 const { nodeVisibility } = require('./FleetVisibility');
 const { recordAuditEvent, forwardAuditEvent, logAuditEvent } = require('../utils/audit');
 
-const CAN = ['devices', 'services', 'alerts', 'wake'];
+const CAN = ['devices', 'services', 'alerts', 'wake', 'tell'];
 const DEFAULT_DAYS = 90;
 const MAX_DAYS = 365;
 const MAX_KEYS = 20;
@@ -30,7 +30,8 @@ const WORKS = 'k.ended_at IS NULL AND k.expires_at > NOW()';
 async function find(key) {
   if (typeof key !== 'string' || !FORM.test(key)) return null;
   const { rows } = await getPgPool().query(
-    `SELECT k.id, k.name, k.organization_id, k.can, k.wake_service_id,
+    `SELECT k.id, k.name, k.organization_id, k.can, k.wake_service_id, k.tell_bot_id,
+            EXISTS (SELECT 1 FROM bots b WHERE b.id = k.tell_bot_id AND b.token IS NULL) AS tells_through_home,
             k.last_used_on IS DISTINCT FROM CURRENT_DATE AS first_today
        FROM connect_keys k WHERE k.key_hash = $1 AND ${WORKS} AND runs_organisation(k.created_by, k.organization_id)`,
     [hashOf(key)]
@@ -44,19 +45,20 @@ async function find(key) {
 }
 
 /** For the page: the keys that work and those that ended lately. Never anything of the secret. */
-async function list(organizationId, { seesHidden }) {
-  const seen = nodeVisibility(seesHidden ? 'root' : 'standard', {}, 1);
+async function list(organizationId, { sight }) {
+  const seen = nodeVisibility(sight, {}, 1);
   const { rows } = await getPgPool().query(
     `SELECT k.id, k.name, k.can, k.created_at, k.expires_at, k.last_used_on::text, u.username AS made_by,
             COALESCE(k.ended_at, CASE WHEN k.expires_at <= NOW() THEN k.expires_at END) AS ended_at,
             COALESCE(k.ended_why, CASE WHEN k.expires_at <= NOW() THEN 'time' END) AS ended_why,
-            CASE WHEN n.id IS NOT NULL AND ${seen.where} THEN s.name END AS wakes
+            CASE WHEN n.id IS NOT NULL AND ${seen.where} THEN s.name END AS wakes, b.name AS bot
        FROM connect_keys k LEFT JOIN users u ON u.id = k.created_by
             LEFT JOIN services s ON s.id = k.wake_service_id LEFT JOIN nodes n ON n.id = s.node_id ${seen.join}
+            LEFT JOIN bots b ON b.id = k.tell_bot_id
       WHERE k.organization_id = $1
         AND LEAST(k.ended_at, k.expires_at) > NOW() - INTERVAL '${SHOWN_DAYS} days'
       ORDER BY LEAST(k.ended_at, k.expires_at) <= NOW(), LOWER(k.name), k.id`,
-    [organizationId]
+    [organizationId, ...seen.params]
   );
   return rows;
 }
@@ -73,7 +75,7 @@ const record = (client, actor, organizationId, key, event) =>
   });
 
 /** Makes a key. The caller's own password was checked before; the second factor is spent here. */
-async function create(organizationId, { name, can, days, wakeServiceId }, actor, { proof, seesHidden, ipAddress }) {
+async function create(organizationId, { name, can, days, wakeServiceId, botId }, actor, { proof, sight, ipAddress }) {
   const prepared = await MfaSessionService.prepareFreshProof(actor.id);
   const key = `nnk_${crypto.randomBytes(32).toString('base64url')}`;
   const { made, audit } = await EnrollmentService.transaction(async (client) => {
@@ -90,13 +92,21 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
     if (shown !== 'ok') throw refuse(400, `second_factor_${shown}`, 'A code of your own authenticator is needed');
 
     if (wakeServiceId) {
-      const seen = nodeVisibility(seesHidden ? 'root' : 'standard', {}, 2);
+      const seen = nodeVisibility(sight, {}, 2);
       const { rowCount } = await client.query(
         `SELECT 1 FROM services s JOIN nodes n ON n.id = s.node_id ${seen.join}
           WHERE s.id = $1 AND s.organization_id = $2 AND s.lan_host IS NOT NULL AND s.wake AND ${seen.where}`,
-        [wakeServiceId, organizationId]
+        [wakeServiceId, organizationId, ...seen.params]
       );
       if (rowCount === 0) throw refuse(400, 'cannot_be_woken', 'this is nothing that can be woken');
+    }
+    if (botId) {
+      // Held until the end: who removes the bot meanwhile ends this key too.
+      const { rowCount } = await client.query(
+        "SELECT 1 FROM bots WHERE id = $1 AND organization_id = $2 AND kind = 'programs' FOR SHARE",
+        [botId, organizationId]
+      );
+      if (rowCount === 0) throw refuse(400, 'no_such_bot', 'there is no such bot');
     }
     const inUse = await client.query(
       `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE LOWER(k.name) = LOWER($2))::int AS named
@@ -112,8 +122,8 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
       [organizationId]
     );
     const inserted = await client.query(
-      `INSERT INTO connect_keys (id, organization_id, name, key_hash, can, wake_service_id, created_by, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + make_interval(days => $8)) RETURNING id, name, can, expires_at`,
+      `INSERT INTO connect_keys (id, organization_id, name, key_hash, can, wake_service_id, created_by, expires_at, tell_bot_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + make_interval(days => $8), $9) RETURNING id, name, can, expires_at`,
       [
         `cnk-${crypto.randomUUID()}`,
         organizationId,
@@ -122,7 +132,8 @@ async function create(organizationId, { name, can, days, wakeServiceId }, actor,
         CAN.filter((c) => can.includes(c)),
         wakeServiceId ?? null,
         actor.id,
-        days
+        days,
+        botId ?? null
       ]
     );
     const row = inserted.rows[0];
@@ -177,15 +188,16 @@ async function end(organizationId, id, actor, { ipAddress } = {}) {
 
 /**
  * The names of the keys that ended in this transaction because their maker left or lost the role: who does that has to know
- * which programs stop. The triggers of migration 133 write the time of the transaction.
+ * which programs stop, those that manage the network among them (ADR 0108). The triggers of migrations 133 and 172 write the time of the transaction.
  */
 async function endedNow(client, organizationId, userId) {
   const { rows } = await client.query(
-    `SELECT name FROM connect_keys WHERE organization_id = $1 AND created_by = $2 AND ended_why = 'maker'
-        AND ended_at = NOW() ORDER BY LOWER(name)`,
+    `SELECT name FROM (SELECT name, organization_id, created_by, ended_why, ended_at FROM connect_keys
+                       UNION ALL SELECT name, organization_id, created_by, ended_why, ended_at FROM manage_keys) k
+      WHERE organization_id = $1 AND created_by = $2 AND ended_why = 'maker' AND ended_at = NOW() ORDER BY LOWER(name)`,
     [organizationId, userId]
   );
   return rows.map((r) => r.name);
 }
 
-module.exports = { CAN, DEFAULT_DAYS, MAX_DAYS, MAX_KEYS, find, list, create, end, endedNow };
+module.exports = { WORKS, CAN, DEFAULT_DAYS, MAX_DAYS, MAX_KEYS, find, list, create, end, endedNow };

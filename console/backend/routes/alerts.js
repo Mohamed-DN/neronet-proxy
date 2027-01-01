@@ -4,6 +4,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const AlertLog = require('../services/AlertLog');
 const AlertService = require('../services/AlertService');
 const Telegram = require('../services/Telegram');
 const TelegramBot = require('../services/TelegramBot');
@@ -12,6 +13,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { alertTrialLimiter } = require('../middleware/rateLimit');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { resolveUserOrg, requireSuperAdmin } = require('../middleware/rbac');
+const { parseDeviceName } = require('../utils/deviceName');
 const logger = require('../utils/logger');
 const { logAuditEvent } = require('../utils/audit');
 
@@ -46,6 +48,16 @@ router.get('/', async (req, res, next) => {
       ...(told && { telegram: await TelegramBot.view() }),
       ...(heard && { anybody_hears: heard.anybody, phone_hears: heard.phone })
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/log', requireTold, async (req, res, next) => {
+  try {
+    const log = await AlertLog.read(req.user.id, orgOf(req));
+    if (!log) return res.status(403).json({ error: 'only a member of the organisation is told', code: 'not_a_member' });
+    res.set('Cache-Control', 'no-store').json(log);
   } catch (err) {
     next(err);
   }
@@ -113,7 +125,9 @@ const route = (handler) => async (req, res, next) => {
   try {
     await handler(req, res);
   } catch (err) {
-    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err.status && err.code) {
+      return res.status(err.status).json({ error: err.message, code: err.code, ...(err.bots && { bots: err.bots }) });
+    }
     next(err);
   }
 };
@@ -140,6 +154,7 @@ router.put(
   route(async (req, res) => {
     await TelegramBot.set(req.body.token, orgOf(req), req.user, {
       proof: { code: req.body.totp_code, recovery_code: req.body.recovery_code },
+      replace: req.body.replace === true,
       ipAddress: req.ip
     });
     res.json({ telegram: await TelegramBot.view() });
@@ -153,6 +168,19 @@ router.delete(
   route(async (req, res) => {
     await TelegramBot.remove(orgOf(req), req.user, req.ip);
     res.json({ telegram: null });
+  })
+);
+
+router.put(
+  '/telegram/name',
+  requireSuperAdmin,
+  route(async (req, res) => {
+    const name = parseDeviceName(req.body?.name);
+    if (!name) {
+      return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
+    }
+    const there = await TelegramBot.rename(name, orgOf(req), req.user, req.ip);
+    res.json({ telegram: await TelegramBot.view(), renamed_there: there });
   })
 );
 

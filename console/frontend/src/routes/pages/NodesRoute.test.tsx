@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -213,7 +213,7 @@ describe('Devices page', () => {
     const phoneRow = within(listTable()).getByText('Owner iPhone').closest('tr') as HTMLElement;
     expect(within(gwRow).getByText('Gateway')).toBeInTheDocument();
     expect(within(phoneRow).getByText('With the WireGuard app')).toBeInTheDocument();
-    expect(within(listTable()).queryByText('A person’s device')).toBeNull();
+    expect(within(listTable()).queryByText('User device')).toBeNull();
   });
 
   it('judges a WireGuard-app device by the handshake its gateway reported', async () => {
@@ -316,7 +316,7 @@ describe('Devices page', () => {
     expect(revoke).toBeDisabled();
     expect(
       within(page).getByText(
-        'Phones and computers go through this device: removing it cuts them off. First move them to another gateway and remove it from the gateways in Settings.'
+        'Removing it would cut off the phones and computers that connect through it. Move them to another gateway first, then remove this one from the gateways in “Settings”.'
       )
     ).toBeInTheDocument();
   });
@@ -458,7 +458,7 @@ describe('Devices page', () => {
     for (const english of ['Encrypted', 'Plaintext', 'Active', 'Inactive', 'Yes', 'Rootless']) {
       expect(text).not.toContain(english);
     }
-    expect(text).toContain('Collegato');
+    expect(text).toContain('Connesso');
   });
 
   it('writes dashes, not zeros, on the filters when the list cannot be read', async () => {
@@ -483,7 +483,7 @@ describe('Devices page', () => {
     );
     renderNodes(['/nodes/svrn-node-gone']);
 
-    await screen.findByText('The device could not be loaded');
+    await screen.findByText("Couldn't load the device");
     expect(screen.queryByText('svrn-node-gone')).toBeNull();
   });
 
@@ -495,7 +495,7 @@ describe('Devices page', () => {
     await waitFor(() => {
       expect(screen.getByText('No devices found')).toBeInTheDocument();
     });
-    expect(screen.getAllByRole('button', { name: 'Add a device' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Add device' }).length).toBeGreaterThan(0);
     await expectNoAxeViolations(container, 'light');
   });
 
@@ -524,7 +524,7 @@ describe('Devices page', () => {
         if (init?.method === 'PUT') {
           sent.push([url, JSON.parse(String(init.body))]);
           return refuse
-            ? jsonResponse({ error: 'another device already has this name', code: 'name_in_use' }, 409)
+            ? jsonResponse({ error: 'this cannot be used here: choose another', code: 'name_in_use' }, 409)
             : jsonResponse({ node: device });
         }
         if (url === '/api/nodes') return jsonResponse({ nodes: [device] });
@@ -545,10 +545,40 @@ describe('Devices page', () => {
     await user.clear(name);
     await user.type(name, 'Office NAS');
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
-    expect(await screen.findByText(/Another device already has this name/)).toBeInTheDocument();
+    expect(await screen.findByText(/This name isn't available/)).toBeInTheDocument();
     refuse = false;
     await user.click(screen.getByRole('button', { name: 'Save: Name' }));
     expect(await screen.findByText('Name saved.')).toBeInTheDocument();
     expect(sent.at(-1)).toEqual(['/api/nodes/svrn-node-berlin', { name: 'Office NAS' }]);
+  });
+});
+
+describe('a later read that fails', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('keeps the name being typed for a device', async () => {
+    const device = { id: 'svrn-node-berlin', name: 'Berlin', overlay_ipv4: '100.64.10.7' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/nodes') return jsonResponse({ nodes: [device] });
+        if (url.endsWith('/api/nodes/svrn-node-berlin')) return jsonResponse({ node: device });
+        return jsonResponse({});
+      })
+    );
+    const user = userEvent.setup();
+    const { queryClient } = renderNodesAsAdmin(['/nodes/svrn-node-berlin']);
+    const name = await screen.findByLabelText('Name');
+    await user.clear(name);
+    await user.type(name, 'Office NAS');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 502 }))
+    );
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByText("Couldn't load the device")).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('Office NAS');
   });
 });

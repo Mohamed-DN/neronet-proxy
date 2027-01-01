@@ -407,6 +407,9 @@ func TestOnlyWhatTheControlPlaneNamesIsLeftOut(t *testing.T) {
 		if body.ServerWatch != nil {
 			errs = append(errs, `{"pointer":"/server_watch","keyword":"additionalProperties"}`)
 		}
+		if body.SplitDNS != nil {
+			errs = append(errs, `{"pointer":"/split_dns","keyword":"additionalProperties"}`)
+		}
 		if len(body.LANShares) > 0 && body.LANShares[0].Wakes {
 			errs = append(errs, `{"pointer":"/lan_shares/0/wakes","keyword":"additionalProperties"}`)
 		}
@@ -426,6 +429,7 @@ func TestOnlyWhatTheControlPlaneNamesIsLeftOut(t *testing.T) {
 		bodies = nil
 		if _, err := client.SendHeartbeatWithPosture(context.Background(), "n", nil, 0, 0, 0, 0, false, nil, func(r *HeartbeatRequest) {
 			r.ServerWatch, r.RouterPort, r.NameFilter, r.DoorRequest = &WatchReport{}, &RouterPortState{}, &NameFilterState{}, &DoorRequest{}
+			r.SplitDNS = &SplitDNSState{State: "on"}
 			r.LANShares = []LANShareState{{Wakes: true}}
 			r.DoorPages = []DoorPageState{{ID: "p", State: "answers"}}
 			r.Storage = []StorageReport{{Server: server, Open: []StorageProblem{}}}
@@ -435,7 +439,7 @@ func TestOnlyWhatTheControlPlaneNamesIsLeftOut(t *testing.T) {
 		return bodies[len(bodies)-1]
 	}
 	arrived := func(b HeartbeatRequest) bool {
-		return b.ServerWatch == nil && len(b.LANShares) == 1 && !b.LANShares[0].Wakes && b.RouterPort != nil && b.NameFilter != nil && b.DoorRequest != nil && len(b.DoorPages) == 1
+		return b.ServerWatch == nil && b.SplitDNS == nil && len(b.LANShares) == 1 && !b.LANShares[0].Wakes && b.RouterPort != nil && b.NameFilter != nil && b.DoorRequest != nil && len(b.DoorPages) == 1
 	}
 	if b := send("bad"); len(bodies) != 2 || !arrived(b) || b.Storage != nil {
 		t.Errorf("first, after %d: %+v", len(bodies), b)

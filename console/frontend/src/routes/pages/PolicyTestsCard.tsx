@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play, Trash2 } from 'lucide-react';
+import { Play, Trash2 } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useDeletePolicyTest, usePolicyTests, useRunPolicyTests } from '../../services/queries';
@@ -131,6 +131,7 @@ export function PolicyTestFailures({
       role={announce ? 'alert' : undefined}
     >
       <p className="font-bold">{title ?? t('policyTests.failuresTitle')}</p>
+      {failures.length === 0 && <p>{t('policyTests.unseen')}</p>}
       <ul className="space-y-1">
         {failures.map((f, i) => (
           <li key={`${f.test_id ?? 'candidate'}-${f.organization_id}-${i}`}>

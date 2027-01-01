@@ -79,6 +79,24 @@ describe('TransitMap events', () => {
     expect(container.querySelector('[data-station-id="b"] [data-station="service"]')).not.toBeNull();
   });
 
+  it('plays nothing while it shows another time, nor on the way back', () => {
+    const map = (service: boolean, still: boolean) => (
+      <TransitMap lines={[line(service)]} still={still} onOpenStation={noop} label="map" />
+    );
+    const { container, rerender } = render(map(true, false));
+    for (const [service, still] of [
+      [false, true],
+      [true, true],
+      [false, true],
+      [true, false]
+    ] as const) {
+      rerender(map(service, still));
+      expect(container.querySelector('[data-fx], .map-current')).toBeNull();
+    }
+    rerender(map(false, false));
+    expect(container.querySelector('[data-fx="off"]')).not.toBeNull();
+  });
+
   it('plays at most six lamps at once and the rest wait', () => {
     const many = (service: boolean): MapLine => ({
       key: 'l1',

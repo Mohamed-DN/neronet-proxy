@@ -5,10 +5,12 @@
 const express = require('express');
 const router = express.Router();
 const AccessGroups = require('../services/AccessGroups');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
-const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
+const { bad, fieldsOf, idOf, membersOf } = require('../services/groupFields');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -18,17 +20,19 @@ const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const actorOf = (req) => ({
   actorId: req.user.id,
-  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+  sight: sightOf(req.user)
 });
-
-const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
 
 const route = (handler) => async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
     await handler(req, res);
   } catch (err) {
-    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+    if (err.failures) {
+      // Every assertion is judged; one about something hidden from the caller is not named (ADR 0098).
+      const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
+      return res.status(409).json({ error: 'policy_tests_failed', failures });
+    }
     if (err.status && err.code) {
       return res.status(err.status).json({ error: err.message, code: err.code, ...(err.uses && { uses: err.uses }) });
     }
@@ -37,36 +41,6 @@ const route = (handler) => async (req, res, next) => {
 };
 
 const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
-
-function fieldsOf(body) {
-  const out = {};
-  if (body.name !== undefined) {
-    out.name = parseDeviceName(body.name);
-    if (!out.name) throw bad('name must be 1 to 64 visible characters, with a letter or a digit', 'invalid_name');
-  }
-  if (body.description !== undefined) {
-    if (typeof body.description !== 'string' || body.description.length > 300 || /\p{Cc}/u.test(body.description)) {
-      throw bad('description must be at most 300 characters on one line');
-    }
-    out.description = body.description.trim();
-  }
-  return out;
-}
-
-const idOf = (value) => typeof value === 'string' && value.length > 0 && value.length <= 64 && !value.includes('\0');
-
-/** Each member is one person or one device. */
-function membersOf(value) {
-  if (!Array.isArray(value) || value.length > AccessGroups.MAX_MEMBERS) {
-    throw bad(`members must be a list of at most ${AccessGroups.MAX_MEMBERS}`);
-  }
-  return value.map((member) => {
-    const { user_id: userId, node_id: nodeId } = member && typeof member === 'object' ? member : {};
-    if (idOf(userId) && nodeId === undefined) return { user_id: userId };
-    if (idOf(nodeId) && userId === undefined) return { node_id: nodeId };
-    throw bad('a member is one user_id or one node_id');
-  });
-}
 
 const audit = (req, eventType, group, message, metadata) =>
   logAuditEvent({

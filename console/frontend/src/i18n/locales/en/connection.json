@@ -1,97 +1,97 @@
 {
-  "saved": "Connection order saved. Gateways get it at their next check.",
-  "failed": "The connection order was not saved.",
-  "loadError": "Could not load the connection order",
+  "saved": "Protocol priority saved. Gateways get it at their next check.",
+  "failed": "Couldn't save the protocol priority.",
+  "loadError": "Couldn't load the protocol priority",
   "save": "Save",
-  "revert": "Undo changes",
+  "revert": "Discard changes",
   "origin": {
     "default": "Automatic",
     "organization": "from the organization",
-    "line": "from line {{name}}",
+    "line": "from segment {{name}}",
     "device": "from this device",
-    "person": "from the person's own choice"
+    "person": "from the user's choice"
   },
   "summary": {
-    "none": "no way to connect",
+    "none": "no protocol available",
     "forced": "{{method}} only",
     "then": ", then ",
     "now": "{{order}} ({{origin}})"
   },
   "method": {
     "wireguard": {
-      "name": "Normal connection (WireGuard)",
+      "name": "Standard (WireGuard)",
       "short": "WireGuard",
-      "hint": "The fastest way. Always available."
+      "hint": "The fastest. Always available."
     },
     "wireguard-wss": {
-      "name": "Network that blocks VPNs (port 443)",
+      "name": "HTTPS (port 443)",
       "short": "port 443",
-      "hint": "WireGuard inside a web connection, for Wi-Fi that only lets the web through."
+      "hint": "For networks that allow only web traffic."
     },
     "amneziawg": {
-      "name": "Network that recognizes VPNs (AmneziaWG)",
+      "name": "Obfuscated (AmneziaWG)",
       "short": "AmneziaWG",
-      "hint": "For networks that spot and stop VPNs. Needs the AmneziaWG app."
+      "hint": "For networks that detect and block VPNs. Requires the AmneziaWG app."
     },
     "vless-reality": {
-      "name": "Heavily censored network (VLESS)",
+      "name": "Anti-censorship (VLESS)",
       "short": "VLESS",
-      "hint": "For networks that inspect and actively block VPNs. Needs an app that speaks VLESS (for example v2rayNG)."
+      "hint": "For networks that inspect traffic and block VPNs. Requires a VLESS-compatible app, such as v2rayNG."
     }
   },
   "mode": {
-    "label": "Where the order comes from",
+    "label": "Priority source",
     "custom": "Custom"
   },
   "inherit": {
     "gives": "{{order}} ({{origin}})"
   },
   "list": {
-    "label": "Ways to connect, in the order they are tried",
-    "help": "The first is tried first. If it does not connect in a few seconds, the next one is tried. Switch a way off to stop using it.",
+    "label": "Connection protocols, in the order they're tried",
+    "help": "If the first protocol doesn't connect in a few seconds, the next one is tried. Turn off a protocol to stop using it.",
     "up": "Move {{method}} up",
     "down": "Move {{method}} down",
     "use": "Use {{method}}",
     "moved": "{{method}} is now number {{position}} of {{count}}.",
-    "notRunning": "The gateway is not running it now.",
-    "title": "Order"
+    "notRunning": "Not running on the gateway right now.",
+    "title": "Priority"
   },
   "forced": {
-    "label": "Force only the first",
-    "hint": "Only {{method}} is used, with no fallback to the others.",
-    "none": "Switch on at least one way to connect."
+    "label": "Use only the first",
+    "hint": "If {{method}} doesn't connect, no other protocol is tried.",
+    "none": "Turn on at least one protocol."
   },
   "blocked": {
-    "title_one": "1 device would have no way to connect",
-    "title_other": "{{count}} devices would have no way to connect",
-    "body": "Their gateway does not run any of the chosen ways. Choose a way the gateway runs, or turn it on there first."
+    "title_one": "1 device would have no protocol available",
+    "title_other": "{{count}} devices would have no protocol available",
+    "body": "None of the chosen protocols is running on the gateway. Choose one that is, or turn one on there first."
   },
   "reimport": {
-    "title_one": "1 device has to be connected again",
-    "title_other": "{{count}} devices have to be connected again",
-    "body": "Their way of connecting is no longer in the order: {{devices}}. They stay disconnected until the person downloads a new file and imports it in the app.",
+    "title_one": "1 device will disconnect",
+    "title_other": "{{count}} devices will disconnect",
+    "body": "The protocol in use on {{devices}} is no longer in the list. To reconnect, the user has to download a new file and import it in the app.",
     "confirm": "Save anyway",
-    "cancel": "Keep the current order"
+    "cancel": "Keep current priority"
   },
   "org": {
-    "title": "Connection order",
-    "body": "Which way phones and computers try first, and what comes next. Lines and devices can use their own order.",
+    "title": "Protocol priority",
+    "body": "The order in which phones and computers try the protocols. Segments and devices can have their own.",
     "automatic": "Automatic",
-    "onlyAdmin": "Only the organization owner or an administrator can change the connection order.",
-    "members": "People can choose",
-    "membersHint": "People can set the order, or force one way, for their own devices, inside what is allowed here. An administrator can lock a line or a device."
+    "onlyAdmin": "Only the owner or an administrator can change the protocol priority.",
+    "members": "User choice",
+    "membersHint": "Users can set the priority for their own devices, or use a single protocol, among those allowed here. An administrator can lock the priority of a segment or a device."
   },
   "device": {
-    "title": "Connection order",
-    "body": "How this device reaches the network.",
-    "profileMethod": "This device's connection is made for {{method}}.",
-    "noPath": "No way of this order is one the gateway runs. The device cannot connect.",
+    "title": "Protocol priority",
+    "body": "How the device reaches the network.",
+    "profileMethod": "The device is set up for {{method}}.",
+    "noPath": "None of these protocols is running on the gateway. The device can't connect.",
     "inherit": "Inherit {{from}}",
     "inheritDefault": "Inherit (automatic)",
-    "lockedNote": "An administrator locked this setting. Only an administrator can change it.",
-    "readOnly": "Only an administrator can change this, or whoever uses the device when people can choose.",
+    "lockedNote": "Locked by an administrator. Only an administrator can change it.",
+    "readOnly": "Only an administrator can change this, or the device's user when users can choose.",
     "lock": "Lock this setting",
-    "lockHint": "People cannot change the order of this device.",
-    "lockHintLine": "People cannot change the order of this device. Line {{line}} has its own lock."
+    "lockHint": "Users can't change the priority for the device.",
+    "lockHintLine": "Users can't change the priority for the device. Segment {{line}} has its own lock."
   }
 }

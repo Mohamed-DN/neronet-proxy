@@ -8,7 +8,7 @@ const { deletionRefusal } = require('../../services/AccountRemoval');
 const { RemovalError } = require('../../services/MemberRemoval');
 const { isPostgres, getPgPool } = require('../../db/index');
 const { logAuditEvent } = require('../../utils/audit');
-const { dmsUnlockLimiter, ownerCheckInLimiter } = require('../../middleware/rateLimit');
+const { ownerCheckInLimiter } = require('../../middleware/rateLimit');
 const { requireOwnPassword, auditRejection } = require('../../middleware/ownPassword');
 
 // =============================================================================
@@ -24,6 +24,15 @@ const { requireOwnPassword, auditRejection } = require('../../middleware/ownPass
 // =============================================================================
 
 // 1. Instant Kill
+/** A person's own switch. reminder_heard: without a way to reach them, the reminder before the deadline gets to nobody. */
+async function personalStatusOf(userId) {
+  const [status, heard] = await Promise.all([
+    NukeEngine.getPersonalDMSStatus(userId),
+    AlertService.personHears(userId)
+  ]);
+  return { ...status, reminder_heard: heard };
+}
+
 /**
  * The three tiers and the canary in one response.
  *
@@ -42,8 +51,10 @@ router.get('/state', authenticateToken, async (req, res, next) => {
     const isOwner = req.user.role === 'super-admin';
 
     const [userStatus, personalStatus, ownerStatus, canary] = await Promise.all([
-      NukeEngine.getUserNukeStatus(req.user.id).catch((err) => ({ error: err.message })),
-      NukeEngine.getPersonalDMSStatus(req.user.id).catch((err) => ({ error: err.message })),
+      NukeEngine.getUserNukeStatus(req.user.id, req.sessionAuthority?.sessionId).catch((err) => ({
+        error: err.message
+      })),
+      personalStatusOf(req.user.id).catch((err) => ({ error: err.message })),
       isOwner
         ? NukeEngine.getOwnerDMSStatus(req.user.id).catch((err) => ({ error: err.message }))
         : Promise.resolve(null),
@@ -108,6 +119,21 @@ router.post(
   }
 );
 
+/** A line in the log for what a person decides about the end of their own account. */
+const notePersonalSwitch = (req, eventType, message) =>
+  logAuditEvent({
+    eventType,
+    // About the platform, no single tenant.
+    organizationId: null,
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: req.user.id,
+    targetType: 'user',
+    message,
+    ipAddress: req.ip
+  });
+
 /**
  * A timer is accepted although nothing would let it delete the account today: that can change before it runs out. The
  * person is told, or they would rely on it.
@@ -136,7 +162,14 @@ router.post('/user/schedule', authenticateToken, confirmSelfDestruct, async (req
       });
     }
 
-    const result = await NukeEngine.scheduleUserDestruction(req.user.id, scheduled_deletion_at);
+    const result = await NukeEngine.scheduleUserDestruction(req.user.id, scheduled_deletion_at, {
+      counts: req.confirmationCounts
+    });
+    notePersonalSwitch(
+      req,
+      'USER_DELETION_SET',
+      `${req.user.username} set the deletion of their account for ${result.scheduled_deletion_at}`
+    );
     return res.status(200).json(await withTimerWarning(result, req.user.id));
   } catch (err) {
     next(err);
@@ -144,9 +177,21 @@ router.post('/user/schedule', authenticateToken, confirmSelfDestruct, async (req
 });
 
 // 3. Cancel Scheduled Kill
-router.post('/user/cancel-scheduled', authenticateToken, async (req, res, next) => {
+// A session alone must not take away what its owner set.
+const confirmCallOff = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_SELF_DESTRUCT_REJECTED',
+  what: 'Deletion of the account not called off',
+  freshSignIn: true
+});
+router.post('/user/cancel-scheduled', authenticateToken, confirmCallOff, async (req, res, next) => {
   try {
-    const result = await NukeEngine.cancelScheduledUserDestruction(req.user.id);
+    const result = await NukeEngine.cancelScheduledUserDestruction(req.user.id, {
+      counts: req.confirmationCounts
+    });
+    if (result.was_set) {
+      notePersonalSwitch(req, 'USER_DELETION_OFF', `${req.user.username} called off the deletion of their account`);
+    }
     return res.status(200).json(result);
   } catch (err) {
     next(err);
@@ -156,8 +201,8 @@ router.post('/user/cancel-scheduled', authenticateToken, async (req, res, next) 
 // 4. User Nuke Status
 router.get('/user/status', authenticateToken, async (req, res, next) => {
   try {
-    const status = await NukeEngine.getUserNukeStatus(req.user.id);
-    return res.status(200).json(status);
+    const status = await NukeEngine.getUserNukeStatus(req.user.id, req.sessionAuthority?.sessionId);
+    return res.status(200).json(status.active ? await withTimerWarning(status, req.user.id) : status);
   } catch (err) {
     next(err);
   }
@@ -170,44 +215,43 @@ router.get('/user/status', authenticateToken, async (req, res, next) => {
 // 1. Setup Personal DMS
 router.post('/personal-dms/setup', authenticateToken, confirmSelfDestruct, async (req, res, next) => {
   try {
-    const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body || {});
+    const result = await NukeEngine.setupPersonalDMS(req.user.id, req.body || {}, {
+      counts: req.confirmationCounts
+    });
+    const days = Number((req.body.heartbeat_interval_seconds / 86_400).toFixed(2));
+    notePersonalSwitch(
+      req,
+      'NUKE_PERSONAL_SET',
+      `Dead man's switch of ${req.user.username} turned on: ${days} day(s) without a check-in`
+    );
     return res.status(200).json(await withTimerWarning(result, req.user.id));
   } catch (err) {
     next(err);
   }
 });
 
-// 2. Steganographic Unlock / Access
-async function handlePersonalUnlock(req, res, next) {
+// 2. Turn it off. A session alone must not take away what its owner set.
+const confirmPersonalOff = requireOwnPassword({
+  field: 'current_password',
+  eventType: 'USER_SELF_DESTRUCT_REJECTED',
+  what: "Dead man's switch not turned off",
+  freshSignIn: true
+});
+router.post('/personal-dms/off', authenticateToken, confirmPersonalOff, async (req, res, next) => {
   try {
-    const creds =
-      req.body?.stego_credentials || req.body?.passphrase || req.body?.credentials || req.body?.credential || '';
-    const result = await NukeEngine.unlockPersonalDMS(req.user.id, creds);
-    return res.status(200).json(result);
+    if (await NukeEngine.turnOffPersonalDMS(req.user.id)) {
+      notePersonalSwitch(req, 'NUKE_PERSONAL_OFF', `Dead man's switch of ${req.user.username} turned off`);
+    }
+    return res.status(200).json({ success: true });
   } catch (err) {
-    if (err.status === 404) {
-      return res.status(404).json({ error: 'No Personal DMS configured' });
-    }
-    if (err.status === 401) {
-      return res.status(401).json({ error: 'Steganographic verification failed' });
-    }
     next(err);
   }
-}
-
-// The limiter runs after authentication because it meters the account, not the
-// address: the passphrase belongs to the account, so a caller who moves to another
-// address must not be handed a fresh budget.
-router.post('/personal-dms/unlock', authenticateToken, dmsUnlockLimiter, handlePersonalUnlock);
-router.post('/personal-dms/access', authenticateToken, dmsUnlockLimiter, handlePersonalUnlock);
-// The console has always called this one. It 404ed, and the 404 was answered from
-// a fixture that reported the switch unlocked.
-router.post('/personal-dms/auth', authenticateToken, dmsUnlockLimiter, handlePersonalUnlock);
+});
 
 // 3. Heartbeat Reset
 router.post('/personal-dms/heartbeat', authenticateToken, async (req, res, next) => {
   try {
-    const result = await NukeEngine.heartbeatPersonalDMS(req.user.id);
+    const result = await NukeEngine.heartbeatPersonalDMS(req.user.id, req.sessionAuthority?.sessionId);
     return res.status(200).json(result);
   } catch (err) {
     if (err.status === 404) {
@@ -220,8 +264,7 @@ router.post('/personal-dms/heartbeat', authenticateToken, async (req, res, next)
 // 4. Personal DMS Status
 router.get('/personal-dms/status', authenticateToken, async (req, res, next) => {
   try {
-    const status = await NukeEngine.getPersonalDMSStatus(req.user.id);
-    return res.status(200).json(status);
+    return res.status(200).json(await personalStatusOf(req.user.id));
   } catch (err) {
     next(err);
   }
@@ -474,7 +517,11 @@ router.post(
       if (err instanceof LegalHoldActiveError) {
         return res.status(403).json({ error: err.message, code: 'LEGAL_HOLD_ACTIVE' });
       }
-      if (err instanceof GovernanceAccessError) return next(err);
+      // What has to be done first says so itself, and by whom.
+      if (err.administrators) {
+        return res.status(err.status).json({ error: err.message, code: err.code, administrators: err.administrators });
+      }
+      if (err instanceof GovernanceAccessError || err.status) return next(err);
       return res.status(400).json({ error: err.message });
     }
   }

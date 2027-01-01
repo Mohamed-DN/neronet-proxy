@@ -88,7 +88,7 @@ async function renderMe(theme: 'light' | 'dark' = 'light') {
     { theme }
   );
   await waitFor(() => {
-    expect(screen.queryByText('Checking which apps are published…')).toBeNull();
+    expect(screen.queryByText('Loading apps…')).toBeNull();
     expect(screen.queryByText('Loading your devices…')).toBeNull();
   });
   return rendered;
@@ -124,7 +124,7 @@ describe('MeRoute', () => {
       url.includes('/name-filter/mine') ? Promise.resolve(json({ devices: ['Anna phone'] })) : nodes(url)
     );
     await renderMe();
-    expect(await screen.findByText(/^On Anna phone the names of the sites you open/)).toBeInTheDocument();
+    expect(await screen.findByText(/^On Anna phone, the names of the sites you open/)).toBeInTheDocument();
   });
 
   it('shows the name a device is reachable by, as text, only when it has one', async () => {
@@ -192,7 +192,7 @@ describe('MeRoute', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'This device was blocked by an administrator: ask them to unblock or remove it.'
+      'The device is blocked. Ask an administrator to unblock or remove it.'
     );
   });
 
@@ -215,7 +215,7 @@ describe('MeRoute', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Your other devices connect through Anna laptop, so it cannot be removed from here. Ask an administrator.'
+      "Your other devices connect through Anna laptop, so you can't remove it here. Ask an administrator."
     );
   });
 
@@ -238,7 +238,7 @@ describe('MeRoute', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Remove Anna laptop' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Remove Anna laptop?' });
-    expect(dialog).toHaveTextContent('loses access to the network straight away');
+    expect(dialog).toHaveTextContent('loses access to the network immediately');
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
@@ -266,22 +266,20 @@ describe('MeRoute', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove device' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Anna phone was not removed');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't remove Anna phone");
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('empty state offers Add a device', async () => {
+  it('empty state offers Add device', async () => {
     auth.user = { id: 'u1', username: 'anna', role: 'user', org_role: 'member' };
     stubApi(() => json({ nodes: [LUCA_LAPTOP] }));
 
     await renderMe();
 
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('Add this phone or computer: from there you open what you were given.')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Add this phone or computer to open what was shared with you.')).toBeInTheDocument();
     // One call to action, not the empty state's plus a fixed bar repeating it.
-    const links = screen.getAllByRole('link', { name: 'Add a device' });
+    const links = screen.getAllByRole('link', { name: 'Add device' });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', '/me/add');
   });
@@ -292,8 +290,8 @@ describe('MeRoute', () => {
 
     await renderMe();
 
-    expect(await screen.findByText('Devices not loaded')).toBeInTheDocument();
-    expect(screen.getByText(/^The server has a fault/)).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load devices")).toBeInTheDocument();
+    expect(screen.getByText(/^Server error/)).toBeInTheDocument();
     expect(screen.queryByText('No devices yet')).toBeNull();
   });
 
@@ -424,7 +422,7 @@ describe('MeRoute', () => {
     await renderMe();
 
     await userEvent.setup().click(screen.getByRole('switch', { name: 'Only I use Anna phone' }));
-    expect(await screen.findByText(/An administrator said who uses it/)).toBeInTheDocument();
+    expect(await screen.findByText(/An administrator set who uses it/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Only I use Anna phone' })).not.toBeChecked();
   });
 
@@ -435,7 +433,7 @@ describe('MeRoute', () => {
     await renderMe();
 
     await screen.findByRole('list', { name: 'Your devices' });
-    const link = screen.getByRole('link', { name: 'Add a device' });
+    const link = screen.getByRole('link', { name: 'Add device' });
     expect(link).toHaveAttribute('href', '/me/add');
     expect(link.className).toContain('h-11');
   });

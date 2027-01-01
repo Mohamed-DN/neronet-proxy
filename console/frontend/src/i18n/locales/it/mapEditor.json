@@ -1,51 +1,51 @@
 {
   "enter": "Modifica la mappa",
-  "enterHint": "Cambia colori, ordine e dispositivi delle linee.",
-  "banner": "Stai modificando la rete: le modifiche cambiano chi raggiunge chi.",
+  "enterHint": "Cambia colori, ordine e dispositivi dei segmenti.",
+  "banner": "Stai modificando la rete. Le modifiche cambiano chi raggiunge chi.",
   "done": "Fine",
-  "newLine": "Nuova linea",
-  "collapsedNote": "Ci sono molti dispositivi, quindi ogni linea è una sola fermata. Puoi comunque rinominare, colorare, riordinare e unire le linee; per spostare dispositivi usa l'elenco sotto la mappa.",
-  "keyboardHint": "Scegli i dispositivi, poi usa «Sposta su…». Trascinare è facoltativo.",
+  "newLine": "Nuovo segmento",
+  "collapsedNote": "I dispositivi sono molti, quindi ogni segmento è un solo nodo. Puoi comunque modificare e unire i segmenti. Per spostare i dispositivi, usa l'elenco sotto la mappa.",
+  "keyboardHint": "Seleziona i dispositivi, poi usa «Sposta in…». Trascinare è facoltativo.",
   "selection": {
-    "count_one": "{{count}} dispositivo scelto",
-    "count_other": "{{count}} dispositivi scelti",
-    "move": "Sposta su…",
-    "split": "Taglia in una nuova linea",
-    "splitNeedsOne": "Per tagliare scegli dispositivi di una sola linea.",
+    "count_one": "{{count}} dispositivo selezionato",
+    "count_other": "{{count}} dispositivi selezionati",
+    "move": "Sposta in…",
+    "split": "Dividi in nuovo segmento",
+    "splitNeedsOne": "Per dividere, seleziona dispositivi di un solo segmento.",
     "clear": "Deseleziona",
-    "chooseHint": "Scegli uno o più dispositivi per spostarli o tagliarli in una nuova linea."
+    "chooseHint": "Seleziona i dispositivi per spostarli o dividerli in un nuovo segmento."
   },
   "station": {
-    "chosen": "{{description}}, scelto",
-    "notChosen": "{{description}}, non scelto"
+    "chosen": "{{description}}, selezionato",
+    "notChosen": "{{description}}, non selezionato"
   },
   "line": {
-    "edit": "{{name}}: modifica la linea",
-    "empty": "Nessun dispositivo: trascina qui un dispositivo o usa «Sposta su…».",
-    "none": "Senza sotto-rete",
+    "edit": "{{name}}: modifica il segmento",
+    "empty": "Nessun dispositivo: trascina qui un dispositivo o usa «Sposta in…».",
+    "none": "Senza segmento",
     "devices_one": "{{count}} dispositivo",
     "devices_other": "{{count}} dispositivi",
     "automatic": "Automatico"
   },
   "lineMenu": {
-    "title": "Linea {{name}}",
-    "description": "Cambiare una linea non sposta i dispositivi, tranne unire ed eliminare.",
+    "title": "Segmento {{name}}",
+    "description": "I dispositivi si spostano solo se unisci o elimini il segmento.",
     "name": "Nome",
     "rename": "Rinomina",
-    "nameRequired": "Scrivi un nome per la linea.",
-    "nameInUse": "Esiste già una linea con questo nome. Scegline un altro.",
-    "colour": "Colore della linea",
-    "colourHint": "Il colore serve solo a riconoscere la linea sulla mappa.",
+    "nameRequired": "Inserisci un nome per il segmento.",
+    "nameInUse": "Esiste già un segmento con questo nome. Scegline un altro.",
+    "colour": "Colore del segmento",
+    "colourHint": "Serve solo a riconoscere il segmento sulla mappa.",
     "order": "Posizione",
     "position": "Posizione {{position}} di {{total}}",
     "up": "Sposta su",
     "down": "Sposta giù",
-    "merge": "Unisci a un'altra linea",
+    "merge": "Unisci a un altro segmento",
     "mergeInto": "Unisci in",
     "mergeAction": "Unisci…",
-    "mergeNone": "Non c'è un'altra linea in cui unirla.",
+    "mergeNone": "Non c'è un altro segmento a cui unirlo.",
     "deleteAction": "Elimina…",
-    "deleteDefault": "La linea principale non si può eliminare.",
+    "deleteDefault": "Il segmento principale non si può eliminare.",
     "close": "Chiudi"
   },
   "colourName": {
@@ -58,35 +58,35 @@
   },
   "merge": {
     "title": "Unire {{from}} a {{into}}?",
-    "description": "I dispositivi di {{from}} passano su {{into}} e la linea {{from}} sparisce. Non si può annullare.",
-    "devices_one": "{{count}} dispositivo passa su {{into}}.",
-    "devices_other": "{{count}} dispositivi passano su {{into}}.",
-    "droppedNone": "Nessun collegamento tra linee viene tolto.",
-    "dropped_one": "Viene tolto 1 collegamento tra linee: con {{peers}}.",
-    "dropped_other": "Vengono tolti {{count}} collegamenti tra linee: con {{peers}}.",
-    "confirm": "Unisci le linee"
+    "description": "I dispositivi di {{from}} passano in {{into}} e {{from}} viene eliminato. Non si può annullare.",
+    "devices_one": "{{count}} dispositivo passa in {{into}}.",
+    "devices_other": "{{count}} dispositivi passano in {{into}}.",
+    "droppedNone": "Nessuna connessione tra segmenti viene rimossa.",
+    "dropped_one": "Viene rimossa 1 connessione tra segmenti, con {{peers}}.",
+    "dropped_other": "Vengono rimosse {{count}} connessioni tra segmenti, con {{peers}}.",
+    "confirm": "Unisci segmenti"
   },
   "delete": {
-    "title": "Eliminare la linea {{name}}?",
-    "description": "La linea sparisce con i suoi collegamenti verso altre linee. I suoi dispositivi tornano alla linea principale. Non si può annullare.",
-    "confirm": "Elimina la linea",
-    "devices_one": "{{count}} dispositivo torna alla linea principale.",
-    "devices_other": "{{count}} dispositivi tornano alla linea principale."
+    "title": "Eliminare il segmento {{name}}?",
+    "description": "Il segmento e le sue connessioni ad altri segmenti vengono eliminati. I suoi dispositivi tornano al segmento principale. Non si può annullare.",
+    "confirm": "Elimina segmento",
+    "devices_one": "{{count}} dispositivo torna al segmento principale.",
+    "devices_other": "{{count}} dispositivi tornano al segmento principale."
   },
   "move": {
-    "pickTitle": "Sposta su…",
-    "pickDescription": "Scegli la linea. Prima di spostare vedrai chi raggiungerà chi.",
-    "pickList": "Linee",
-    "title": "Sposta su {{line}}",
-    "description": "Spostare cambia chi raggiunge chi. Controlla l'anteprima prima di confermare.",
-    "loading": "Calcolo cosa cambia…",
-    "error": "Non riesco a calcolare l'anteprima: {{message}}",
+    "pickTitle": "Sposta in…",
+    "pickDescription": "Scegli un segmento. Prima di confermare vedrai chi raggiungerà chi.",
+    "pickList": "Segmenti",
+    "title": "Sposta in {{line}}",
+    "description": "Lo spostamento cambia chi raggiunge chi. Controlla l'anteprima prima di confermare.",
+    "loading": "Calcolo delle modifiche…",
+    "error": "Impossibile calcolare l'anteprima: {{message}}",
     "retry": "Riprova",
-    "back": "Scegli un'altra linea",
+    "back": "Scegli un altro segmento",
     "confirm": "Sposta",
     "ignored_one": "{{count}} elemento non si può spostare e viene ignorato.",
     "ignored_other": "{{count}} elementi non si possono spostare e vengono ignorati.",
-    "pairs": "In tutto {{gains}} coppie di dispositivi iniziano a raggiungersi e {{losses}} smettono.",
+    "pairs": "In totale, {{gains}} coppie di dispositivi inizieranno a raggiungersi e {{losses}} smetteranno.",
     "moreDevices": "e altri {{count}} dispositivi spostati"
   },
   "preview": {
@@ -103,41 +103,42 @@
     "list": "Cosa cambia per ogni dispositivo"
   },
   "split": {
-    "title": "Taglia in una nuova linea",
-    "description": "I dispositivi scelti lasciano {{from}} e formano una linea nuova. Controlla l'anteprima prima di confermare.",
-    "name": "Nome della nuova linea",
+    "title": "Dividi in nuovo segmento",
+    "description": "I dispositivi selezionati lasciano {{from}} e formano un nuovo segmento. Controlla l'anteprima prima di confermare.",
+    "name": "Nome del nuovo segmento",
     "colour": "Colore",
-    "confirm": "Taglia la linea",
-    "notInheritedNone": "La nuova linea parte senza collegamenti, e {{from}} non ne aveva.",
-    "notInherited_one": "La nuova linea parte senza collegamenti: 1 collegamento di {{from}} non viene ereditato, con {{peers}}.",
-    "notInherited_other": "La nuova linea parte senza collegamenti: {{count}} collegamenti di {{from}} non vengono ereditati, con {{peers}}."
+    "confirm": "Dividi segmento",
+    "notInheritedNone": "Il nuovo segmento parte senza connessioni, come {{from}}.",
+    "notInherited_one": "Il nuovo segmento parte senza connessioni. Non eredita la connessione di {{from}} con {{peers}}.",
+    "notInherited_other": "Il nuovo segmento parte senza connessioni. Non eredita le {{count}} connessioni di {{from}}, con {{peers}}."
   },
   "create": {
-    "title": "Nuova linea",
-    "description": "Dai un nome e un colore alla linea. Puoi spostarci subito dei dispositivi.",
-    "name": "Nome della linea",
+    "title": "Nuovo segmento",
+    "description": "Scegli un nome e un colore. Puoi aggiungere subito dei dispositivi.",
+    "name": "Nome del segmento",
     "colour": "Colore",
     "devices": "Dispositivi da spostare (facoltativo)",
     "devicesHint": "Prima di spostarli vedrai chi raggiungerà chi.",
-    "confirm": "Crea la linea"
+    "confirm": "Crea segmento"
   },
   "toast": {
-    "renamed": "Linea rinominata",
-    "recoloured": "Colore della linea cambiato",
-    "reordered": "Linee riordinate",
-    "moved": "Spostato su {{line}}",
-    "movedMany": "{{count}} dispositivi spostati su {{line}}",
-    "split": "Nuova linea {{name}} creata",
-    "merged": "Linea unita a {{into}}",
-    "mergedDropped_one": "Linea unita a {{into}}. Tolto 1 collegamento.",
-    "mergedDropped_other": "Linea unita a {{into}}. Tolti {{count}} collegamenti.",
-    "deleted": "Linea eliminata",
-    "created": "Linea {{name}} creata",
-    "failed": "Non è andata: {{message}}"
+    "renamed": "Segmento rinominato",
+    "recoloured": "Colore del segmento cambiato",
+    "reordered": "Segmenti riordinati",
+    "moved": "Spostato in {{line}}",
+    "movedMany": "{{count}} dispositivi spostati in {{line}}",
+    "split": "Nuovo segmento {{name}} creato",
+    "merged": "Segmento unito a {{into}}",
+    "mergedDropped_one": "Segmento unito a {{into}}. Rimossa 1 connessione.",
+    "mergedDropped_other": "Segmento unito a {{into}}. Rimosse {{count}} connessioni.",
+    "deleted": "Segmento eliminato",
+    "created": "Segmento {{name}} creato",
+    "failed": "Operazione non riuscita: {{message}}"
   },
   "panel": {
-    "title": "Linee e dispositivi",
-    "description": "Scegli i dispositivi con le caselle, poi spostali o tagliali in una nuova linea. Il nome di una linea apre le sue impostazioni."
+    "title": "Segmenti e dispositivi",
+    "description": "Seleziona i dispositivi per spostarli o dividerli in un nuovo segmento. Per modificare un segmento, scegli il suo nome."
   },
-  "cancel": "Annulla"
+  "cancel": "Annulla",
+  "enterShort": "Modifica"
 }

@@ -89,3 +89,5 @@ export const readArrival = (): Arrival => arrival;
 export const setArrival = (next: Arrival = {}): void => {
   arrival = next;
 };
+/** The second step is done or given up: its token and its new secret are not kept. */
+export const forgetSecondStep = (): void => void delete arrival.mfa;

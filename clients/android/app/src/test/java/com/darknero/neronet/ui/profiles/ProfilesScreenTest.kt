@@ -30,12 +30,12 @@ class ProfilesScreenTest {
 
     private val office = ProfileSummary(
         id = "p1",
-        title = "darknero.com",
+        title = "example.com",
         deviceId = "dev-0123abcd",
         addresses = listOf("100.64.12.34"),
         dns = emptyList(),
-        consoleUrl = "https://console.darknero.com",
-        peers = listOf(PeerSummary("PEER1", "gw.darknero.com", 51820, listOf("100.64.0.0/10"), 25)),
+        consoleUrl = "https://console.example.com",
+        peers = listOf(PeerSummary("PEER1", "gw.example.com", 51820, listOf("100.64.0.0/10"), 25)),
         devicePublicKey = "DEV1",
     )
 
@@ -91,8 +91,8 @@ class ProfilesScreenTest {
         var deleted: String? = null
         setScreen(onDelete = { deleted = it })
 
-        openDeleteFor("darknero.com")
-        rule.onNodeWithText("Delete darknero.com?").assertExists()
+        openDeleteFor("example.com")
+        rule.onNodeWithText("Delete example.com?").assertExists()
         rule.onNodeWithTag("delete_confirm").performClick()
 
         assertEquals("p1", deleted)
@@ -103,7 +103,7 @@ class ProfilesScreenTest {
         var deleted: String? = null
         setScreen(onDelete = { deleted = it })
 
-        openDeleteFor("darknero.com")
+        openDeleteFor("example.com")
         rule.onNodeWithText("Cancel").performClick()
 
         assertNull(deleted)
@@ -113,7 +113,7 @@ class ProfilesScreenTest {
     fun connectedDeleteWarnsTheConnectionCloses() {
         setScreen(activeId = "p1")
 
-        openDeleteFor("darknero.com")
-        rule.onNodeWithText("The connection closes first.", substring = true).assertExists()
+        openDeleteFor("example.com")
+        rule.onNodeWithText("The connection is closed.", substring = true).assertExists()
     }
 }

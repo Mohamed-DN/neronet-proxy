@@ -154,7 +154,7 @@ describe('RiskRoute (device risk score, in TypeScript)', () => {
       expect(calls).toContainEqual({
         method: 'POST',
         path: '/nodes/n-a/action',
-        body: { action: 'quarantine', params: { reason: 'Blocked from the risk score page' } }
+        body: { action: 'quarantine', params: { reason: 'Blocked from the “Device risk” page' } }
       })
     );
   });
@@ -175,7 +175,7 @@ describe('RiskRoute (device risk score, in TypeScript)', () => {
     stubApi(healthy({ '/risk/summary': () => json({ error: 'boom' }, 500) }));
     renderPage();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The risk data could not be loaded');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the risk data");
   });
 
   it.each(['light', 'dark'] as const)('has no axe violations in %s theme', async (theme) => {

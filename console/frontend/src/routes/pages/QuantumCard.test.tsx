@@ -64,9 +64,9 @@ describe('QuantumCard', () => {
     await user.click(screen.getByText('1 device to update'));
     expect(screen.getByText('old laptop')).toBeVisible();
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole('switch', { name: 'Protected connections only' }));
+    await user.click(screen.getByRole('switch', { name: 'Require for all connections' }));
     expect(sent).toEqual([]);
-    await user.click(await screen.findByRole('button', { name: 'Leave them out' }));
+    await user.click(await screen.findByRole('button', { name: 'Exclude' }));
     await waitFor(() => expect(sent).toEqual([{ require_hybrid: true, leave_out: 'old' }]));
   });
 
@@ -76,8 +76,8 @@ describe('QuantumCard', () => {
     const user = userEvent.setup();
     show(organization({ require_hybrid: false }));
     await user.click(await screen.findByRole('switch'));
-    expect(await screen.findByText(/Phones that go through gateway/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Leave them out' }));
+    expect(await screen.findByText(/Phones connected through gateway/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exclude' }));
     await waitFor(() => expect(sent[1]).toEqual({ require_hybrid: true, leave_out: 'new' }));
   });
 
@@ -87,9 +87,11 @@ describe('QuantumCard', () => {
     const user = userEvent.setup();
     show(organization({ require_hybrid: false }));
     await user.click(await screen.findByRole('switch'));
-    await user.click(await screen.findByRole('button', { name: 'Leave them out' }));
-    expect(await screen.findByText(/^gateway will no longer reach/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Leave them out' }));
+    await user.click(await screen.findByRole('button', { name: 'Exclude' }));
+    expect(
+      await screen.findByText(/^Until you update them, these devices can't connect to the others: gateway\./)
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exclude' }));
     await waitFor(() => expect(sent[1]).toEqual({ require_hybrid: true, leave_out: 'new' }));
   });
 
@@ -98,11 +100,11 @@ describe('QuantumCard', () => {
     others = true;
     const user = userEvent.setup();
     show(organization({ require_hybrid: false }));
-    expect(await screen.findByText(/All the devices you can see here have it/)).toBeInTheDocument();
+    expect(await screen.findByText(/On for all visible devices/)).toBeInTheDocument();
     await user.click(screen.getByRole('switch'));
-    expect(await screen.findByText(/that do not have it are left out too/)).toBeInTheDocument();
+    expect(await screen.findByText(/segments that don't support it are excluded too/)).toBeInTheDocument();
     expect(sent).toEqual([]);
-    await user.click(screen.getByRole('button', { name: 'Switch it on' }));
+    await user.click(screen.getByRole('button', { name: 'Turn on' }));
     await waitFor(() => expect(sent).toEqual([{ require_hybrid: true, leave_out: 'old' }]));
   });
 
@@ -110,7 +112,7 @@ describe('QuantumCard', () => {
     without = [];
     const user = userEvent.setup();
     show(organization({ require_hybrid: false }));
-    expect(await screen.findByText(/All your devices with the NeroNet program have it/)).toBeInTheDocument();
+    expect(await screen.findByText(/On for all devices with NeroNet/)).toBeInTheDocument();
     await user.click(screen.getByRole('switch'));
     await waitFor(() => expect(sent).toEqual([{ require_hybrid: true }]));
   });
@@ -118,7 +120,7 @@ describe('QuantumCard', () => {
   it('says who is out while it is on, and is absent for a control plane without the setting', async () => {
     without = [old];
     const { unmount } = show(organization({ require_hybrid: true }));
-    expect(await screen.findByText('1 device cannot reach the others until you update it')).toBeVisible();
+    expect(await screen.findByText('1 device excluded until you update it')).toBeVisible();
     expect(screen.getByText('old laptop')).toBeInTheDocument();
     unmount();
     show(organization({}));

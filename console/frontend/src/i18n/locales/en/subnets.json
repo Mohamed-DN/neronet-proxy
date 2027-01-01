@@ -1,20 +1,20 @@
 {
-  "title": "Sub-networks",
-  "description": "Groups of devices that can reach each other; two sub-networks talk only after you connect them.",
-  "create": "Create a sub-network",
+  "title": "Network segments",
+  "description": "Devices reach each other within a segment, and across two only once you connect them.",
+  "create": "Create segment",
   "defaultBadge": "Main",
   "hiddenBadge": "Hidden",
   "devices_one": "{{count}} device",
   "devices_other": "{{count}} devices",
-  "noDevices": "No devices yet. Add one to use this network.",
+  "noDevices": "No devices yet. Add one to use this segment.",
   "isolated": "Isolated",
   "connectedTo": "Connected to",
   "addDevices": "Add devices",
   "connectTo": "Connect",
-  "remove": "Delete sub-network",
+  "remove": "Delete segment",
   "disconnect": "Disconnect from {{name}}",
-  "moveOut": "Move {{name}} to the main sub-network",
-  "moreDevices": "+{{count}} more",
+  "moveOut": "Move {{name}} to the main segment",
+  "moreDevices": "+{{count}}",
   "unassigned": "Unassigned",
   "picker": {
     "search": "Search by name, country or network address",
@@ -23,41 +23,57 @@
     "currentlyIn": "Currently in {{name}}"
   },
   "createDialog": {
-    "title": "Create a sub-network",
-    "description": "Pick a name and the devices to add. These devices leave the network they are in now.",
+    "title": "Create network segment",
+    "description": "Choose a name and the devices to add. They leave the segment they're in now.",
     "nameLabel": "Name",
     "namePlaceholder": "E.g. Lab, Rome office, Guests",
     "devicesLabel": "Devices",
-    "submit": "Create sub-network",
-    "nameRequired": "Enter a name for the sub-network."
+    "submit": "Create segment",
+    "nameRequired": "Enter a name for the segment."
   },
   "addDialog": {
     "title": "Add devices to {{name}}",
-    "description": "The devices you pick leave the network they are in now.",
+    "description": "The devices you choose leave the segment they're in now.",
     "submit": "Move selected devices",
     "none": "Every device is already here."
   },
   "connectDialog": {
     "title": "Connect {{name}}",
-    "description": "The two connected networks can communicate in both directions. Access rules still apply: the link does not replace them.",
-    "targetLabel": "Network to connect",
-    "submit": "Connect the networks",
-    "none": "It is already connected to every other network."
+    "description": "The two segments will be able to communicate in both directions. Access rules still apply.",
+    "targetLabel": "Segment to connect",
+    "submit": "Connect segments",
+    "none": "Already connected to every other segment."
   },
   "deleteDialog": {
     "title": "Delete {{name}}?",
-    "description": "Its devices return to the main sub-network and its links are removed.",
-    "confirm": "Delete sub-network"
+    "description": "Its devices return to the main segment and its connections are removed.",
+    "confirm": "Delete segment"
   },
   "done": {
-    "created": "Sub-network {{name}} created.",
+    "created": "Segment {{name}} created.",
     "moved_one": "{{count}} device moved.",
     "moved_other": "{{count}} devices moved.",
-    "connected": "Networks connected.",
-    "disconnected": "Link removed.",
-    "deleted": "Sub-network deleted."
+    "connected": "Segments connected.",
+    "disconnected": "Connection removed.",
+    "deleted": "Segment deleted.",
+    "saved": "Saved."
   },
-  "failed": "Nothing was changed",
-  "empty": "No devices registered yet. Register the first device to create a sub-network.",
-  "addFirst": "Add a device"
+  "failed": "Nothing was changed.",
+  "empty": "No devices yet. Add one to create a segment.",
+  "addFirst": "Add device",
+  "hidden": {
+    "hide": "Make hidden",
+    "show": "Make visible",
+    "hideTitle": "Make {{name}} hidden?",
+    "hideBody": "The segment and its devices show only with your unlock password.",
+    "showTitle": "Make {{name}} visible?",
+    "showBody": "Every administrator will see the segment and its devices. Past log entries stay hidden.",
+    "share": "Share",
+    "shareTitle": "Share {{name}}",
+    "person": "User",
+    "shared": "If the user has an unlock password, they now see the segment.",
+    "unshare": "Stop sharing",
+    "unshareTitle": "Stop sharing {{name}}?",
+    "unshareBody": "The segment stays visible only with your unlock password."
+  }
 }

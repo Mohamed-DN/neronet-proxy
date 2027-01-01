@@ -174,7 +174,7 @@ describe('A session is not its owner, and one person is not two', () => {
       const others = "role = 'super-admin' AND id <> 'sp-locked'";
       await query(`UPDATE users SET status = 'suspended' WHERE ${others}`);
       await query("UPDATE users SET status = 'revoked' WHERE id = 'sp-locked'");
-      assert.ok(await unlock('sp-locked'));
+      assert.ok((await unlock('sp-locked')).password);
       const { rows } = await query(
         "SELECT authority_since > NOW() - INTERVAL '1 minute' AS now FROM users WHERE id = 'sp-locked'"
       );
@@ -220,7 +220,7 @@ describe('A session is not its owner, and one person is not two', () => {
       assert.equal(await exists('sp-leaver'), false);
     });
 
-    it('asks for it before a timer or a switch that would delete the account, and not to stop one', async () => {
+    it('asks for it before a timer or a switch that would delete the account, and to stop the timer', async () => {
       const token = await person('sp-timer', 'org-default', 'member');
       const timer = { scheduled_deletion_at: new Date(Date.now() + 3_600_000).toISOString() };
       const dms = { passphrase: 'a-long-passphrase', heartbeat_interval_seconds: 3600 };
@@ -233,9 +233,9 @@ describe('A session is not its owner, and one person is not two', () => {
         }
         assert.equal((await as(token, 'post', path, confirmed(body))).status, 200);
       }
-      assert.equal((await as(token, 'post', '/api/nuke/user/cancel-scheduled')).status, 200);
-      const unlocked = await as(token, 'post', '/api/nuke/personal-dms/unlock', { passphrase: dms.passphrase });
-      assert.equal(unlocked.status, 200);
+      const off = '/api/nuke/user/cancel-scheduled';
+      assert.equal((await as(token, 'post', off)).status, 400);
+      assert.equal((await as(token, 'post', off, confirmed({}))).status, 200);
     });
 
     it('asks for it before an administrator goes, with the switch they had set, and not for anybody else', async () => {

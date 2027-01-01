@@ -6,8 +6,8 @@ import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
 import { useDeviceList, useHandInList, useRemoveList } from '../../services/queries/deviceList';
 import { canChooseGateway, effectiveRole, type RoleUser } from '../../services/roles';
-import { signerAddress, takeSignedList } from '../../services/signing';
-import { Button, Card, CardHeader, ConfirmDialog, ErrorState, Skeleton } from '../../ui';
+import { SIGNER_DOWNLOAD, signerAddress, takeSignedList } from '../../services/signing';
+import { Button, Card, CardHeader, ConfirmDialog, Dialog, ErrorState, Skeleton } from '../../ui';
 
 const REFUSALS = ['invalid_list', 'other_organization', 'older_list'] as const;
 
@@ -30,6 +30,7 @@ export function SignedListCard({ orgId, user }: { orgId: string; user: RoleUser 
   const file = useRef<HTMLInputElement>(null);
   const [asking, setAsking] = useState(false);
   const [long, setLong] = useState(false);
+  const [signing, setSigning] = useState(false);
 
   const { mutate } = handIn;
   useEffect(() => {
@@ -76,17 +77,8 @@ export function SignedListCard({ orgId, user }: { orgId: string; user: RoleUser 
               </ul>
             </div>
           )}
-          <p className="text-body text-muted">{t('signed.first')}</p>
           <div className="flex flex-wrap gap-3">
-            <Button
-              onClick={() => {
-                const address = signerAddress(data);
-                setLong(!address);
-                if (address) window.location.assign(address);
-              }}
-            >
-              {t('signed.sign')}
-            </Button>
+            <Button onClick={() => setSigning(true)}>{t('signed.sign')}</Button>
             <Button variant="secondary" onClick={() => save('devices.json', data)}>
               {t('signed.download')}
             </Button>
@@ -138,6 +130,41 @@ export function SignedListCard({ orgId, user }: { orgId: string; user: RoleUser 
           )}
         </div>
       )}
+      {/* No page can see whether a program is open, and the address of one that is not leads nowhere. */}
+      <Dialog
+        open={signing}
+        onOpenChange={setSigning}
+        title={t('signed.sign')}
+        hint={t('signed.program')}
+        description={t('signed.first')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setSigning(false)}>
+              {t('ui:dialog.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const address = data ? signerAddress(data) : null;
+                setLong(!address);
+                setSigning(false);
+                if (address) window.location.assign(address);
+              }}
+            >
+              {t('signed.continue')}
+            </Button>
+          </>
+        }
+      >
+        <a
+          href={SIGNER_DOWNLOAD}
+          target="_blank"
+          rel="noreferrer"
+          className="text-body text-accent underline underline-offset-2"
+        >
+          {t('signed.get')}
+        </a>
+      </Dialog>
       <ConfirmDialog
         open={asking}
         onOpenChange={setAsking}

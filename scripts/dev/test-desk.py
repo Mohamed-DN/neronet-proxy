@@ -45,7 +45,7 @@ check, until, inside, CUT_LIMIT = joint.check, joint.until, joint.inside, joint.
 PORT = 7610
 DISPLAY = ':77'
 SCREEN = {**os.environ, 'DISPLAY': DISPLAY, 'LC_ALL': 'C.UTF-8'}
-# Where the buttons of the question are, counted with Tab from the one that has the focus, "Refuse".
+# Where the buttons of the question are, counted with Tab from the one that has the focus, "Reject".
 TO_ALLOW, TO_WATCH = 1, 2
 
 
@@ -189,12 +189,12 @@ def test(lab):
     browser = Browser(lab, 'allowed')
     try:
         said = browser.do('connect')
-        check('a person who was not named is told so', 'not shared with you' in said, said)
+        check('a person who was not named is told so', 'have access to this computer' in said, said)
         check('and no question comes up', not window())
 
         restart_desk(lab, *anna)
         browser.do('reload')
-        browser.do('connect', wait='Somebody there has to say yes')
+        browser.do('connect', wait='Waiting for approval on the computer')
         if pictures:
             until(window, 10)
             time.sleep(1)
@@ -202,13 +202,13 @@ def test(lab):
             browser.do('picture', path=str(pictures / 'waiting.png'))
         press_in_window('Return')
         said = browser.do('ended')
-        check('Enter refuses', 'Nobody there said yes' in said, said)
+        check('Enter refuses', 'Request not approved' in said, said)
         said = browser.do('connect')
-        check('a second try at once does not ask again', 'ask again in 1 min' in said and not window(), said)
+        check('a second try at once does not ask again', 'try again in 1 min' in said and not window(), said)
 
         restart_desk(lab, *anna)
         browser.do('reload')
-        browser.do('connect', wait='Somebody there has to say yes')
+        browser.do('connect', wait='Waiting for approval on the computer')
         until(window, 10)
         xdotool('key', 'Tab')
         xdotool('key', 'space')
@@ -217,14 +217,14 @@ def test(lab):
         browser.do('reload')
         check('hanging up takes the question away', until(lambda: not window(), 5) is not None)
         said = browser.do('connect')
-        check('and it cannot be raised again at once', 'ask again in 1 min' in said and not window(), said)
+        check('and it cannot be raised again at once', 'try again in 1 min' in said and not window(), said)
 
         restart_desk(lab, *anna)
         browser.do('reload')
-        browser.do('connect', wait='Somebody there has to say yes')
+        browser.do('connect', wait='Waiting for approval on the computer')
         answer(TO_WATCH)
         check('watching: the picture arrives', browser.do('seen') > 20)
-        check('the page says that this is only watching', 'only watching' in browser.do('mode'))
+        check('the page says that this is only watching', 'View only' in browser.do('mode'))
         until(window, 10)  # it takes the focus when it comes up, and would swallow what is typed
         time.sleep(1)
         focus_typing()
@@ -234,10 +234,10 @@ def test(lab):
         check('the shared screen says who is there', len(window()) == 1)
         end_from_the_screen()
         said = browser.do('ended')
-        check('the button on the shared screen ends the visit', 'ended the visit' in said, said)
+        check('the button on the shared screen ends the visit', 'Session ended on the remote computer' in said, said)
 
         with lab.captured('desk') as wire:
-            browser.do('connect', wait='Somebody there has to say yes')
+            browser.do('connect', wait='Waiting for approval on the computer')
             answer(TO_ALLOW)
             browser.do('seen')
             until(window, 10)
@@ -277,7 +277,7 @@ def test(lab):
         lab.api('PUT', person, {'user_id': who})
         restart_desk(lab, '-owner', f'{who}=Anna')
         until(lambda: page('allowed') == '200', CUT_LIMIT)
-        browser.do('connect', wait='Somebody there has to say yes')
+        browser.do('connect', wait='Waiting for approval on the computer')
         answer(TO_ALLOW)
         check('a new device of the owner is asked about once', browser.do('seen') > 20 and not visits(lab)[-1]['without_asking'])
         restart_desk(lab, '-owner', f'{who}=Anna')
@@ -294,7 +294,7 @@ def test(lab):
             raise RuntimeError('x11vnc did not start')
         restart_desk(lab, '-owner', f'{who}=Anna', '-screen', socket)
         said = browser.do('ended')
-        check('the page says that the computer stopped sharing', 'stopped sharing' in said, said)
+        check('the page says that the computer stopped sharing', 'Screen sharing stopped' in said, said)
         until(lambda: page('allowed') == '200', CUT_LIMIT)
         browser.do('connect', wait=None)
         check('x11vnc on a socket: the picture arrives', browser.do('seen') > 20)
@@ -343,7 +343,7 @@ def easy(lab, browser, who, page):
         return {line.split()[3].replace('%nero0', '') for line in listening.splitlines()}
 
     def home():
-        return search('--onlyvisible', '--name', '^NeroNet - this screen$')
+        return search('--onlyvisible', '--name', '^NeroNet - Screen sharing$')
 
     def picture(name):
         if lab.options.pictures:
@@ -359,7 +359,7 @@ def easy(lab, browser, who, page):
     chosen = lab.api('POST', f'/services/{service}/access', {'subject': 'user', 'id': who, 'minutes': None})
     check('easy: the person chosen in the console gets it', until(lambda: page('allowed') == '200', CUT_LIMIT) is not None)
     browser.do('reload')
-    browser.do('connect', wait='Somebody there has to say yes')
+    browser.do('connect', wait='Waiting for approval on the computer')
     until(window, 10)
     picture('easy-question.png')
     answer(TO_ALLOW)
@@ -443,7 +443,7 @@ def wayland(lab, browser, anna):
         before = written.read_text()
         desk_up(lab, *anna, '-screen', socket)
         browser.do('reload')
-        browser.do('connect', wait='Somebody there has to say yes')
+        browser.do('connect', wait='Waiting for approval on the computer')
         press('Tab', 'Tab', 'space')
         check(f'Wayland, {name}: the picture arrives', browser.do('seen') > 20)
         until(lambda: windows('NeroNet'), 10)
@@ -452,11 +452,11 @@ def wayland(lab, browser, anna):
         browser.do('type', text='from-a-watcher\n', force=True)
         time.sleep(1.5)
         check(f'Wayland, {name}: a watcher types nothing',
-              'only watching' in browser.do('mode') and written.read_text() == before, repr(written.read_text()))
+              'View only' in browser.do('mode') and written.read_text() == before, repr(written.read_text()))
         press('Tab', 'space', 'Tab', 'Tab', 'space')
         said = browser.do('ended')
-        check(f'Wayland, {name}: the button on the shared screen ends the visit', 'ended the visit' in said, said)
-        browser.do('connect', wait='Somebody there has to say yes')
+        check(f'Wayland, {name}: the button on the shared screen ends the visit', 'Session ended on the remote computer' in said, said)
+        browser.do('connect', wait='Waiting for approval on the computer')
         press('Tab', 'space')
         browser.do('seen')
         until(lambda: windows('NeroNet'), 10)
@@ -483,14 +483,14 @@ def wayland(lab, browser, anna):
             browser.do('picture', path=str(lab.options.pictures / f'wayland-{name}.png'))
         lab.stop(name)
         said = browser.do('ended')
-        check(f'Wayland, {name}: the page says that the screen went away', 'stopped showing' in said, said)
+        check(f'Wayland, {name}: the page says that the screen went away', 'stopped sending its screen' in said, said)
         lab.stop('desk')
 
     desk_up(lab, *anna, alone=True)
     check('Wayland, without a flag: a window says how things stand',
-          until(lambda: windows('NeroNet - this screen'), 15) is not None)
+          until(lambda: windows('NeroNet - Screen sharing'), 15) is not None)
     browser.do('reload')
-    browser.do('connect', wait='Somebody there has to say yes')
+    browser.do('connect', wait='Waiting for approval on the computer')
     press('Tab', 'space')
     check('Wayland, without a flag: the picture arrives', browser.do('seen') > 20)
     lab.stop('desk')

@@ -133,6 +133,8 @@ export interface TransitMapProps {
   faint?: ReadonlySet<string>;
   /** Connections to draw beside the line on a narrow screen. A wide one has RingMap for that. */
   ways?: MapWays;
+  /** The states are of another time: a change of them is not something that happens, so nothing lights up. */
+  still?: boolean;
   /** How to move through the stops with the keyboard, for a screen reader. */
   help?: string;
   /** Names the diagram for a screen reader. */
@@ -191,6 +193,7 @@ export function TransitMap({
   picked,
   faint,
   ways,
+  still = false,
   help,
   label,
   className
@@ -254,7 +257,7 @@ export function TransitMap({
 
   const reduced = prefersReducedMotion();
   const hidden = useDocumentHidden(Boolean(flow?.size));
-  const fx = useStationEvents([...everyStation.values()], reduced);
+  const fx = useStationEvents([...everyStation.values()], reduced, still);
   const fxOf = new Map(fx.map((event) => [event.id, event]));
   const [dropOver, setDropOver] = useState<string | null>(null);
   const placedIds = [...layout.lines.flatMap((line) => line.stations), ...layout.hubs].map((spot) => spot.id);
@@ -773,7 +776,7 @@ function useDocumentHidden(watch: boolean): boolean {
  * plays on the first render or under reduced motion; at most MAX_PLAYING lamps
  * run at once and the rest wait their turn.
  */
-function useStationEvents(stations: MapStation[], reduced: boolean): StationFx[] {
+function useStationEvents(stations: MapStation[], reduced: boolean, still: boolean): StationFx[] {
   const previous = useRef<Map<string, boolean> | null>(null);
   const queue = useRef<StationFx[]>([]);
   const playing = useRef<StationFx[]>([]);
@@ -813,8 +816,9 @@ function useStationEvents(stations: MapStation[], reduced: boolean): StationFx[]
   useEffect(() => {
     const now = snapshotService(stations);
     const changes = detectTransitions(previous.current, now);
-    previous.current = now;
-    if (reduced || (changes.online.length === 0 && changes.offline.length === 0)) return;
+    // Nor is the way back to the present a change.
+    previous.current = still ? null : now;
+    if (reduced || still || (changes.online.length === 0 && changes.offline.length === 0)) return;
     const make = (id: string, kind: 'on' | 'off'): StationFx => ({ id, kind, run: ++counter.current });
     queue.current.push(...changes.offline.map((id) => make(id, 'off')), ...changes.online.map((id) => make(id, 'on')));
     pump.current();

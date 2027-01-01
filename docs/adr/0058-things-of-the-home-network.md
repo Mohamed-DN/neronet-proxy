@@ -8,7 +8,7 @@
 A printer or a camera cannot run NeroNet. The usual answer is a subnet route: a device at
 home hands its whole network to the others. That brings three problems into a home:
 
-- Most homes use the same few address ranges. Away from home, `192.168.1.50` is often a
+- Most homes use the same few address ranges. Away from home, `192.168.7.60` is often a
   device of the network the visitor sits in, and the two cannot both be reached.
 - It opens everything in the house to reach one printer.
 - Each device that wants to use it has to install the route. A phone with a store app gets
@@ -54,8 +54,8 @@ device's home network.
 - Between the device and the thing the traffic is as the thing speaks it, often in the clear,
   as at home without NeroNet.
 - TCP only. A camera that sends its picture over UDP has to be asked for it over TCP, and
-  programs that search the network for printers (AirPrint, Bonjour) do not find one through
-  this: its address is typed in once.
+  programs that search the network for printers (AirPrint, Bonjour) find one only where
+  [ADR 0110](0110-printers-that-phones-find.md) tells them: elsewhere its address is typed in once.
 - A thing whose address changes stops answering. It needs a fixed address in the router.
 - A web page of a thing that sends the browser to its own home address does not work from
   outside.

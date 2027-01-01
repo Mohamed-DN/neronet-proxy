@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -7,6 +7,7 @@ import { useAclDefaultPolicy, useAclRules } from '../../../services/queries/acl'
 import { isProfileGateway, useNodes } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
 import { Button, Card, CardHeader, cn } from '../../../ui';
+import { settingsPath } from '../settings/cards';
 import { ROUTES } from '../../paths';
 import { useShell } from '../../shell';
 
@@ -75,7 +76,7 @@ export function FirstSteps() {
       </Button>
     ),
     gateway: (
-      <Link to={ROUTES.settings} className={linkClass}>
+      <Link to={settingsPath('gateway')} className={linkClass}>
         {t('firstSteps.gateway.action')}
       </Link>
     ),
@@ -131,7 +132,7 @@ export function FirstSteps() {
                   step.id === next ? 'border-ink bg-signal' : !step.done && 'border-border-strong'
                 )}
               >
-                {step.done && <Check className="h-3.5 w-3.5" strokeWidth={3.5} />}
+                {step.done && <Check />}
               </span>
               <p className={cn('text-body text-ink', step.done ? 'font-medium' : 'font-bold')}>
                 {t(`firstSteps.${step.id}.title`)}

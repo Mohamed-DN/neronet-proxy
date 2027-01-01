@@ -1,16 +1,110 @@
 {
-  "open": "Cerca pagine e dispositivi",
+  "open": "Cerca pagine, impostazioni e dispositivi",
   "trigger": "Cerca",
-  "hint": "Scrivi e scegli dall’elenco. Con la tastiera: frecce, Invio, Esc.",
-  "placeholder": "Scrivi il nome di una pagina o di un dispositivo",
+  "hint": "Scrivi, poi scegli dall'elenco. Puoi usare anche le frecce, Invio ed Esc.",
+  "placeholder": "Pagina, impostazione o dispositivo",
   "groups": {
     "pages": "Pagine",
+    "settings": "Impostazioni",
     "devices": "Dispositivi",
     "actions": "Azioni"
   },
   "actions": {
-    "addDevice": "Aggiungi un dispositivo"
+    "addDevice": "Aggiungi dispositivo"
   },
-  "noResults": "Nessuna pagina o dispositivo corrisponde a “{{q}}”.",
-  "keywords": "aiuto parole significato"
+  "noResults": "Nessun risultato per «{{q}}».",
+  "words": {
+    "audit": "log eventi storia registro chi ha fatto",
+    "users": "utenti persone account inviti password",
+    "nodes": "telefono computer pc",
+    "acls": "firewall permessi",
+    "privacy": "conservazione dati passato indirizzi",
+    "topology": "mappa rete passato arriva",
+    "subnets": "lan sottoreti sotto-reti segmenti vlan",
+    "glossary": "aiuto parole significato",
+    "me": "telefono",
+    "overview": "home stato",
+    "account": "password app dei codici autenticazione accesso locale uscire il mio sessioni due fattori 2fa mfa disconnetti",
+    "alerts": "notifiche problemi storia"
+  },
+  "cards": {
+    "alerts": {
+      "title": "Canali di notifica",
+      "words": "dove arrivano avvisi bot telegram notifiche notifica push browser chat telefono server spento blackout corrente controllo da fuori casa oracle monitoraggio"
+    },
+    "admission": {
+      "title": "Approvazione dispositivi",
+      "words": "nuovi dispositivi approvazione approvare scadenza chiave durata ingresso"
+    },
+    "gateway": {
+      "title": "Gateway",
+      "words": "casa predefinito telefoni computer gateway uscita"
+    },
+    "filter": {
+      "title": "Filtro DNS",
+      "words": "filtro dei siti pubblicità traccianti adblock dns blocco truffe"
+    },
+    "split": {
+      "title": "Split DNS",
+      "words": "dns domini casa server adguard pihole internal nomi interni"
+    },
+    "connection": {
+      "title": "Single Sign-On (NeroID)",
+      "words": "accesso con neroid login unico sso oidc entrare federazione"
+    },
+    "policy": {
+      "title": "Regola predefinita",
+      "words": "traffico senza regola predefinita aperto chiuso blocca tutto"
+    },
+    "own": {
+      "title": "Dispositivi dello stesso utente",
+      "words": "stessa persona miei dispositivi fra loro della ognuno raggiunge propri"
+    },
+    "ending": {
+      "title": "Dominio della rete",
+      "words": "nomi nella rete dominio dns suffisso indirizzi posto degli finale"
+    },
+    "methods": {
+      "title": "Protocolli di connessione",
+      "words": "reti che bloccano le vpn modi di collegarsi wireguard bloccata censura amnezia vless hotel albergo 443 dove protocollo"
+    },
+    "programs": {
+      "title": "Chiavi API",
+      "words": "accessi per programmi api token chiave chiavi key altri home assistant domotica collegati integrazioni"
+    },
+    "order": {
+      "title": "Priorità dei protocolli",
+      "words": "ordine dei collegamenti connessione percorso diretto relay quale strada provare prima di"
+    },
+    "signed": {
+      "title": "Firma dei dispositivi",
+      "words": "elenco firmato firma proprietario lista dispositivi"
+    },
+    "quantum": {
+      "title": "Crittografia post-quantistica",
+      "words": "protezione quantistica post-quantum cifratura difesa computer quantistici quantum"
+    },
+    "level": {
+      "title": "Profilo di sicurezza",
+      "words": "livello profilo regolato standard rigoroso funzioni moduli attivi di sicurezza"
+    },
+    "alone": {
+      "title": "Funzionamento offline",
+      "words": "quando il server è spento durata lista scollegamento offline secondi autonomia senza"
+    },
+    "survival": {
+      "title": "Modalità sopravvivenza",
+      "words": "oracle giudice failover emergenza riserva controllo cloudflare corrente casa spento sopravvivenza standby"
+    }
+  },
+  "own": {
+    "emergency": {
+      "title": "Password aggiuntive",
+      "words": "emergenza multipassword password multiple duress coercizione panico panic nuke autodistruzione sblocco segmento nascosto compartimento segreto ghost vault modalità discreta"
+    },
+    "deadman": {
+      "title": "Dead man switch",
+      "words": "dead man switch timer conto alla rovescia autodistruzione"
+    }
+  }
 }

@@ -35,7 +35,7 @@ func TestEgressBogonSubnetPenetration(t *testing.T) {
 
 		// RFC 1918 Class C (192.168.0.0/16)
 		{"RFC1918_192_Start", "192.168.0.0", 80},
-		{"RFC1918_192_Gateway", "192.168.1.1", 443},
+		{"RFC1918_192_Gateway", "192.168.7.1", 443},
 		{"RFC1918_192_Router", "192.168.0.1", 80},
 		{"RFC1918_192_End", "192.168.255.255", 443},
 
@@ -64,7 +64,7 @@ func TestEgressBogonSubnetPenetration(t *testing.T) {
 		{"IPv6_UniqueLocal", "fc00::1", 443},
 		{"IPv6_LinkLocal", "fe80::1", 443},
 		{"IPv6_IPv4_Mapped_Private1", "::ffff:10.0.0.1", 80},
-		{"IPv6_IPv4_Mapped_Private2", "::ffff:192.168.1.1", 443},
+		{"IPv6_IPv4_Mapped_Private2", "::ffff:192.168.7.1", 443},
 		{"IPv6_IPv4_Mapped_Metadata", "::ffff:169.254.169.254", 80},
 	}
 

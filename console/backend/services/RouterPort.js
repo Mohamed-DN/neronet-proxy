@@ -4,6 +4,7 @@
  */
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
+const { shown } = require('../utils/products');
 
 /** What a device that can ask its router reports at registration. */
 const CAPABILITY = 'router-port-v1';
@@ -25,7 +26,7 @@ async function choose(node, on, actor, ip) {
     throw refuse(
       409,
       'device_cannot_ask',
-      'this device does not ask its router: update its NeroNet, or it was told not to'
+      shown('this device does not ask its router: update its NeroNet, or it was told not to')
     );
   }
   const { rows } = await getPgPool().query(

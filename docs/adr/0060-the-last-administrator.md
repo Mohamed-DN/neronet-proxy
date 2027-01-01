@@ -25,7 +25,10 @@ configuration is written to the database again at every start.
    destroyed as before. The dead man's switch of the whole platform stays armed: it is meant for an administrator who can
    no longer check in.
 3. **Only somebody with access to the server opens it again**, with `scripts/unlock-administrator.js`, which writes to
-   the audit trail. The console offers nothing: whoever holds the person under duress may be looking at it.
+   the audit trail. The console offers nothing: whoever holds the person under duress may be looking at it. The same
+   command lets in an administrator whose account is active and whose password was forgotten or chosen by somebody else.
+   Every other way into the account ends with it, because that somebody may have left one. While another administrator is
+   active it asks for `--anyway`: that one may be a second account of the same somebody.
 4. **An owner who destroys their own account follows the rules of a deletion.** The only owner of an organisation other
    people use has to name another first. Exits, relays and gateways pass to another owner. Where nobody else is left in
    the organisation they are removed too.

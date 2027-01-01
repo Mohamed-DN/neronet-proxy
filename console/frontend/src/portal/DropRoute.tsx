@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
-import { Check, Copy, FileLock2, ShieldCheck } from 'lucide-react';
+import { Check, Copy, FileLock2, ShieldCheck } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { QrCode } from '../devices/QrCode';
@@ -10,7 +10,6 @@ import { parseDropLink } from '../drop/link';
 import {
   DropTransferError,
   receiveFile,
-  useDropConfig,
   useDropInbox,
   useDropRecipients,
   useDropRefresh,
@@ -27,9 +26,11 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { cn } from '../ui/cn';
 import { PageHeader } from '../ui/PageHeader';
 import { Select } from '../ui/Select';
-import { EmptyState, ErrorState, Skeleton } from '../ui/States';
+import { EmptyState, ErrorState, ReloadFailed, Skeleton } from '../ui/States';
 import { Switch } from '../ui/Switch';
+import { useDropConfig } from '../drop/config';
 import { useToast } from '../ui/Toast';
+import { Unsaved } from '../ui/Unsaved';
 import { ChoicesHint, Hint, WithHint } from '../ui/Hint';
 
 const FIELD =
@@ -79,6 +80,9 @@ export default function DropRoute() {
         />
       )}
 
+      {config.isError && config.data && (
+        <ReloadFailed title={t('error.title')} error={config.error} onRetry={() => void config.refetch()} />
+      )}
       {config.isPending ? (
         <div className="space-y-3">
           <Skeleton lines={4} />
@@ -86,7 +90,7 @@ export default function DropRoute() {
             {t('loading')}
           </p>
         </div>
-      ) : config.isError ? (
+      ) : !config.data ? (
         <ErrorState title={t('error.title')} error={config.error} onRetry={() => void config.refetch()} />
       ) : !config.data.enabled ? (
         <EmptyState title={t('disabled.title')} body={t('disabled.body')} />
@@ -108,7 +112,7 @@ export default function DropRoute() {
 
       <details className="mt-10 rounded-card border border-border-subtle p-4 text-body text-content">
         <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-medium focus-visible:outline-focus">
-          <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
+          <ShieldCheck aria-hidden="true" className="shrink-0 text-accent" />
           {t('privacy.summary')}
         </summary>
         <div className="mt-3 space-y-3 text-muted">
@@ -204,6 +208,7 @@ function SendSection({ maxBytes }: { maxBytes: number }) {
       <h2 id={`${ids}-heading`} className="text-heading font-medium text-content">
         {t('send.heading')}
       </h2>
+      <Unsaved when={send.isPending} />
       <form noValidate onSubmit={submit} className="mt-4 space-y-6">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${ids}-file`} className="text-label font-medium text-content">
@@ -614,7 +619,7 @@ function ReceivePanel({
       {done ? (
         <div className="mt-4 space-y-3">
           <p role="status" className="flex items-start gap-2 text-body">
-            <ShieldCheck aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+            <ShieldCheck aria-hidden="true" className="symbol-line text-success" />
             {t('receive.done')}
           </p>
           <a

@@ -12,12 +12,12 @@ const ConnectKeys = require('./ConnectKeys');
 const ConsoleSessionService = require('./ConsoleSessionService');
 const EnrollmentService = require('./EnrollmentService');
 const { nodeVisibility } = require('./FleetVisibility');
+const { sightOf } = require('./HiddenGroups');
 const MfaSessionService = require('./MfaSessionService');
 const { RemovalError, takeEverythingInUse } = require('./MemberRemoval');
+const RoleGroups = require('./RoleGroups');
 const { recordAuditEvent, forwardAuditEvent, logAuditEvent } = require('../utils/audit');
 const { retryDeadlock } = require('../utils/retryDeadlock');
-
-const seesHidden = (actor) => (actor.compartment_access || actor.access_tier) === 'root';
 
 const refuse = (code, message, status = 409) => {
   throw new RemovalError(code, message, status);
@@ -75,7 +75,7 @@ async function decide(work) {
   return result;
 }
 
-/** What one organisation may read of it: nothing hidden, and nothing about the others the person belongs to. */
+/** What may be told of it: nothing of the devices in `hidden`, and nothing about the other organisations of the person. */
 const openPart = ({ held, kept, hidden, spaces } = { held: [], kept: [], hidden: [], spaces: [] }) => ({
   held: held.filter((id) => !hidden.includes(id)),
   kept: kept.filter((id) => !hidden.includes(id)),
@@ -114,9 +114,10 @@ function block(orgId, userId, actor, { ipAddress } = {}) {
     ]);
     const ended = await ConnectKeys.endedNow(client, orgId, userId);
     const audit = await recordBlock(client, actor, orgId, person, taken, ipAddress, ended);
-    // Devices of another organisation are nobody's business here, but for the platform.
+    // Devices of another organisation are nobody's business here, but for the platform. Of the hidden ones, the answer
+    // names those that are open to whoever blocks.
     const here = platform ? taken : taken.places.get(orgId);
-    const { held, kept } = here && seesHidden(actor) ? here : openPart(here);
+    const { held, kept } = openPart(here && { ...here, hidden: here.unseen });
     return { audit, held, kept, ended_keys: ended };
   });
 }
@@ -125,7 +126,7 @@ function block(orgId, userId, actor, { ipAddress } = {}) {
  * Suspends an account and everything of it that is in use, in every organisation. For the caller's transaction, which
  * holds the lifecycle lock and has checked that it may be done. `places` says it for each organisation.
  */
-async function suspendWithClient(client, afterCommit, userId, actor, status = 'suspended') {
+async function suspendWithClient(client, afterCommit, userId, actor, status = 'suspended', { withoutHeir } = {}) {
   const { rows: places } = await client.query(
     `SELECT organization_id FROM memberships WHERE user_id = $1
       UNION SELECT COALESCE(organization_id, 'org-default') FROM nodes WHERE $1 IN (user_id, person_user_id)
@@ -134,7 +135,7 @@ async function suspendWithClient(client, afterCommit, userId, actor, status = 's
       ORDER BY 1`,
     [userId]
   );
-  const taken = { held: [], kept: [], hidden: [], spaces: [], places: new Map() };
+  const taken = { held: [], kept: [], hidden: [], unseen: [], spaces: [], places: new Map() };
   for (const { organization_id: place } of places) {
     const { rows: owners } = await client.query(
       "SELECT user_id FROM memberships WHERE organization_id = $1 AND role = 'owner' ORDER BY created_at, id",
@@ -144,24 +145,75 @@ async function suspendWithClient(client, afterCommit, userId, actor, status = 's
       orgId: place,
       userId,
       actor,
+      withoutHeir,
       heirs: owners.map((r) => r.user_id).filter((id) => id !== userId)
     });
     taken.places.set(place, part);
-    for (const list of ['held', 'kept', 'hidden', 'spaces']) taken[list].push(...part[list]);
+    for (const list of ['held', 'kept', 'hidden', 'unseen', 'spaces']) taken[list].push(...part[list]);
   }
-  await client.query('UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1', [userId, status]);
+  await goingOff(client, afterCommit, userId, () =>
+    client.query('UPDATE users SET status = $2, updated_at = NOW() WHERE id = $1', [userId, status])
+  );
   await ConsoleSessionService.revokeUserSessionsWithClient(client, userId);
   // Last, after every node: the lock order in AppAuthService.
   await AclEngine.bumpEpoch('acl', client);
   return taken;
 }
 
+/** What changes with the whole account is looked at in every organisation it belongs to, around the one `work`. */
+async function everywhere(client, userId, changing, work) {
+  const { rows } = await client.query('SELECT organization_id FROM memberships WHERE user_id = $1 ORDER BY 1', [
+    userId
+  ]);
+  await rows.reduceRight(
+    (inner, { organization_id: place }) =>
+      () =>
+        changing(place, inner),
+    work
+  )();
+}
+
+/** Turns an account off with `work`. Never refused; tests that fail because of it are told after the commit, with `name` where
+ * the account itself goes. */
+const goingOff = (client, afterCommit, userId, work, name) =>
+  everywhere(
+    client,
+    userId,
+    async (organizationId, inner) => {
+      const { broken } = await RoleGroups.changing(client, { organizationId, userId }, inner);
+      afterCommit.push(() => RoleGroups.tellBroken(organizationId, userId, broken, name));
+    },
+    work
+  );
+
+/**
+ * Turns an account on again with `work`, for a caller that holds the policy lock: the groups that follow their role open in
+ * every organisation they belong to, and each may refuse it (RoleGroups). What it opens is shown of the one at hand.
+ */
+async function backAgain(client, userId, { orgId, actor, agreed }, work) {
+  const changing = (organizationId, inner) =>
+    RoleGroups.changing(
+      client,
+      { organizationId, userId, asks: organizationId === orgId, agreed, sight: sightOf(actor) },
+      inner
+    );
+  try {
+    await everywhere(client, userId, changing, work);
+  } catch (err) {
+    // The tests of another organisation are its own business.
+    if (err.failures && orgId && actor.role !== 'super-admin') {
+      err.failures = err.failures.filter((f) => f.organization_id === orgId);
+    }
+    throw err;
+  }
+}
+
 /**
  * Lets a blocked person sign in again. Nothing else comes back by itself: their devices wait for an approval, their
  * apps sign in again, and a closed file space is opened on the file server. The names of those spaces are the answer.
  */
-function unblock(orgId, userId, actor, { ipAddress } = {}) {
-  return decide(async (client) => {
+function unblock(orgId, userId, actor, { ipAddress, agreed } = {}) {
+  const work = async (client) => {
     const { person, platform, role } = await subject(client, orgId, userId, actor);
     if (person.status !== 'suspended') refuse('not_blocked', 'This account is not blocked');
     if (!platform && person.blocked_in_organization_id !== orgId) {
@@ -170,26 +222,29 @@ function unblock(orgId, userId, actor, { ipAddress } = {}) {
     if (!platform && role !== 'owner' && person.blocked_by_role === 'owner') {
       refuse('blocked_by_owner', 'An owner blocked this account: an owner unblocks it', 403);
     }
-    await client.query(
-      `UPDATE users SET status = 'active', blocked_in_organization_id = NULL, blocked_by_role = NULL,
-              updated_at = NOW() WHERE id = $1`,
-      [userId]
+    await backAgain(client, userId, { orgId, actor, agreed }, () =>
+      client.query(
+        `UPDATE users SET status = 'active', blocked_in_organization_id = NULL, blocked_by_role = NULL,
+                updated_at = NOW() WHERE id = $1`,
+        [userId]
+      )
     );
     const { rows: spaces } = await client.query(
       `SELECT s.name FROM spaces s JOIN space_providers p ON p.id = s.provider_id
         WHERE s.user_id = $1 AND p.organization_id = $2 AND s.status IN ('closing', 'closed') ORDER BY s.name`,
       [userId, orgId]
     );
-    const seen = nodeVisibility(seesHidden(actor) ? 'root' : 'standard', {}, 3);
+    const seen = nodeVisibility(sightOf(actor), {}, 2);
     const { rows: waiting } = await client.query(
       `SELECT n.id FROM nodes n ${seen.join} WHERE $1 IN (n.user_id, n.person_user_id)
           AND COALESCE(n.organization_id, 'org-default') = $2 AND n.admission_hold = 'pending_approval'
           AND ${seen.where}`,
-      [userId, orgId, ...(seen.params ?? [])]
+      [userId, orgId, ...seen.params]
     );
     const audit = await recordUnblock(client, actor, orgId, person, ipAddress);
     return { audit, waiting: waiting.length, spaces: spaces.map((s) => s.name) };
-  });
+  };
+  return RoleGroups.locked(() => decide(work));
 }
 
 /** Takes the authenticator away and ends every session. The password alone then opens nothing but a new enrolment. */
@@ -263,6 +318,8 @@ module.exports = {
   block,
   unblock,
   suspendWithClient,
+  goingOff,
+  backAgain,
   recordBlock,
   recordUnblock,
   resetAuthenticator,

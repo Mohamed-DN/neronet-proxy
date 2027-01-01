@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,10 +23,10 @@ import (
 
 const usage = `neronet-sign: the owner's signatures
 
-Started without anything it opens a page in the browser of this computer, for your key and
-the list of your devices. "neronet-sign menu" asks the same here, and publishes a release.
-The list of devices downloaded from the console can also be dropped on the program, or
-named: neronet-sign devices.json
+Opened with a double click, or started without anything, it shows a page in the browser of
+this computer, for your key and the list of your devices. The list downloaded from the console
+can also be dropped on the program. "neronet-sign menu" asks the same here, and publishes a
+release; "neronet-sign devices.json" signs a downloaded list here.
 
   neronet-sign setup   [-test] [-copy FOLDER]
         Make your key, protect it with a passphrase and keep a second copy.
@@ -58,7 +59,15 @@ on the terminal, or read from the first line of -passphrase-file.
 
 func main() {
 	args := os.Args[1:]
-	// Opened by a double click or by dropping a file on it: the window closes when the program ends.
+	// Opened by a double click or by dropping files on it. There is no window to read: the page says everything.
+	if alone() && (len(args) == 0 || (filepath.IsAbs(args[0]) && exists(args[0]))) {
+		leaveWindow()
+		if err := openPage(args...); err != nil {
+			say(words().problem(err))
+			os.Exit(1)
+		}
+		return
+	}
 	guided := term.IsTerminal(int(os.Stdin.Fd())) && (len(args) == 0 || (len(args) == 1 && (args[0] == "menu" || isDeviceExport(args[0]))))
 	var err error
 	if guided {

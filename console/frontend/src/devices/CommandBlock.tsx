@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '../ui';
@@ -38,7 +38,7 @@ export function CommandBlock({ label, children, 'data-testid': testId }: Command
       </pre>
       <div className="flex justify-end border-t border-border-subtle p-2">
         <Button type="button" size="sm" onClick={copy} aria-label={`${t('code.copy')}: ${label}`}>
-          {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : <Copy aria-hidden="true" className="h-4 w-4" />}
+          {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           {copied ? t('code.copied') : t('code.copy')}
         </Button>
       </div>

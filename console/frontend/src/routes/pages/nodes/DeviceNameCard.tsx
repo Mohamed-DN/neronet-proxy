@@ -6,12 +6,12 @@ import { ApiError } from '../../../services/apiClient';
 import { because } from '../../../services/because';
 import { useRenameNode } from '../../../services/queries/nodes';
 import type { MeshNode } from '../../../services/types';
-import { Button, Card, CardHeader, CodeText, FormField, Input } from '../../../ui';
+import { Button, Card, CardHeader, CodeText, FormField, Input, Unsaved } from '../../../ui';
 
 const MAX = 64;
 
 /** The server's answer in words, by its code: a name in use is the one a person can fix. */
-function failure(t: TFunction<'nodes'>, error: unknown): string {
+export function failure(t: TFunction<'nodes'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
   if (code === 'name_in_use') return t('name.inUse');
   if (code === 'invalid_name') return t('name.invalid');
@@ -63,6 +63,7 @@ export function DeviceNameCard({ device, mayRename }: { device: MeshNode; mayRen
             </Button>
           </form>
         )}
+        <Unsaved when={mayRename && changed} what={t('name.title')} />
         {rename.isSuccess && (
           <p role="status" className="text-body font-medium text-success">
             {t('name.saved')}

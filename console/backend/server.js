@@ -25,6 +25,7 @@ const metricsRoutes = require('./routes/metrics');
 const requestMetrics = require('./middleware/requestMetrics');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
+const passkeyRoutes = require('./routes/passkeys');
 const browserSessionRoutes = require('./routes/browserSessions');
 const usersRoutes = require('./routes/users');
 const nodesRoutes = require('./routes/nodes');
@@ -46,18 +47,27 @@ const connectionOrderRoutes = require('./routes/connectionOrder');
 const dropRoutes = require('./routes/drop');
 const servicesRoutes = require('./routes/services');
 const groupsRoutes = require('./routes/groups');
+const passesRoutes = require('./routes/passes');
+const linksRoutes = require('./routes/links');
 const connectRoutes = require('./routes/connect');
 const connectKeysRoutes = require('./routes/connectKeys');
+const manageRoutes = require('./routes/manage');
+const manageKeysRoutes = require('./routes/manageKeys');
 const decoysRoutes = require('./routes/decoys');
 const spacesRoutes = require('./routes/spaces');
 const privacyRoutes = require('./routes/privacy');
 const nameFilterRoutes = require('./routes/nameFilter');
+const splitDnsRoutes = require('./routes/splitDns');
 const alertRoutes = require('./routes/alerts');
+const botRoutes = require('./routes/bots');
 const serverWatchRoutes = require('./routes/serverWatch');
 const sharedSignInRoutes = require('./routes/sharedSignIn');
+const standInRoutes = require('./routes/standIn');
 const storageRoutes = require('./routes/storage');
 const appAuthRoutes = require('./routes/appAuth');
 const Closed = require('./services/Closed');
+const StandIn = require('./services/StandIn');
+const { whileAsking, additionsWait } = require('./middleware/standIn');
 const ModuleLoader = require('./services/ModuleLoader');
 const securityHeaders = require('./middleware/securityHeaders');
 const { requireFeature } = require('./middleware/featureFlag');
@@ -78,13 +88,22 @@ function createApp() {
 
   app.disable('x-powered-by');
 
+  // By this the door knows our own console behind a page, and opens it to nobody with a link (pkg/door, ownConsole).
+  app.use(function consoleMark(_req, res, next) {
+    res.set('X-Nero-Console', '1');
+    next();
+  });
+
   app.use(Closed.onlyOurGateway(require('./closed').answer));
+  app.use(whileAsking);
 
   // Core Middleware
   app.use(securityHeaders);
   // Other programs, with a key of their own (ADR 0084). Before everything that belongs to a browser or to a person: no page
-  // of another site may read it, no cookie counts, and no body is read.
+  // of another site may read it, no cookie counts, and a body is read only where a program tells something.
   app.use('/api/connect', connectRoutes);
+  // And those that manage the network, with a key that signs (ADR 0108).
+  app.use('/api/manage', manageRoutes);
   app.use(corsMiddleware);
   app.use('/api', corsMiddleware.refuseForeignChanges);
   app.use(express.json({ limit: '1mb' }));
@@ -92,6 +111,7 @@ function createApp() {
   app.use(cookieParser);
   app.use(requestLogger);
   app.use(requestMetrics);
+  app.use(additionsWait);
 
   // Mount API Sub-Routers
 
@@ -119,6 +139,8 @@ function createApp() {
 
   app.use('/api', healthRoutes);
   app.use('/api/auth/browser', browserSessionRoutes);
+  app.use('/api/auth/passkeys', passkeyRoutes.signIn);
+  app.use('/api/passkeys', passkeyRoutes.own);
   app.use('/api/auth', authRoutes);
   app.use('/api/shared-sign-in', sharedSignInRoutes);
   app.use('/api/users', usersRoutes);
@@ -144,13 +166,19 @@ function createApp() {
   app.use('/api/drop', dropRoutes);
   app.use('/api/services', servicesRoutes);
   app.use('/api/groups', groupsRoutes);
+  app.use('/api/passes', passesRoutes);
+  app.use('/api/links', linksRoutes);
   app.use('/api/connect-keys', connectKeysRoutes);
+  app.use('/api/manage-keys', manageKeysRoutes);
   app.use('/api/spaces', spacesRoutes);
   app.use('/api/decoys', decoysRoutes);
   app.use('/api/privacy', privacyRoutes);
   app.use('/api/name-filter', nameFilterRoutes);
+  app.use('/api/split-dns', splitDnsRoutes);
   app.use('/api/alerts', alertRoutes);
+  app.use('/api/bots', botRoutes);
   app.use('/api/server-watch', serverWatchRoutes);
+  app.use('/api/stand-in', standInRoutes);
   app.use('/api/storage', storageRoutes);
   app.use('/api/app-auth', appAuthRoutes);
 
@@ -190,6 +218,7 @@ async function prepareData() {
     await CryptoShreddingService.rewrapAllDataKeys();
     // Seals this server's name towards the push services with the new one too.
     await require('./services/AlertService').openIdentity();
+    await require('./services/TelegramBot').sealAgain();
   }
   await CryptoShreddingService.sealLegacySecrets();
 
@@ -223,7 +252,10 @@ const loadWorkers = () => [
     { startSweeper: require('./services/ServerStops').start },
     { startSweeper: require('./services/ServerDisk').start },
     require('./services/ServerWatch'),
+    { startSweeper: () => StandIn.startSweeper({ leads: () => getDistributedLeaderService().isLeader }) },
     require('./services/AlertService'),
+    require('./services/BotMessages'),
+    require('./services/BotReader'),
     require('./services/DoorCertificates'),
     require('./services/NameFilter'),
     require('./services/ProviderGroups'),
@@ -235,6 +267,8 @@ const loadWorkers = () => [
 /** From here on this version acts, and an update or a takeover does not go back any more. */
 async function act(workers) {
   Closed.opened();
+  // Nobody is answered until it is known who commands (ADR 0097), for a minute at most.
+  await StandIn.begin();
   for (const work of workers) work();
 
   // Leader election among control plane instances (ADR 0001). Periodic jobs that
@@ -257,13 +291,18 @@ const fatal = (err) => {
 };
 
 /**
- * What takes access away when its time is over works on trial too: after a cut a trial can last until somebody opens the
- * guide, and the gateway lets devices in meanwhile. The old server would do the same by itself. A device that did not report
- * says nothing here, because nobody answers it.
+ * What takes access away when its time is over, or outside its hours, works on trial too: after a cut a trial can last until
+ * somebody opens the guide, and the gateway lets devices in meanwhile. The old server would do the same by itself. A device
+ * that did not report says nothing here, because nobody answers it.
  */
 const endAccess = () =>
   Promise.all([
-    require('./services/ServiceAccess').endExpired(),
+    require('./services/Passes')
+      .endExpired()
+      .catch((err) => logger.warn(`Ending passes failed: ${err.message}`))
+      .then(() => require('./services/ServiceAccess').endExpired()),
+    require('./services/Links').endExpired(),
+    require('./services/ServiceAccess').keepHours(),
     require('./services/DeviceAdmission').sweepExpired({ upSince: Date.now() })
   ]).catch((err) => logger.warn(`Ending expired access failed: ${err.message}`));
 
@@ -277,6 +316,8 @@ async function initDatabase() {
 
     await prepareData();
     const workers = loadWorkers();
+    // Before the first map is given out: while this server was off nobody looked, and the time of some access is over.
+    await endAccess();
     const trial = Closed.trial();
     if (!trial) return await act(workers);
     logger.info('On trial: only the gateway beside this server is answered.');
@@ -304,7 +345,7 @@ function start() {
       const consoles = () => (wss = initTopologyWebSocket(server));
       const trial = Closed.trial();
       if (trial) trial.then(consoles);
-      else consoles();
+      else StandIn.opened().then(consoles);
 
       server.listen(config.PORT, config.HOST, () => {
         logger.info(`=======================================================`);

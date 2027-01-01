@@ -140,10 +140,9 @@ describe('Destruction governance includes in-flight enrollment', { timeout: 3000
             credential_valid: credentialValid
           })
         );
-        assert.equal(
-          (await pool.query('SELECT status FROM organization_keys WHERE organization_id=$1', [org])).rows[0].status,
-          'destroyed'
-        );
+        // Of a network nothing of the organization is left; of one organization that its key was destroyed.
+        const key = await pool.query('SELECT status FROM organization_keys WHERE organization_id=$1', [org]);
+        assert.deepEqual(key.rows, global ? [] : [{ status: 'destroyed' }]);
         assert.equal(
           (await pool.query('SELECT status FROM nuke_authorizations WHERE id=$1', [authorization.id])).rows[0].status,
           'executed'

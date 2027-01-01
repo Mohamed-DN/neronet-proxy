@@ -108,6 +108,12 @@ func (g *membershipGuard) admit(doc *control.NetmapResponse) *control.NetmapResp
 	filtered.Self.DoorPages, refused = pages, append(refused, unsigned...)
 	shares, others := g.list.Shares(g.self, doc.Self.LANShares)
 	filtered.Self.LANShares, refused = shares, append(refused, others...)
+	if len(doc.Self.DoorLinks) > 0 || len(doc.Self.EntrancePages) > 0 {
+		// The owner signs devices and pages, not links, so whoever controls the server could make one. DoorEntrances stay:
+		// a device that is one gets even less than the others.
+		filtered.Self.DoorLinks, filtered.Self.EntrancePages = nil, nil
+		refused = append(refused, "links are not opened, no list has them")
+	}
 	if v := doc.Self.Vless; v != nil && v.Dest != g.vlessDest {
 		// Xray connects whoever is not a device to this address. Chosen by the control plane, it could be a machine on
 		// the gateway's own network. The VLESS id is also a secret the control plane knows, so serving such devices at

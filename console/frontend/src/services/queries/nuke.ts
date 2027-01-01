@@ -272,3 +272,77 @@ export function useTriggerOwnerWipe() {
     }
   });
 }
+
+/** The dead man's switch of whoever is signed in. */
+export interface OwnSwitch {
+  configured?: boolean;
+  heartbeat_interval_seconds?: number;
+  next_deadline_at?: string;
+  ran_out_without_effect?: boolean;
+  /** Whether a warning before the deadline has a way to reach this person. */
+  reminder_heard?: boolean;
+}
+
+export function useOwnDms(enabled: boolean): UseQueryResult<OwnSwitch, Error> {
+  return useQuery({
+    queryKey: queryKeys.nukeOwnDms,
+    queryFn: ({ signal }) => apiRequest<OwnSwitch>('/nuke/personal-dms/status', { signal }),
+    enabled
+  });
+}
+
+function useOwnDmsChange<TVariables>(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TVariables) =>
+      apiRequest<{ warning?: { code: string } }>(`/nuke/personal-dms/${path}`, { method: 'POST', body }),
+    gcTime: 0,
+    // Also after a lost answer: the server may have done it.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.nukeOwnDms })
+  });
+}
+
+export const useSetOwnDms = () =>
+  useOwnDmsChange<{ current_password: string; heartbeat_interval_seconds: number }>('setup');
+export const useTurnOffOwnDms = () => useOwnDmsChange<{ current_password: string }>('off');
+export const useCheckInOwnDms = () => useOwnDmsChange<void>('heartbeat');
+
+/** The day on which the account of whoever is signed in is deleted, if they chose one. */
+export interface OwnDeletion {
+  active: boolean;
+  scheduled_deletion_at?: string | null;
+  /** Why it would be refused today: that can change before the day. */
+  warning?: { code: string };
+}
+
+export function useOwnDeletion(enabled: boolean): UseQueryResult<OwnDeletion, Error> {
+  return useQuery({
+    queryKey: queryKeys.nukeOwnDeletion,
+    queryFn: ({ signal }) => apiRequest<OwnDeletion>('/nuke/user/status', { signal }),
+    enabled
+  });
+}
+
+function useOwnDeletionChange<TVariables>(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TVariables) => apiRequest<unknown>(`/nuke/user/${path}`, { method: 'POST', body }),
+    gcTime: 0,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.nukeOwnDeletion })
+  });
+}
+
+export const useSetOwnDeletion = () =>
+  useOwnDeletionChange<{ current_password: string; scheduled_deletion_at: string }>('schedule');
+export const useCallOffOwnDeletion = () => useOwnDeletionChange<{ current_password: string }>('cancel-scheduled');
+
+/** At once. The session goes with the account, so nothing is asked again afterwards. */
+export const useDeleteOwnAccount = () =>
+  useMutation({
+    mutationFn: ({ current_password }: { current_password: string }) =>
+      apiRequest<unknown>('/nuke/user/self-destruct', {
+        method: 'POST',
+        body: { current_password, confirmation_text: 'DELETE MY ACCOUNT', disclaimer_accepted: true }
+      }),
+    gcTime: 0
+  });

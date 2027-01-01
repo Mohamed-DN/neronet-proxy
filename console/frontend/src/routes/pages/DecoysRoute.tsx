@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Plus, Trash2 } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
@@ -144,7 +144,7 @@ export default function DecoysRoute() {
           {past.length > 0 && (
             <details className="group">
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body text-ink-muted hover:text-ink xl:min-h-8">
-                <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+                <ChevronRight aria-hidden="true" className="transition-transform group-open:rotate-90" />
                 {t('past.title', { count: past.length })}
               </summary>
               <ul className="space-y-1 pt-2">

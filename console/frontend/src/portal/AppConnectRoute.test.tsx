@@ -112,23 +112,23 @@ describe('AppConnectRoute', () => {
 
     // Approving needs the code from the app's screen to be typed, even without a second factor.
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/type the code shown in the app to confirm/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter the code shown in the app to confirm/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
     await user.type(
-      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'wrong-cod'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/does not match the one on the app/i)).toBeInTheDocument();
+    expect(await screen.findByText(/This code doesn't match the one in the app/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.clear(screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }));
+    await user.clear(screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }));
     await user.type(
-      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'abcd efgh'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByRole('heading', { name: /app is connected/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /App connected/i })).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh' }]);
   });
 
@@ -145,7 +145,7 @@ describe('AppConnectRoute', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/collega$/));
     expect(calls('/device/lookup')).toEqual([{ user_code: 'ABCD-EFGH' }]);
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/type the code shown in the app to confirm/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter the code shown in the app to confirm/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
   });
 
@@ -162,19 +162,16 @@ describe('AppConnectRoute', () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.type(
-      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'ABCDEFGH'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/enter the app code from your phone to approve/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter your verification code to approve/i)).toBeInTheDocument();
     expect(calls('/device/approve')).toEqual([]);
 
-    await user.type(
-      screen.getByLabelText(/code from the app on your phone/i, { selector: 'input, textarea, select' }),
-      '123456'
-    );
+    await user.type(screen.getByLabelText(/^verification code/i, { selector: 'input, textarea, select' }), '123456');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    await screen.findByRole('heading', { name: /app is connected/i });
+    await screen.findByRole('heading', { name: /App connected/i });
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', totp_code: '123456' }]);
   });
 
@@ -183,14 +180,14 @@ describe('AppConnectRoute', () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.type(
-      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'ABCDEFGH'
     );
-    await user.click(screen.getByRole('button', { name: /use a recovery code instead/i }));
-    expect(screen.queryByLabelText(/code from the app on your phone/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^use a recovery code$/i }));
+    expect(screen.queryByLabelText(/^verification code/i)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/recovery code/i, { selector: 'input, textarea, select' }), 'A1B2C-D3E4F');
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    await screen.findByRole('heading', { name: /app is connected/i });
+    await screen.findByRole('heading', { name: /App connected/i });
     expect(calls('/device/approve')).toEqual([{ user_code: 'abcd-efgh', recovery_code: 'A1B2C-D3E4F' }]);
   });
 
@@ -208,8 +205,8 @@ describe('AppConnectRoute', () => {
   it('denies without typing the code or any second factor', async () => {
     const user = userEvent.setup();
     await reachReview(user);
-    await user.click(screen.getByRole('button', { name: /^refuse$/i }));
-    expect(await screen.findByRole('heading', { name: /you denied it/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Reject$/i }));
+    expect(await screen.findByRole('heading', { name: /Request rejected/i })).toBeInTheDocument();
     expect(calls('/device/deny')).toEqual([{ user_code: 'abcd-efgh' }]);
   });
 
@@ -222,7 +219,7 @@ describe('AppConnectRoute', () => {
       'ABCD-EFGH'
     );
     await user.click(screen.getByRole('button', { name: /continue/i }));
-    expect(await screen.findByText(/that code has expired/i)).toBeInTheDocument();
+    expect(await screen.findByText(/this code has expired/i)).toBeInTheDocument();
   });
 
   it('says a read-only role cannot approve', async () => {
@@ -230,11 +227,11 @@ describe('AppConnectRoute', () => {
     const user = userEvent.setup();
     await reachReview(user);
     await user.type(
-      screen.getByLabelText(/type the code shown in the app/i, { selector: 'input, textarea, select' }),
+      screen.getByLabelText(/Code shown in the app/i, { selector: 'input, textarea, select' }),
       'ABCDEFGH'
     );
     await user.click(screen.getByRole('button', { name: /^approve$/i }));
-    expect(await screen.findByText(/your role cannot add devices/i)).toBeInTheDocument();
+    expect(await screen.findByText(/your role can't add devices/i)).toBeInTheDocument();
   });
 
   it('refuses a malformed code before spending an attempt', async () => {
@@ -316,9 +313,9 @@ describe('SignedInApps', () => {
     expect(await screen.findByText('Office laptop')).toBeInTheDocument();
     expect(screen.getByText(/^expired$/i)).toBeInTheDocument();
     expect(screen.getByText(/open the app and sign in again/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /remove for good/i }));
-    expect(await screen.findByText(/cannot sign in again/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /yes, remove it/i }));
+    await user.click(screen.getByRole('button', { name: /Delete/i }));
+    expect(await screen.findByText(/can't sign in again/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Delete$/ }));
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
@@ -340,7 +337,7 @@ describe('SignedInApps', () => {
     expect(screen.queryByText('Old phone')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^sign out$/i }));
-    expect(await screen.findByText(/connection to your network is cut right away/i)).toBeInTheDocument();
+    expect(await screen.findByText(/disconnected from your network immediately/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^sign out$/i }));
     await waitFor(() =>
       expect(
@@ -351,6 +348,6 @@ describe('SignedInApps', () => {
         )
       ).toBe(true)
     );
-    expect(await screen.findByText(/^None$/)).toBeInTheDocument();
+    expect(await screen.findByText(/^No apps$/)).toBeInTheDocument();
   });
 });

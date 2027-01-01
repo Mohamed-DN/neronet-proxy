@@ -22,7 +22,7 @@ func TestCheckURLRequiresHTTPSBeyondThisMachine(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"http://console.example.org", "http://10.0.0.5:8081", "http://192.168.1.4", "http://100.64.0.3",
+		"http://console.example.org", "http://10.0.0.5:8081", "http://192.168.7.4", "http://100.64.0.3",
 		"http://localhost.example.org", "http://127.0.0.1.example.org", "http://[::ffff:10.0.0.5]:80",
 		"http://127.0.0.1@evil.example", "https://user:pass@console.example.org", "ftp://127.0.0.1",
 		"console.example.org", "", "https://", "://x",

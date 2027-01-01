@@ -1,0 +1,7 @@
+# Lets the node take visitors from the entrance (README, "Links for somebody who installs nothing"). Copy it to
+# /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf; without it the node does not know the entrance.
+[Service]
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/neronet-gateway-entrance
+Environment=SOVEREIGN_ENTRANCE_SOCKET=/run/neronet-gateway-entrance/node.sock
+Environment=SOVEREIGN_ENTRANCE_GROUP=neronet-entrance

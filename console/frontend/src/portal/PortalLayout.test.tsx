@@ -1,10 +1,17 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { reportServerAnswered, reportTransportFailure, resetConnectionState } from '../services/connection';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
 import PortalLayout from './PortalLayout';
+
+const drop = vi.hoisted(() => ({ data: { enabled: true, available: true } }));
+vi.mock('../drop/config', async (original) => ({
+  ...(await original<typeof import('../drop/config')>()),
+  useDropConfig: () => drop
+}));
 
 const auth = vi.hoisted(() => ({ user: null as unknown, logout: vi.fn(async () => undefined) }));
 
@@ -33,9 +40,22 @@ function renderLayout(path = '/me', theme: 'light' | 'dark' = 'light') {
 
 afterEach(() => {
   auth.logout.mockClear();
+  resetConnectionState();
 });
 
 describe('PortalLayout', () => {
+  it('says that the server does not answer, until it does', () => {
+    auth.user = MEMBER;
+    renderLayout();
+    expect(screen.queryByText("The server isn't responding")).toBeNull();
+
+    act(() => reportTransportFailure('timeout'));
+    expect(screen.getByText("The server isn't responding")).toBeInTheDocument();
+
+    act(() => reportServerAnswered(200));
+    expect(screen.queryByText("The server isn't responding")).toBeNull();
+  });
+
   it('makes the wordmark a link home and offers the two places a member can go', () => {
     auth.user = MEMBER;
     renderLayout('/drop');
@@ -43,8 +63,18 @@ describe('PortalLayout', () => {
     expect(screen.getByRole('link', { name: 'NeroNet, my devices' })).toHaveAttribute('href', '/me');
     const nav = screen.getByRole('navigation', { name: 'Navigation' });
     expect(within(nav).getByRole('link', { name: 'My devices' })).toHaveAttribute('href', '/me');
-    expect(within(nav).getByRole('link', { name: 'Send a file' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'File transfer' })).toHaveAttribute('aria-current', 'page');
     expect(within(nav).getByRole('link', { name: 'My devices' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the page for files out of the places where nothing carries them, and in the footer', () => {
+    auth.user = MEMBER;
+    drop.data.available = false;
+    renderLayout('/me');
+    drop.data.available = true;
+    const nav = screen.getByRole('navigation', { name: 'Navigation' });
+    expect(within(nav).queryByRole('link', { name: 'File transfer' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'File transfer' })).toHaveAttribute('href', '/drop');
   });
 
   it('keeps "My devices" marked on the add page, which is part of it', () => {

@@ -40,6 +40,8 @@ export interface MeshNode {
   /** Null once admitted; absent from a control plane that has no admission. */
   admission_hold?: AdmissionHold | null;
   key_expires_at?: string | null;
+  /** Set for the pass of a visitor, which ends by itself (ADR 0090). */
+  pass_ends_at?: string | null;
   /** True when being heard from moves the expiry forward. */
   key_auto_renew?: boolean;
   key_lifetime_days?: number | null;
@@ -252,8 +254,8 @@ export interface AclRule {
   /** A group at that end instead of a range (ADR 0082), which then is missing. */
   source_group_id?: string | null;
   destination_group_id?: string | null;
-  source_group?: { id: string; name: string };
-  destination_group?: { id: string; name: string };
+  source_group?: { id: string; name: string; follows?: string | null };
+  destination_group?: { id: string; name: string; follows?: string | null };
   src_cidr?: string;
   dst_cidr?: string;
   protocol?: 'ALL' | 'TCP' | 'UDP' | 'ICMP' | string;
@@ -412,7 +414,7 @@ export interface AclDefaultPolicyResponse {
 
 export interface AuditEvent {
   id?: string | number;
-  /** Sent to the platform administrator only, like the fingerprints. */
+  /** Sent to the platform administrator only and with the hidden groups open, like the fingerprints. */
   sequence_num?: number;
   prev_hash?: string;
   entry_hash?: string;
@@ -421,12 +423,13 @@ export interface AuditEvent {
   severity?: 'info' | 'warn' | 'critical' | 'error' | string;
   actor_username?: string;
   actor_user_id?: string;
-  target_id?: string;
-  target_type?: string;
+  target_id?: string | null;
+  target_type?: string | null;
+  /** The name of what it is about; null when it has none, or when nothing wrote it down before it went. */
+  target_name?: string | null;
   message: string;
   ip_address?: string;
-  user_agent?: string;
-  metadata_json?: Record<string, unknown> | null;
+  details?: Record<string, unknown>;
   organization_id?: string | null;
   canonical_version?: number;
   created_at: string;
@@ -452,8 +455,8 @@ export interface AuditVerificationResult {
 
 export interface AuditCheckpoint {
   id: string;
-  sequence_num: number;
-  event_hash: string;
+  last_sequence_num?: number | string;
+  checkpoint_hash?: string;
   signature: string;
   public_key?: string;
   created_at: string;
@@ -554,6 +557,9 @@ export interface GeoMatrixEntry {
   status: 'Online' | 'Degraded' | 'Offline';
 }
 
+/** What a sample of the past says of a device (ADR 0094). `absent`: it had none, while others did. */
+export type PastState = 'on' | 'off' | 'blocked' | 'unmeasured' | 'absent';
+
 export interface TopologyNode {
   id: string;
   name: string;
@@ -574,6 +580,8 @@ export interface TopologyNode {
   is_profile_gateway?: boolean;
   last_seen_at?: string | null;
   handshake_status?: 'connected' | 'not_connected' | 'not_measured' | null;
+  /** Set by the map while it shows a moment of the past: it is drawn instead of all the facts of today. */
+  past_state?: PastState;
   [key: string]: unknown;
 }
 

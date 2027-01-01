@@ -1,11 +1,15 @@
 import { useId, useState } from 'react';
-import { Copy, ExternalLink } from 'lucide-react';
+import { Copy, ExternalLink } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
+import { useAuth } from '../context/AuthContext';
 import { because } from '../services/because';
 import { formatDateTime } from '../i18n/format';
+import { hoursWords } from '../i18n/hours';
 import { readable } from '../routes/pages/services/homeModel';
 import { LENGTHS, LENGTH_KEYS, refusalText, type Length } from '../routes/pages/services/serviceModel';
+import { mayDecideAccess } from '../services/roles';
+import { useAskOpen, useMyOpenRequest, useTakeBackOpen } from '../services/queries/openRequests';
 import { useAskForService, useMyServices, useTakeBackService, type MyService } from '../services/queries/services';
 import { Button } from '../ui/Button';
 import { CodeText } from '../ui/CodeText';
@@ -20,7 +24,7 @@ import { detectPlatform } from './platform';
 import { HowToOpen } from './HowToOpen';
 import NotOpening from './NotOpening';
 import { addressOf, pageOf } from './serviceAddress';
-import { Hint } from '../ui/Hint';
+import { Hint, WithHint } from '../ui/Hint';
 
 const OPEN_LINK =
   'inline-flex h-11 items-center justify-center gap-2 rounded-control border border-border-strong bg-surface-raised px-4 text-body font-medium text-content hover:bg-surface-hover focus-visible:outline-focus';
@@ -55,18 +59,27 @@ function GrantedHome({ service, home }: { service: GrantedService; home: NonNull
   );
 }
 
+/** Closed only because of the time: nothing is wrong, so it says when it opens. */
+const rests = (service: GrantedService) => !service.available && service.reason === 'hours';
+
 function Where({ service }: { service: GrantedService }) {
   const { t, i18n } = useTranslation('services');
   return (
-    <p className="mt-1 text-caption text-muted">
+    <div className="mt-1 text-caption text-muted">
       {t(service.home ? 'home.carrier.active' : 'mine.on', { device: service.device_name })}
       {service.expires_at && ` · ${t('mine.until', { when: formatDateTime(i18n.language, service.expires_at) })}`}
-    </p>
+      {service.hours && (service.available || rests(service)) && (
+        <p className={cn(!service.available && 'mt-1 text-body font-medium text-content')}>
+          {t('mine.opens', { when: hoursWords(i18n.language, service.hours) })}
+        </p>
+      )}
+    </div>
   );
 }
 
 function Unavailable({ service }: { service: GrantedService }) {
   const { t } = useTranslation('services');
+  if (rests(service)) return null;
   return (
     <p className="mt-1 flex items-center gap-1 text-caption text-warning">
       {t(service.needs_device ? 'mine.needsDevice' : 'mine.unavailable')}
@@ -110,14 +123,16 @@ function Granted({ service }: { service: GrantedService }) {
         ) : (
           <Unavailable service={service} />
         )}
-        <Button
-          variant="ghost"
-          className="-ml-3 mt-1"
-          onClick={() => setStuck(true)}
-          aria-label={t('check.askNamed', { name: service.name })}
-        >
-          {t('check.ask')}
-        </Button>
+        {!rests(service) && (
+          <Button
+            variant="ghost"
+            className="-ml-3 mt-1"
+            onClick={() => setStuck(true)}
+            aria-label={t('check.askNamed', { name: service.name })}
+          >
+            {t('check.ask')}
+          </Button>
+        )}
         {stuck && <NotOpening service={service} onClose={() => setStuck(false)} />}
       </div>
       {service.available &&
@@ -129,7 +144,7 @@ function Granted({ service }: { service: GrantedService }) {
             aria-label={t('mine.openNamed', { name: service.name })}
             className={cn(OPEN_LINK, 'shrink-0')}
           >
-            <ExternalLink aria-hidden="true" className="h-4 w-4" />
+            <ExternalLink aria-hidden="true" />
             {t('mine.open')}
           </a>
         ) : files ? (
@@ -247,27 +262,118 @@ function AskDialog({ service, onClose }: { service: OtherService; onClose: () =>
   );
 }
 
+/** For what is not in the list. It says nothing of whether the network has it. */
+function AskOtherDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation('services');
+  const { notify } = useToast();
+  const formId = useId();
+  const ask = useAskOpen();
+  const [wanted, setWanted] = useState('');
+  const [reason, setReason] = useState('');
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && !ask.isPending && onClose()}
+      title={t('mine.askOtherTitle')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={ask.isPending}>
+            {t('form.cancel')}
+          </Button>
+          <Button type="submit" form={formId} variant="primary" loading={ask.isPending} disabled={!wanted.trim()}>
+            {t('mine.send')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (ask.isPending || !wanted.trim()) return;
+          ask.mutate(
+            { wanted: wanted.trim(), reason: reason.trim() },
+            {
+              onSuccess: () => {
+                onClose();
+                notify(t('mine.sent'), { tone: 'success' });
+              }
+            }
+          );
+        }}
+      >
+        <FormField label={t('mine.askOtherWhat')} required>
+          <Input
+            value={wanted}
+            onChange={(e) => setWanted(e.target.value)}
+            placeholder={t('mine.askOtherExample')}
+            maxLength={100}
+          />
+        </FormField>
+        <FormField label={t('mine.askReason')}>
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+        </FormField>
+        {ask.error && (
+          <p role="alert" className="text-body text-danger">
+            {refusalText(t, ask.error)}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
 /** What the person may open on other people's devices, and what they may ask for (ADR 0053). */
 export default function MyServices() {
   const { t } = useTranslation('services');
   const services = useMyServices();
   const takeBack = useTakeBackService();
+  // Whoever gives the accesses has nobody to ask.
+  const asks = !mayDecideAccess(useAuth().user);
+  const other = useMyOpenRequest(asks).data;
+  const takeBackOther = useTakeBackOpen();
+  const [askingOther, setAskingOther] = useState(false);
   const [asking, setAsking] = useState<OtherService | null>(null);
 
   // What came with a space is opened from the space.
   const list = services.data?.filter((service) => !(service.granted && service.for_spaces)) ?? [];
-  if (services.isPending || (!services.isError && list.length === 0)) return null;
+  if (services.isPending || (!services.isError && list.length === 0 && !asks)) return null;
 
   return (
     <section aria-labelledby="my-services" className="mt-10 space-y-3">
-      <h2 id="my-services" className="text-heading font-semibold text-content">
-        {t('mine.title')}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <WithHint about={t('mine.title')} hint={t('mine.titleHint')}>
+          <h2 id="my-services" className="text-heading font-semibold text-content">
+            {t('mine.title')}
+          </h2>
+        </WithHint>
+        {asks && other?.status !== 'pending' && (
+          <Button onClick={() => setAskingOther(true)}>{t('mine.askOther')}</Button>
+        )}
+      </div>
+      {other && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-subtle px-5 py-4">
+          <div className="min-w-0">
+            <p className="break-words text-body font-medium text-content">{other.wanted}</p>
+            <p className="mt-1 text-caption text-muted">
+              {t(other.status === 'pending' ? 'mine.asked' : 'mine.refusedOf')}
+            </p>
+          </div>
+          {other.status === 'pending' && (
+            <Button disabled={takeBackOther.isPending} onClick={() => takeBackOther.mutate(undefined)}>
+              {t('mine.takeBack')}
+            </Button>
+          )}
+        </div>
+      )}
       {services.isError ? (
         <p className="flex flex-wrap items-center gap-3 text-body text-muted">
           {because(t('mine.failed'), services.error)}
           <Button onClick={() => void services.refetch()}>{t('mine.retry')}</Button>
         </p>
+      ) : list.length === 0 ? (
+        <p className="text-body text-muted">{t('mine.none')}</p>
       ) : (
         <RowList label={t('mine.title')}>
           {list.map((service) => (
@@ -303,11 +409,12 @@ export default function MyServices() {
           ))}
         </RowList>
       )}
-      {takeBack.error && (
+      {(takeBack.error ?? takeBackOther.error) && (
         <p role="alert" className="text-body text-danger">
-          {refusalText(t, takeBack.error)}
+          {refusalText(t, takeBack.error ?? takeBackOther.error)}
         </p>
       )}
+      {askingOther && <AskOtherDialog onClose={() => setAskingOther(false)} />}
       {asking && <AskDialog service={asking} onClose={() => setAsking(null)} />}
     </section>
   );

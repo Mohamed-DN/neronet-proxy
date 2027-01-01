@@ -124,4 +124,4 @@ console/
 
 ### 5. App Bundles Management (`POST /api/apps` & `GET /api/apps/:id/launch`)
 - Request (Create): `{ "name": "Cloud PC", "type": "guacamole"|"nextcloud"|"immich"|"seafile", "tier": "managed_cloud"|"self_hosted_byos", "memory_mb": 4096, "storage_gb": 100 }`
-- Response (Launch): `{ "launch_url": "https://guac.internal.darknero.com/#/client/...", "sso_token": "..." }`
+- Response (Launch): `{ "launch_url": "https://guac.internal.example.com/#/client/...", "sso_token": "..." }`

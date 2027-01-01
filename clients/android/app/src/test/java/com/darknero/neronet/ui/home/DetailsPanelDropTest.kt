@@ -40,8 +40,8 @@ class DetailsPanelDropTest {
         var opened: String? = null
         show("https://console.example.com/drop") { opened = it }
 
-        rule.onNodeWithText("Send a file with NeroDrop").assertHasClickAction().assertHeightIsAtLeast(48.dp)
-        rule.onNodeWithText("Send a file with NeroDrop").performClick()
+        rule.onNodeWithText("Transfer files").assertHasClickAction().assertHeightIsAtLeast(48.dp)
+        rule.onNodeWithText("Transfer files").performClick()
 
         assertEquals("https://console.example.com/drop", opened)
     }
@@ -50,6 +50,6 @@ class DetailsPanelDropTest {
     fun dropButtonIsHiddenWithoutAUrl() {
         show(null)
 
-        rule.onNodeWithText("Send a file with NeroDrop").assertDoesNotExist()
+        rule.onNodeWithText("Transfer files").assertDoesNotExist()
     }
 }

@@ -1,5 +1,4 @@
 import { act, screen } from '@testing-library/react';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../i18n';
@@ -10,6 +9,7 @@ import { resetBrowserContextForTests } from '../services/browserContext';
 import { clearSession } from '../services/authToken';
 import { resetConnectionState } from '../services/connection';
 import { renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import { AuthProvider, useAuth } from './AuthContext';
 
 const json = (body: unknown, status = 200) =>
@@ -57,18 +57,14 @@ function Probe() {
 }
 
 function open(at = '/drop') {
-  const router = createMemoryRouter(
+  const router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       { element: <RequireAuth />, children: [{ path: '/drop', element: <Probe /> }] }
     ],
-    { initialEntries: [at] }
+    at
   );
-  renderUI(
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>
-  );
+  renderUI(router.element((routed) => <AuthProvider>{routed}</AuthProvider>));
   return router;
 }
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -78,10 +74,10 @@ describe('a reload while the server is away', () => {
     server = away;
     const router = open();
     await pass(100);
-    expect(screen.getByRole('heading', { name: 'Cannot reach the server' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
     expect(screen.queryByText(/Protected page/)).not.toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/drop');
+    expect(router.location.pathname).toBe('/drop');
     server = 200;
     await pass(2000);
     expect(screen.getByRole('heading', { name: 'Protected page of anna' })).toBeInTheDocument();
@@ -99,7 +95,7 @@ describe('a reload while the server is away', () => {
     server = 'gone';
     open(LOGIN_PATH);
     await pass(100);
-    expect(screen.getByRole('heading', { name: 'Cannot reach the server' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
   });
 
@@ -109,7 +105,7 @@ describe('a reload while the server is away', () => {
     await pass(100);
     server = status;
     await pass(2000);
-    expect(router.state.location.pathname).toBe(LOGIN_PATH);
+    expect(router.location.pathname).toBe(LOGIN_PATH);
   });
 });
 
@@ -129,6 +125,6 @@ describe('reading the account again', () => {
     server = 403;
     await act(async () => screen.getByRole('button', { name: 'again' }).click());
     await pass(100);
-    expect(router.state.location.pathname).toBe(LOGIN_PATH);
+    expect(router.location.pathname).toBe(LOGIN_PATH);
   });
 });

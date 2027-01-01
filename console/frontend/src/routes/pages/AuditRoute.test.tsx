@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -24,8 +24,7 @@ const mockEvents: AuditEvent[] = [
     target_id: 'node-rome-1',
     message: 'Sovereign node enrolled successfully',
     ip_address: '10.0.0.1',
-    user_agent: 'NeroNet-CLI/4.0',
-    metadata_json: { node_id: 'node-rome-1', country: 'IT' },
+    details: { node_id: 'node-rome-1', country: 'IT' },
     created_at: '2026-09-24T08:00:00.000Z'
   },
   {
@@ -39,8 +38,7 @@ const mockEvents: AuditEvent[] = [
     target_id: 'acl-rule-100',
     message: 'Zero-Trust default deny rule created',
     ip_address: '10.0.0.2',
-    user_agent: 'NeroNet-Console/4.0',
-    metadata_json: { rule_id: 'acl-rule-100', action: 'DROP' },
+    details: { rule_id: 'acl-rule-100', action: 'DROP' },
     created_at: '2026-09-24T08:05:00.000Z'
   }
 ];
@@ -59,8 +57,8 @@ const mockVerification: AuditVerificationResult = {
 const mockCheckpoints: AuditCheckpoint[] = [
   {
     id: 'cp-1',
-    sequence_num: 2,
-    event_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
+    last_sequence_num: 2,
+    checkpoint_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
     signature: '3045022100abcd...ed25519sig',
     public_key: 'base64pubkey...',
     created_at: '2026-09-24T08:15:00.000Z'
@@ -97,6 +95,7 @@ function authAs(role: string): AuthValue {
     switchRole: () => {},
     login: async () => ({ id: `usr-${role}`, username: role, role }),
     loginFromShared: async () => ({ id: `usr-${role}`, username: role, role }),
+    loginWithPasskey: async () => ({ id: `usr-${role}`, username: role, role }),
     completeMfaSignIn: async () => ({ id: `usr-${role}`, username: role, role }),
     logout: async () => {},
     refreshUser: async () => {}
@@ -167,8 +166,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
       if (urlStr.includes('/api/audit/checkpoints') && method === 'POST') {
         const newCp: AuditCheckpoint = {
           id: `cp-${Date.now()}`,
-          sequence_num: 2,
-          event_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
+          last_sequence_num: 2,
+          checkpoint_hash: 'ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb',
           signature: 'newsigned25519',
           created_at: new Date().toISOString()
         };
@@ -219,10 +218,11 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     // Check sequences and badges
     expect(screen.getByText('#1')).toBeInTheDocument();
     expect(screen.getByText('#2')).toBeInTheDocument();
-    // In words, with the server's own sentence below: only that one names the device or the person.
+    // In words; the server's own sentence, which is English, stands in the details.
     expect(screen.queryByText('NODE_CREATE')).not.toBeInTheDocument();
-    expect(screen.getByText('Sovereign node enrolled successfully')).toHaveAttribute('lang', 'en');
-    expect(screen.getByText('Warning')).toBeInTheDocument();
+    expect(screen.queryByText('Sovereign node enrolled successfully')).not.toBeInTheDocument();
+    // In its column, and under the event for a phone, where the column is left out.
+    expect(screen.getAllByText('Warning').length).toBeGreaterThan(0);
 
     // Verify zero axe violations
     await expectNoAxeViolations(container);
@@ -237,7 +237,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
       expect(screen.getByText('Device added')).toBeInTheDocument();
     });
 
-    const searchInput = screen.getByLabelText(/filter audit events search/i);
+    const searchInput = screen.getByLabelText(/Search audit log events/i);
     await user.type(searchInput, 'enrolled');
 
     expect(screen.getByText('Device added')).toBeInTheDocument();
@@ -271,8 +271,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
   });
 
   it.each([
-    ['en', 'Older entries do not protect every field', 'Partly verified'],
-    ['it', 'Le voci precedenti non proteggono tutti i campi', 'Verificato in parte']
+    ['en', "In older entries some fields aren't protected", 'Partly verified'],
+    ['it', 'Nelle voci più vecchie alcuni campi non sono protetti', 'Verifica parziale']
   ])('explains partial integrity coverage in %s without a full pass', async (language, explanation, status) => {
     await i18n.changeLanguage(language);
     verificationState = {
@@ -338,7 +338,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     expect(await screen.findByText('Cannot be verified')).toBeInTheDocument();
     await userEvent.setup().click(await screen.findByTestId('verify-chain-button'));
     expect(await screen.findByTestId('verification-unknown-card')).toHaveTextContent(
-      'does not say which fields are protected'
+      "doesn't say which fields are protected"
     );
     expect(screen.queryByTestId('verification-pass-card')).not.toBeInTheDocument();
   });
@@ -460,7 +460,8 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
   });
 
   it('5. Manages SIEM forwarding targets (add and delete) with zero axe violations', async () => {
-    vi.stubGlobal('fetch', setupFetchMock());
+    const fetchMock = setupFetchMock();
+    vi.stubGlobal('fetch', fetchMock);
     const user = userEvent.setup();
     const { container } = renderAudit();
 
@@ -478,9 +479,10 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
 
     // Add new SIEM forwarder
     const nameInput = screen.getByLabelText(/^name/i);
-    const endpointInput = screen.getByLabelText(/receiver address/i);
+    const endpointInput = screen.getByLabelText(/Destination address/i);
     await user.type(nameInput, 'Elastic SOC');
     await user.type(endpointInput, '10.20.0.100:5044');
+    await user.type(screen.getByLabelText(/your password/i, { selector: 'input' }), 'my-own-word');
 
     await user.click(screen.getByTestId('add-siem-submit'));
 
@@ -491,11 +493,42 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     // Delete existing target
     const deleteBtn = screen.getByRole('button', { name: /remove destination corporate splunk collector/i });
     await user.click(deleteBtn);
-    await user.click(await screen.findByRole('button', { name: 'Remove destination' }));
+    await user.type(
+      within(await screen.findByRole('dialog', { name: /remove this/i })).getByLabelText(/your password/i, {
+        selector: 'input'
+      }),
+      'my-own-word'
+    );
+    await user.click(screen.getByRole('button', { name: 'Remove destination' }));
 
     await waitFor(() => {
       expect(screen.queryByText('Corporate Splunk Collector')).not.toBeInTheDocument();
     });
+    const sent = fetchMock.mock.calls
+      .filter(([url, init]) => String(url).includes('/api/audit/siem') && init?.method && init.method !== 'GET')
+      .map(([, init]) => [init?.method, JSON.parse(String(init?.body)).password]);
+    expect(sent).toEqual([
+      ['POST', 'my-own-word'],
+      ['DELETE', 'my-own-word']
+    ]);
+  });
+
+  it('5b. Keeps the dialog open and says so when the password is wrong', async () => {
+    const answer = setupFetchMock();
+    vi.stubGlobal('fetch', (url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).includes('/api/audit/siem/') && init?.method === 'DELETE'
+        ? Promise.resolve(jsonResponse({ error: 'no', code: 'own_password_wrong' }, 400))
+        : (answer as typeof fetch)(url, init)
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByTestId('siem-button'));
+    await user.click(await screen.findByRole('button', { name: /remove destination corporate splunk collector/i }));
+    const dialog = await screen.findByRole('dialog', { name: /remove this/i });
+    await user.type(within(dialog).getByLabelText(/your password/i, { selector: 'input' }), 'not-mine');
+    await user.click(screen.getByRole('button', { name: 'Remove destination' }));
+    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /remove this/i })).toBeInTheDocument();
   });
 
   it('5c. Says how to write an address the server cannot read', async () => {
@@ -509,9 +542,9 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     renderAudit();
     await user.click(await screen.findByTestId('siem-button'));
     await user.type(screen.getByLabelText(/^name/i), 'Elastic');
-    await user.type(screen.getByLabelText(/receiver address/i), 'fd00::5:514');
+    await user.type(screen.getByLabelText(/Destination address/i), 'fd00::5:514');
     await user.click(screen.getByTestId('add-siem-submit'));
-    expect(await screen.findByText(/This address cannot be used/)).toBeInTheDocument();
+    expect(await screen.findByText(/Invalid address/)).toBeInTheDocument();
   });
 
   it('6. Inspects individual audit event details including full HMAC hashes and metadata', async () => {
@@ -558,6 +591,18 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     expect(document.body).not.toHaveTextContent('undefined');
   });
 
+  it('6c. Says nothing of numbers when the server sends none', async () => {
+    eventsState = mockEvents.map(({ sequence_num: _n, prev_hash: _p, entry_hash: _h, ...event }) => event);
+    verificationState = { valid: true, integrity_profile: 'canonical-v3' };
+    checkpointsState = [{ id: 'x', signature: 'sig', created_at: '2026-09-24T08:15:00.000Z' }];
+    vi.stubGlobal('fetch', setupFetchMock());
+    renderAudit();
+    await screen.findAllByText('Device added');
+    await userEvent.click(screen.getByTestId('verify-chain-button'));
+    const card = await screen.findByTestId('verification-pass-card');
+    expect(card).not.toHaveTextContent(/\d/);
+  });
+
   it('7. Shows an ordinary user their events without the platform-admin panels', async () => {
     const fetchMock = setupFetchMock();
     vi.stubGlobal('fetch', fetchMock);
@@ -581,7 +626,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     vi.stubGlobal('fetch', setupFetchMock());
     const { unmount } = renderAudit();
     await waitFor(() => expect(screen.getByTestId('verify-chain-button')).toBeInTheDocument());
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Log');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Audit log');
     expect(document.body.textContent).not.toMatch(/immutab/i);
     unmount();
 
@@ -615,7 +660,7 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     await user.click(await screen.findByTestId('create-checkpoint-submit'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The snapshot was not created. The server has a fault. Try again shortly.'
+      "Couldn't create the checkpoint. Try again. Server error. Try again shortly."
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -641,25 +686,100 @@ describe('WP-408: AuditRoute (Tamper-Evident HMAC Ledger & SIEM Exporter UI)', (
     renderAudit();
     await waitFor(() => expect(screen.getByText('Device added')).toBeInTheDocument());
 
-    await user.type(screen.getByLabelText(/filter audit events search/i), 'no-such-event');
+    await user.type(screen.getByLabelText(/Search audit log events/i), 'no-such-event');
     expect(await screen.findByText(/no results/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /clear filters/i }));
     expect(await screen.findByText('Device added')).toBeInTheDocument();
   });
 
-  it('12. Leaves out the message that only repeats who, and keeps every other', async () => {
-    const entry = (id: string, event_type: string, message: string) => ({ ...mockEvents[0]!, id, event_type, message });
+  it('12. Says what happened and to whom, and keeps the English sentence of the server for the details', async () => {
+    const entry = (id: string, event_type: string, message: string, target_name: string | null = null) => ({
+      ...mockEvents[0]!,
+      id,
+      event_type,
+      message,
+      target_name
+    });
     eventsState = [
-      entry('in', 'AUTH_LOGIN', 'User anna logged in successfully'),
-      entry('out', 'AUTH_LOGOUT', 'User anna logged out'),
-      entry('app', 'APP_SIGNIN_APPROVED', 'App on Pixel 9 connected'),
-      entry('id', 'SHARED_SIGN_IN_CHANGED', 'The address of NeroID changed')
+      entry('in', 'AUTH_LOGIN', 'User admin logged in successfully', 'admin'),
+      entry('ok', 'NODE_APPROVE', 'Node NAS (nod-1) approved', 'NAS'),
+      entry('kind', 'NODE_SET_DAITA', 'DAITA turned on for nod-1', 'NAS'),
+      entry('new', 'SOMETHING_NEW', 'Something this page has no words for')
     ];
     vi.stubGlobal('fetch', setupFetchMock());
+    const user = userEvent.setup();
     renderAudit();
-    expect(await screen.findByText('App on Pixel 9 connected')).toBeInTheDocument();
-    expect(screen.getByText('The address of NeroID changed')).toBeInTheDocument();
-    expect(screen.queryByText(/User anna logged/)).not.toBeInTheDocument();
+    const row = (await screen.findByText('Device approved')).closest('tr')!;
+    expect(row).toHaveTextContent('NAS');
+    expect(screen.getByText('Device changed')).toBeInTheDocument();
+    expect(screen.getByText('Signed in').parentElement).not.toHaveTextContent('adminadmin');
+    expect(screen.queryByText(/approved$/)).toHaveTextContent('Device approved');
+    expect(screen.queryByText(/turned on|no words for/)).not.toBeInTheDocument();
+    await user.click(within(row).getByRole('button'));
+    expect(await screen.findByText('Node NAS (nod-1) approved')).toHaveAttribute('lang', 'en');
+  });
+
+  it('13. Begins with fifty entries, adds older ones, and can leave out who came and went', async () => {
+    const all = Array.from({ length: 70 }, (_, index) => ({
+      ...mockEvents[0]!,
+      id: `n-${index}`,
+      sequence_num: index
+    }));
+    const base = setupFetchMock();
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (!String(url).includes('/audit/events')) return base(url, init);
+        asked.push(String(url).split('?')[1]!);
+        const limit = Number(new URL(String(url), 'http://x').searchParams.get('limit'));
+        return Promise.resolve(
+          new Response(JSON.stringify({ audit_logs: all.slice(0, limit) }), {
+            headers: { 'content-type': 'application/json' }
+          })
+        );
+      })
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await waitFor(() => expect(screen.getAllByText('Device added')).toHaveLength(50));
+    await user.click(screen.getByRole('button', { name: 'Older' }));
+    await waitFor(() => expect(screen.getAllByText('Device added')).toHaveLength(70));
+    expect(screen.queryByRole('button', { name: 'Older' })).toBeNull();
+    await user.click(screen.getByText('Sign-ins and sign-outs'));
+    await waitFor(() => expect(asked.at(-1)).toBe('limit=100&sign_ins=0'));
+    // A search looks further back than what is shown.
+    await user.type(screen.getByLabelText(/Search audit log events/i), 'x');
+    await waitFor(() => expect(asked.at(-1)).toBe('limit=250&sign_ins=0'));
+  });
+
+  it('says why a check failed in words, and keeps the code under Details', async () => {
+    verificationState = { valid: false, reason: 'UNKNOWN_KEY', broken_at_sequence: 2 };
+    vi.stubGlobal('fetch', setupFetchMock());
+    renderAudit();
+    await userEvent.setup().click(await screen.findByTestId('verify-chain-button'));
+
+    const card = await screen.findByTestId('verification-tamper-card');
+    expect(card).toHaveTextContent("Reason: An entry is signed with a key this server doesn't have");
+    expect(within(card).getByText('UNKNOWN_KEY').closest('details')).toHaveTextContent('Details');
+  });
+
+  it('Keeps its title while the server does not answer, and when it answers with an error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => undefined))
+    );
+    const { unmount } = renderAudit();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Audit log');
+    unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'down' }, 500))
+    );
+    renderAudit();
+    expect((await screen.findAllByRole('button', { name: 'Try again' })).length).toBe(1);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Audit log');
   });
 });

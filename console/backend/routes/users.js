@@ -5,14 +5,18 @@ const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool } = require('../db/index');
 const { authenticateToken, requireRole, requireSelfOrAdmin } = require('../middleware/auth');
+const { matches } = require('../utils/passwordMatch');
+const { sightOf, hiddenNode } = require('../services/HiddenGroups');
 const { logAuditEvent, recordAuditEvent, forwardAuditEvent } = require('../utils/audit');
-const { revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
+const { keepPasskeys, revokeUserSessions, revokeUserSessionsWithClient } = require('../services/ConsoleSessionService');
 const AccountRemoval = require('../services/AccountRemoval');
 const EnrollmentService = require('../services/EnrollmentService');
 const AccountEmail = require('../services/AccountEmail');
 const AccountName = require('../services/AccountName');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
+const RoleGroups = require('../services/RoleGroups');
+const { mark } = require('../services/PersonalSwitch');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const { passwordProblem } = require('../utils/passwordRule');
 const { retryDeadlock } = require('../utils/retryDeadlock');
@@ -101,7 +105,8 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
 
     // With an organisation the account is one of its people from the start: without the membership nobody would find it
     // among them, to give it a role, block it or remove it.
-    await EnrollmentService.transaction(async (client) => {
+    const agreed = typeof req.body.agreed === 'string' ? req.body.agreed : undefined;
+    const make = async (client) => {
       if (email) await AccountEmail.take(client, userEmail);
       await client.query(
         `INSERT INTO users (
@@ -110,12 +115,17 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
         [userId, username, userEmail, passwordHash, userRole, bypassAppsJson, organization_id || null]
       );
       if (organization_id) {
-        await client.query(
-          "INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')",
-          [`mem-${uuidv4().substring(0, 8)}`, userId, organization_id]
+        const member = { organizationId: organization_id, userId, asks: true, agreed, sight: sightOf(req.user) };
+        await RoleGroups.changing(client, member, () =>
+          client.query("INSERT INTO memberships (id, user_id, organization_id, role) VALUES ($1, $2, $3, 'member')", [
+            `mem-${uuidv4().substring(0, 8)}`,
+            userId,
+            organization_id
+          ])
         );
       }
-    });
+    };
+    await RoleGroups.locked(() => EnrollmentService.transaction(make));
 
     const createdRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
     const createdUser = formatUser(createdRes.rows[0]);
@@ -135,6 +145,7 @@ router.post('/', requireRole('super-admin'), confirmNewAdministrator, async (req
 
     return res.status(201).json({ user: createdUser });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return;
     if (err instanceof AccountEmail.EmailError) {
       return res.status(err.status).json({ error: err.message, code: err.code });
     }
@@ -236,6 +247,14 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       }
       updates.push(`password_hash = $${pIdx++}`);
       params.push(await bcrypt.hash(req.body.password, 10));
+      // Sign-in stops at the first one that matches: another password of this account that is the same would never count.
+      const gone = new Set();
+      for (const column of ['password_hash_root', 'password_hash_stealth_wipe', 'password_hash_nuclear_wipe']) {
+        if (await matches(req.body.password, existingRes.rows[0][column])) gone.add(column);
+      }
+      // The one that confirmed this is the ordinary one for the caller, so it ends as well.
+      if (req.user.id === req.params.id && req.confirmedByDuress) gone.add('password_hash_stealth_wipe');
+      for (const column of gone) updates.push(`${column} = NULL`);
       // Whoever chose the password can act as this person: for a while they do not count as a second one.
       if (req.user.id !== req.params.id) updates.push('authority_since = NOW()', 'password_set_by_other_at = NOW()');
       else updates.push('password_set_by_other_at = NULL');
@@ -249,13 +268,19 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
       const opens = req.user.role === 'super-admin' && req.body.status === 'active';
       const before = existingRes.rows[0];
       const orgId = before.organization_id || 'org-default';
-      const records = await retryDeadlock(() =>
+      const agreed = typeof req.body.agreed === 'string' ? req.body.agreed : undefined;
+      const change = () =>
         EnrollmentService.transaction(async (client, afterCommit) => {
           if (newEmail) await AccountEmail.take(client, newEmail, req.params.id);
           if (req.body.status === 'active') await AccountRemoval.requireOrganisation(client, req.params.id);
           if (suspends) await AccountRemoval.requireAnotherAdministrator(client, req.params.id);
           const written = [];
-          await client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
+          if (own && req.body.password) await keepPasskeys(client, req.params.id);
+          const write = () => client.query(`UPDATE users u SET ${updates.join(', ')} WHERE u.id = $${pIdx}`, params);
+          if (opens) await MemberStanding.backAgain(client, req.params.id, { orgId, actor: req.user, agreed }, write);
+          else if (suspends) await MemberStanding.goingOff(client, afterCommit, req.params.id, write);
+          else await write();
+          if (req.body.password) await mark(client, req.params.id, [['password_hash', !own || req.confirmationCounts]]);
           // Whoever stole a session must not outlive the new password, nor come back when a suspension is lifted. A
           // person who changes their own password keeps the session they did it in.
           if (suspends) {
@@ -291,14 +316,15 @@ router.put('/:id', requireSelfOrAdmin, confirmNewPassword, confirmNewEmail, asyn
             );
           }
           return written;
-        })
-      );
+        });
+      const records = await retryDeadlock(() => (opens ? RoleGroups.locked(change) : change()));
       for (const record of records) forwardAuditEvent(record);
     }
 
     const updatedRes = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
     return res.status(200).json({ user: formatUser(updatedRes.rows[0]) });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return;
     if (err instanceof RemovalError || err instanceof AccountEmail.EmailError) {
       return res.status(err.status).json({ error: err.message, code: err.code });
     }
@@ -341,7 +367,10 @@ router.get('/:id/quota', requireSelfOrAdmin, async (req, res, next) => {
       return res.status(404).json({ error: 'User not found' });
     }
     const user = userRes.rows[0];
-    const countRes = await pool.query('SELECT count(*) as count FROM nodes WHERE user_id = $1', [user.id]);
+    const countRes = await pool.query(
+      `SELECT count(*) as count FROM nodes n WHERE n.user_id = $1 AND NOT ${hiddenNode('n', '$2')}`,
+      [user.id, sightOf(req.user)]
+    );
     const nodeCount = parseInt(countRes.rows[0].count, 10);
 
     // Usage, not entitlement. There are no tiers and no caps; how many nodes an

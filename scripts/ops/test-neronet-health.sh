@@ -29,7 +29,12 @@ cat >"$STUBS/podman" <<'EOF'
 case "$1" in
   ps) printf '%s\n' "${FAKE_PS:-neronet-gw-gateway-1|running|Up 2 hours
 neronet-gw-console-1|running|Up 2 hours (healthy)
-neronet-gw-db-1|running|Up 2 hours (healthy)}" ;;
+neronet-gw-postgres-1|running|Up 2 hours (healthy)}" ;;
+  exec)
+    grep -q 'default_transaction_read_only = on' || exit 1
+    [ "$3" = neronet-gw-postgres-1 ] || exit 1
+    [ "${FAKE_DB:-}" = down ] && exit 1
+    [ -z "${FAKE_DB:-}" ] || printf '%s\n' "$FAKE_DB" ;;
   port) printf '%s\n' '51830/udp -> 0.0.0.0:51820' ;;
   *) exit 1 ;;
 esac
@@ -86,7 +91,7 @@ fi
 out2="$WORK/fail.out"
 FAILING_PS='neronet-gw-gateway-1|exited|Exited (1) 3 minutes ago
 neronet-gw-console-1|running|Up 2 hours (healthy)
-neronet-gw-db-1|running|Up 2 hours (healthy)'
+neronet-gw-postgres-1|running|Up 2 hours (healthy)'
 set +e
 PATH="$STUBS:$PATH" NERONET_MEMINFO="$MEMINFO" NERONET_PUBLIC_URL='' \
   FAKE_PS="$FAILING_PS" COMPOSE_PROJECT_NAME=neronet-gw sh "$CHECK" >"$out2" 2>&1
@@ -153,6 +158,23 @@ elif [ "$(cat "$NERONET_SYSCTL_DIR/rmem_max")" != 67108864 ] || ! grep -qx 'net.
   echo "FAIL case 5: a larger value was lowered" >&2; status=1
 else
   echo "PASS case 5: small UDP queue reported and raised, a larger one kept"
+fi
+
+# Case 6: the database answers, but something inside is wrong; then it does not answer.
+out6="$WORK/database.out"
+set +e
+PATH="$STUBS:$PATH" NERONET_MEMINFO="$MEMINFO" COMPOSE_PROJECT_NAME=neronet-gw FAKE_DB='first thing
+second thing' sh "$CHECK" >"$out6" 2>&1
+rc6=$?
+PATH="$STUBS:$PATH" NERONET_MEMINFO="$MEMINFO" COMPOSE_PROJECT_NAME=neronet-gw FAKE_DB=down sh "$CHECK" >>"$out6" 2>&1
+rc6b=$?
+set -e
+if [ "$rc6" -ne 1 ] || ! grep -q ' FAIL database first thing;second thing$' "$out6"; then
+  echo "FAIL case 6: what the database says was not reported" >&2; cat "$out6"; status=1
+elif [ "$rc6b" -ne 1 ] || ! grep -q ' FAIL database could not be asked$' "$out6"; then
+  echo "FAIL case 6: a silent database was not reported" >&2; cat "$out6"; status=1
+else
+  echo "PASS case 6: trouble inside the database reported, a silent one too"
 fi
 
 exit "$status"

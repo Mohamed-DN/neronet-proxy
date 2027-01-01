@@ -1,25 +1,14 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
 import { because } from '../../services/because';
-import { useDropWatchChat, useRemoveBot } from '../../services/queries/alerts';
+import { useRenameNode } from '../../services/queries/nodes';
 import { useChangeServerWatch, useServerWatch, type ServerWatch } from '../../services/queries/serverWatch';
-import {
-  Button,
-  Card,
-  CardHeader,
-  ConfirmDialog,
-  Dialog,
-  FormField,
-  Input,
-  OwnPasswordField,
-  Select,
-  isAboutPassword
-} from '../../ui';
-import { BotDialog, LinkDialog, Refusal } from './TelegramCard';
-
-type Watch = NonNullable<ServerWatch['watch']>;
+import { Button, Card, CardHeader, ConfirmDialog, FormField, Hint, Input, Select, isAboutPassword } from '../../ui';
+import { useShell } from '../shell';
+import { FormDialog, Refusal, useProof } from './FormDialog';
+import { failure as nameFailure } from './nodes/DeviceNameCard';
 
 function ChooseDialog({
   devices,
@@ -30,154 +19,68 @@ function ChooseDialog({
   codes: boolean;
   onClose: () => void;
 }) {
-  const { t } = useTranslation(['settings', 'ui', 'access']);
-  const formId = useId();
+  const { t, i18n } = useTranslation(['settings', 'nodes']);
   const choose = useChangeServerWatch<object>('PUT');
   const [id, setId] = useState(devices.length === 1 ? (devices[0]?.id ?? '') : '');
-  const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const beside = devices.find((d) => d.id === id)?.beside ?? [];
+  const [name, setName] = useState(devices.length === 1 ? (devices[0]?.name ?? '') : '');
+  const rename = useRenameNode();
+  const device = devices.find((d) => d.id === id);
+  const beside = device?.beside ?? [];
+  const near = device?.beside_server === true;
+  const pending = choose.isPending || rename.isPending;
   const failed = choose.error instanceof ApiError ? choose.error : null;
-  const aboutCode = /^second_factor_(required|invalid)$/.test(failed?.code ?? '');
-  const aboutPassword = isAboutPassword(choose.error);
+  const proof = useProof(choose.error, codes);
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && !choose.isPending && onClose()}
-      title={t('watch.choose')}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={choose.isPending}>
-            {t('ui:dialog.cancel')}
-          </Button>
-          <Button type="submit" form={formId} variant="primary" loading={choose.isPending} disabled={!id}>
-            {t('watch.turnOn')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={formId}
-        className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!id || choose.isPending) return;
-          choose.mutate(
-            {
-              node_id: id,
-              current_password: password,
-              ...(code.trim() && { totp_code: code.replace(/\s+/g, '') })
-            },
-            { onSuccess: onClose }
-          );
-        }}
-      >
-        <FormField label={t('watch.device')} hint={t('watch.deviceHint')} required>
-          <Select
-            value={id || undefined}
-            onValueChange={setId}
-            options={devices.map((d) => ({ value: d.id, label: d.name }))}
-          />
-        </FormField>
-        {beside.length > 0 && (
-          <p role="status" className="border-l-2 border-warning pl-3 text-body text-content">
-            {t('watch.beside', { names: beside.join(', ') })}
-          </p>
-        )}
-        <OwnPasswordField optional value={password} onChange={setPassword} error={choose.error} />
-        {(codes || aboutCode) && (
-          <FormField label={t('access:member.code')} error={aboutCode ? t('access:app.wrongCode') : null} required>
-            <Input
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </FormField>
-        )}
-        {choose.isError && !aboutPassword && !aboutCode && (
-          <p role="alert" className="text-body text-danger">
-            {failed?.code === 'cannot_watch' ? t('watch.cannot') : because(t('failed'), choose.error)}
-          </p>
-        )}
-      </form>
-    </Dialog>
-  );
-}
-
-/** Its own bot on Telegram (ADR 0087). */
-function WatchTelegram({ watch, bot, codes }: { watch: Watch; bot: ServerWatch['telegram']; codes: boolean }) {
-  const { t } = useTranslation('settings');
-  const drop = useDropWatchChat();
-  const remove = useRemoveBot('/server-watch');
-  const [open, setOpen] = useState<'bot' | 'link' | 'remove' | null>(null);
-  const close = () => setOpen(null);
-  const show = (what: 'bot' | 'link' | 'remove') => {
-    drop.reset();
-    remove.reset();
-    setOpen(what);
+  const submit = async () => {
+    if (!device) return;
+    choose.reset();
+    if (name.trim() !== device.name) {
+      const renamed = await rename.mutateAsync({ id, name: name.trim() }).catch(() => null);
+      if (!renamed) return;
+    }
+    choose.mutate({ node_id: id, ...proof.sent, ...(near && { anyway: true }) }, { onSuccess: onClose });
   };
+
   return (
-    <div className="space-y-3">
-      {bot && (
-        <p className="min-w-0">
-          <span className="block break-words font-medium">{`@${bot.username}`}</span>
-          {bot.linked && !bot.refused && <span className="block text-caption text-ink-muted">{t('watch.botOn')}</span>}
+    <FormDialog
+      title={t('watch.title')}
+      action={t(near ? 'watch.turnOnAnyway' : 'watch.turnOn')}
+      busy={pending}
+      ready={Boolean(id && name.trim())}
+      onSubmit={submit}
+      onClose={onClose}
+    >
+      <FormField label={t('watch.device')} hint={t('watch.deviceHint')} required>
+        <Select
+          value={id || undefined}
+          onValueChange={(next) => {
+            rename.reset();
+            setId(next);
+            setName(devices.find((d) => d.id === next)?.name ?? '');
+          }}
+          options={devices.map((d) => ({ value: d.id, label: d.name }))}
+        />
+      </FormField>
+      {device && (
+        <FormField
+          label={t('watch.name')}
+          hint={t('watch.nameHint')}
+          error={rename.isError ? nameFailure(i18n.getFixedT(i18n.language, 'nodes'), rename.error) : null}
+          required
+        >
+          <Input value={name} maxLength={64} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        </FormField>
+      )}
+      {(near || beside.length > 0) && (
+        <p role="status" className="border-l-2 border-warning pl-3 text-body text-content">
+          {near ? t('watch.sameHouse') : t('watch.beside', { names: beside.join(', ') })}
         </p>
       )}
-      {bot?.refused && <Refusal>{t('watch.botRefused')}</Refusal>}
-      {drop.isError && <Refusal>{because(t('failed'), drop.error)}</Refusal>}
-      <div className="flex flex-wrap items-center gap-3">
-        {!bot && (
-          <Button variant="secondary" size="sm" onClick={() => show('bot')}>
-            {t('watch.botAdd')}
-          </Button>
-        )}
-        {bot && !bot.linked && (
-          <Button variant="primary" size="sm" onClick={() => show('link')}>
-            {t('telegram.link')}
-          </Button>
-        )}
-        {bot?.linked && (
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-label={t('alerts.offFor', { name: 'Telegram' })}
-            loading={drop.isPending}
-            onClick={() => drop.mutate()}
-          >
-            {t('alerts.off')}
-          </Button>
-        )}
-        {bot && (
-          <>
-            <Button variant="ghost" size="sm" onClick={() => show('bot')}>
-              {t('telegram.token')}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => show('remove')}>
-              {t('telegram.remove')}
-            </Button>
-          </>
-        )}
-      </div>
-      {open === 'bot' && <BotDialog codes={codes} renew={Boolean(bot)} device={watch.name} onClose={close} />}
-      {open === 'link' && <LinkDialog of="/server-watch" onClose={close} />}
-      <ConfirmDialog
-        open={open === 'remove'}
-        onOpenChange={(next) => !next && !remove.isPending && close()}
-        title={t('telegram.removeTitle', { name: bot?.username })}
-        description={t('watch.botRevoke', { name: bot?.username })}
-        confirmLabel={t('telegram.remove')}
-        tone="danger"
-        busy={remove.isPending}
-        askPassword
-        passwordError={remove.error}
-        onConfirm={(password) => remove.mutate(password, { onSuccess: close })}
-      >
-        {remove.isError && !isAboutPassword(remove.error) && <Refusal>{because(t('failed'), remove.error)}</Refusal>}
-      </ConfirmDialog>
-    </div>
+      {proof.fields}
+      {choose.isError && !proof.told && (
+        <Refusal>{failed?.code === 'cannot_watch' ? t('watch.cannot') : because(t('failed'), choose.error)}</Refusal>
+      )}
+    </FormDialog>
   );
 }
 
@@ -185,6 +88,7 @@ function WatchTelegram({ watch, bot, codes }: { watch: Watch; bot: ServerWatch['
 export function ServerWatchCard({ codes }: { codes: boolean }) {
   const { t } = useTranslation('settings');
   const { data } = useServerWatch();
+  const { openEnroll } = useShell();
   const turnOff = useChangeServerWatch<object>('DELETE');
   const tryIt = useChangeServerWatch('POST');
   const [open, setOpen] = useState<'choose' | 'end' | null>(null);
@@ -216,10 +120,12 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
           <div className="flex flex-wrap items-center gap-3">
             <p className="mr-auto">
               <span className="font-medium">{watch.name}</span>
-              <span className="block text-caption text-ink-muted">{t(`watch.state.${watch.state}`)}</span>
+              <span className="block text-caption text-ink-muted">
+                {t(`watch.state.${watch.state === 'stuck' && !heard ? 'idle' : watch.state}`)}
+              </span>
             </p>
             <div className="flex gap-3">
-              {watch.state === 'ready' && (
+              {watch.state === 'ready' && !telegram?.linked && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -237,13 +143,10 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
                   setOpen('end');
                 }}
               >
-                {t('alerts.off')}
+                {t('watch.end', { name: watch.name ?? t('watch.device') })}
               </Button>
             </div>
           </div>
-        )}
-        {watch && watch.state !== 'ended' && watch.can_write && (
-          <WatchTelegram watch={watch} bot={telegram} codes={codes} />
         )}
         {telegram && !telegram.in_use && (
           <p role="alert" className="border-l-2 border-warning pl-3">
@@ -256,17 +159,33 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
               {t('watch.choose')}
             </Button>
           ) : (
-            <p>{t('watch.none')}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="mr-auto flex items-center gap-1.5">
+                {t('watch.missing')}
+                <Hint about={t('watch.missing')}>{t('watch.none')}</Hint>
+              </p>
+              <Button variant="primary" onClick={openEnroll}>
+                {t('watch.addDevice')}
+              </Button>
+            </div>
           ))}
+        {watch?.beside_server && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className="mr-auto border-l-2 border-warning pl-3">
+              {t('watch.sameHouse')}
+            </p>
+            <Button variant="primary" size="sm" onClick={devices.length > 0 ? () => setOpen('choose') : openEnroll}>
+              {t(devices.length > 0 ? 'watch.choose' : 'watch.addDevice')}
+            </Button>
+          </div>
+        )}
         {watch && !heard && (
           <p role="alert" className="border-l-2 border-warning pl-3">
             {t('watch.nobody')}
           </p>
         )}
         {refusal ? (
-          <p role="alert" className="text-danger">
-            {refusal}
-          </p>
+          <Refusal>{refusal}</Refusal>
         ) : (
           Boolean(trial?.sent) && <p role="status">{t(telegram?.linked ? 'watch.botTrialSent' : 'alerts.trialSent')}</p>
         )}
@@ -275,19 +194,15 @@ export function ServerWatchCard({ codes }: { codes: boolean }) {
       <ConfirmDialog
         open={open === 'end'}
         onOpenChange={(next) => !next && !turnOff.isPending && setOpen(null)}
-        title={t('watch.endTitle')}
+        title={t('watch.endTitle', { name: watch?.name ?? t('watch.device') })}
         description={`${t('watch.endBody')}${telegram ? ` ${t('watch.botRevoke', { name: telegram.username })}` : ''}`}
-        confirmLabel={t('alerts.off')}
+        confirmLabel={t('watch.endYes')}
         busy={turnOff.isPending}
         askPassword
         passwordError={turnOff.error}
         onConfirm={(password) => turnOff.mutate({ current_password: password }, { onSuccess: () => setOpen(null) })}
       >
-        {turnOff.isError && !isAboutPassword(turnOff.error) && (
-          <p role="alert" className="text-body text-danger">
-            {because(t('failed'), turnOff.error)}
-          </p>
-        )}
+        {turnOff.isError && !isAboutPassword(turnOff.error) && <Refusal>{because(t('failed'), turnOff.error)}</Refusal>}
       </ConfirmDialog>
     </Card>
   );

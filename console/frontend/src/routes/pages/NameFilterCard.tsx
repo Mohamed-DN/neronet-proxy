@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import { formatNumber } from '../../i18n/format';
 import { ApiError } from '../../services/apiClient';
@@ -25,13 +26,15 @@ import {
   Select,
   Skeleton,
   StatusBadge,
+  Unsaved,
   useField,
   type Status
 } from '../../ui';
 import { Hint } from '../../ui/Hint';
+import { settingsPath } from './settings/cards';
 
 const MODES: FilterMode[] = ['none', 'lists', 'own'];
-const LOOKS: Record<string, Status> = { on: 'ok', loading: 'unknown', refused: 'critical' };
+const LOOKS: Record<string, Status> = { on: 'ok', loading: 'waiting', refused: 'critical' };
 
 /** How the filter of one device is doing, as the device says it. */
 function State({ device, nothing }: { device: FilterDevice; nothing: boolean }) {
@@ -90,7 +93,7 @@ function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing:
             <Input
               mono
               value={address}
-              placeholder="192.168.1.5"
+              placeholder="192.168.7.5"
               autoComplete="off"
               onChange={(e) => {
                 setAddress(e.target.value);
@@ -98,6 +101,10 @@ function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing:
               }}
             />
           </FormField>
+          <Unsaved
+            when={writes ? address.trim() !== '' : address !== (device.resolver ?? '').replace(/:53$/, '')}
+            what={t('filter.address')}
+          />
           <Button type="submit" variant="secondary" loading={choose.isPending} disabled={!address.trim()}>
             {t('filter.use')}
           </Button>
@@ -112,8 +119,16 @@ function Device({ device, nothing, mayChange }: { device: FilterDevice; nothing:
   );
 }
 
-/** The exceptions, a site on each line. */
-function Names({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
+/** Domains, one on each line. */
+export function Names({
+  value,
+  disabled,
+  onChange
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
   const field = useField();
   return (
     <textarea
@@ -205,6 +220,7 @@ function Lists({ data, mayChange }: { data: NameFilterData; mayChange: boolean }
             }}
           />
         </FormField>
+        <Unsaved when={names.join('\n') !== stored} what={t('filter.exceptions')} />
         {mayChange && (
           <Button
             type="submit"
@@ -228,6 +244,7 @@ function Lists({ data, mayChange }: { data: NameFilterData; mayChange: boolean }
 /** Names of trackers and dangerous sites that the gateways and the exits do not answer, or the filter the home has already. */
 export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGateway>[0] }) {
   const { t } = useTranslation('settings');
+  const navigate = useNavigate();
   const filter = useNameFilter();
   const mayChange = canChooseGateway(user);
 
@@ -248,7 +265,12 @@ export function NameFilterCard({ user }: { user: Parameters<typeof canChooseGate
       ) : !filter.data ? (
         <ErrorState title={t('filter.loadFailed')} error={filter.error} onRetry={() => void filter.refetch()} />
       ) : filter.data.devices.length === 0 ? (
-        <p className="text-caption text-subtle">{t('filter.noDevice')}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="mr-auto text-body text-content">{t('filter.noDevice')}</p>
+          <Button variant="primary" onClick={() => void navigate(settingsPath('gateway'))}>
+            {t('gateway.addTitle')}
+          </Button>
+        </div>
       ) : (
         <div className="space-y-4">
           <ul className="divide-y divide-border">

@@ -1,8 +1,9 @@
 import { useCallback, useId, useMemo } from 'react';
-import { ChevronDown, ChevronUp, ChevronsUpDown } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronsUpDown } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
+import { useScrollEdges } from './useScrollEdges';
 import { Checkbox } from './Checkbox';
 import { EmptyState, ErrorState, Skeleton } from './States';
 
@@ -21,6 +22,8 @@ export interface TableColumn<Row> {
   sortable?: boolean;
   /** Right-aligns the column. Use for every numeric column. */
   numeric?: boolean;
+  /** Left out on a phone, where the page shows it another way. */
+  wide?: boolean;
   width?: string;
   /** Read by a screen reader in place of a header that is only an icon. */
   headerLabel?: string;
@@ -120,11 +123,14 @@ export function Table<Row>({
     [onSortChange, sort]
   );
 
+  const box = useScrollEdges<HTMLDivElement>();
+
   if (error) return <ErrorState detail={error} onRetry={onRetry} className={className} />;
 
   return (
     // With no rows there is nothing to scroll to, and a scrolling box nobody can focus fails the keyboard.
     <div
+      ref={box}
       className={cn(
         'w-full rounded-card bg-surface-raised',
         !loading && rows.length === 0 ? 'overflow-hidden' : 'overflow-auto',
@@ -147,7 +153,8 @@ export function Table<Row>({
           )}
         </caption>
 
-        <thead className="sticky top-0 z-base bg-surface-raised">
+        {/* Over nothing, the names of the columns say nothing. */}
+        <thead className={cn('sticky top-0 z-base bg-surface-raised', !loading && rows.length === 0 && 'hidden')}>
           <tr>
             {selectable && (
               <th scope="col" className={cn('w-10', DENSITY_PADDING[density])}>
@@ -177,6 +184,7 @@ export function Table<Row>({
                   className={cn(
                     'border-b-2 border-ink text-caption font-semibold text-muted',
                     column.numeric ? 'text-right' : 'text-left',
+                    column.wide && 'max-md:hidden',
                     DENSITY_PADDING[density]
                   )}
                 >
@@ -193,12 +201,12 @@ export function Table<Row>({
                       <span>{column.headerLabel ?? column.header}</span>
                       {isSorted ? (
                         sort.direction === 'asc' ? (
-                          <ChevronUp aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+                          <ChevronUp aria-hidden="true" className="text-accent" />
                         ) : (
-                          <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-accent" />
+                          <ChevronDown aria-hidden="true" className="text-accent" />
                         )
                       ) : (
-                        <ChevronsUpDown aria-hidden="true" className="h-3.5 w-3.5 opacity-60" />
+                        <ChevronsUpDown aria-hidden="true" className="opacity-60" />
                       )}
                       <span className="sr-only">
                         {isSorted
@@ -255,6 +263,7 @@ export function Table<Row>({
                       className={cn(
                         'align-middle text-content',
                         column.numeric && 'text-right tabular-nums',
+                        column.wide && 'max-md:hidden',
                         DENSITY_PADDING[density]
                       )}
                     >

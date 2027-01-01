@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
 import { apiRequest } from '../apiClient';
 import type {
@@ -11,21 +11,22 @@ import type {
 import { queryKeys } from './keys';
 
 /**
- * List immutable tamper-evident audit events.
+ * The newest entries of the log. The ones already there stay while more are asked for.
  */
-export function useAuditEvents(limit = 100): UseQueryResult<AuditEvent[], Error> {
+export function useAuditEvents(limit = 100, signIns = true): UseQueryResult<AuditEvent[], Error> {
   return useQuery({
-    queryKey: queryKeys.auditEvents(limit),
+    queryKey: queryKeys.auditEvents(limit, signIns),
     queryFn: async ({ signal }) => {
       const res = await apiRequest<AuditLogsResponse | { audit_logs?: AuditEvent[]; events?: AuditEvent[] }>(
-        `/audit/events?limit=${limit}`,
+        `/audit/events?limit=${limit}${signIns ? '' : '&sign_ins=0'}`,
         { signal }
       );
       if (Array.isArray(res)) return res;
       return (res as any)?.audit_logs || (res as any)?.events || [];
     },
     staleTime: 15_000,
-    refetchInterval: 30_000
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousData
   });
 }
 
@@ -105,7 +106,7 @@ export function useCreateSiemDestination() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (dest: Partial<SiemDestination>) => {
+    mutationFn: async (dest: Partial<SiemDestination> & { password: string }) => {
       return apiRequest<{ destination: SiemDestination }>('/audit/siem', {
         method: 'POST',
         body: dest
@@ -124,9 +125,10 @@ export function useDeleteSiemDestination() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, password }: { id: string; password: string }) => {
       return apiRequest<{ success: boolean; deleted: string }>(`/audit/siem/${encodeURIComponent(id)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        body: { password }
       });
     },
     onSuccess: () => {

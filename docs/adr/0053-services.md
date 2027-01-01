@@ -36,6 +36,15 @@ and may ask for one that is marked as open to requests.
    marked as open to requests, and its address only when they may use it. Services in hidden
    sub-networks do not exist for administrators who cannot see those.
 
+7. **From the person, too** (January 2027). "Grant access" beside a member gives one service, or an address of the home that
+   has none yet ([ADR 0058](0058-things-of-the-home-network.md)): it makes an ordinary service and an ordinary entry, never a
+   rule. It says beforehand what would keep the access from working. What a gateway may open stays a setting of that computer.
+8. **Asking without knowing.** A member may ask in their own words for something no page lists. Nothing tells them whether it
+   exists. Administrators see the words as plain text; alerts carry only that somebody asks. One waits per person and
+   organization, ten a day, and closed ones are deleted after 90 days; the
+   activity log has the number of the request, not the words. An older console ignores the table.
+9. **No levels here.** NeroNet opens or closes a connection. Looking, using or administering is the program's own matter.
+
 ## Consequences
 
 - An access ends up to 5 seconds late, plus the time a node takes to fetch the map.
@@ -43,4 +52,5 @@ and may ask for one that is marked as open to requests.
 - A service on every device would cost one rule per admitted device: at most 200 services
   with 200 entries each.
 - A service names a port, not a program: whatever answers there is what people reach.
-- Nothing is published on the Internet.
+- Nothing is published on the Internet. Since [ADR 0092](0092-a-link-for-somebody-who-installs-nothing.md) an administrator can
+  open single web pages there, each to whoever has a link that ends.

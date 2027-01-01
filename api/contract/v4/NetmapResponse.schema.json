@@ -95,6 +95,10 @@
         },
         "is_directional": {
           "type": "boolean"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -206,6 +210,34 @@
         "name"
       ]
     },
+    "DoorLink": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "secret_sha256": {
+          "type": "string"
+        },
+        "ends_at": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "service_id",
+        "name",
+        "secret_sha256",
+        "ends_at"
+      ]
+    },
     "DoorPage": {
       "properties": {
         "id": {
@@ -238,6 +270,42 @@
         "name",
         "scheme",
         "address"
+      ]
+    },
+    "EntrancePage": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "address",
+        "port"
+      ]
+    },
+    "Envelope": {
+      "properties": {
+        "payload": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "payload",
+        "signature"
       ]
     },
     "ExitClient": {
@@ -338,6 +406,10 @@
             "$ref": "#/$defs/LANName"
           },
           "type": "array"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -362,6 +434,10 @@
             "$ref": "#/$defs/InternetRule"
           },
           "type": "array"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -564,9 +640,6 @@
         "transport": {
           "type": "string"
         },
-        "stealth": {
-          "$ref": "#/$defs/StealthConfig"
-        },
         "access_method": {
           "type": "string"
         },
@@ -606,6 +679,10 @@
         },
         "profile": {
           "type": "boolean"
+        },
+        "ends_at": {
+          "type": "string",
+          "format": "date-time"
         },
         "hybrid_handshake": {
           "type": "boolean"
@@ -655,9 +732,6 @@
         "transport": {
           "type": "string"
         },
-        "stealth": {
-          "$ref": "#/$defs/StealthConfig"
-        },
         "awg": {
           "$ref": "#/$defs/AwgConfig"
         },
@@ -705,8 +779,31 @@
         "door_certificate": {
           "$ref": "#/$defs/DoorCertificate"
         },
+        "entrance_pages": {
+          "items": {
+            "$ref": "#/$defs/EntrancePage"
+          },
+          "type": "array",
+          "maxItems": 256
+        },
+        "door_entrances": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "door_links": {
+          "items": {
+            "$ref": "#/$defs/DoorLink"
+          },
+          "type": "array",
+          "maxItems": 256
+        },
         "name_filter": {
           "$ref": "#/$defs/NameFilter"
+        },
+        "split_dns": {
+          "$ref": "#/$defs/SplitDNS"
         },
         "router_port": {
           "type": "boolean"
@@ -879,6 +976,10 @@
         },
         "name": {
           "type": "string"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time"
         }
       },
       "additionalProperties": false,
@@ -949,41 +1050,121 @@
         "devices"
       ]
     },
-    "StealthConfig": {
+    "SplitDNS": {
       "properties": {
-        "jc": {
-          "type": "integer"
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 16,
+          "minItems": 1
         },
-        "jmin": {
-          "type": "integer"
-        },
-        "jmax": {
-          "type": "integer"
-        },
-        "s1": {
-          "type": "integer"
-        },
-        "s2": {
-          "type": "integer"
-        },
-        "h1": {
-          "type": "integer"
-        },
-        "h2": {
-          "type": "integer"
-        },
-        "h3": {
-          "type": "integer"
-        },
-        "h4": {
-          "type": "integer"
-        },
-        "disguise": {
+        "resolver": {
           "type": "string"
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "required": [
+        "domains",
+        "resolver"
+      ]
+    },
+    "StandIn": {
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "server_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "judge_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "home_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "credential": {
+          "type": "string",
+          "pattern": "^nso1_[0-9a-f]{64}$"
+        },
+        "grant": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Envelope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StandInRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lifted": {
+          "items": {
+            "$ref": "#/$defs/StandInEntry"
+          },
+          "type": "array"
+        },
+        "backup_days": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "url",
+        "server_key",
+        "judge_key",
+        "home_key",
+        "credential",
+        "backup_days"
+      ]
+    },
+    "StandInEntry": {
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "n": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "number",
+        "n"
+      ]
+    },
+    "StandInRead": {
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "up_to": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "number",
+        "up_to"
+      ]
     },
     "VlessConfig": {
       "properties": {
@@ -1093,6 +1274,9 @@
     },
     "membership_list": {
       "type": "string"
+    },
+    "stand_in": {
+      "$ref": "#/$defs/StandIn"
     }
   },
   "additionalProperties": false,

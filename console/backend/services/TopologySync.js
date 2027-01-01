@@ -22,32 +22,44 @@ function initTopologySync() {
   logger.info(`TopologySync service active on channel '${TOPOLOGY_CHANNEL}'`);
 }
 
-/** Publish an event, marked when it names a device of a hidden compartment (ADR 0082). */
+/**
+ * Publish an event. One that names a device of a hidden group is marked and carries the places that open every such
+ * group at this moment (ADR 0098): the stream gives it to those sights alone (ws/topologyServer.js).
+ */
 async function publishTopologyEvent(event) {
-  await publish((await namesHidden(event)) ? { ...event, hidden: true } : event);
+  const places = await placesFor(event);
+  await publish(places ? { ...event, hidden: true, places } : event);
 }
 
-async function namesHidden({ node, node_id, payload, source_node_id, target_node_id }) {
+/** The places that may hear of it, or null when it names nothing hidden. */
+async function placesFor({ node, node_id, payload, source_node_id, target_node_id }) {
   const ids = [node?.id, node?.node_id, node_id, payload?.node_id, source_node_id, target_node_id]
     .filter(Boolean)
     .map(String);
-  if (ids.length === 0) return false;
+  if (ids.length === 0) return null;
   // A deleted device has no row left: what the caller read before it went says where it was.
   const wasIn = node?.compartment_id || (node?.organization_id ? `cmp-${node.organization_id}` : null);
   try {
     const { getPgPool } = require('../db/index');
+    // The group the event itself states counts too: the device may have left it since the event was made up.
     const res = await getPgPool().query(
-      `WITH found AS (SELECT compartment_id, organization_id FROM nodes WHERE id = ANY($1::text[]))
-       SELECT 1 FROM compartments WHERE is_hidden AND id IN (
-         SELECT COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) FROM found
-         UNION ALL SELECT $2::text WHERE NOT EXISTS (SELECT 1 FROM found))`,
-      [ids, wasIn]
+      `WITH found AS (SELECT compartment_id, organization_id FROM nodes WHERE id = ANY($1::text[])),
+            named AS (
+              SELECT id FROM compartments WHERE is_hidden AND id IN (
+                SELECT COALESCE(compartment_id, 'cmp-' || COALESCE(organization_id, 'org-default')) FROM found
+                UNION ALL SELECT $2::text
+                UNION ALL SELECT $3::text WHERE NOT EXISTS (SELECT 1 FROM found)))
+       SELECT (SELECT COUNT(*) FROM named)::int AS hidden,
+              ARRAY(SELECT o.place::text FROM hidden_openings o JOIN named ON named.id = o.compartment_id
+                     GROUP BY o.place HAVING COUNT(*) = (SELECT COUNT(*) FROM named)) AS places`,
+      [ids, node?.compartment_id || null, wasIn]
     );
-    return res.rows.length > 0;
+    const [{ hidden, places }] = res.rows;
+    return hidden > 0 ? places : null;
   } catch (err) {
-    // Not known: said to fewer people rather than to more.
-    logger.warn(`Topology event kept to the root tier: ${err.message}`);
-    return true;
+    // Not known: said to nobody rather than to somebody who may not know.
+    logger.warn(`Topology event kept from every session: ${err.message}`);
+    return [];
   }
 }
 

@@ -50,6 +50,8 @@ SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 IPAddressDeny=169.254.0.0/16 fe80::/10
 MemoryMax=256M
+# It cleans up before it comes to that.
+Environment=GOMEMLIMIT=192MiB
 MemoryHigh=224M
 CPUQuota=100%
 CPUWeight=20

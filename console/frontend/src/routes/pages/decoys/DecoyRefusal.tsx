@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 
 const KNOWN = [
   'device_cannot',
@@ -23,7 +23,7 @@ export function DecoyRefusal({ error }: { error: unknown }) {
   const known = KNOWN.find((one) => one === code);
   return (
     <p role="alert" className="rounded-control border border-danger/40 bg-danger-subtle p-3 text-body text-danger">
-      {known ? t(`errors.${known}`) : because(t('errors.failed'), error)}
+      {known ? t(`errors.${known}`) : changeFailed(t('errors.failed'), error)}
     </p>
   );
 }

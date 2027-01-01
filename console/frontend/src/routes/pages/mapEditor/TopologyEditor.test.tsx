@@ -55,6 +55,7 @@ function authAs(orgRole: string): AuthValue {
     switchRole: () => {},
     login: async () => user,
     loginFromShared: async () => user,
+    loginWithPasskey: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
@@ -115,11 +116,11 @@ describe('map editor on the topology page', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit the map' }));
 
     const banner = await screen.findByTestId('map-editor-banner');
-    expect(within(banner).getByText('You are editing the network: changes alter who can reach whom.')).toBeVisible();
+    expect(within(banner).getByText("You're editing the network. Changes affect who can reach whom.")).toBeVisible();
 
     const panel = await screen.findByTestId('map-editor-panel');
     await user.click(within(panel).getByRole('checkbox', { name: 'lab-1' }));
-    expect(within(banner).getByText('1 device chosen')).toBeVisible();
+    expect(within(banner).getByText('1 device selected')).toBeVisible();
     await user.click(within(banner).getByRole('button', { name: 'Move to…' }));
     const picker = await screen.findByRole('dialog', { name: 'Move to…' });
     // The line the device is on is no place to move it to; the other one is.

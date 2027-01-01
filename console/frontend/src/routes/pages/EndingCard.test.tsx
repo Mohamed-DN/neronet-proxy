@@ -15,7 +15,7 @@ const show = (part: Partial<Organization>) =>
       <EndingCard organization={{ id: 'org-1', name: 'Casa', slug: 'casa', ...part } as Organization} />
     </QueryClientProvider>
   );
-const field = () => screen.getByRole('textbox', { name: 'Ending' });
+const field = () => screen.getByRole('textbox', { name: 'Domain' });
 
 describe('EndingCard', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -29,12 +29,12 @@ describe('EndingCard', () => {
     const fetch = answer(200, { organization: {} });
     const { container } = show({ search_domain: null });
     expect(screen.getByText(/nerofs\.casa\.neronet/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save: Names in the network' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save: Network domain' })).toBeDisabled();
     await userEvent.type(field(), '.Casa.Example.com');
     expect(screen.getByText(/nerofs\.casa\.example\.com/)).toBeInTheDocument();
-    expect(screen.getByText(/old names go on working for 30 days/)).toBeInTheDocument();
+    expect(screen.getByText(/The previous names keep working for 30 days/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await userEvent.click(screen.getByRole('button', { name: 'Save: Names in the network' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save: Network domain' }));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({ search_domain: 'casa.example.com' });
   });
@@ -44,8 +44,8 @@ describe('EndingCard', () => {
     show({ search_domain: 'casa.internal' });
     await userEvent.clear(field());
     await userEvent.type(field(), 'example.com');
-    await userEvent.click(screen.getByRole('button', { name: 'Save: Names in the network' }));
-    expect(await screen.findByText(/Use a part of it, such as casa\.example\.com/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save: Network domain' }));
+    expect(await screen.findByText(/Use a subdomain, like casa\.example\.com/)).toBeInTheDocument();
   });
 
   it('is absent for a control plane that does not know it', () => {

@@ -24,7 +24,7 @@ function node(id: string, compartment: string, extra: Partial<TopologyNode> = {}
   };
 }
 
-const options = { noSubnetLabel: 'No sub-network' };
+const options = { noSubnetLabel: 'No segment' };
 
 describe('buildTransit: interchanges and termini', () => {
   it('makes a gateway shared when devices on two lines use it, and lists it once under its own line', () => {

@@ -1,12 +1,12 @@
 {
-  "title": "Decoys",
-  "description": "Fake doors on your devices. Nobody has a reason to open them, so whoever tries deserves a look.",
-  "place": "Place a decoy",
-  "loadFailed": "The decoys could not be loaded",
+  "title": "Honeypots",
+  "description": "Fake services on your devices. No one has a reason to use them, so check every attempt.",
+  "place": "Add honeypot",
+  "loadFailed": "Couldn't load the honeypots",
   "empty": {
-    "title": "No decoys",
-    "body": "Place one on a device that is always on, such as your home server. If a program that got into one of your devices starts looking around, you hear of it here.",
-    "noDevice": "A decoy needs a computer or a server with an up-to-date NeroNet. None of your devices can hold one yet.",
+    "title": "No honeypots",
+    "body": "Add one on a device that's always on, such as your home server. If a program that got into one of your devices starts exploring the network, you'll see it here.",
+    "noDevice": "None of your devices can host a honeypot yet. It needs a computer or server with an up-to-date NeroNet.",
     "toDevices": "Go to Devices"
   },
   "kind": {
@@ -15,7 +15,7 @@
     "ssh": "Terminal (SSH)",
     "database": "Database",
     "web": "Web page",
-    "other": "Something else"
+    "other": "Other"
   },
   "as": {
     "files": "fake shared folder",
@@ -23,12 +23,12 @@
     "ssh": "fake terminal",
     "database": "fake database",
     "web": "fake web page",
-    "other": "decoy"
+    "other": "honeypot"
   },
   "state": {
-    "waiting": "Waiting for the device to confirm it.",
+    "waiting": "Waiting for the device",
     "active": "Active",
-    "in_use": "Not in place: a real program uses this port, so the device left it alone."
+    "in_use": "Inactive. A real program on the device already uses this port."
   },
   "list": {
     "title": "Devices",
@@ -37,71 +37,71 @@
     "port": "port {{port}}"
   },
   "form": {
-    "title": "Place a decoy",
-    "body": "Only devices that can already reach this one will meet it. Nothing is opened to the Internet.",
+    "title": "Add honeypot",
+    "body": "Only devices that can already reach the one you choose will see it. Nothing is opened to the internet.",
     "device": "Device",
-    "deviceHint": "Phones and devices with an older NeroNet cannot hold a decoy.",
+    "deviceHint": "Phones can't host a honeypot. Other devices need an up-to-date NeroNet.",
     "kind": "Type",
-    "kindHint": "Choose something this device does not really have.",
+    "kindHint": "Choose something the device doesn't really have.",
     "port": "Port",
     "choose": "Choose…",
-    "save": "Place",
-    "saving": "Placing…",
+    "save": "Add",
+    "saving": "Adding…",
     "cancel": "Cancel"
   },
   "attempts": {
-    "title_one": "{{count}} attempt to look at",
-    "title_other": "{{count}} attempts to look at",
-    "serious": "If you do not know why a device did this, block it first and then check it.",
-    "looks": "These only looked. Programs that list the devices of a network do that too.",
+    "title_one": "{{count}} attempt to review",
+    "title_other": "{{count}} attempts to review",
+    "serious": "If you don't know why a device did this, block it first, then check it.",
+    "looks": "These attempts only looked at the honeypots. Programs that list the devices on a network do that too.",
     "used": "{{who}} tried to use the {{kind}} on {{device}}",
     "looked": "{{who}} looked at the {{kind}} on {{device}}",
     "person": "device of {{name}}",
     "times_one": "{{count}} time",
     "times_other": "{{count}} times",
     "somebody": "An unknown address",
-    "stranger": "none of the devices it is connected to",
+    "stranger": "not known to the honeypot's device",
     "lastAddress": "last address {{address}}",
     "blocked": "Blocked",
     "expected": "Ignore this device",
     "expectedNamed": "Ignore {{who}} from now on",
-    "done": "Looked at",
-    "doneNamed": "Looked at: {{who}}, {{kind}} on {{device}}"
+    "done": "Reviewed",
+    "doneNamed": "Reviewed: {{who}}, {{kind}} on {{device}}"
   },
   "block": {
     "button": "Block the device",
     "named": "Block {{who}}",
     "title": "Block {{who}}?",
-    "body": "It leaves the network within seconds. You can unblock it from Devices.",
-    "reason": "Tried to use a decoy on {{device}}",
+    "body": "It leaves the network within seconds. You can unblock it in “Devices”.",
+    "reason": "Tried to use a honeypot on {{device}}",
     "done": "{{who}} blocked."
   },
   "expected": {
     "title": "Ignored devices",
-    "body": "Nothing is kept about these, for example a program that watches the network for you.",
-    "again": "Watch again",
-    "againNamed": "Watch {{name}} again"
+    "body": "Attempts from these devices aren't recorded. Useful for a program that monitors the network for you.",
+    "again": "Monitor again",
+    "againNamed": "Monitor {{name}} again"
   },
   "past": {
-    "title_one": "{{count}} already looked at",
-    "title_other": "{{count}} already looked at"
+    "title_one": "{{count}} already reviewed",
+    "title_other": "{{count}} already reviewed"
   },
   "remove": {
     "named": "Remove: {{kind}} on {{device}}",
-    "title": "Remove this decoy?",
-    "body": "The list of who tried it goes with it. The activity log keeps its own record.",
+    "title": "Remove this honeypot?",
+    "body": "The list of attempts is deleted too. The audit log keeps its own record.",
     "confirm": "Remove"
   },
   "errors": {
-    "failed": "Nothing was changed.",
-    "device_cannot": "This device cannot hold a decoy. Update its NeroNet first.",
-    "port_has_service": "This port of the device has a service. Choose another kind or port.",
-    "port_has_decoy": "This device already has that decoy.",
-    "too_many_decoys": "This device already has as many decoys as it can hold.",
-    "port_in_passing": "Choose a port below 32768: the device uses those above for its own connections.",
-    "invalid_port": "The port is a whole number from 1 to 65535.",
-    "no_such_device": "That device is no longer there.",
-    "no_such_decoy": "That decoy is no longer there.",
-    "no_such_touch": "Somebody has already looked at it."
+    "failed": "No changes were made.",
+    "device_cannot": "The device can't host a honeypot. Update NeroNet on it first.",
+    "port_has_service": "This port already has a service. Choose another type or port.",
+    "port_has_decoy": "The device already has this honeypot.",
+    "too_many_decoys": "The device has reached its limit of honeypots. Remove one first.",
+    "port_in_passing": "Choose a port below 32768. The device uses the others for its own connections.",
+    "invalid_port": "Enter a number from 1 to 65535.",
+    "no_such_device": "The device no longer exists.",
+    "no_such_decoy": "This honeypot no longer exists.",
+    "no_such_touch": "This attempt has already been reviewed."
   }
 }

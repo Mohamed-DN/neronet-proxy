@@ -17,7 +17,7 @@ class ProfileStoreTest {
         Base64.getEncoder().encodeToString(ByteArray(32) { (seed + it).toByte() })
 
     private val text = "# NeroNet-Profile: 1\n" +
-        "# NeroNet-Console: https://console.darknero.com/me\n" +
+        "# NeroNet-Console: https://console.example.com/me\n" +
         "# NeroNet-Device: dev-0123abcd\n" +
         "[Interface]\nPrivateKey = ${fakeKey(1)}\nAddress = 100.64.12.34/32\n" +
         "[Peer]\nPublicKey = ${fakeKey(50)}\nEndpoint = gateway.example:51820\n" +

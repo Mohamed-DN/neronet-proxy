@@ -8,15 +8,16 @@ const ServerWatch = require('../services/ServerWatch');
 const StorageAlerts = require('../services/StorageAlerts');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole } = require('../middleware/rbac');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
 router.get('/', requireOrgRole('owner', 'admin', 'network_admin', 'auditor'), async (req, res, next) => {
   try {
-    const seesHidden = (req.user.compartment_access || req.user.access_tier) === 'root';
+    const sight = sightOf(req.user);
     res.json({
-      ...(await StorageAlerts.list(req.user.organization_id || 'org-default', { seesHidden })),
+      ...(await StorageAlerts.list(req.user.organization_id || 'org-default', { sight })),
       ...(req.user.role === 'super-admin' && {
         server_disk: await ServerDisk.trouble(),
         server_stop: await ServerStops.last(),

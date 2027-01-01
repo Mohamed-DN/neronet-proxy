@@ -1,6 +1,7 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 
 import { ApiError } from '../apiClient';
+import { answerLost } from '../because';
 
 /**
  * The cache the whole console shares.
@@ -18,7 +19,22 @@ import { ApiError } from '../apiClient';
  * query through.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
+    // 403 and 404 are answers: the right is gone, or the thing is. What was read before leaves the screen with it, while
+    // a server that does not answer leaves it there (ReloadFailed).
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        if (error instanceof ApiError && [403, 404].includes(error.status) && query.state.data !== undefined) {
+          query.setState({ data: undefined });
+        }
+      }
+    }),
+    // With the answer lost the change may have been made: every list on screen is read again, so it can be checked.
+    mutationCache: new MutationCache({
+      onError: (error) => {
+        if (answerLost(error)) void client.invalidateQueries();
+      }
+    }),
     defaultOptions: {
       queries: {
         staleTime: 15_000,
@@ -26,12 +42,17 @@ export function createQueryClient(): QueryClient {
         refetchOnWindowFocus: true,
         retry(failureCount: number, error: unknown) {
           if (error instanceof ApiError && error.isClientError) return false;
+          // Half a minute has gone by already: say so, instead of waiting for it twice more.
+          if ((error as { code?: unknown }).code === 'no_answer') return false;
           return failureCount < 2;
         }
       },
       mutations: {
-        retry: false
+        retry: false,
+        // Offline it is sent and fails at once. Held back (the default) it would run by itself later, unasked.
+        networkMode: 'always'
       }
     }
   });
+  return client;
 }

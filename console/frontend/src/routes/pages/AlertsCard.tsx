@@ -40,11 +40,11 @@ export function AlertsCard({ leftOver = false }: { leftOver?: boolean }) {
     <Button
       variant="secondary"
       size="sm"
-      aria-label={t('alerts.offFor', { name: browser.label })}
+      aria-label={t(browser === here ? 'alerts.offFor' : 'alerts.removeFor', { name: browser.label })}
       loading={turnOff.isPending && turnOff.variables.id === browser.id}
       onClick={() => turnOff.mutate({ id: browser.id, here: browser === here })}
     >
-      {t('alerts.off')}
+      {t(browser === here ? 'alerts.off' : 'alerts.remove')}
     </Button>
   );
   const refusal =

@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 
 import { formatRelativeTime } from '../../../i18n/format';
 import { ServiceFindings } from '../../../portal/ServiceFindings';
 import { useSettleTrouble } from '../../../services/queries/serviceCheck';
 import type { NetworkService } from '../../../services/queries/services';
 import { Button, Card, CardHeader } from '../../../ui';
+import { reachPath } from '../../paths';
 import { Refusal } from './Refusal';
 
 /** What people could not open and sent, with what was found then (ADR 0079). */
@@ -25,7 +27,18 @@ export function Troubles({ services, mayDecide }: { services: readonly NetworkSe
               <div className="min-w-0 space-y-2">
                 <p className="text-body font-medium text-content">{t('check.sent', about)}</p>
                 <ServiceFindings found={trouble} who={trouble.username} />
-                <p className="text-caption text-ink-muted">{formatRelativeTime(i18n.language, trouble.told_at)}</p>
+                <p className="text-caption text-ink-muted">
+                  {formatRelativeTime(i18n.language, trouble.told_at)}
+                  {mayDecide && trouble.user_id && (
+                    <Link
+                      to={reachPath(trouble.user_id, service.id)}
+                      aria-label={t('check.mapNamed', about)}
+                      className="ml-3 text-ink underline underline-offset-4 focus-visible:outline-focus"
+                    >
+                      {t('check.map')}
+                    </Link>
+                  )}
+                </p>
               </div>
               {mayDecide && (
                 <Button

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CloudOff, RefreshCcw, WifiOff } from 'lucide-react';
+import { CloudOff, RefreshCcw, WifiOff } from '../ui/icons';
 
 import { getConnectionState, subscribeToConnection, type ConnectionState } from '../services/connection';
 import { cn } from '../ui';
@@ -39,17 +39,20 @@ export default function ConnectionStatus({ className }: { className?: string }) 
         offline ? 'bg-danger-subtle text-danger' : 'bg-warning-subtle text-warning'
       )}
     >
-      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      <Icon aria-hidden="true" className="symbol-line" />
       <div className="min-w-0">
-        <p className="font-semibold">{offline ? t('connection.offline') : t('connection.degraded')}</p>
-        <p className="mt-1">{offline ? t('connection.offlineBody') : t('connection.degradedBody')}</p>
+        <p className="font-semibold">
+          {t(offline ? 'connection.offline' : state.fault ? 'connection.fault' : 'connection.degraded')}
+        </p>
+        <p className="mt-1">{t(offline || state.fault ? 'connection.offlineBody' : 'connection.degradedBody')}</p>
         {state.reconnectingInMs !== null && (
           <p className="mt-1 flex items-center gap-1.5 font-mono text-micro">
             <RefreshCcw aria-hidden="true" className="h-3 w-3" />
             {t('connection.retryIn', { seconds: Math.round(state.reconnectingInMs / 1000) })}
           </p>
         )}
-        {state.lastError && (
+        {/* What a browser says when nobody answers adds nothing to the title. */}
+        {!offline && state.lastError && (
           <p className="mt-1 break-words font-mono text-micro opacity-80">
             {t('connection.lastFailure')}: {state.lastError}
           </p>

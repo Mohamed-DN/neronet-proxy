@@ -225,6 +225,30 @@ ROUTER_START_CMD="touch {runs}; cat {runs}" ROUTER_KEEP_CMD="echo on > {enabled}
 
     lab.everywhere('port 443', prepare, command + ['apply', '--yes'], boots, lambda where: None)
     check('port 443: the router is there after the swap', enabled.exists() and not other.exists())
+
+    # A later apply that fails, on a port that is shared already. The router starts with nothing but the file of before.
+    pid, first = lab.folder / 'router.pid', 'the router of before\n'
+    plain = conf.read_text()
+    conf.write_text(plain + f'ROUTER_PID={pid} RELEASE_CMD=true\n'
+                    f'ROUTER_START_CMD="rm -f {runs}; grep -q before {router} && touch {runs}"\n')
+
+    def shared():
+        router.write_text(first)
+        enabled.write_text('on')
+        runs.write_text('')
+        other.unlink(missing_ok=True)
+
+    def still(where):
+        check(f'{where}: the router takes 443', enabled.exists() and bool(content(router)) and not other.exists())
+        shared()
+
+    pid.write_text(str(os.getpid()))
+    fails = ['bash', '-c', '"$@"; [ $? = 2 ]', 'fails'] + command + ['apply', '--yes']
+    lab.everywhere('port 443, shared already', shared, fails, still,
+                   lambda where: check(f'{where}: then the file of before', content(router) == first and runs.exists()))
+    check('port 443: a failed apply leaves the router of before', content(router) == first and enabled.exists() and not other.exists())
+    pid.unlink()
+    conf.write_text(plain)
     prepare()
     lab.run(command + ['apply', '--yes'])
     conf.write_text(conf.read_text() + f'ROUTER_KEEP_CMD=false\n')

@@ -249,7 +249,7 @@ func New(cfg Config) (*Core, error) {
 			initial.Overlay = e.OverlayIPv4
 			initial.Account = e.Account
 			if x, ok := loadExit(cfg.Store); ok {
-				initial.Exit, initial.ExitNodeID, initial.AllowLAN = x.Name, x.NodeID, x.AllowLAN
+				initial.Exit, initial.ExitNodeID, initial.AllowLAN, initial.ExitGone = x.Name, x.NodeID, x.AllowLAN, x.Gone
 			}
 		}
 	}
@@ -510,14 +510,14 @@ func (c *Core) RefreshNow(ctx context.Context) error {
 			}
 			switch ce.Code {
 			case "app_revoked":
-				if ferr := c.forget("This device was removed from your account. Install the app again to sign in."); ferr != nil {
+				if ferr := c.forget("This device was removed from your account. Sign in again to add it."); ferr != nil {
 					return ferr
 				}
 				if rerr := c.rotateKeys(); rerr != nil {
 					return rerr
 				}
 			case "app_suspended":
-				if ferr := c.forget("Your approval ended. Sign in again to continue."); ferr != nil {
+				if ferr := c.forget("Your approval has expired. Sign in again to continue."); ferr != nil {
 					return ferr
 				}
 			}
@@ -610,13 +610,13 @@ func (c *Core) Connect(ctx context.Context) error {
 		}
 	}
 	if errors.Is(err, ErrRevoked) {
-		_ = c.forget("This device was removed from your account. Install the app again to sign in.")
+		_ = c.forget("This device was removed from your account. Sign in again to add it.")
 		_ = c.rotateKeys()
 		return ErrRevoked
 	}
 	if errors.Is(err, ErrSuspended) {
 		// Recoverable: the keys stay, the person is asked to approve this installation again.
-		_ = c.forget("Your approval ended. Sign in again to continue.")
+		_ = c.forget("Your approval has expired. Sign in again to continue.")
 		return ErrSuspended
 	}
 	if err != nil {
@@ -754,7 +754,7 @@ func (c *Core) forget(msg string) error {
 		s.Failure = ""
 		s.Message = msg
 		s.NodeID, s.Overlay, s.Method, s.UserCode, s.VerifyPath, s.Account = "", "", "", "", "", ""
-		s.Exit, s.ExitNodeID, s.AllowLAN = "", "", false
+		s.Exit, s.ExitNodeID, s.AllowLAN, s.ExitGone = "", "", false, false
 		s.KillSwitch = c.cfg.Tunnel.KillSwitch()
 		s.Names = c.tunnelNames()
 		s.KillSwitchMode = c.tunnelKillMode()

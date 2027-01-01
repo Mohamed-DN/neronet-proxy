@@ -279,6 +279,11 @@
 .mesh-map-panel {
   padding: 1.25rem 1rem 1.5rem;
 }
+/* Another ground as long as the map does not show the present. */
+.mesh-map-panel[data-past] {
+  background: rgb(var(--color-surface-sunken));
+  scroll-margin-top: var(--top-bar-height, 5rem);
+}
 .mesh-note {
   max-width: 65ch;
   margin-top: 0.75rem;

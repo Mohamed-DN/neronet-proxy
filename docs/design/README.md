@@ -178,10 +178,20 @@ Table density is comfortable or compact, stored beside the theme.
 
 Overpass, the open typeface derived from highway signage, for everything;
 Overpass Mono for keys, addresses and codes only (`CodeText`). Both are variable
-fonts from the `@fontsource-variable` packages, bundled by Vite and served from
-this origin under the SIL Open Font Licence; the licence texts are in
-`console/frontend/public/fonts`. Only the Latin and Latin Extended subsets are
-declared (`src/styles/fonts.css`), which cover English and Italian.
+fonts served from this origin under the SIL Open Font Licence; the licence texts
+are in `console/frontend/public/fonts`. Only the Latin and Latin Extended subsets
+are declared (`src/styles/fonts.css`), which cover English and Italian. The files
+in `src/styles/fonts` differ from the published ones in one thing: their two line
+heights, so that capitals stand in the middle of a badge, a button or a field
+(`scripts/centre-fonts.py`). Do not correct the position of text in a component.
+
+## Symbols
+
+Every symbol is drawn for NeroNet, in `src/ui/icons.tsx`, one line and one point
+on a grid of 24. None comes from an icon set; a new one is drawn there. A symbol
+beside text gets no size class: it is as tall as the text. Where the text may run
+over several lines, `symbol-line` keeps it on the first. Each state has an outline
+of its own, the same in NeroNet and NeroFS, so colour is never the only sign.
 
 The scale is in rem on a 16px root: caption 0.75, body 0.875, lead 1, title
 1.25, page title 1.75 and the single overview figure 2.5. The older `micro`,

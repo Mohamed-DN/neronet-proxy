@@ -32,7 +32,8 @@ it, if they think of it.
    a service that was changed while somebody used it stayed closed for up to five. The port now stays open and lets nobody
    in until the new document is in force, and one that something else holds is tried every ten seconds.
 
-Since [ADR 0084](0084-keys-for-other-programs.md) a program with a key can also have one computer woken, with no visitor there.
+Since [ADR 0084](0084-keys-for-other-programs.md) a program with a key can also have one computer woken, with no visitor there, and since
+[ADR 0093](0093-can-it-be-reached.md) an administrator from the map.
 
 ## Consequences
 

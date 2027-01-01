@@ -1,53 +1,55 @@
 {
-  "title": "Mappa",
-  "description": "Scegli un dispositivo per vedere che cosa raggiunge e per quale via.",
-  "searchPlaceholder": "Cerca per nome, numero o indirizzo di rete…",
+  "title": "Mappa della rete",
+  "description": "Seleziona un dispositivo per vedere che cosa raggiunge e come.",
+  "reach": "Verifica accesso",
+  "searchPlaceholder": "Cerca dispositivi",
   "columns": {
     "node": "Dispositivo",
     "role": "Tipo",
     "status": "Stato"
   },
   "vault": {
-    "unlockedBadge": "Gruppi nascosti: visibili",
-    "lockedBadge": "Gruppi nascosti: non visibili",
-    "unlockAction": "Gruppi nascosti",
-    "lockAction": "Nascondi gruppi nascosti",
-    "dialogTitle": "Gruppi nascosti",
-    "dialogDesc": "Inserisci la password per mostrare i gruppi nascosti e i dispositivi che contengono. Senza la password restano invisibili.",
+    "unlockedBadge": "Segmenti nascosti: visibili",
+    "lockedBadge": "Segmenti nascosti: non visibili",
+    "unlockAction": "Mostra segmenti nascosti",
+    "lockAction": "Nascondi segmenti nascosti",
+    "dialogTitle": "Segmenti nascosti",
+    "dialogDesc": "Inserisci la password per mostrare i segmenti nascosti e i loro dispositivi.",
     "passwordLabel": "Password di sblocco",
     "passwordPlaceholder": "Inserisci la password di sblocco",
     "confirmUnlock": "Mostra",
     "cancel": "Annulla",
-    "unlockFailed": "Password non corretta. Riprova."
+    "unlockFailed": "Password errata. Riprova.",
+    "where": "Questa password si imposta in «Il mio account»."
   },
   "view": {
     "canvasMode": "Mappa",
     "listMode": "Elenco"
   },
   "canvas": {
-    "hint": "Così segui i suoi collegamenti: una barriera segna dove una regola li ferma.",
-    "hintMany": "I collegamenti sono tanti: così vedi solo i suoi. Quelli bloccati da una regola restano sempre disegnati.",
-    "linkTitle": "Collegamento",
-    "cutAction": "Blocca collegamento",
-    "restoreAction": "Sblocca collegamento",
-    "needsOverlayIp": "Per bloccare questo collegamento, entrambi i dispositivi devono avere un indirizzo di rete. Controlla i dettagli dei dispositivi.",
-    "cutFailed": "Il collegamento non è stato bloccato.",
-    "cutNoRoom": "Una regola che permette ha già il numero d'ordine 1, quindi il blocco non può venire prima. Aprila in Regole di accesso, dalle un numero più alto e riprova.",
-    "cutUnconfirmed": "Le regole di blocco sono state salvate, ma la mappa non conferma il blocco. Controlla in Regole di accesso.",
-    "confirmTitle": "Bloccare questo collegamento?",
-    "confirmBody": "Vengono aggiunte due regole di blocco, una per direzione, così i due dispositivi non possono scambiarsi dati.",
-    "done": "Collegamento bloccato.",
-    "restoreDone": "Collegamento sbloccato.",
-    "restoreUnconfirmed": "Il blocco è stato tolto, ma la mappa non conferma che i due dispositivi possano collegarsi. Controlla in Regole di accesso.",
+    "hint": "Seleziona un dispositivo per seguirne le connessioni. Una barriera indica dove una regola le blocca.",
+    "hintMany": "Le connessioni sono molte: vedi solo quelle del dispositivo selezionato. Quelle bloccate da una regola restano sempre visibili.",
+    "linkTitle": "Connessione",
+    "cutAction": "Blocca connessione",
+    "restoreAction": "Sblocca connessione",
+    "needsOverlayIp": "Per bloccare questa connessione, entrambi i dispositivi devono avere un indirizzo di rete. Controllane i dettagli.",
+    "cutFailed": "Impossibile bloccare la connessione.",
+    "cutNoRoom": "Una regola che consente ha già il numero d'ordine 1, quindi il blocco non può venire prima. In «Regole di accesso» assegnale un numero più alto, poi riprova.",
+    "cutUnconfirmed": "Le regole di blocco sono state salvate, ma la mappa non conferma il blocco. Controlla in «Regole di accesso».",
+    "confirmTitle": "Bloccare questa connessione?",
+    "confirmBody": "Vengono aggiunte due regole di blocco, una per direzione. I due dispositivi non potranno scambiarsi dati.",
+    "done": "Connessione bloccata.",
+    "restoreDone": "Connessione sbloccata.",
+    "restoreUnconfirmed": "Il blocco è stato rimosso, ma la mappa non conferma che i due dispositivi possano connettersi. Controlla in «Regole di accesso».",
     "restorePartial": "Alcune regole di blocco sono ancora presenti: {{ids}}. Riprova.",
     "groupByLabel": "Raggruppa per",
-    "groupCompartment": "Sotto-rete",
+    "groupCompartment": "Segmento di rete",
     "groupCountry": "Paese",
     "groupRole": "Tipo",
     "groupNone": "Nessun raggruppamento",
     "clusterOther": "Non assegnati",
     "clusterUnknownLocation": "Posizione sconosciuta",
-    "pick": "Scegli un dispositivo"
+    "pick": "Seleziona un dispositivo"
   },
   "nodeDrawer": {
     "title": "Dettagli del dispositivo",
@@ -55,67 +57,67 @@
     "overlayIp": "Indirizzo di rete",
     "country": "Paese",
     "latency": "Tempo di risposta",
-    "compartment": "Sotto-rete",
+    "compartment": "Segmento di rete",
     "ghostVaultNode": "Dispositivo nascosto",
     "viewDetails": "Apri i dettagli del dispositivo",
-    "consoleLink": "Collegamento con la console"
+    "consoleLink": "Connessione alla console"
   },
-  "policyOpenNotice": "Le regole permettono i collegamenti tra tutti i dispositivi, tranne quelli bloccati. Per comunicare serve anche un percorso disponibile.",
+  "policyOpenNotice": "Le regole consentono a tutti i dispositivi di connettersi tra loro, tranne a quelli bloccati. Serve anche un percorso disponibile.",
   "empty": {
-    "title": "Nessun dispositivo ancora",
+    "title": "Nessun dispositivo",
     "filteredTitle": "Nessun dispositivo da mostrare",
-    "desc": "Nessun dispositivo corrisponde alla sotto-rete o ai filtri scelti. Prova a cambiarli.",
-    "enrollFirst": "Collega il primo dispositivo da I miei dispositivi e comparirà qui.",
-    "action": "Collega un dispositivo"
+    "desc": "Prova un altro segmento o altri filtri.",
+    "enrollFirst": "Connetti il primo dispositivo e comparirà qui.",
+    "action": "Connetti un dispositivo"
   },
   "radial": {
-    "allowedPairs": "Collegamenti permessi",
+    "allowedPairs": "Connessioni consentite",
     "loading": "Caricamento della mappa della rete",
     "transport": "Come viaggiano i dati",
     "allNodes": "Tutti i dispositivi",
     "closeDetails": "Chiudi i dettagli",
-    "openPolicy": "Regole aperte"
+    "openPolicy": "Regola predefinita: Consenti"
   },
   "graph": {
     "scopedCounts": "Il conteggio include solo i dispositivi che il tuo account può vedere.",
-    "policyOnly": "Che cosa permettono le regole, non il traffico in corso."
+    "policyOnly": "Ciò che consentono le regole, non il traffico in corso."
   },
   "single": {
     "title": "Un solo dispositivo",
-    "body": "Collegane un altro per vedere come i tuoi dispositivi si raggiungono."
+    "body": "Connettine un altro per vedere come i tuoi dispositivi si raggiungono."
   },
   "kind": {
     "device": "Dispositivo con NeroNet",
-    "profile": "Con l’app WireGuard",
-    "gateway": "Gateway o uscita"
+    "profile": "Con l'app WireGuard",
+    "gateway": "Gateway o nodo di uscita"
   },
   "nodeState": {
-    "online": "Collegato",
-    "degraded": "Non collegato",
-    "offline": "Non collegato",
+    "online": "Connesso",
+    "degraded": "Non connesso",
+    "offline": "Non connesso",
     "quarantined": "Bloccato",
     "unmeasured": "Non misurato"
   },
   "linkState": {
-    "unmeasured": "Permesso, non misurato",
+    "unmeasured": "Consentito, non misurato",
     "direct": "Diretto",
     "relayed": "Tramite un relay",
-    "offline": "Un dispositivo è spento",
+    "offline": "Un dispositivo non è connesso",
     "quarantined": "Un dispositivo è bloccato",
     "blocked": "Bloccato da una regola"
   },
   "legend": {
-    "links": "Collegamenti",
-    "notMeasured": "I percorsi diretti e tramite relay non sono ancora misurati: compariranno con le prime misure.",
+    "links": "Connessioni",
+    "notMeasured": "I percorsi diretti e tramite relay non sono ancora misurati. Compariranno con le prime misure.",
     "states": "Stato dei dispositivi",
     "station": {
-      "service": "Collegato",
-      "interrupted": "Non collegato",
+      "service": "Connesso",
+      "interrupted": "Non connesso",
       "unmeasured": "Non misurato",
       "blocked": "Bloccato"
     },
-    "linksOf": "Collegamenti di {{name}}",
-    "only": "Evidenzia solo questi, o torna a tutti"
+    "linksOf": "Connessioni di {{name}}",
+    "only": "Evidenzia solo questi. Seleziona di nuovo per vederli tutti."
   },
   "search": {
     "results": "Dispositivi trovati",
@@ -137,21 +139,52 @@
     "pathGateway": "Tramite il gateway {{name}}",
     "pathGatewayUnknown": "Tramite il gateway",
     "pathMeasured": "Diretti: {{direct}}, tramite relay: {{relayed}}",
-    "openConnection": "Dettagli del collegamento",
+    "openConnection": "Dettagli della connessione",
     "show": "Mostra i dettagli"
   },
   "line": {
-    "label": "Linea",
-    "all": "Tutte le linee",
-    "collapsed": "I dispositivi sono tanti: ogni linea è una sola fermata. Aprine una per vederli tutti, oppure cerca un nome."
+    "label": "Segmento",
+    "all": "Tutti i segmenti",
+    "collapsed": "I dispositivi sono molti, quindi ogni segmento è un solo nodo. Aprine uno per vederne i dispositivi, oppure cerca un nome."
   },
   "route": {
-    "heading": "Linee",
-    "title": "Le linee che partono da {{name}}",
+    "heading": "Connessioni",
+    "title": "Connessioni da {{name}}",
     "via": "Tramite {{name}}",
     "more_one": "Mostra un altro dispositivo",
     "more_other": "Mostra altri {{count}} dispositivi",
-    "none": "Nessuna linea parte da qui: finché resta così, questo dispositivo non raggiunge gli altri.",
+    "none": "Nessuna connessione parte da qui. Finché resta così, il dispositivo non raggiunge gli altri.",
     "stopped": "non raggiungibile da qui"
-  }
+  },
+  "past": {
+    "button": "Cronologia",
+    "hint": "Lo stato della rete in un momento degli ultimi 7 giorni. Le connessioni tra i dispositivi non vengono registrate, quindi non si vedono.",
+    "day": "Giorno",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "time": "Ora",
+    "moment": "{{day}}, {{time}}",
+    "signs": "Un trattino è un cambiamento, a volte con qualche minuto di ritardo. Le righe oblique indicano nessuna misura.",
+    "previous": "Cambiamento precedente",
+    "next": "Cambiamento successivo",
+    "now": "Torna ad adesso",
+    "changes": "Cambiamenti",
+    "changesOf": "Cambiamenti di {{name}}",
+    "everyDevice": "Tutti i dispositivi",
+    "all": "Mostra tutti ({{count}})",
+    "none": "Nessun cambiamento fino alle {{time}}",
+    "gap": "Nessuna misura dalle {{from}} alle {{to}}",
+    "absent": "Assente",
+    "failed": "Cronologia non disponibile",
+    "line": {
+      "on": "{{name}}: connesso alle {{time}}",
+      "off": "{{name}}: disconnesso alle {{time}}",
+      "blocked": "{{name}}: bloccato alle {{time}}",
+      "unmeasured": "{{name}}: non misurato dalle {{time}}",
+      "absent": "{{name}}: assente dalle {{time}}"
+    },
+    "back": "Precedente",
+    "on": "Successivo"
+  },
+  "views": "Vista"
 }

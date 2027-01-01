@@ -14,7 +14,9 @@ const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
 const AccessMethodService = require('./AccessMethodService');
 const DevicePersonService = require('./DevicePersonService');
+const { IS_A_PASS } = require('./Passes');
 const ProfileGatewayService = require('./ProfileGatewayService');
+const { NONE, closedTo, hiddenNode } = require('./HiddenGroups');
 const Resolver = require('./ConnectionOrderResolver');
 
 const DEFAULT_ORG = 'org-default';
@@ -41,8 +43,11 @@ const listOrNull = (value) => (Array.isArray(value) && value.length > 0 ? value 
 /**
  * Everything needed to resolve every device of one organisation, read once. Plain data, so a
  * change can be laid over it (`withChange`) and resolved again without touching the database.
+ *
+ * Every device and line is in it, because the network goes by them all; `hidden` are those that `sight` may not know of
+ * (ADR 0098). No answer names or counts them, and none is refused for their sake: that would tell of them too.
  */
-async function loadContext(organizationId, client = getPgPool()) {
+async function loadContext(organizationId, sight = NONE, client = getPgPool()) {
   const org = orgKey(organizationId);
   const orgRes = await client.query(
     `SELECT id, allowed_access_methods, awg_params, vless_params, connection_order, connection_forced, members_choose_connection
@@ -53,9 +58,9 @@ async function loadContext(organizationId, client = getPgPool()) {
   if (!orgRow) return null;
   const [lineRes, personRes, deviceRes, gatewayRows] = await Promise.all([
     client.query(
-      `SELECT id, name, connection_order, connection_forced, connection_locked FROM compartments
-        WHERE organization_id = $1`,
-      [org]
+      `SELECT id, name, connection_order, connection_forced, connection_locked, ${closedTo('compartments', '$2')} AS hidden
+         FROM compartments WHERE organization_id = $1`,
+      [org, sight]
     ),
     client.query(
       `SELECT user_id, connection_order, connection_forced FROM user_connection_orders WHERE organization_id = $1`,
@@ -63,11 +68,12 @@ async function loadContext(organizationId, client = getPgPool()) {
     ),
     client.query(
       `SELECT id, name, user_id, person_user_id, compartment_id, access_method, gateway_node_id, connection_order,
-              connection_forced, connection_locked, connection_owner_set
+              connection_forced, connection_locked, connection_owner_set, pass_ends_at,
+              ${hiddenNode('nodes', '$2')} AS hidden
          FROM nodes
         WHERE device_kind = 'profile' AND COALESCE(organization_id, '${DEFAULT_ORG}') = $1
         ORDER BY id`,
-      [org]
+      [org, sight]
     ),
     ProfileGatewayService.gateways(org, client)
   ]);
@@ -89,6 +95,7 @@ async function loadContext(organizationId, client = getPgPool()) {
         {
           id: r.id,
           name: r.name,
+          hidden: r.hidden,
           order: listOrNull(r.connection_order),
           forced: Boolean(r.connection_forced),
           locked: Boolean(r.connection_locked)
@@ -108,6 +115,11 @@ async function loadContext(organizationId, client = getPgPool()) {
       defaultGateway
   };
 }
+
+/** The device or line with this id, or undefined where there is none in sight. */
+const inSight = (row) => (row?.hidden ? undefined : row);
+const deviceOf = (ctx, id) => inSight(ctx?.devices.find((d) => d.id === id));
+const lineOf = (ctx, id) => inSight(ctx?.lines.get(id));
 
 /** A device row's own setting in the shape `resolve` takes. */
 function deviceSetting(row) {
@@ -190,7 +202,7 @@ function compare(ctx, after, removed) {
   const strands = [];
   const reimport = [];
   const changed = new Map(after.devices.map((d) => [d.id, d]));
-  for (const row of ctx.devices) {
+  for (const row of ctx.devices.filter(inSight)) {
     const was = effectiveFor(ctx, row);
     const now = effectiveFor(after, changed.get(row.id));
     const forcedAway = was.forced && was.order.length === 1 && removed.includes(was.order[0]);
@@ -213,10 +225,10 @@ function compare(ctx, after, removed) {
  * port 443 or AmneziaWG off would do to the devices, lines and people that use it. Null when the
  * organisation is unknown or the body is not two booleans (the writer answers 400 itself).
  */
-async function planAllowedChange(organizationId, body) {
+async function planAllowedChange(organizationId, body, sight) {
   const input = body || {};
   if (typeof input.wireguard_wss !== 'boolean' || typeof input.amneziawg !== 'boolean') return null;
-  const ctx = await loadContext(organizationId);
+  const ctx = await loadContext(organizationId, sight);
   if (!ctx) return null;
   if (input.vless !== undefined && typeof input.vless !== 'boolean') return null;
   const allowed = [Resolver.WIREGUARD];
@@ -258,7 +270,7 @@ function organizationView(ctx) {
 }
 
 function lineView(ctx, lineId) {
-  const line = ctx.lines.get(lineId);
+  const line = lineOf(ctx, lineId);
   if (!line) return null;
   const inherited = Resolver.resolve({ organization: ctx.org });
   return {
@@ -363,8 +375,8 @@ async function commit(ctx, change, write) {
 const own = (o) => ({ order: o.order, forced: o.forced });
 
 /** Organisation: its own order, forced flag, and "members may choose". Owner or admin only (route). */
-async function setOrganization(organizationId, body) {
-  const ctx = await loadContext(organizationId);
+async function setOrganization(organizationId, body, sight) {
+  const ctx = await loadContext(organizationId, sight);
   if (!ctx) return null;
   const input = body || {};
   checkFlags(input, ['forced', 'members_may_choose']);
@@ -383,9 +395,9 @@ async function setOrganization(organizationId, body) {
   return { before, after, plan: result, view: organizationView(await loadContext(organizationId)) };
 }
 
-async function setLine(organizationId, lineId, body) {
-  const ctx = await loadContext(organizationId);
-  const line = ctx && ctx.lines.get(lineId);
+async function setLine(organizationId, lineId, body, sight) {
+  const ctx = await loadContext(organizationId, sight);
+  const line = lineOf(ctx, lineId);
   if (!line) return null;
   const input = body || {};
   checkFlags(input, ['forced', 'locked']);
@@ -404,7 +416,7 @@ async function setLine(organizationId, lineId, body) {
     before,
     after: { order: f.order, forced: f.forced, locked },
     plan: result,
-    view: lineView(await loadContext(organizationId), lineId)
+    view: lineView(await loadContext(organizationId, sight), lineId)
   };
 }
 
@@ -413,9 +425,9 @@ async function setLine(organizationId, lineId, body) {
  * organisation lets members choose and neither the line nor the device is locked; the owner never
  * sets `locked`.
  */
-async function setDevice(organizationId, deviceId, body, actor) {
-  const ctx = await loadContext(organizationId);
-  const row = ctx && ctx.devices.find((d) => d.id === deviceId);
+async function setDevice(organizationId, deviceId, body, actor, sight) {
+  const ctx = await loadContext(organizationId, sight);
+  const row = deviceOf(ctx, deviceId);
   if (!row) return null;
   const input = body || {};
   checkFlags(input, ['forced', 'locked']);
@@ -432,6 +444,7 @@ async function setDevice(organizationId, deviceId, body, actor) {
     }
     if (input.locked !== undefined) throw new ConnectionOrderError(403, 'admin_only', 'Only an administrator locks');
   }
+  if (row.pass_ends_at) throw new ConnectionOrderError(409, IS_A_PASS.code, IS_A_PASS.message);
   const current = deviceSetting(row);
   const before = { order: current.order, forced: current.forced, locked: current.locked };
   const f = finish(orderField(input, current, boundFor(ctx, row)));
@@ -458,8 +471,8 @@ async function setDevice(organizationId, deviceId, body, actor) {
 }
 
 /** Person: the caller's default for their own devices. Only while the organisation lets members choose. */
-async function setPerson(organizationId, userId, body) {
-  const ctx = await loadContext(organizationId);
+async function setPerson(organizationId, userId, body, sight) {
+  const ctx = await loadContext(organizationId, sight);
   if (!ctx) return null;
   if (!ctx.org.membersMayChoose) {
     throw new ConnectionOrderError(403, 'members_may_not_choose', 'Members may not choose here');
@@ -489,8 +502,8 @@ async function setPerson(organizationId, userId, body) {
 }
 
 /** Who would lose connectivity if `scope` were set to `body`; writes nothing. */
-async function preview(organizationId, scope, id, body, actor) {
-  const ctx = await loadContext(organizationId);
+async function preview(organizationId, scope, id, body, actor, sight) {
+  const ctx = await loadContext(organizationId, sight);
   if (!ctx) return null;
   const input = body || {};
   let change;
@@ -506,7 +519,7 @@ async function preview(organizationId, scope, id, body, actor) {
       }
     };
   } else if (scope === 'line') {
-    const line = ctx.lines.get(id);
+    const line = lineOf(ctx, id);
     if (!line) return null;
     checkFlags(input, ['forced', 'locked']);
     const f = finish(orderField(input, line, ctx.org.allowed));
@@ -516,7 +529,7 @@ async function preview(organizationId, scope, id, body, actor) {
       values: { order: f.order, forced: f.forced, locked: input.locked === undefined ? line.locked : input.locked }
     };
   } else if (scope === 'device') {
-    const row = ctx.devices.find((d) => d.id === id);
+    const row = deviceOf(ctx, id);
     if (!row) return null;
     checkFlags(input, ['forced', 'locked']);
     const current = deviceSetting(row);
@@ -575,13 +588,13 @@ module.exports = {
     const ctx = await loadContext(id);
     return ctx ? organizationView(ctx) : null;
   },
-  getLine: async (organizationId, lineId) => {
-    const ctx = await loadContext(organizationId);
+  getLine: async (organizationId, lineId, sight) => {
+    const ctx = await loadContext(organizationId, sight);
     return ctx ? lineView(ctx, lineId) : null;
   },
-  getDevice: async (organizationId, deviceId) => {
-    const ctx = await loadContext(organizationId);
-    const row = ctx && ctx.devices.find((d) => d.id === deviceId);
+  getDevice: async (organizationId, deviceId, sight) => {
+    const ctx = await loadContext(organizationId, sight);
+    const row = deviceOf(ctx, deviceId);
     if (!row) return null;
     const given = DevicePersonService.givenToAnother(row, { id: row.user_id });
     return { view: deviceView(ctx, row), ownerId: row.user_id, given, lineLocked: lineLockedOf(ctx, row) };

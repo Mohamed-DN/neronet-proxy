@@ -182,10 +182,10 @@ func TestAVLESSDeviceHasTheNamesOfItsHomes(t *testing.T) {
 	doc := namedDoc()
 	phone := &doc.Peers[1]
 	phone.AccessMethod = "vless-reality"
-	phone.LANAccess = []control.LANAccess{{Mapped: "100.112.1.0/24", Names: []control.LANName{{Name: "printer.home.example.com", Address: "100.112.1.9"}}}}
+	phone.LANAccess = []control.LANAccess{{Mapped: "100.112.7.0/24", Names: []control.LANName{{Name: "printer.home.example.com", Address: "100.112.7.9"}}}}
 	m.vless.served = map[string]bool{phone.NodeID: true}
 	m.installMeshDNS(doc, nil)
-	for name, want := range map[string]string{"phone.example.com.": "100.64.40.9", "printer.home.example.com.": "100.112.1.9"} {
+	for name, want := range map[string]string{"phone.example.com.": "100.64.40.9", "printer.home.example.com.": "100.112.7.9"} {
 		msg, _ := resolve(t, rec.last(), name)
 		if len(msg.Answers) != 1 || netip.AddrFrom4(msg.Answers[0].Body.(*dnsmessage.AResource).A).String() != want {
 			t.Errorf("%s: %v, want %s", name, msg.Answers, want)

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import type { AclRule, MeshNode } from '../../../services/types';
@@ -196,7 +196,7 @@ export function RuleForm({ draft, onChange, onSubmit, nodes, groups, readOnly = 
 
         <details className="group">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-body text-ink-muted hover:text-ink xl:min-h-8">
-            <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-90" />
+            <ChevronRight aria-hidden="true" className="transition-transform group-open:rotate-90" />
             {t('form.more')}
           </summary>
           <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">

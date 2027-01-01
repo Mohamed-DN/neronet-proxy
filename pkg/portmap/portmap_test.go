@@ -220,7 +220,7 @@ func ask(t *testing.T, wanted uint16) (*Mapping, error) {
 
 func TestNATPMPOpensRenewsAndCloses(t *testing.T) {
 	r := newRouter(t)
-	r.open[51820] = "192.168.1.9:51820" // another computer has the port
+	r.open[51820] = "192.168.7.9:51820" // another computer has the port
 	r.natpmp()
 	m, err := ask(t, 0)
 	if err != nil {
@@ -268,14 +268,14 @@ func TestUPnPOpensRenewsAndCloses(t *testing.T) {
 
 func TestUPnPLeavesThePortOfAnotherComputer(t *testing.T) {
 	r := newRouter(t)
-	r.open[51820] = "192.168.1.9:51820"
+	r.open[51820] = "192.168.7.9:51820"
 	r.conflict = 1
 	r.upnp()
 	m, err := ask(t, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.External.Port() < 20000 || r.mapping(51820) != "192.168.1.9:51820" || r.mapping(m.External.Port()) != "127.0.0.1:51820" {
+	if m.External.Port() < 20000 || r.mapping(51820) != "192.168.7.9:51820" || r.mapping(m.External.Port()) != "127.0.0.1:51820" {
 		t.Fatalf("got %+v, the router has %v", m, r.mappings())
 	}
 }
@@ -303,9 +303,9 @@ func TestUPnPDoesNotCloseThePortOfAnotherComputer(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.mu.Lock()
-	r.open[51820] = "192.168.1.9:51820"
+	r.open[51820] = "192.168.7.9:51820"
 	r.mu.Unlock()
-	if err := m.Release(t.Context()); err != nil || r.mapping(51820) != "192.168.1.9:51820" {
+	if err := m.Release(t.Context()); err != nil || r.mapping(51820) != "192.168.7.9:51820" {
 		t.Fatalf("after the release (%v) the router has %v", err, r.mappings())
 	}
 }
@@ -460,7 +460,7 @@ func TestARedirectionIsNotFollowed(t *testing.T) {
 
 func TestOnlyAHomeRouterIsAsked(t *testing.T) {
 	at := netip.MustParseAddr
-	inside := link{at("192.168.1.1"), at("192.168.1.5")}
+	inside := link{at("192.168.7.1"), at("192.168.7.5")}
 	for name, c := range map[string]struct {
 		routes []link
 		want   link

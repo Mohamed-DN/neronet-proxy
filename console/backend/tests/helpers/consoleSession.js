@@ -2,6 +2,26 @@ const jwt = require('jsonwebtoken');
 const config = require('../../config/env');
 const { getPgPool } = require('../../db');
 
+/**
+ * Opens every hidden group of the organisation for this person, who is given an opening password's place if they have none.
+ * For groups that a test writes into the database itself: call it again after writing them.
+ */
+async function openHidden(userId) {
+  const pool = getPgPool();
+  await pool.query(
+    `UPDATE users SET hidden_place = gen_random_uuid(), hidden_place_since = '-infinity'
+      WHERE id = $1 AND hidden_place IS NULL`,
+    [userId]
+  );
+  await pool.query(
+    `INSERT INTO hidden_openings (compartment_id, place)
+     SELECT c.id, u.hidden_place FROM compartments c JOIN users u ON u.id = $1
+      WHERE c.is_hidden AND (u.role = 'super-admin' OR c.organization_id = COALESCE(u.organization_id, 'org-default'))
+     ON CONFLICT DO NOTHING`,
+    [userId]
+  );
+}
+
 /** Issue a real family while retaining the claims each fixture intends to test. */
 async function issueConsoleTestToken(payload, optionsOrExpiresIn) {
   const { issueSession } = require('../../services/ConsoleSessionService');
@@ -10,6 +30,7 @@ async function issueConsoleTestToken(payload, optionsOrExpiresIn) {
   const result = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
   if (!result.rows[0]) throw new Error(`Console session fixture user does not exist: ${id}`);
 
+  if (payload.compartment_access === 'root') await openHidden(id);
   const user = { ...result.rows[0], compartment_access: payload.compartment_access || 'standard' };
   const session = await issueSession({ user, ipAddress: '127.0.0.1' });
   const issued = jwt.decode(session.token);
@@ -35,4 +56,4 @@ async function issueConsoleTestToken(payload, optionsOrExpiresIn) {
   return token;
 }
 
-module.exports = { issueConsoleTestToken };
+module.exports = { issueConsoleTestToken, openHidden };

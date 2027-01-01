@@ -75,9 +75,9 @@ describe('WP-209: DAITA Anti-AI Traffic Fingerprinting & Shaping', () => {
         id, user_id, organization_id, name, public_key, overlay_ipv4, overlay_ipv6,
         role, is_healthy, is_quarantined, daita_mode, endpoints
       ) VALUES
-        ($1, $4, $5, 'DAITA Alpha', $6, '100.64.1.10', 'fd00::1:10', 'CLIENT_ORIGIN', TRUE, FALSE, 'off', '["192.168.1.10:51820"]'::jsonb),
-        ($2, $4, $5, 'DAITA Beta', $7, '100.64.1.20', 'fd00::1:20', 'CLIENT_ORIGIN', TRUE, FALSE, 'off', '["192.168.1.20:51820"]'::jsonb),
-        ($3, $4, $5, 'DAITA Gamma', $8, '100.64.1.30', 'fd00::1:30', 'CLIENT_ORIGIN', TRUE, FALSE, 'off', '["192.168.1.30:51820"]'::jsonb)
+        ($1, $4, $5, 'DAITA Alpha', $6, '100.64.1.10', 'fd00::1:10', 'CLIENT_ORIGIN', TRUE, FALSE, 'off', '["192.168.7.10:51820"]'::jsonb),
+        ($2, $4, $5, 'DAITA Beta', $7, '100.64.1.20', 'fd00::1:20', 'CLIENT_ORIGIN', TRUE, FALSE, 'off', '["192.168.7.20:51820"]'::jsonb),
+        ($3, $4, $5, 'DAITA Gamma', $8, '100.64.1.30', 'fd00::1:30', 'CLIENT_ORIGIN', TRUE, FALSE, 'off', '["192.168.7.30:51820"]'::jsonb)
       ON CONFLICT (id) DO NOTHING`,
       [nodeAId, nodeBId, nodeCId, userId, testOrgId, pubA, pubB, pubC]
     );

@@ -92,7 +92,7 @@ The global digital ecosystem is confronted by an acute crisis of digital soverei
 |                   (Encrypted Userspace Mesh Overlay / SVRN Wire Framing)                          |
 |                                                |                                                  |
 |  +---------------------------------------------v-----------------------------------------------+  |
-|  |             NERONET CONTROL PLANE & IDENTITY FEDERATION (neronet.darknero.com)              |  |
+|  |             NERONET CONTROL PLANE & IDENTITY FEDERATION (neronet.example.com)               |  |
 |  |  * OpenID Connect (OIDC 1.0) / OAuth 2.0 Core     * Authentik SSO & Forward-Auth Engine     |  |
 |  |  * step-ca Automated Internal ACME PKI                                                      |  |
 |  |  * Peer Topology & CGNAT VIP Allocator                                                     |  |
@@ -137,7 +137,7 @@ The global digital ecosystem is confronted by an acute crisis of digital soverei
 The sovereign cloud platform comprises six tightly integrated subsystems:
 
 1. **The Userspace Mesh Network**: Encrypted node-to-node overlay operating on Carrier-Grade NAT (CGNAT `100.64.0.0/10`) VIPs. Client communication uses the 24-byte SVRN binary wire framing with ChaCha20-Poly1305 AEAD encryption and sliding-window anti-replay protection.
-2. **The Control Plane & Identity Core**: A globally distributed, Raft-replicated control plane (`neronet.darknero.com`) coupled with `Authentik` for identity federation and `step-ca` for automated internal ACME PKI. It signs JSON Web Key Sets (JWKS).
+2. **The Control Plane & Identity Core**: A globally distributed, Raft-replicated control plane (`neronet.example.com`) coupled with `Authentik` for identity federation and `step-ca` for automated internal ACME PKI. It signs JSON Web Key Sets (JWKS).
 3. **The Dynamic Container Orchestrator (`sovereign-bundle-orchestrator`)**: A modular daemon managing per-tenant isolated application stacks (Nextcloud, Immich, Seafile, Guacamole Cloud PC). It provisions dedicated rootless container groups, manages LUKS2-encrypted ZFS datasets, executes `gVisor` (`runsc`) isolation, and operates a sub-2.5-second scale-to-zero wake-up mechanism.
 4. **The Sovereign Guacamole Cloud PC**: High-performance browser-based and native-wrapped virtual desktop environment powered by `guacd`, `xrdp`, and hardware GPU acceleration (NVIDIA CUDA / Intel QuickSync) for seamless remote computing.
 5. **The Hybrid Data Residency Engine**: A dual-model checkout and provisioning architecture that cleanly separates Managed Cloud (hosted on zero-knowledge encrypted infrastructure) from Self-Hosted BYOS (running on user hardware with zero operator liability).
@@ -175,7 +175,7 @@ NeroNet implements a native, high-performance OpenID Connect (OIDC 1.0) and OAut
 
 ### 2.1.1 Standard Discovery Endpoints
 
-The IdP exposes standard OpenID Connect discovery endpoints under `https://neronet.darknero.com/v4/auth/`:
+The IdP exposes standard OpenID Connect discovery endpoints under `https://neronet.example.com/v4/auth/`:
 
 ```
 GET  /.well-known/openid-configuration     -> RFC 8414 OIDC Discovery Metadata
@@ -241,18 +241,18 @@ To eliminate insecure self-signed browser warnings and SSL prompt errors across 
 |                                                                    |                              |
 |                                       ACME TLS-ALPN-01 / DNS-01    | Automated Cert Issuance      |
 |                                       Challenge over Mesh          | (24h - 90d Short-Lived)      |
-|                                       `*.user.neronet.darknero`    v                              |
+|                                       `*.user.neronet.example`    v                               |
 |                                                      +-----------------------------------------+  |
 |                                                      |          TRAEFIK v3 / EDGE PROXY        |  |
 |                                                      |  * Auto-renews certs for all services   |  |
-|                                                      |  * Ingress: `*.user.neronet.darknero`   |  |
+|                                                      |  * Ingress: `*.user.neronet.example`    |  |
 |                                                      +-----------------------------------------+  |
 +---------------------------------------------------------------------------------------------------+
 ```
 
 1. **Root & Intermediate CA Topology**: `step-ca` operates an isolated Intermediate CA per tenant cluster, signed by NeroNet's Master Root CA (`ECDSA P-384`).
 2. **ACME Protocol Compliance**: Exposes an embedded RFC 8555 ACME endpoint (`https://step-ca.mesh:9000/acme/acme/directory`).
-3. **Automated Issuance & Renewal**: Traefik v3 reverse proxy automatically provisions and renews short-lived wildcard X.509 certificates (`*.<user_id>.neronet.darknero.com`) via ACME DNS-01 challenges resolved by NeroNet's internal DoH DNS daemon.
+3. **Automated Issuance & Renewal**: Traefik v3 reverse proxy automatically provisions and renews short-lived wildcard X.509 certificates (`*.<user_id>.neronet.example.com`) via ACME DNS-01 challenges resolved by NeroNet's internal DoH DNS daemon.
 4. **Client Trust Injection**: During initial client onboarding, the NeroNet desktop/mobile client securely installs the Root CA certificate into the operating system and browser trust stores (macOS Keychain, Windows Root Certificate Store, Android System CA, iOS Configuration Profile), guaranteeing zero security warnings.
 
 ---
@@ -304,7 +304,7 @@ services:
       - MYSQL_PASSWORD=${DB_PASSWORD}
       - REDIS_HOST=redis
       - OVERWRITEPROTOCOL=https
-      - OVERWRITECLIURL=https://${USER_ID}.nextcloud.neronet.darknero.com
+      - OVERWRITECLIURL=https://${USER_ID}.nextcloud.neronet.example.com
     volumes:
       - /var/lib/neronet/tenants/${USER_ID}/nextcloud/html:/var/www/html
       - /var/lib/neronet/tenants/${USER_ID}/nextcloud/data:/var/www/html/data
@@ -317,7 +317,7 @@ services:
   occ user_oidc:provider neronet \
     --clientid="nextcloud-bundle-${USER_ID}" \
     --clientsecret="${OIDC_SECRET}" \
-    --discoveryuri="https://neronet.darknero.com/v4/auth/.well-known/openid-configuration" \
+    --discoveryuri="https://neronet.example.com/v4/auth/.well-known/openid-configuration" \
     --scope="openid email profile"
   ```
 - **Provisioning & Quotas**: Nextcloud OCS REST API (`/ocs/v1.php/cloud/users`) manages account provisioning and applies ZFS hard storage quotas.
@@ -341,7 +341,7 @@ services:
       - DB_PASSWORD=${DB_PASSWORD}
       - REDIS_HOSTNAME=redis
       - IMMICH_OAUTH_ENABLED=true
-      - IMMICH_OAUTH_ISSUER_URL=https://neronet.darknero.com/v4/auth
+      - IMMICH_OAUTH_ISSUER_URL=https://neronet.example.com/v4/auth
       - IMMICH_OAUTH_CLIENT_ID=immich-bundle-${USER_ID}
       - IMMICH_OAUTH_CLIENT_SECRET=${OIDC_SECRET}
     volumes:
@@ -386,10 +386,10 @@ Seafile provides ultra-fast file synchronization built on a C-core block-dedupli
   ENABLE_OAUTH = True
   OAUTH_CLIENT_ID = "seafile-neronet-bundle"
   OAUTH_CLIENT_SECRET = "${TENANT_OIDC_SECRET}"
-  OAUTH_REDIRECT_URL = "https://${USER_ID}.seafile.neronet.darknero.com/oauth/callback/"
-  OAUTH_AUTHORIZATION_URL = "https://neronet.darknero.com/v4/auth/authorize"
-  OAUTH_TOKEN_URL = "https://neronet.darknero.com/v4/auth/token"
-  OAUTH_USER_INFO_URL = "https://neronet.darknero.com/v4/auth/userinfo"
+  OAUTH_REDIRECT_URL = "https://${USER_ID}.seafile.neronet.example.com/oauth/callback/"
+  OAUTH_AUTHORIZATION_URL = "https://neronet.example.com/v4/auth/authorize"
+  OAUTH_TOKEN_URL = "https://neronet.example.com/v4/auth/token"
+  OAUTH_USER_INFO_URL = "https://neronet.example.com/v4/auth/userinfo"
   ```
 - **Rabin-Karp Content-Defined Chunking (CDC)**: Slices files into variable-sized chunks (1MB-3MB) with SHA-256 deduplication, yielding average 1.35x storage savings.
 
@@ -448,11 +448,11 @@ services:
     environment:
       - GUACD_HOSTNAME=guacd
       - GUACD_PORT=4822
-      - OPENID_AUTHORIZATION_ENDPOINT=https://neronet.darknero.com/v4/auth/authorize
-      - OPENID_JWKS_ENDPOINT=https://neronet.darknero.com/v4/auth/jwks.json
-      - OPENID_ISSUER=https://neronet.darknero.com/v4/auth
+      - OPENID_AUTHORIZATION_ENDPOINT=https://neronet.example.com/v4/auth/authorize
+      - OPENID_JWKS_ENDPOINT=https://neronet.example.com/v4/auth/jwks.json
+      - OPENID_ISSUER=https://neronet.example.com/v4/auth
       - OPENID_CLIENT_ID=guac-cloudpc-${USER_ID}
-      - OPENID_REDIRECT_URI=https://${USER_ID}.pc.neronet.darknero.com/guacamole/
+      - OPENID_REDIRECT_URI=https://${USER_ID}.pc.neronet.example.com/guacamole/
     networks:
       - tenant-net
 
@@ -715,11 +715,11 @@ To achieve sustainable unit economics on cloud compute, idle application stacks 
 All tenant application traffic routes strictly over the private NeroNet mesh overlay:
 
 - **Mesh Domain Mapping**: Every application is assigned an internal mesh domain:
-  - `<user_id>.nextcloud.neronet.darknero.com` -> `100.64.48.12`
-  - `<user_id>.immich.neronet.darknero.com`    -> `100.64.48.13`
-  - `<user_id>.seafile.neronet.darknero.com`   -> `100.64.48.14`
-  - `<user_id>.pc.neronet.darknero.com`        -> `100.64.48.15`
-- **DNS Resolution**: The NeroNet client's built-in Anti-Leak DNS over HTTPS (DoH) resolver resolves `.darknero.com` subdomains directly to internal CGNAT VIPs.
+  - `<user_id>.nextcloud.neronet.example.com` -> `100.64.48.12`
+  - `<user_id>.immich.neronet.example.com`    -> `100.64.48.13`
+  - `<user_id>.seafile.neronet.example.com`   -> `100.64.48.14`
+  - `<user_id>.pc.neronet.example.com`        -> `100.64.48.15`
+- **DNS Resolution**: The NeroNet client's built-in Anti-Leak DNS over HTTPS (DoH) resolver resolves `.example.com` subdomains directly to internal CGNAT VIPs.
 - **Outbound Egress Guard**: Egress traffic is filtered through the sandboxed netstack bridge (`pkg/bridge/sandbox.go`), preventing SSRF attacks, RFC 1918 bogon scanning, and abusive outbound scans.
 
 ---
@@ -857,10 +857,10 @@ BYOS deployment is executed via a single automated shell script or Ansible playb
 
 ```bash
 # 1-Line BYOS Automated Enrollment
-curl -fsSL https://get.darknero.com/byos.sh | bash -s -- \
+curl -fsSL https://get.example.com/byos.sh | bash -s -- \
   --token="byos_tok_9f8a7c6b5e4d3c2b" \
   --bundle="cloudpc,nextcloud,immich" \
-  --domain="myhomelab.darknero.mesh"
+  --domain="myhomelab.example.mesh"
 ```
 
 ### Ansible Playbook Structure (`deploy/ansible/neronet-byos.yml`)
@@ -923,7 +923,7 @@ curl -fsSL https://get.darknero.com/byos.sh | bash -s -- \
 |                                                                                                   |
 |   [Q4 2026 - Q1 2027] PHASE 4: HYBRID BYOS PLAYBOOKS, ZERO-KNOWLEDGE VAULTING & GLOBAL FEDERATION  |
 |   ==============================================================================================  |
-|   * 1-Line Curl & Ansible BYOS Installer for Self-Hosted Hardware (`get.darknero.com/byos.sh`)    |
+|   * 1-Line Curl & Ansible BYOS Installer for Self-Hosted Hardware (`get.example.com/byos.sh`)     |
 |   * Zero-Knowledge Client-Side Key Derivation (Argon2id) & Asymmetric Encrypted Vaulting          |
 |   * Multi-Region Tenant Container Migration & Cross-Cloud Disaster Recovery                       |
 |   * Automated Tiered Storage (Active NVMe -> Warm Object Store -> Cold Archive)                   |
@@ -955,7 +955,7 @@ curl -fsSL https://get.darknero.com/byos.sh | bash -s -- \
 
 ## 7.4 Phase 4: Hybrid BYOS Automation, Zero-Knowledge Vaulting & Global Multi-Region Federation (Target: Q4 2026 - Q1 2027)
 - **Deliverables**:
-  1. Automated 1-line curl (`get.darknero.com/byos.sh`) and Ansible playbook deployment suite for BYOS self-hosted nodes.
+  1. Automated 1-line curl (`get.example.com/byos.sh`) and Ansible playbook deployment suite for BYOS self-hosted nodes.
   2. Zero-Knowledge client-side key derivation (`Argon2id`) and asymmetric encrypted secrets vaulting.
   3. Geo-distributed container scheduling across OCI, AWS, Hetzner, and bare-metal nodes.
   4. Automated lifecycle data tiering migrating inactive snapshot blocks to OCI Object Storage Archive tier.

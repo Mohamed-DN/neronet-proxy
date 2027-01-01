@@ -2,7 +2,7 @@
 """Five homes with the same addresses, whole and at once, from a phone with a store app (ADR 0061).
 
 Builds a small Internet on this machine out of network namespaces: the control plane, and five homes, each behind a
-router of its own that translates addresses. In every home the network is 192.168.1.0/24, the router is .1, a NAS is .50,
+router of its own that translates addresses. In every home the network is 192.168.7.0/24, the router is .1, a NAS is .60,
 and the node, `sovereign-node -dataplane netstack` as a server installs it, is .2. The router of the first home leads one
 UDP port to its node, which is the gateway of the phone. The phone holds a WireGuard profile as the console makes it, and
 `neronet up`; no NeroNet node. A laptop is a node of its own.
@@ -17,6 +17,8 @@ UDP port to its node, which is the gateway of the phone. The phone holds a WireG
              network with the same addresses, and at home with the tunnel and without
   filter     the gateway of the phone does not answer names on the lists the control plane fetched, or asks the filter of
              its home, and in both cases the public name of the NAS still leads there (ADR 0072)
+  split      the gateway asks a resolver of its home for the names under one domain and for no other, tells the phone only of
+             what it may open, and asks nobody else when that resolver is off (ADR 0105)
   laptop     a device with a node of its own reaches a home as well
   cut-off    an access taken away ends an open connection within CUT_LIMIT seconds, and only that one
   large      a UDP packet larger than the tunnel takes at once, as cameras send them, arrives whole both ways
@@ -49,7 +51,7 @@ spec.loader.exec_module(joint)
 check, until, sh, CUT_LIMIT = joint.check, joint.until, joint.sh, joint.CUT_LIMIT
 
 HOMES = [1, 2, 3, 4, 5]
-NETWORK, ROUTER, NODE, SPARE, NAS = '192.168.1.0/24', '192.168.1.1', '192.168.1.2', '192.168.1.3', '192.168.1.50'
+NETWORK, ROUTER, NODE, SPARE, NAS = '192.168.7.0/24', '192.168.7.1', '192.168.7.2', '192.168.7.3', '192.168.7.60'
 GATEWAY_PORT, WEB, UDP, OWN = 51820, 80, 5000, 9090
 LISTS_PORT = 8088
 TAKEOVER_LIMIT = 90
@@ -107,6 +109,10 @@ while True:
 # A filter that somebody has at home already: it knows the name of the NAS and says 0.0.0.0 for advertising.
 HOME_FILTER = PUBLIC_DNS.replace('socket.inet_aton(sys.argv[2])', "(b'\\0' * 4 if b'\\3ads' in q else socket.inet_aton(sys.argv[2]))")
 
+# The resolver of a home, which writes down what it is asked. Everything is the NAS, but for the router.
+HOME_DNS = PUBLIC_DNS.replace('    s.sendto(', '''    print(q[12:-4], flush=True)
+    s.sendto(''').replace('socket.inet_aton(sys.argv[2])', "socket.inet_aton(sys.argv[3] if b'router' in q else sys.argv[2])")
+
 # One question from inside a namespace: the answer, or nothing.
 ASK = '''
 import socket, sys
@@ -147,6 +153,87 @@ while True:
         break
     print(time.time(), flush=True)
     time.sleep(0.2)
+'''
+
+
+# One ping, by hand: not every machine has the program.
+PING = '''
+import os, select, socket, struct, sys, time
+def total(b):
+    s = sum(struct.unpack('>%dH' % (len(b) // 2), b))
+    s = (s >> 16) + (s & 65535)
+    return ~(s + (s >> 16)) & 65535
+s = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+data = struct.pack('>HH', os.getpid() & 65535, 1) + os.urandom(56)
+s.sendto(struct.pack('>BBH', 8, 0, total(b'\\x08\\0\\0\\0' + data)) + data, (sys.argv[1], 0))
+end = time.time() + 3
+while select.select([s], [], [], max(0, end - time.time()))[0]:
+    b, who = s.recvfrom(1500)
+    if who[0] == sys.argv[1] and b[20] == 0 and b[24:] == data:
+        print('answers')
+        break
+'''
+
+
+# A printer: it says over IPP what it can do, and takes what is sent to it.
+PRINTER = '''
+import http.server, sys
+said = lambda tag, name, value: bytes([tag, 0, len(name)]) + name + bytes([0, len(value)]) + value
+ABLE = (b'\\2\\0\\0\\0\\0\\0\\0\\1\\1\\4' + said(0x41, b'printer-make-and-model', b'Acme Laser') + said(0x49, b'document-format-supported', b'image/urf')
+        + said(0x44, b'urf-supported', b'V1.4') + said(0x44, b'', b'W8') + said(0x22, b'color-supported', b'\\1') + b'\\3')
+class Printer(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        asked = self.rfile.read(int(self.headers['Content-Length']))
+        self.send_response(200 if self.path == '/ipp/print' else 404)
+        self.end_headers()
+        self.wfile.write(b'printed' if asked == b'a page' else ABLE)
+http.server.ThreadingHTTPServer((sys.argv[1], 631), Printer).serve_forever()
+'''
+
+# What a phone does to find a printer, and then to use it: PTR, SRV and TXT, the address, and one request.
+FIND = '''
+import json, socket, struct, sys, urllib.request
+where, ending = sys.argv[1:]
+def name_at(b, i):
+    labels, end = [], None
+    while b[i]:
+        if b[i] >= 192:
+            end, i = end or i + 2, struct.unpack('>H', b[i:i + 2])[0] & 16383
+        else:
+            labels.append(b[i + 1:i + 1 + b[i]].decode())
+            i += 1 + b[i]
+    return '.'.join(labels), end or i + 1
+def ask(name, kind):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(3)
+    s.sendto(b'nn\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0' + b''.join(bytes([len(p)]) + p.encode() for p in name.split('.')) + struct.pack('>BHH', 0, kind, 1), (where, 53))
+    b = s.recv(4096)
+    i, out = name_at(b, 12)[1] + 4, []
+    for _ in range(struct.unpack('>H', b[6:8])[0]):
+        i = name_at(b, i)[1]
+        size = struct.unpack('>H', b[i + 8:i + 10])[0]
+        i += 10
+        if kind == 12:
+            out.append(name_at(b, i)[0])
+        elif kind == 33:
+            out.append((name_at(b, i + 6)[0], struct.unpack('>H', b[i + 4:i + 6])[0]))
+        elif kind == 1:
+            out.append(socket.inet_ntoa(b[i:i + 4]))
+        else:
+            at = i
+            while at < i + size:
+                out.append(b[at + 1:at + 1 + b[at]].decode())
+                at += 1 + b[at]
+        i += size
+    return out
+found = {}
+if ask('lb._dns-sd._udp.' + ending, 12) == [ending]:
+    for printer in ask('_universal._sub._ipp._tcp.' + ending, 12):
+        (host, port), = ask(printer, 33)
+        able = dict(t.split('=', 1) for t in ask(printer, 16))
+        request = urllib.request.Request(f"http://{ask(host, 1)[0]}:{port}/{able['rp']}", b'a page', {'Host': host})
+        found[printer] = [able['ty'], able['URF'], urllib.request.urlopen(request, timeout=5).read().decode()]
+print(json.dumps(found))
 '''
 
 
@@ -206,6 +293,8 @@ class Lab(joint.Lab):
         sh('ip', 'netns', 'add', joint.netns(name))
         self.places.append(name)
         sh(*inside(name, 'ip', 'link', 'set', 'lo', 'up'))
+        # A new place lets nobody ping without being root in it. Linux systems and docker-compose.gateway.yml do.
+        sh(*inside(name, 'sh', '-c', 'echo 0 0 > /proc/sys/net/ipv4/ping_group_range'))
 
     def address_of(self, place, link, address):
         sh(*inside(place, 'ip', 'addr', 'add', address, 'dev', link))
@@ -293,6 +382,10 @@ PersistentKeepalive = 25
         return subprocess.run(inside(place, sys.executable, '-c', ASK, address, port, kind, 0, patience),
                               capture_output=True, text=True).stdout.strip()
 
+    def pings(self, place, *addresses):
+        asking = [subprocess.Popen(inside(place, sys.executable, '-c', PING, a), stdout=subprocess.PIPE, text=True) for a in addresses]
+        return [a for a, p in zip(addresses, asking) if p.communicate()[0].strip() == 'answers']
+
     def everywhere(self, place, wanted, **how):
         """Asks all the addresses at once, as a person with five homes on the screen would."""
         asking = {address: subprocess.Popen(
@@ -328,7 +421,7 @@ def main(lab):
         services[home] = lab.api('POST', '/services', {
             'node_id': lab.node[home]['id'], 'name': f'Casa {home}', 'kind': 'network', 'lan_network': NETWORK,
             'lan_names': [{'name': 'nas', 'host': NAS}], 'access': []})['service']
-    nas = {there(services[h]['mapped_network'], 50): f'nas{h} hello' for h in HOMES}
+    nas = {there(services[h]['mapped_network'], 60): f'nas{h} hello' for h in HOMES}
     routers = {there(services[h]['mapped_network'], 1): f'router{h} hello' for h in HOMES}
     check('five equal networks have five ranges', len(nas) == len(HOMES), ', '.join(nas))
 
@@ -339,6 +432,7 @@ def main(lab):
     time.sleep(5)
     got = lab.everywhere('phone', nas)
     check('before anybody is let in, no home answers', not any(got.values()), got)
+    check('not even a ping', not (got := lab.pings('phone', *nas)), got)
 
     for home in HOMES:
         lab.api('POST', f"/services/{services[home]['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
@@ -352,6 +446,9 @@ def main(lab):
     check('also to a large packet', (got := lab.everywhere('phone', nas, port=UDP, kind='udp', more=4000)) == nas, got)
 
     own = [there(services[h]['mapped_network'], 2) for h in HOMES]
+    check('the NAS of each home answers a ping', (got := lab.pings('phone', *nas)) == list(nas), got)
+    nobody = [there(services[h]['mapped_network'], 77) for h in HOMES]
+    check('the computer of the node and an address of nobody do not', not (got := lab.pings('phone', *own, *nobody)), got)
     check('the program runs on the computer of the node', lab.ask('nas3', NODE, OWN) == 'node3 hello')
     got = lab.everywhere('phone', own, port=OWN)
     check('the computer of the node stays closed', not any(got.values()), got)
@@ -359,24 +456,25 @@ def main(lab):
 
     name = f'nas.casa-3.{lab.search}'
     got = look_up_quiet(lab, 'phone', name)
-    check(f'the phone finds {name}', got == there(services[3]['mapped_network'], 50), got)
+    check(f'the phone finds {name}', got == there(services[3]['mapped_network'], 60), got)
 
     one_address(lab)
 
     laptop = lab.join('laptop', dataplane='tun')
-    third = there(services[3]['mapped_network'], 50)
+    third = there(services[3]['mapped_network'], 60)
     if until(lambda: lab.ask('laptop', gateway, 1) is not None and joint_overlay(lab, 'laptop'), 30) is None:
         raise RuntimeError('the laptop has no address in the mesh')
     time.sleep(5)
-    check('a device that is not on the list reaches no home', lab.ask('laptop', third) == '')
+    check('a device that is not on the list reaches no home', lab.ask('laptop', third) == '' and not lab.pings('laptop', third))
     lab.api('POST', f"/services/{services[3]['id']}/access", {'subject': 'device', 'id': laptop['id'], 'minutes': 60})
     waited = until(lambda: lab.ask('laptop', third) == 'nas3 hello', 60)
     check('once on the list it does, through its own node', waited is not None)
+    check('and pings it', lab.pings('laptop', third) == [third])
 
     lab.start('files', inside('laptop', sys.executable, '-c', THING, 'laptop', OWN))
     service_names(lab, laptop)
 
-    second, fourth = (there(services[h]['mapped_network'], 50) for h in (2, 4))
+    second, fourth = (there(services[h]['mapped_network'], 60) for h in (2, 4))
     for label, address in (('second', second), ('fourth', fourth)):
         lab.start(f'talk-{label}', inside('phone', sys.executable, '-c', TALK, address))
 
@@ -394,7 +492,7 @@ def main(lab):
     cut, others = heard('fourth') - start, time.time() - heard('second')
     check('an access taken away ends the open connection', cut <= CUT_LIMIT, f'after {round(max(cut, 0), 1)} s')
     check('and no other', others < 2)
-    check('and lets no new one in', lab.ask('phone', fourth) == '')
+    check('and lets no new one in', lab.ask('phone', fourth) == '' and not lab.pings('phone', fourth))
 
     spare = lab.join('spare2', **lab.consent(), SOVEREIGN_PUBLIC_ENDPOINT=lab.seen_at(2))
     lab.api('POST', f"/services/{services[2]['id']}/devices", {'node_id': spare['id']})
@@ -404,7 +502,7 @@ def main(lab):
     waited = until(lambda: lab.ask('phone', second) == 'nas2 hello', TAKEOVER_LIMIT)
     check('the other device takes over when the first is gone', waited is not None,
           f'after {round(waited)} s' if waited is not None else '')
-    first = there(services[1]['mapped_network'], 50)
+    first = there(services[1]['mapped_network'], 60)
     check('and the other homes never noticed', lab.ask('phone', first) == 'nas1 hello')
 
 
@@ -446,9 +544,11 @@ def one_address(lab):
     check('then the NAS answers the phone at the address it has at home', waited is not None)
     check('and at the one of the device, as before', lab.ask('phone', gateway, made['port']) == 'nas1 hello')
     check('nothing else there answers', not lab.ask('phone', NAS, UDP, 'udp') and not lab.ask('phone', ROUTER))
+    got = lab.pings('phone', NAS, at(), ROUTER)
+    check('it answers a ping there and by its name, and nothing else does', got == [NAS, at()], got)
 
     lab.place('stranger')
-    for place, address in (('phone', '192.168.1.77'), ('stranger', NAS)):
+    for place, address in (('phone', '192.168.7.77'), ('stranger', NAS)):
         lab.links += 1
         link = f'njv{lab.links}'
         sh('ip', 'link', 'add', link, 'type', 'veth', 'peer', 'name', 'wifi', 'netns', joint.netns(place))
@@ -468,7 +568,7 @@ def one_address(lab):
     sh('ip', 'link', 'add', f'p{lab.links}', 'netns', joint.netns('router1'), 'type', 'veth', 'peer', 'name', 'wifi',
        'netns', joint.netns('phone'))
     sh(*inside('router1', 'ip', 'link', 'set', f'p{lab.links}', 'master', 'lan', 'up'))
-    lab.address_of('phone', 'wifi', '192.168.1.77/24')
+    lab.address_of('phone', 'wifi', '192.168.7.77/24')
     got = lab.ask('phone', NAS)
     check('at home with the tunnel left on it answers too', got == 'nas1 hello', got)
     lab.stop('phone')
@@ -480,7 +580,27 @@ def one_address(lab):
     check('and away again, with nothing touched but the tunnel', waited is not None)
     lab.api('DELETE', f"/services/{made['id']}")
     check('the address closes with the service', until(lambda: lab.ask('phone', NAS) == '', 30) is not None)
+    printed(lab)
     woken(lab)
+
+
+def printed(lab):
+    """A printer at home that the phone finds by itself, as it would at home (ADR 0110)."""
+    def finds():
+        ran = subprocess.run(inside('phone', sys.executable, '-c', FIND, '100.100.100.100', lab.search), capture_output=True, text=True)
+        return json.loads(ran.stdout) if ran.returncode == 0 else ran.stderr
+    lab.start('printer', inside('nas1', sys.executable, '-c', PRINTER, NAS))
+    made = lab.api('POST', '/services', {'name': 'Study printer', 'kind': 'other', 'lan_host': NAS, 'lan_port': 631,
+                                         'node_id': lab.node[1]['id'], 'access': []})['service']
+    time.sleep(10)
+    check('a printer is not told to who may not open it', (got := finds()) == {}, got)
+    lab.api('POST', f"/services/{made['id']}/access", {'subject': 'device', 'id': lab.phone, 'minutes': None})
+    want = {f'study-printer._ipp._tcp.{lab.search}': ['Acme Laser', 'V1.4,W8', 'printed']}
+    waited = until(lambda: finds() == want, 120)
+    check('once it may, the phone finds the printer by itself and prints', waited is not None, finds())
+    lab.stop('printer')
+    lab.api('DELETE', f"/services/{made['id']}")
+    check('and it is gone with the service', until(lambda: finds() == {}, 30) is not None, finds())
 
 
 def woken(lab):
@@ -551,6 +671,28 @@ def names_filtered(lab, at):
     check('when it is off, names are answered all the same', got is not None)
     check('and the console says so', until(lambda: device()['state'] == 'silent', 90) is not None, device())
     lab.api('PUT', mine, {'mode': 'none'})
+    names_split(lab, gateway, asks)
+
+
+def names_split(lab, gateway, asks):
+    """Only the names under one domain go to the resolver of the home."""
+    device = lambda: next(d for d in lab.api('GET', '/split-dns')['devices'] if d['id'] == gateway)
+    mine = f'/split-dns/devices/{gateway}'
+    lab.start('home-dns', inside('nas1', sys.executable, '-c', HOME_DNS, NAS, NAS, ROUTER))
+    heard = lambda: (lab.work / 'home-dns.log').read_text()
+    leads = lambda name: (asks(name) or '').startswith('100.127.')
+    check('the public DNS answers a name of the home until somebody chooses the domain', leads('router.home.example.org'))
+    lab.api('PUT', mine, {'domains': ['home.example.org'], 'resolver': NAS})
+    waited = until(lambda: asks('router.home.example.org') is None and 'router' in heard(), 60)
+    check('then the home is asked, and a thing that the phone may not open has no name', waited is not None, heard())
+    check('a service has one, and it leads there', leads('nas.home.example.org') and 'nas' in heard(), heard())
+    check('any other name goes where it went', leads('www.example.org') and 'www' not in heard(), heard())
+    check('the console says that it works', until(lambda: device()['state'] == 'on', 90) is not None, device())
+    lab.stop('home-dns')
+    check('when it is off, nobody else is asked for a name of the home', look_up_quiet(lab, 'phone', 'nas.home.example.org') is None)
+    check('and every other name is answered', bool(asks('www.example.org')))
+    check('and the console says so', until(lambda: device()['state'] == 'silent', 90) is not None, device())
+    lab.api('PUT', mine, {'domains': []})
 
 
 def why(lab, service):

@@ -77,7 +77,7 @@ describe('deciding about a device', () => {
 
   it('shows the fingerprint to compare and approves', async () => {
     const { container } = show(<WaitingDevices nodes={[held()]} mayDecide />);
-    expect(screen.getByRole('heading', { name: 'To approve' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pending approval' })).toBeInTheDocument();
     expect(screen.getByText(FINGERPRINT)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
@@ -87,25 +87,25 @@ describe('deciding about a device', () => {
   it('says where the device shows its fingerprint, and that the WireGuard app does not', () => {
     const { unmount } = show(<WaitingDevices nodes={[held()]} mayDecide />);
     expect(screen.getByText('Compare it with the one on the device.')).toBeVisible();
-    expect(screen.getByText(/The device writes it when it starts/)).toBeInTheDocument();
+    expect(screen.getByText(/NeroNet shows it on the device at startup/)).toBeInTheDocument();
     unmount();
     show(<WaitingDevices nodes={[held({ device_kind: 'profile' })]} mayDecide />);
-    expect(screen.getByText('Check the name and the person.')).toBeVisible();
-    expect(screen.getByText(/The WireGuard app does not show it/)).toBeInTheDocument();
+    expect(screen.getByText('Check the name and the user.')).toBeVisible();
+    expect(screen.getByText(/The WireGuard app doesn't show it/)).toBeInTheDocument();
   });
 
   it('says when somebody else has already decided', async () => {
     answer = { status: 409, body: { error: 'x', code: 'already_rejected' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);
-    await userEvent.click(screen.getByRole('button', { name: 'Refuse' }));
-    expect(await screen.findByText(/Somebody has already decided/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(await screen.findByText(/This device has already been approved or rejected/)).toBeInTheDocument();
   });
 
   it('sends whoever approves a device of a blocked person to the person', async () => {
     answer = { status: 409, body: { error: 'x', code: 'person_blocked' } };
     show(<WaitingDevices nodes={[held()]} mayDecide />);
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText(/unblock them first/)).toBeInTheDocument();
+    expect(await screen.findByText(/Unblock them first/)).toBeInTheDocument();
   });
 
   it('offers no buttons to a role that cannot decide, and nothing when nobody waits', () => {
@@ -125,11 +125,13 @@ describe('deciding about a device', () => {
       key_lifetime_days: 180
     });
     show(<DeviceKeyCard device={device} mayChange />);
-    expect(screen.getByText(/Good until June 20, 2027. The date moves forward/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save: Key' })).toBeDisabled();
-    await user.click(screen.getByRole('combobox', { name: 'Expires after a silence of' }));
+    expect(
+      screen.getByText(/Valid until Jun 20(, 2027)?. Every contact from the device extends it/)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save: Device key' })).toBeDisabled();
+    await user.click(screen.getByRole('combobox', { name: 'Key expiry' }));
     await user.click(await screen.findByRole('option', { name: 'Never' }));
-    await user.click(screen.getByRole('button', { name: 'Save: Key' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Device key' }));
     await waitFor(() => expect(sent).toEqual([['PUT /api/nodes/new/key-expiry', { expires_at: null }]]));
   });
 
@@ -140,13 +142,13 @@ describe('deciding about a device', () => {
     const { unmount } = show(
       <DeviceKeyCard device={replaceable({ key_rotated_at: '2026-11-02T12:00:00Z' })} mayChange />
     );
-    expect(screen.getByText(/Replaced on November 2, 2026/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    expect(screen.getByText(/Replaced on Nov 2(, 2026)?/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key now' }));
     await waitFor(() => expect(sent).toEqual([['POST /api/nodes/new/rotate-key', {}]]));
     unmount();
     show(<DeviceKeyCard device={replaceable({ key_rotation_requested: true })} mayChange />);
-    expect(screen.getByText(/A new key was asked for/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    expect(screen.getByText(/New key requested/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace key now' })).not.toBeInTheDocument();
   });
 
   it('moves focus to the text that takes the place of the button', async () => {
@@ -160,26 +162,26 @@ describe('deciding about a device', () => {
       );
     }
     show(<Page />);
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key now' }));
     await waitFor(() => expect(sent).toHaveLength(1));
     await userEvent.click(screen.getByRole('button', { name: 'the list was read again' }));
-    await waitFor(() => expect(screen.getByText(/A new key was asked for/)).toHaveFocus());
+    await waitFor(() => expect(screen.getByText(/New key requested/)).toHaveFocus());
   });
 
   it('warns before it replaces a key on the signed list', async () => {
     answer = { status: 409, body: { error: 'x', code: 'signed_list_in_use' } };
     show(<DeviceKeyCard device={replaceable()} mayChange />);
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key now' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key now' }));
     await screen.findByText(/refused until the owner signs a new list/);
     answer = { status: 202, body: {} };
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the key' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Replace key' }));
     await waitFor(() => expect(sent[1]).toEqual(['POST /api/nodes/new/rotate-key', { sign_again: true }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('offers no new key where the server would refuse it or the role may not ask', () => {
     const { unmount } = show(<DeviceKeyCard device={replaceable()} mayChange={false} />);
-    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace key now' })).not.toBeInTheDocument();
     unmount();
     show(
       <DeviceKeyCard
@@ -187,12 +189,12 @@ describe('deciding about a device', () => {
         mayChange
       />
     );
-    expect(screen.queryByRole('button', { name: 'Replace the key now' })).not.toBeInTheDocument();
-    expect(screen.getByText(/written in the profiles of the phones it serves/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Replace key now' })).not.toBeInTheDocument();
+    expect(screen.getByText(/in the profiles of the phones that connect through the device/)).toBeInTheDocument();
   });
 
   it('shows no key card for a control plane that sends none of it', () => {
     show(<DeviceKeyCard device={{ id: 'old' } as MeshNode} mayChange />);
-    expect(screen.queryByText('Key')).not.toBeInTheDocument();
+    expect(screen.queryByText('Legend')).not.toBeInTheDocument();
   });
 });

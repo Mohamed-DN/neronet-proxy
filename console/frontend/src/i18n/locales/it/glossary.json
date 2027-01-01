@@ -7,7 +7,7 @@
     },
     "network": {
       "term": "Rete",
-      "body": "L'insieme dei dispositivi registrati che possono comunicare tra loro secondo le regole."
+      "body": "I dispositivi registrati che possono comunicare tra loro secondo le regole."
     },
     "registration": {
       "term": "Registrazione",
@@ -15,50 +15,50 @@
     },
     "overlayAddress": {
       "term": "Indirizzo di rete",
-      "body": "L'indirizzo privato che il dispositivo usa dentro la rete: non funziona su Internet pubblica."
+      "body": "L'indirizzo privato di un dispositivo dentro la rete. Non funziona su Internet."
     },
     "publicKey": {
       "term": "Chiave pubblica",
-      "body": "Un codice che identifica il dispositivo e permette agli altri di verificare che sia davvero lui."
+      "body": "Un codice che identifica un dispositivo. Gli altri lo usano per verificarne l'identità."
     },
     "posture": {
-      "term": "Controlli di sicurezza",
+      "term": "Conformità del dispositivo",
       "body": "Le verifiche sullo stato del dispositivo, come disco cifrato, firewall e versione del sistema."
     },
     "notReported": {
       "term": "Non ricevuto",
-      "body": "Il dispositivo non ha ancora inviato questa informazione: non significa che abbia fallito il controllo."
+      "body": "Il dispositivo non ha ancora inviato questa informazione. Non significa che non abbia superato il controllo."
     },
     "quarantine": {
       "term": "Blocco",
       "body": "Il dispositivo resta registrato ma non comunica con gli altri finché non lo sblocchi."
     },
     "revoke": {
-      "term": "Togliere dalla rete",
-      "body": "Il dispositivo esce dalla rete e la sua chiave non vale più: non si può annullare."
+      "term": "Rimozione dalla rete",
+      "body": "Il dispositivo esce dalla rete e la sua chiave non vale più. L'operazione è irreversibile."
     },
     "subnetwork": {
-      "term": "Sotto-rete",
-      "body": "Un gruppo separato di dispositivi: quelli nella stessa sotto-rete si vedono, gli altri no finché non vengono collegati."
+      "term": "Segmento di rete",
+      "body": "Un gruppo separato di dispositivi. Si vedono tra loro, ma non vedono quelli di altri segmenti finché i segmenti non vengono connessi."
     },
     "accessRules": {
       "term": "Regole di accesso",
-      "body": "L'elenco che decide quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che permette, tutto il resto è bloccato. Senza, decide \"Traffico senza regola\" nelle Impostazioni."
+      "body": "Decidono quali dispositivi possono comunicare, e per che cosa. Con almeno una regola che consente, tutto il resto è bloccato. Senza, vale «Regola predefinita» nella pagina «Regole di accesso»."
     },
     "path": {
       "term": "Percorso",
       "body": "Il cammino che i dati seguono da un dispositivo a un altro, attraverso la rete o un relay."
     },
     "networkLink": {
-      "term": "Collegamento tra reti",
+      "term": "Peering tra reti",
       "body": "Un accordo tra due reti indipendenti che permette a parte dei loro dispositivi di comunicare."
     },
     "signedCode": {
       "term": "Codice firmato",
-      "body": "Un codice con firma digitale: chi lo riceve può verificare che arrivi davvero dall'altra parte e non sia stato modificato."
+      "body": "Un codice con firma digitale. Chi lo riceve può verificare che arrivi davvero dall'altra parte e non sia stato modificato."
     },
     "peer": {
-      "term": "Dispositivo collegato",
+      "term": "Dispositivo connesso",
       "body": "Un altro dispositivo con cui questo può comunicare."
     },
     "traffic": {
@@ -79,19 +79,19 @@
     },
     "relay": {
       "term": "Relay",
-      "body": "Un dispositivo che fa da ponte tra due che non riescono a parlarsi direttamente."
+      "body": "Un dispositivo che inoltra il traffico tra due che non riescono a comunicare direttamente."
     },
     "internetExit": {
-      "term": "Uscita verso internet",
-      "body": "Un dispositivo che manda il traffico della rete verso Internet pubblico."
+      "term": "Nodo di uscita",
+      "body": "Un dispositivo che manda il traffico della rete verso Internet."
     },
     "userDevice": {
-      "term": "Dispositivo di una persona",
-      "body": "Un dispositivo usato da una persona per collegarsi, che non inoltra traffico per altri."
+      "term": "Dispositivo utente",
+      "body": "Un dispositivo usato da un utente per connettersi, che non inoltra traffico per altri."
     },
     "onion": {
-      "term": "Percorso a tre tappe",
-      "body": "Il traffico passa per tre tappe e nessuna conosce insieme mittente e destinazione. In NeroNet non è ancora attivo."
+      "term": "Percorso multi-hop",
+      "body": "Il traffico passa per tre nodi e nessuno conosce insieme mittente e destinazione. In NeroNet non è ancora attivo."
     },
     "keyExchange": {
       "term": "Scambio di chiavi",
@@ -103,10 +103,10 @@
     },
     "addressRange": {
       "term": "Intervallo di indirizzi",
-      "body": "Un modo di scrivere un gruppo di indirizzi: per esempio 100.64.0.0/16 indica tutti gli indirizzi da 100.64.0.0 a 100.64.255.255."
+      "body": "Un modo breve di scrivere un gruppo di indirizzi. 100.64.0.0/16 indica tutti gli indirizzi da 100.64.0.0 a 100.64.255.255."
     },
     "hiddenGroup": {
-      "term": "Gruppo nascosto",
+      "term": "Segmento nascosto",
       "body": "Un gruppo di dispositivi che resta invisibile finché non si inserisce la password di sblocco."
     },
     "group": {
@@ -114,7 +114,7 @@
       "body": "Dispositivi raccolti insieme, così si possono mostrare o nascondere come un'unica voce."
     },
     "controlServer": {
-      "term": "Server di controllo",
+      "term": "Server principale",
       "body": "Il server che gestisce la rete: registra i dispositivi e distribuisce le regole."
     },
     "riskScore": {
@@ -122,104 +122,96 @@
       "body": "Un numero da 0 a 100 che stima quanto il comportamento di un dispositivo è insolito. Sopra 75 il dispositivo viene bloccato in automatico."
     },
     "connectionTest": {
-      "term": "Verifica del collegamento",
+      "term": "Test di connessione",
       "body": "Un invio di prova che misura quanto tempo il dispositivo impiega a rispondere."
     },
     "withoutAdminRights": {
       "term": "Senza privilegi di amministratore",
-      "body": "Il dispositivo esegue il software senza i permessi più alti del sistema, il che riduce i danni in caso di intrusione."
+      "body": "Il dispositivo esegue il software senza i permessi più alti del sistema. Così un'intrusione fa meno danni."
     },
     "zeroTrust": {
-      "term": "Nessuna fiducia automatica",
-      "body": "Un dispositivo non è considerato sicuro solo perché è già nella rete: ogni collegamento va permesso."
+      "term": "Zero Trust",
+      "body": "Essere nella rete non rende sicuro un dispositivo. Ogni connessione va consentita."
     },
     "packetTest": {
       "term": "Simulazione di un pacchetto",
       "body": "Una prova che dice se un singolo pacchetto di dati passerebbe, senza inviarlo davvero."
     },
     "compiledPolicy": {
-      "term": "Regole tradotte",
-      "body": "Le regole già tradotte nel formato che ogni dispositivo applica."
+      "term": "Regole compilate",
+      "body": "Le regole già convertite nel formato che ogni dispositivo applica."
     },
     "policyVersion": {
       "term": "Versione delle regole",
-      "body": "Un numero che sale a ogni modifica delle regole e dice a quale è arrivato ogni dispositivo."
+      "body": "Un numero che aumenta a ogni modifica delle regole e indica a quale è arrivato ogni dispositivo."
     },
     "auditChain": {
-      "term": "Catena del registro",
-      "body": "Ogni voce del registro contiene l'impronta di quella precedente, così una modifica si nota."
+      "term": "Catena del registro attività",
+      "body": "Ogni voce del registro attività contiene l'impronta di quella precedente, così una modifica si nota."
     },
     "checkpoint": {
-      "term": "Punto di controllo firmato",
-      "body": "Una fotografia firmata dello stato del registro, da confrontare più avanti."
+      "term": "Checkpoint firmato",
+      "body": "Una copia firmata dello stato del registro attività, da confrontare in seguito."
     },
     "siem": {
       "term": "SIEM",
       "body": "Un sistema esterno di monitoraggio della sicurezza che riceve e analizza gli eventi."
     },
     "mfa": {
-      "term": "MFA / TOTP",
-      "body": "Un secondo controllo per entrare: il codice di 6 cifre dell'app sul telefono, che cambia ogni 30 secondi."
+      "term": "Autenticazione a due fattori (MFA)",
+      "body": "Una seconda verifica per accedere: il codice di verifica di 6 cifre dell'app di autenticazione, che cambia ogni 30 secondi."
     },
     "recoveryCode": {
       "term": "Codice di recupero",
-      "body": "Un codice per entrare se perdi il telefono. Funziona una sola volta."
+      "body": "Un codice per accedere se perdi il telefono. Funziona una sola volta."
     },
     "cryptoShredding": {
       "term": "Cancellazione crittografica (crypto-shredding)",
-      "body": "Si cancellano per sempre le chiavi che proteggono i dati: senza chiavi, i dati diventano illeggibili."
+      "body": "Le chiavi che proteggono i dati vengono cancellate per sempre. Senza chiavi, i dati sono illeggibili."
     },
     "dualAuthorization": {
-      "term": "Doppia autorizzazione (4 occhi)",
-      "body": "Un'azione sensibile richiede l'approvazione di due persone diverse."
+      "term": "Doppia approvazione",
+      "body": "Un'azione sensibile richiede l'approvazione di due utenti diversi."
     },
     "legalHold": {
       "term": "Blocco legale",
-      "body": "Un obbligo di legge: finché c’è, i dati dell’organizzazione non si cancellano."
+      "body": "Un obbligo di legge di conservare i dati di un'organizzazione. Finché è attivo, gli utenti non possono cancellarli. Non ferma la cancellazione di tutto il server."
     },
     "deadMansSwitch": {
-      "term": "Conto alla rovescia",
-      "body": "Se nessun amministratore della piattaforma conferma in tempo di esserci, il server si svuota da solo."
-    },
-    "warrantCanary": {
-      "term": "Segnale di trasparenza",
-      "body": "Una dichiarazione firmata e rinnovata: se non viene più rinnovata, qualcosa può essere successo. NeroNet non ne pubblica da solo."
+      "term": "Dead man switch",
+      "body": "Se nessun amministratore della piattaforma conferma in tempo la propria presenza, il server cancella da solo tutti i suoi dati."
     },
     "splitTunneling": {
-      "term": "App fuori dalla VPN",
-      "body": "App che si collegano a Internet direttamente, senza passare dalla rete protetta."
+      "term": "Esclusioni VPN (split tunneling)",
+      "body": "App che si connettono a Internet direttamente, senza passare dalla rete protetta."
     },
     "netmap": {
       "term": "Elenco dei dispositivi e limite di validità",
-      "body": "La lista di dispositivi e regole che un dispositivo conserva, e per quanto la usa senza contattare la rete."
+      "body": "L'elenco di dispositivi e regole che un dispositivo conserva, e per quanto può usarlo senza contattare la rete."
     },
     "sso": {
-      "term": "Accesso unico (SSO / OIDC)",
-      "body": "La persona entra con l’account di lavoro, senza una password a parte per la console."
+      "term": "Single Sign-On (SSO / OIDC)",
+      "body": "Gli utenti accedono con un account che hanno già, senza una password separata per la console."
     },
     "dns": {
       "term": "DNS / CNAME / TLS / FQDN",
-      "body": "DNS collega il nome di un sito all'indirizzo; CNAME è un alias tra due nomi; TLS è la cifratura del sito (il lucchetto); FQDN è il nome completo di un dominio."
+      "body": "DNS associa il nome di un sito all'indirizzo. CNAME è un alias tra due nomi. TLS è la cifratura del sito (il lucchetto). FQDN è il nome completo di un dominio."
     },
     "vcpu": {
       "term": "vCPU / NVMe / GPU",
-      "body": "Processori virtuali, un tipo di disco veloce, la scheda grafica di un computer virtuale."
+      "body": "Processori virtuali, un tipo di disco veloce, la scheda grafica di una macchina virtuale."
     },
     "preAuthKey": {
-      "term": "Chiave pre-auth",
-      "body": "Una chiave monouso che autorizza un dispositivo a registrarsi nella rete."
+      "term": "Chiave di registrazione",
+      "body": "Una chiave che autorizza un dispositivo a entrare nella rete. Di solito vale una sola volta."
     },
     "wireguardConfig": {
       "term": "Configurazione WireGuard",
-      "body": "Il file (o codice QR) con cui un dispositivo si collega al tunnel WireGuard."
+      "body": "Il file (o codice QR) con cui un dispositivo si connette al tunnel WireGuard."
     },
     "wireguard": {
       "term": "WireGuard",
-      "body": "Il protocollo di tunnel cifrato usato per collegare i dispositivi."
-    },
-    "mebibyte": {
-      "term": "MiB (mebibyte)",
-      "body": "Un'unità di dati pari a 1.048.576 byte, poco più di un megabyte."
+      "body": "Il protocollo di tunnel cifrato usato per connettere i dispositivi."
     },
     "gateway": {
       "term": "Gateway",
@@ -237,28 +229,28 @@
     },
     "admin": {
       "term": "Amministratore",
-      "body": "Gestisce persone, dispositivi e regole dell'organizzazione."
+      "body": "Gestisce utenti, dispositivi e regole dell'organizzazione."
     },
     "network_admin": {
       "term": "Amministratore di rete",
-      "body": "Gestisce dispositivi, regole di accesso e chiavi di registrazione, ma non le persone."
+      "body": "Gestisce dispositivi, regole di accesso e chiavi di registrazione, ma non gli utenti."
     },
     "auditor": {
-      "term": "Osservatore",
-      "body": "Vede dispositivi, regole e registro, e non cambia nulla."
+      "term": "Sola lettura",
+      "body": "Vede dispositivi, regole e registro attività, ma non modifica nulla."
     },
     "member": {
-      "term": "Persona",
+      "term": "Utente",
       "body": "Usa la rete e vede i propri dispositivi."
     },
     "user": {
-      "term": "Persona",
+      "term": "Utente",
       "body": "Usa la rete e vede i propri dispositivi."
     }
   },
   "deviceType": {
-    "EXIT_BRIDGE": "Uscita verso internet",
-    "CLIENT_ORIGIN": "Dispositivo di una persona",
+    "EXIT_BRIDGE": "Nodo di uscita",
+    "CLIENT_ORIGIN": "Con NeroNet",
     "RELAY": "Inoltra traffico",
     "HYBRID": "Misto",
     "GATEWAY": "Gateway",
@@ -267,10 +259,10 @@
   },
   "page": {
     "title": "Glossario",
-    "description": "Spiegazioni semplici delle parole tecniche usate in questa console.",
+    "description": "Spiegazioni dei termini tecnici usati in questa console.",
     "search": "Cerca nel glossario",
-    "none": "Nessuna parola trovata",
-    "noneBody": "Prova con un’altra parola.",
-    "clear": "Cancella la ricerca"
+    "none": "Nessun termine trovato",
+    "noneBody": "Prova con un altro termine.",
+    "clear": "Azzera la ricerca"
   }
 }

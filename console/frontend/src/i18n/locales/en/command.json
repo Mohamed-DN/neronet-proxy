@@ -1,16 +1,110 @@
 {
-  "open": "Search pages and devices",
+  "open": "Search pages, settings and devices",
   "trigger": "Search",
-  "hint": "Type and pick from the list. With a keyboard: arrows, Enter, Esc.",
-  "placeholder": "Type a page or a device name",
+  "hint": "Type, then choose from the list. You can also use the arrow keys, Enter and Esc.",
+  "placeholder": "Page, setting or device",
   "groups": {
     "pages": "Pages",
+    "settings": "Settings",
     "devices": "Devices",
     "actions": "Actions"
   },
   "actions": {
-    "addDevice": "Add a device"
+    "addDevice": "Add device"
   },
-  "noResults": "No page or device matches “{{q}}”.",
-  "keywords": "help words meaning"
+  "noResults": "No results for “{{q}}”.",
+  "words": {
+    "audit": "log events history who did",
+    "users": "users people accounts invitations password",
+    "nodes": "phone computer pc",
+    "acls": "firewall permissions",
+    "privacy": "data kept past addresses",
+    "topology": "map network past reach",
+    "subnets": "lan subnets sub-networks segments vlan",
+    "glossary": "help words meaning",
+    "me": "phone",
+    "overview": "home status",
+    "account": "password authenticator two-factor local sign-in my access sign out sessions 2fa mfa",
+    "alerts": "notifications problems history"
+  },
+  "cards": {
+    "alerts": {
+      "title": "Notification channels",
+      "words": "where alerts arrive bot telegram notifications push browser chat phone server down blackout power watch from outside home oracle monitoring"
+    },
+    "admission": {
+      "title": "Device approval",
+      "words": "new devices approval approve expiry key lifetime join"
+    },
+    "gateway": {
+      "title": "Gateways",
+      "words": "home default phones gateways gateway computers"
+    },
+    "filter": {
+      "title": "DNS filtering",
+      "words": "site filter ads trackers adblock dns block scam blocking"
+    },
+    "split": {
+      "title": "Split DNS",
+      "words": "dns domain home server adguard pihole resolver internal names"
+    },
+    "connection": {
+      "title": "Single sign-on (NeroID)",
+      "words": "sign-in with neroid login single sign-on sso oidc signing federation"
+    },
+    "policy": {
+      "title": "Default rule",
+      "words": "traffic with no rule default open closed deny"
+    },
+    "own": {
+      "title": "Same-user devices",
+      "words": "same person my devices each other everyone reaches their of the"
+    },
+    "ending": {
+      "title": "Network domain",
+      "words": "names in the network domain dns suffix addresses instead"
+    },
+    "methods": {
+      "title": "Connection protocols",
+      "words": "networks that block vpns ways to connect wireguard blocked censorship amnezia vless hotel 443 where protocol"
+    },
+    "programs": {
+      "title": "API keys",
+      "words": "access for programs api token key keys other home assistant automation connected integrations"
+    },
+    "order": {
+      "title": "Protocol priority",
+      "words": "connection order path direct relay which first"
+    },
+    "signed": {
+      "title": "Device signing",
+      "words": "device signature signed list owner"
+    },
+    "quantum": {
+      "title": "Post-quantum encryption",
+      "words": "quantum protection post-quantum encryption defense from computers"
+    },
+    "level": {
+      "title": "Security profile",
+      "words": "security level profile regulated standard strict features modules active"
+    },
+    "alone": {
+      "title": "Offline operation",
+      "words": "when the server is off lifetime list disconnect offline down seconds time without"
+    },
+    "survival": {
+      "title": "Survival mode",
+      "words": "oracle judge failover emergency standby witness cloudflare power outage backup server"
+    }
+  },
+  "own": {
+    "emergency": {
+      "title": "Additional passwords",
+      "words": "emergency multipassword multiple passwords duress coercion panic nuke self-destruct unlock hidden segment secret compartment ghost vault discreet mode"
+    },
+    "deadman": {
+      "title": "Dead man's switch",
+      "words": "dead man switch timer countdown self-destruct"
+    }
+  }
 }

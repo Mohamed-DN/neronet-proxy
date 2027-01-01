@@ -43,11 +43,14 @@ describe('The port at the router', () => {
 
   it.each([
     [{ on: true, state: 'open', port: 51820, with: 'UPnP' } as const, 'Open: UDP port 51820 (UPnP).'],
-    [{ on: true, state: 'refused', with: 'UPnP', code: 725 } as const, 'The router said no (UPnP, code 725).'],
+    [
+      { on: true, state: 'refused', with: 'UPnP', code: 725 } as const,
+      'The router refused the request (UPnP, code 725).'
+    ],
     [{ on: true, state: 'none' } as const, 'No answer from the router.'],
     [{ on: true, state: 'inside' } as const, 'second router'],
     [{ on: true, state: 'asking' } as const, 'Asking the router'],
-    [{ on: true, state: null } as const, 'has not said yet']
+    [{ on: true, state: null } as const, "hasn't reported"]
   ])('says what the router answered', (port, words) => {
     show(port);
     expect(screen.getByRole('status')).toHaveTextContent(words);

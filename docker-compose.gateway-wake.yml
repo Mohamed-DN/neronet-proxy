@@ -2,7 +2,7 @@
 # docker-compose.gateway.yml and Linux. Off unless you include this file.
 #
 #   NERONET_EXTRA_COMPOSE_FILE="docker-compose.gateway.yml docker-compose.gateway-wake.yml"
-#   NERONET_LAN_NETWORKS=192.168.1.0/24            # the home network whose computers may be woken
+#   NERONET_LAN_NETWORKS=192.168.7.0/24            # the home network whose computers may be woken
 #
 # Then tick "Wake it when somebody opens it" in the service of that computer.
 #

@@ -9,6 +9,8 @@ export type HistoryDays = 30 | 90 | 365 | null;
 export interface PrivacySettings {
   history_days: HistoryDays;
   record_addresses: boolean;
+  /** Whether the map shows when each device was connected (ADR 0094). */
+  show_past: boolean;
 }
 
 export interface PrivacyData extends PrivacySettings {
@@ -18,10 +20,11 @@ export interface PrivacyData extends PrivacySettings {
     sessions_days: number;
     requests_days: number;
     decoys_days: number;
+    alerts_days: number;
     traffic_days: number;
   };
   /** Only with may_change. */
-  history?: { events: number; oldest: string | null; copies: number; on_hold: boolean };
+  history?: { events?: number; oldest: string | null; copies: number; on_hold: boolean };
   /** Why the last change deleted nothing, when something stood in the way. */
   stopped?: string | null;
 }
@@ -41,6 +44,7 @@ export function useChangePrivacy() {
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.privacy, data);
       void queryClient.invalidateQueries({ queryKey: ['audit'] });
+      queryClient.removeQueries({ queryKey: queryKeys.statsPast });
     }
   });
 }

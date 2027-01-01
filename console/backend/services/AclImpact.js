@@ -11,6 +11,7 @@
  */
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
+const { NONE, compartmentOf, hiddenNode } = require('./HiddenGroups');
 
 const PROTOCOLS = ['TCP', 'UDP', 'ICMP'];
 const LAST_PORT = 65535;
@@ -141,15 +142,14 @@ function levelOf(reach) {
 const flatten = (reach) => PROTOCOLS.flatMap((protocol) => reach[protocol].map((r) => ({ protocol, ...r })));
 
 /** The devices rules can reach, with the sub-network each counts as being in. */
-async function devicesOf(organizationId, accessTier) {
+async function devicesOf(organizationId, sight) {
   const res = await getPgPool().query(
-    `SELECT n.id, n.name, n.overlay_ipv4, COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default')) AS compartment
+    `SELECT n.id, n.name, n.overlay_ipv4, ${compartmentOf('n')} AS compartment
        FROM nodes n
-       LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
       WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.is_quarantined = FALSE AND n.overlay_ipv4 IS NOT NULL
-        AND ($2 OR COALESCE(c.is_hidden, FALSE) = FALSE)
+        AND NOT ${hiddenNode('n', '$2')}
       ORDER BY n.name ASC, n.id ASC`,
-    [organizationId, accessTier === 'root']
+    [organizationId, sight]
   );
   return res.rows.map((r) => ({ ...r, overlay_ipv4: String(r.overlay_ipv4).split('/')[0] }));
 }
@@ -187,15 +187,8 @@ function outcome(sides, src, dst) {
  * Answers { computed: false, reason: 'too_many_devices' or 'too_complex' } rather than a
  * partial figure, and null when `cancelled` says that nobody is waiting for the answer any more.
  */
-async function compare({
-  organizationId,
-  accessTier = 'standard',
-  before,
-  after,
-  cancelled = () => false,
-  budgetMs = BUDGET_MS
-}) {
-  const devices = await devicesOf(organizationId, accessTier);
+async function compare({ organizationId, sight = NONE, before, after, cancelled = () => false, budgetMs = BUDGET_MS }) {
+  const devices = await devicesOf(organizationId, sight);
   if (devices.length > MAX_DEVICES) return { computed: false, reason: 'too_many_devices', devices: devices.length };
   const connected = await connectedCompartments();
 

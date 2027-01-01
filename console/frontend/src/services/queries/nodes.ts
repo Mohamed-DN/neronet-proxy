@@ -4,6 +4,7 @@ import { apiDelete, apiPost, apiPut, apiRequest } from '../apiClient';
 import { holdOf, waitingDevices } from '../admission';
 import type { DevicePerson, MeshNode } from '../types';
 import { queryKeys } from './keys';
+import { readAll } from '../readAll';
 import { visibleInterval } from './polling';
 
 /**
@@ -31,11 +32,7 @@ export function isReachable(node: MeshNode, now = Date.now()): boolean {
   return Number.isFinite(heard) && now - heard < (profile ? PROFILE_HANDSHAKE_WINDOW_MS : LIVENESS_WINDOW_MS);
 }
 
-async function fetchNodes(signal: AbortSignal): Promise<MeshNode[]> {
-  const body = await apiRequest<{ nodes?: MeshNode[] } | MeshNode[]>('/nodes', { signal });
-  if (Array.isArray(body)) return body;
-  return Array.isArray(body?.nodes) ? body.nodes : [];
-}
+const fetchNodes = (signal: AbortSignal) => readAll<MeshNode>('/nodes', 'nodes', signal);
 
 /**
  * The fleet.
@@ -89,7 +86,8 @@ export function fleetCounts(nodes: MeshNode[] | undefined, now = Date.now()): Fl
   const list = nodes ?? [];
   return {
     total: list.length,
-    reachable: list.filter((n) => isReachable(n, now)).length,
+    // A device that is blocked or waits for approval still reports in, and reaches nobody.
+    reachable: list.filter((n) => isReachable(n, now) && !n.is_quarantined).length,
     quarantined: list.filter((n) => Boolean(n.is_quarantined) && !holdOf(n)).length,
     waiting: waitingDevices(list).length,
     highRisk: list.filter((n) => typeof n.risk_score === 'number' && n.risk_score > 75).length

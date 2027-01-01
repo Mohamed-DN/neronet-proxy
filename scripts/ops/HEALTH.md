@@ -8,11 +8,26 @@
 ```
 
 Checks: console `/api/health` (status, database, valkey), project containers
-(running, none unhealthy), gateway running, UDP 51820 published, optional public
+(running, none unhealthy), gateway running, the inside of PostgreSQL (below), UDP 51820 published, optional public
 `/api/health` HTTP 200 and TLS certificate valid for more than 14 days (only when
 `NERONET_PUBLIC_URL` is set), disk free on `/` above 10%, memory available above 5%,
 UDP queues large enough for fast transfers (`udp-queues.sh`).
 Exit code 0 when all checks pass, 1 otherwise. No secrets or env values are printed.
+
+## What is asked of the database
+
+`database-health.sql` only reads and names no person, table or query. The check fails on: damaged
+pages that were read since the last clean start, cleaning that is far behind, a transaction open for more than
+an hour, sessions that wait for a lock for more than 5 minutes, connections nearly used up, a log of
+changes more than three times its planned size, and an archive that fails, where one is set.
+
+Damaged pages are seen only when `SHOW data_checksums` says `on`. A database made by PostgreSQL 18 has
+them; one carried over from an older version may not, and then the check is silent about damage.
+PostgreSQL forgets the count after a power cut and finds the damage again when the page is read again.
+Once counted, the check stays red: after the repair, and only then, set the count back in the repaired
+database with `SELECT pg_stat_reset();`. Damage in a table that all databases share (`datid` 0 in
+`pg_stat_database`) is not set back by that: after the repair run `CHECKPOINT;`, then stop PostgreSQL once
+with `pg_ctl stop -m immediate`, which makes it drop its statistics.
 
 ## Install
 

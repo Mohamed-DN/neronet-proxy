@@ -125,6 +125,115 @@ paths:
           description: Refused; code says why (no_access, address_taken, new_key, attempt_unknown, attempt_expired, ...)
 
   # ----------------------------------------------------------------------------
+  # Sign in with a passkey (ADR 0099)
+  # ----------------------------------------------------------------------------
+  /auth/passkeys/offer:
+    get:
+      summary: Whether anybody has a passkey for the console at this name. Public
+      parameters:
+        - { name: host, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: offered
+
+  /auth/passkeys/sign-in/start:
+    post:
+      summary: Ask for a sign-in, with the Origin of the console. Good once and for 5 minutes, in a cookie of this browser. Public
+      responses:
+        "200":
+          description: PublicKeyCredentialRequestOptions, as JSON
+        "403":
+          description: passkey_not_here. No name of the console, or an address made of numbers
+
+  /auth/passkeys/sign-in:
+    post:
+      summary: Sign in with what the device answered. Always the ordinary session. Public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response]
+              properties:
+                response: { type: object, description: AuthenticationResponseJSON }
+      responses:
+        "200":
+          description: A session, as POST /auth/login. No second step follows
+        "400":
+          description: passkey_question_over
+        "401":
+          description: passkey_unknown, or passkey_copied when a key that counts its uses did not count up
+        "403":
+          description: suspended, or the account has to use the shared sign-in (use_shared_sign_in, blocked_there)
+
+  /passkeys:
+    get:
+      summary: The own passkeys
+      parameters:
+        - { name: host, in: query, description: The name of the console the page was opened at, schema: { type: string } }
+      responses:
+        "200":
+          description: >-
+            passkeys (id, name, host, synced, created_at, last_used_at), code_needed, and not_now: why none can be added
+            (use_shared_sign_in, own_password_first, authenticator_first, passkey_not_here,
+            passkeys_full), or null
+    post:
+      summary: Add the passkey the device made, in the session that asked for it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [response, name]
+              properties:
+                response: { type: object, description: RegistrationResponseJSON }
+                name: { type: string, maxLength: 60 }
+      responses:
+        "201":
+          description: The passkey, as in the list
+        "400":
+          description: passkey_name_needed, passkey_not_made or passkey_question_over
+        "409":
+          description: passkeys_full
+
+  /passkeys/start:
+    post:
+      summary: Ask for a new passkey. Good once and for 5 minutes, in a cookie of this browser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: { type: string }
+                totp_code: { type: string, description: Where the account needs a second factor. Or recovery_code }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: PublicKeyCredentialCreationOptions, as JSON
+        "400":
+          description: own_password_needed, own_password_wrong, second_factor_required or second_factor_invalid
+        "403":
+          description: As not_now of GET /passkeys, or blocked_there
+        "409":
+          description: passkeys_full
+
+  /passkeys/{id}:
+    delete:
+      summary: Remove a passkey of one's own. The sessions it opened end, except the one that asks
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Removed
+        "404":
+          description: no_such_passkey
+
+  # ----------------------------------------------------------------------------
   # The shared sign-in of the Nero products (ADR 0069)
   # ----------------------------------------------------------------------------
   /shared-sign-in:
@@ -305,7 +414,7 @@ paths:
         "400":
           description: The name is empty, too long or holds control characters (code invalid_name)
         "409":
-          description: Another device of the organisation has this name (code name_in_use)
+          description: The name cannot be used (code name_in_use). Why is not said
 
   /nodes/{id}/quarantine:
     post:
@@ -349,7 +458,9 @@ paths:
   /compartments:
     get:
       summary: List L2 network compartments
-      description: Returns visible compartments; hidden Ghost Vaults are omitted unless root access tier is active.
+      description: >-
+        Returns visible compartments. A hidden one (Ghost Vault) comes only to an opened session whose opening password it is
+        open to (ADR 0098).
       responses:
         "200":
           content:
@@ -379,6 +490,51 @@ paths:
       responses:
         "201":
           description: Compartment created
+
+  /compartments/{id}/openers:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Open a hidden group for the opening password of another person
+      description: >-
+        Owners and administrators who have the group open. The person has to be a member of the organisation. The answer is the
+        same whether it took effect or not: it does not tell who has an opening password (ADR 0098).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        "400":
+          description: No user_id
+        "404":
+          description: There is no hidden group with this id that is open to this session
+    delete:
+      summary: Close a hidden group for every opening password but the caller's
+      description: Owners and administrators who have the group open (ADR 0098).
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+        "404":
+          description: There is no hidden group with this id that is open to this session
 
   /compartments/peerings:
     get:
@@ -559,6 +715,150 @@ paths:
       responses:
         "200":
           description: The caller's devices
+  /passes:
+    get:
+      summary: The running passes for visitors, and whether one can be made (ADR 0090); administrators
+      responses:
+        "200":
+          description: The passes with their services, can_make, and the reason (no_gateway, gateway_too_old or signed_list) when it is false
+    post:
+      summary: Let a visitor's device reach a few services until a time, and nothing else
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, public_key, preshared_key, service_ids, minutes]
+              properties:
+                name: { type: string }
+                public_key: { type: string, description: WireGuard key in base64; the private one stays with the caller }
+                preshared_key: { type: string }
+                service_ids: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+                gateway_node_id: { type: string, description: The default gateway without it }
+      responses:
+        "201":
+          description: The pass, what its WireGuard profile needs, and the addresses it opens
+        "400":
+          description: A field is not right (invalid_name, invalid_key, invalid_minutes), or a service cannot be given (not_for_a_pass)
+        "404":
+          description: No such service
+        "409":
+          description: >-
+            public_key_in_use, no_profile_gateway, gateway_too_old (it would not end a pass by itself), too_many_passes,
+            signed_list, service_closed with the service (id and name) that a rule or another subnet closes to the pass, or a
+            policy test would fail
+  /passes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Take a pass back at once
+      responses:
+        "204":
+          description: It is gone, and its key is refused
+        "404":
+          description: No such pass
+  /passes/{id}/end:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Give a pass that still runs another end, counted from now
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+      responses:
+        "200":
+          description: The pass
+        "400":
+          description: invalid_minutes
+        "404":
+          description: No such pass, or its time is over
+  /links:
+    get:
+      summary: >-
+        The running links that open a page to somebody who installs nothing, and the device that takes such visitors (ADR 0092);
+        administrators
+      responses:
+        "200":
+          description: >-
+            The links, the entrance and the devices that could be it; can_make, and the reason when it is false: signed_list,
+            no_door, no_entrance, same_machine, old_program, foreign_certificates, records_unread or no_certificate. Of the entrance
+            same_as_door and same_as_console are true when both are seen at one public address, null when that cannot be told,
+            and false otherwise, which is no proof for a console behind a proxy of somebody else. Of a link, open says whether
+            it lets somebody in now, and managing is always "unknown": what a page manages is for whoever shares it to know.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Links" }
+    post:
+      summary: Open one page to whoever has a link, until a time
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_id, secret_sha256, minutes, password]
+              properties:
+                service_id: { type: string }
+                secret_sha256:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                  description: Of the 32 bytes of the secret, which stays with the caller. It is not told again.
+                minutes: { type: integer, minimum: 15, maximum: 43200 }
+                password: { type: string, description: The caller's own }
+      responses:
+        "201":
+          description: The link, and the DNS record that its name needs; value is null while no public address is known
+        "400":
+          description: >-
+            invalid_minutes, invalid_secret, own_password_needed, own_password_wrong, or a page that never has a link
+            (not_for_a_link, with why: files, console, sign_in, manages or kind)
+        "404":
+          description: No such service
+        "409":
+          description: >-
+            A reason as above, not_a_page, too_many_links (20), too_many_links_for_service (5), secret_in_use, dns_silent, or a
+            policy test would fail
+  /links/entrance:
+    put:
+      summary: Choose the device that takes visitors with a link, or none. The links that run end with every change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, password]
+              properties:
+                node_id: { type: [string, "null"] }
+                password: { type: string, description: The caller's own }
+      responses:
+        "200":
+          description: As GET /links
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Links" }
+        "400":
+          description: own_password_needed or own_password_wrong
+        "409":
+          description: not_an_entrance, same_machine, or a policy test would fail
+  /links/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Take a link back at once
+      responses:
+        "204":
+          description: It opens nothing any more
+        "404":
+          description: No such link
 
   # ----------------------------------------------------------------------------
   # Services: what runs on the devices, and who may use it (ADR 0053)
@@ -593,6 +893,8 @@ paths:
       responses:
         "201":
           description: The service
+        "400":
+          description: Something in it is not valid, invalid_hours for the hours of an access
         "409":
           description: The port already has a service, or a stored policy test would break; nothing was written
   /services/mine:
@@ -600,7 +902,9 @@ paths:
       summary: What the signed-in person may use, with its address, and what they may ask for
       responses:
         "200":
-          description: The services of this person
+          description: >-
+            The services of this person. One with hours says so in `hours`; one that only its hours close has `available`
+            false and `reason` hours.
   /services/{id}:
     put:
       summary: Change a service; its device stays the same
@@ -624,6 +928,8 @@ paths:
       responses:
         "201":
           description: The access
+        "400":
+          description: Something in it is not valid, invalid_hours for its hours
   /services/{id}/access/{accessId}:
     delete:
       summary: Withdraw an access
@@ -638,7 +944,16 @@ paths:
           description: The request
   /services/requests/{requestId}/approve:
     post:
-      summary: Let the person in, for the time asked or for the minutes stated
+      summary: Let the person in, for the time asked or for the minutes stated, at the hours stated
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
+                hours: { $ref: "#/components/schemas/AccessHours" }
+                time_zone: { type: string, example: Europe/Rome, description: IANA name; required with hours }
       responses:
         "200":
           description: Approved
@@ -717,7 +1032,7 @@ paths:
       summary: The keys for other programs and those that ended lately, never the keys themselves (ADR 0084)
       responses:
         "200":
-          description: id, name, can, expires_at, last_used_on, made_by, wakes, ended_at, ended_why
+          description: id, name, can, expires_at, last_used_on, made_by, wakes, bot (the name of the one it tells through), ended_at, ended_why
     post:
       summary: Make a key for another program
       requestBody:
@@ -732,9 +1047,11 @@ paths:
                 can:
                   type: array
                   minItems: 1
-                  items: { type: string, enum: [devices, services, alerts, wake] }
+                  items: { type: string, enum: [devices, services, alerts, wake, tell] }
+                  description: tell goes alone
                 days: { type: integer, minimum: 1, maximum: 365, default: 90 }
                 wake_service_id: { type: string, description: With "wake" only - the thing of a home network it may wake }
+                bot_id: { type: string, description: With "tell" only - the bot of this organisation that it tells through }
                 current_password: { type: string, description: The password of who asks }
                 totp_code: { type: string, description: For an account with an authenticator }
                 recovery_code: { type: string }
@@ -748,6 +1065,209 @@ paths:
       responses:
         "200":
           description: The program that uses it stops at once
+
+  /manage-keys:
+    get:
+      summary: The keys with which programs manage the network, and those that ended lately (ADR 0108)
+      responses:
+        "200":
+          description: id, name, can, created_at, expires_at (null for no end), last_used_on, asked_from, made_by, words, waits_for_sign_in, still_needed, ended_at, ended_why
+    post:
+      summary: Connect the program behind a code, and say what it may do
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, can, code, fingerprint, current_password]
+              properties:
+                name: { type: string, maxLength: 64 }
+                can:
+                  type: object
+                  minProperties: 1
+                  description: read or write for each area; write exists for services, devices and groups only
+                  properties:
+                    services: { type: string, enum: [read, write] }
+                    devices: { type: string, enum: [read, write] }
+                    groups: { type: string, enum: [read, write] }
+                    rules: { type: string, enum: [read] }
+                    users: { type: string, enum: [read] }
+                    alerts: { type: string, enum: [read] }
+                    log: { type: string, enum: [read] }
+                days: { type: [integer, "null"], minimum: 1, maximum: 365, default: 90, description: Null for no end - it then ends after 90 days without use }
+                code: { type: string, description: What the program shows }
+                fingerprint: { type: string, description: From /manage-keys/look - the program whose words were compared }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "201":
+          description: The program is connected
+        "404":
+          description: no_such_code - wrong or too old
+        "409":
+          description: another_program, name_in_use or too_many_keys
+
+  /manage-keys/look:
+    post:
+      summary: Which program shows this code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: program, with fingerprint, program (what it calls itself), from, ends_at and words (four, to compare)
+        "404":
+          description: no_such_code - wrong or too old
+
+  /manage-keys/plans:
+    get:
+      summary: The changes that wait for approval, in the words of the server
+      responses:
+        "200":
+          description: plans, each with id, steps, mark, created_at, ends_at and key
+
+  /manage-keys/plans/{id}/approve:
+    post:
+      summary: Do all of a list, as it was shown, or nothing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mark]
+              properties:
+                mark: { type: string, description: That of the steps the page showed }
+      responses:
+        "200":
+          description: All of it is done
+        "409":
+          description: not_what_was_shown, changed_meanwhile, stand_in_waits or policy_tests_failed - nothing was done
+
+  /manage-keys/plans/{id}/reject:
+    post:
+      summary: Reject a list. The same changes are refused for a day
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                revoke: { type: boolean, default: false, description: End the key too }
+      responses:
+        "200":
+          description: Rejected
+
+  /manage-keys/{id}/keep:
+    post:
+      summary: Say that a key is still needed, a year after it was last said
+      responses:
+        "200":
+          description: Kept
+
+  /manage-keys/{id}:
+    delete:
+      summary: End a key and reject what it prepared
+      responses:
+        "200":
+          description: The program that uses it stops at once
+
+  # For a program with such a key. Private addresses only, https only, each request signed (RFC 9421).
+  /manage/v1/server:
+    get:
+      summary: The id of this server, which every signature names
+      security: []
+      responses:
+        "200":
+          description: server
+
+  /manage/v1/asks:
+    post:
+      summary: A program asks to be connected, signed with the key it asks for
+      security: [{ manageSignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key, program]
+              properties:
+                public_key: { type: string, description: "A point of P-256, not compressed, 65 bytes in base64" }
+                program: { type: string, description: What it calls itself }
+      responses:
+        "201":
+          description: code, words and ends_at, ten minutes from now
+
+  /manage/v1/me:
+    get:
+      summary: What this key may do
+      security: [{ manageSignature: [] }]
+      responses:
+        "200":
+          description: name, can, expires_at, words
+        "401":
+          description: The key does not work, for whatever reason, or clock_differs
+
+  /manage/v1/{area}:
+    get:
+      summary: Read an area - services, devices, groups, rules, users, alerts or log. Nothing of a hidden segment is in it, nor left out visibly
+      security: [{ manageSignature: [] }]
+      responses:
+        "200":
+          description: The area, under its name
+        "403":
+          description: not_for_this_key
+
+  /manage/v1/plans:
+    post:
+      summary: Prepare 1 to 20 changes, all or none
+      security: [{ manageSignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [act_id, steps]
+              properties:
+                act_id: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$", description: The same one again answers how it went and does nothing twice }
+                dry_run: { type: boolean, default: false }
+                steps:
+                  type: array
+                  description: The fields of each change are in the help of tools/nero.ps1
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [do]
+                    properties:
+                      do:
+                        type: string
+                        enum: [service.create, service.update, service.delete, access.give, access.take, device.rename, group.create, group.add, group.take, group.delete]
+      responses:
+        "200":
+          description: Done at once - only accesses taken from people who do not run the network - or the answer to dry_run
+        "202":
+          description: It waits for an administrator, a day at most
+        "409":
+          description: act_used, rejected_today, stand_in_waits or policy_tests_failed
+
+  /manage/v1/plans/{id}:
+    get:
+      summary: How a list of this key went
+      security: [{ manageSignature: [] }]
+      responses:
+        "200":
+          description: plan, with state - waiting, applied, rejected, changed or expired
 
   /connect/v1/devices:
     get:
@@ -791,6 +1311,36 @@ paths:
         "409":
           description: The device beside it is away or cannot wake it now
 
+  /connect/v1/tell:
+    post:
+      summary: For another program - tell something on Telegram through the bot of the key (ADR 0102)
+      security: [{ connectKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: One of text, message and msg is needed. Other fields are passed over
+              properties:
+                title: { type: [string, "null"], maxLength: 150 }
+                text: { type: string, maxLength: 1000, description: Plain text. Its line breaks stay }
+                message: { type: string, maxLength: 1000, description: The same as text }
+                msg: { type: string, maxLength: 1000, description: The same as text }
+      responses:
+        "202":
+          description: "`taken`. It is sent as soon as Telegram takes it, within a day. Nothing is said about who reads it"
+        "400":
+          description: "`invalid_request`: no JSON, or no text"
+        "401":
+          description: The key does not work, for whatever reason
+        "403":
+          description: "`not_for_this_key`"
+        "413":
+          description: "`too_long`"
+        "429":
+          description: More than 30 in an hour with this key or 120 through this bot, or `too_many_waiting`. Retry-After says when to come again
+
   /alerts:
     get:
       summary: The key a browser subscribes with, and your own browsers that are told
@@ -799,6 +1349,24 @@ paths:
           description: >-
             `public_key` and `browsers`; `endpoint_hash` is the SHA-256 of a subscription's endpoint, by which
             a browser finds itself, and `failed_at` is set while its last alert did not get through
+  /alerts/log:
+    get:
+      summary: What needs a hand now, and what was over in the last 7 days (ADR 0095). For whoever may be told of it
+      responses:
+        "200":
+          description: >-
+            `now` holds for each kind and target the `count`, and `since`, when this server first saw it. `past` holds at most 200, the
+            latest first, with `ended_at`. `name` and `target` are there only for what still exists and is not hidden. While the
+            past of the devices is turned off, `past` leaves out which device was silent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  now: { type: array, items: { $ref: "#/components/schemas/LoggedAlert" } }
+                  past: { type: array, items: { $ref: "#/components/schemas/LoggedAlert" } }
+        "403":
+          description: "`not_a_member`, or no administrator"
   /alerts/browser:
     put:
       summary: Tell this browser from now on
@@ -847,6 +1415,7 @@ paths:
               required: [token, current_password]
               properties:
                 token: { type: string, description: What BotFather gave. It is sealed and never shown again }
+                replace: { type: boolean, description: Also in the place of another bot. Its linked chats end }
                 current_password: { type: string }
                 totp_code: { type: string }
                 recovery_code: { type: string }
@@ -856,7 +1425,7 @@ paths:
         "400":
           description: "`telegram_token_refused`, or a wrong password or code"
         "409":
-          description: "`telegram_bot_in_use`: another program reads what is written to this bot"
+          description: "`telegram_bot_in_use`: another program reads what is written to this bot. `telegram_other_bot` with `bots` (now, next) without `replace`"
         "502":
           description: "`telegram_no_answer`"
     delete:
@@ -872,6 +1441,24 @@ paths:
       responses:
         "200":
           description: Forgotten
+  /alerts/telegram/name:
+    put:
+      summary: Another name for the server's bot (ADR 0100), here and in Telegram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: "`telegram` with the bot, with `renamed_there`: whether Telegram took the name too"
+        "404":
+          description: "`no_telegram_bot`"
+
   /alerts/telegram/link:
     post:
       summary: Begin to link your own private chat
@@ -924,6 +1511,7 @@ paths:
               required: [node_id]
               properties:
                 node_id: { type: string }
+                anyway: { type: boolean, description: Also when it seems to be in the network of the server }
                 current_password: { type: string, description: The password of who asks }
                 totp_code: { type: string, description: For an account with an authenticator }
                 recovery_code: { type: string }
@@ -931,7 +1519,7 @@ paths:
         "200":
           description: As GET
         "409":
-          description: "`cannot_watch`: blocked, or its NeroNet is too old"
+          description: "`cannot_watch`: blocked, or its NeroNet is too old. `watch_beside_server` without `anyway`"
     delete:
       summary: Turn it off
       requestBody:
@@ -967,17 +1555,19 @@ paths:
               required: [token]
               properties:
                 token: { type: string, description: What BotFather gave. The device gets it. Never shown again }
+                replace: { type: boolean, description: Also in the place of another bot. Its linked chats end }
                 current_password: { type: string, description: The password of who asks }
                 totp_code: { type: string, description: For an account with an authenticator }
                 recovery_code: { type: string }
       responses:
         "200":
-          description: "As GET /server-watch, with `telegram`: username, refused, in_use, linked"
+          description: "As GET /server-watch, with `telegram`: username, name, refused, in_use, linked, doubled"
         "400":
           description: "`telegram_token_refused`"
         "409":
           description: >-
-            `telegram_same_bot` for the bot of the server, `telegram_bot_in_use`, `watch_cannot_write` without a device
+            `telegram_same_bot` for the bot of the server, `telegram_other_bot` without `replace`, `telegram_bot_in_use`, `telegram_stand_in_reads` for the bot
+            that the judge of survival mode reads, `watch_cannot_write` without a device
             that is up to date
     delete:
       summary: Forget the bot and the chats linked with it. Asks for the caller's own password
@@ -992,6 +1582,93 @@ paths:
       responses:
         "200":
           description: As GET /server-watch
+
+  /server-watch/telegram/name:
+    put:
+      summary: Another name for the bot of the device outside (ADR 0100), here and in Telegram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: "As GET /server-watch, with `renamed_there`: whether Telegram took the name too"
+        "404":
+          description: "`no_telegram_bot`"
+
+  /server-watch/telegram/make:
+    post:
+      summary: Begin to make the bot of the device outside in Telegram, from the server's own bot (ADR 0100)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`url` opens the form in Telegram, good for ten minutes and for the caller's linked account"
+        "409":
+          description: >-
+            `telegram_link_first` without the caller's own chat, `telegram_may_not_make` when the server's bot may not make
+            others, `watch_cannot_write` without a device that is up to date
+        "502":
+          description: "`telegram_no_answer`"
+    get:
+      summary: How far it is. The server listens for its bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /server-watch/telegram/make/confirm:
+    post:
+      summary: The bot that came is the one the caller made. The server fetches its token from Telegram and shows it to nobody
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                replace: { type: boolean, description: Also in the place of another bot, whose linked chats end }
+      responses:
+        "200":
+          description: As GET /server-watch
+        "409":
+          description: "`telegram_making_over`: no bot came, it is too late, or another device watches now. `telegram_other_bot` with `bots` (now, next) without `replace`"
+
+  /server-watch/telegram/double:
+    put:
+      summary: Whether that bot also says that there is an alert of the server, never which
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [on]
+              properties:
+                on: { type: boolean }
+      responses:
+        "200":
+          description: As GET /server-watch
+        "409":
+          description: "`telegram_link_first`: the caller has to be linked with both bots"
 
   /server-watch/telegram/link:
     post:
@@ -1039,6 +1716,461 @@ paths:
           description: "`no_telegram_chat`"
 
   # ----------------------------------------------------------------------------
+  # Bots for other programs, each of one organisation (ADR 0102)
+  # ----------------------------------------------------------------------------
+  /bots:
+    get:
+      summary: The bots of the organisation. For whoever runs it
+      responses:
+        "200":
+          description: "`bots`, `may_manage` (who runs the platform) and `may_link` (who runs the organisation)"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bots: { type: array, items: { $ref: "#/components/schemas/ProgramBot" } }
+                  may_manage: { type: boolean }
+                  may_link: { type: boolean }
+    post:
+      summary: Add a bot by its token. Only whoever runs the platform, as all that changes a bot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, token]
+              properties:
+                name: { type: string, maxLength: 64, description: Not the name of one of our products }
+                token: { type: string, description: What BotFather gave. It is sealed and never shown again }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "201":
+          description: The bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "400":
+          description: "`invalid_name`, `telegram_token_refused`, or a wrong password or code"
+        "409":
+          description: "`telegram_bot_in_use`, `telegram_same_bot` when it is in use here already, `too_many_bots` after 20"
+        "502":
+          description: "`telegram_no_answer`"
+
+  /bots/through-home:
+    post:
+      summary: Add programs that write through the server's own bot, under a name and in a topic of their own
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64, description: Not the name of one of our products }
+      responses:
+        "201":
+          description: As a bot. Whoever adds it hears it, once their chat is linked with the server's bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "404":
+          description: "`no_telegram_bot`: the server has none"
+        "409":
+          description: "`too_many_bots`"
+
+  /bots/commands:
+    get:
+      summary: What the caller may ask the server's own bot for in their Telegram chat
+      responses:
+        "200":
+          description: "`others` only for a super-admin: who else has commands"
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+    put:
+      summary: Allow commands for the caller, in place of what was allowed before
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [may, wake, days]
+              properties:
+                may: { type: array, items: { type: string, enum: [status, devices, alerts] } }
+                wake: { type: array, items: { type: string }, description: The computers that may be woken }
+                days: { type: integer, minimum: 1, maximum: 365 }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+        "400":
+          description: "`no_such_computer`"
+        "409":
+          description: "`telegram_link_first`"
+        "502":
+          description: The bot cannot be read; the code says why
+    delete:
+      summary: End the commands of the caller
+      responses:
+        "200":
+          description: As GET
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+  /bots/commands/everybody:
+    delete:
+      summary: End the commands of everybody, as /disable in Telegram does (super-admin)
+      responses:
+        "200":
+          description: As GET
+          content: { application/json: { schema: { $ref: "#/components/schemas/BotCommands" } } }
+
+  /bots/make:
+    post:
+      summary: Begin to make one more bot in Telegram, from the server's own bot, as /server-watch/telegram/make does
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64 }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`url` opens the form in Telegram, good for ten minutes and for the caller's linked account"
+        "409":
+          description: "`telegram_link_first`, `telegram_may_not_make`, `too_many_bots`"
+    get:
+      summary: How far it is. The server listens for its bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /bots/make/confirm:
+    post:
+      summary: The bot that came is the one the caller made. The server fetches its token from Telegram and shows it to nobody
+      responses:
+        "200":
+          description: The bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "409":
+          description: "`telegram_making_over`: no bot came, it is too late, or it was asked for another organisation"
+
+  /bots/{id}/telegram:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: Give a bot a new token, or put another bot in its place. The keys stay
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                replace: { type: boolean, description: Also in the place of another bot. Its linked chats end }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: The bot
+          content: { application/json: { schema: { $ref: "#/components/schemas/ProgramBot" } } }
+        "404":
+          description: "`no_telegram_bot`, also for one of another organisation. So for every path below /bots/{id}"
+        "409":
+          description: "As POST /bots, `through_home` for one without a token, and `telegram_other_bot` with `bots` (now, next) without `replace`"
+    delete:
+      summary: Remove the bot, its chats and what waits for them, and end its keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`removed`, and `ended_keys` with the names of the keys that ended"
+
+  /bots/{id}/telegram/name:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: Another name for the bot, here and in Telegram
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 64, description: Not the name of one of our products }
+                links: { type: boolean, description: Whether addresses in what its programs say are passed on }
+      responses:
+        "200":
+          description: "The bot, with `renamed_there`: whether Telegram took the name too"
+
+  /bots/{id}/telegram/link:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Begin to link the caller's own chat with the bot, as /alerts/telegram/link does. For whoever runs the organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, time_zone]
+              properties:
+                language: { type: string, enum: [en, it] }
+                time_zone: { type: string }
+      responses:
+        "200":
+          description: url, good once and for ten minutes
+        "403":
+          description: "`not_a_member`: only who runs the organisation is told"
+    get:
+      summary: How far it is. The server listens for the bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), name, username, trouble"
+    delete:
+      summary: Give it up
+      responses:
+        "200":
+          description: "state `none`"
+
+  /bots/{id}/telegram/link/confirm:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: The one who came is the caller. The chat gets a trial at once
+      responses:
+        "200":
+          description: "`outcome` of the trial: `sent`, `failed`, or `gone` when the chat no longer wants any"
+        "409":
+          description: "`no_telegram_link`"
+
+  /bots/{id}/telegram/chat:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: Hear programs that write through the server's own bot, in the chat linked with it. It gets a trial at once
+      responses:
+        "200":
+          description: "`outcome`: `sent`, `failed` or `gone`"
+        "403":
+          description: "`not_a_member`: only who runs the organisation"
+        "409":
+          description: "`telegram_link_first`: no chat is linked with the server's bot. `own_bot`: this bot has chats of its own"
+    delete:
+      summary: Unlink the caller's own chat from the bot
+      responses:
+        "200":
+          description: The bot
+        "404":
+          description: "`no_telegram_chat`"
+
+  /bots/{id}/telegram/try:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Send a trial through the bot to the caller's own chat
+      responses:
+        "200":
+          description: "`outcome`, as above"
+        "404":
+          description: "`no_telegram_chat`"
+  /bots/{id}/telegram/sender:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Begin to connect a bot that is there already, so that it writes through the server's own bot (super-admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username: { type: string, description: The username of that bot at Telegram }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`code`, which that bot has to send to the bot called `to` within ten minutes"
+        "400":
+          description: "`invalid_bot_name`"
+        "409":
+          description: "`telegram_same_bot`; `own_bot` where the messages go through a bot with a token"
+    get:
+      summary: How far it is. The server listens for that bot while this asks
+      responses:
+        "200":
+          description: "state (`none`, `waiting`, `came`), username, number, trouble"
+    delete:
+      summary: Pass over what that bot writes from now on
+      responses:
+        "200":
+          description: Done
+  /bots/{id}/telegram/sender/confirm:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: Take the bot that sent the code. Only its number at Telegram counts afterwards
+      responses:
+        "200":
+          description: Connected
+        "409":
+          description: "`telegram_making_over`, `telegram_same_bot`"
+
+  # ----------------------------------------------------------------------------
+  # Survival mode: a stand-in elsewhere keeps the network going while this server is dark (ADR 0097).
+  # For administrators of the platform
+  # ----------------------------------------------------------------------------
+  /stand-in:
+    get:
+      summary: How it stands, what was closed meanwhile and what waits for a yes
+      responses:
+        "200":
+          description: >-
+            on, prepared; home, stand_in and judge, each with key and print, the last two with heard_at and trouble; number,
+            phase, back_at, additions_wait, list (missing, trouble, read), box, drill_until, telegram, codes, devices, closed, held. Nothing hidden from the caller
+            is named or counted, and nothing says that it was left out
+    put:
+      summary: Switch it on, or change with whom. The caller's own chat with the bot from outside is told
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stand_in_url, stand_in_key, judge_url, judge_key]
+              properties:
+                stand_in_url: { type: string, description: "https" }
+                stand_in_key: { type: string, description: 64 characters }
+                judge_url: { type: string, description: "https" }
+                judge_key: { type: string, description: 64 characters }
+                backup_days: { type: integer, minimum: 1, maximum: 90, description: How long the oldest backup lives }
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`not_prepared`, `no_telegram_chat`, `stand_in_commands`"
+    delete:
+      summary: Switch it off. Asks for the caller's own password. Once more while the judge was not told, it is forgotten
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+      responses:
+        "200":
+          description: As GET. `judge_still_on` until the judge has heard of it
+        "409":
+          description: "`stand_in_commands`"
+
+  /stand-in/prepare:
+    post:
+      summary: Make the keys of this server, once. The stand-in and the judge have to be given the public one
+      responses:
+        "200":
+          description: As GET
+
+  /stand-in/codes:
+    post:
+      summary: Ten codes for the caller, good once each at the stand-in and nowhere else, in place of those before
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: "`codes`, shown only here"
+
+  /stand-in/drill:
+    post:
+      summary: Say nothing to the judge and to the stand-in for 25 minutes, so that everything happens as in earnest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password: { type: string, description: The password of who asks }
+                totp_code: { type: string, description: For an account with an authenticator }
+                recovery_code: { type: string }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`not_ready`"
+    delete:
+      summary: End the drill
+      responses:
+        "200":
+          description: As GET
+
+  /stand-in/held/{id}:
+    post:
+      summary: The answer to one thing that a blocked person made or received meanwhile
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: ["yes", leave], description: "`yes` gives it back, `leave` leaves it as it is" }
+      responses:
+        "200":
+          description: As GET
+        "409":
+          description: "`already_decided`, `cannot_come_back`, `person_blocked`"
+
+  /stand-in/closed/{id}/lift:
+    post:
+      summary: Lift one thing that the stand-in closed
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: As GET
+        "404":
+          description: "`no_such_entry`, also for one about a device that is hidden from the caller"
+        "409":
+          description: "`already_lifted`"
+
+  # ----------------------------------------------------------------------------
   # Privacy: what the server keeps, and until when (ADR 0052)
   # ----------------------------------------------------------------------------
   /privacy:
@@ -1048,7 +2180,7 @@ paths:
         "200":
           description: The terms; how much history there is only for the person who runs the server
     put:
-      summary: Set how long the history is kept and whether it holds addresses (super-admin)
+      summary: Set how long the history is kept, whether it holds addresses and whether the map shows the past (super-admin)
       requestBody:
         required: true
         content:
@@ -1063,6 +2195,11 @@ paths:
                   enum: [30, 90, 365, null]
                   description: Null keeps it for good. What is older is removed at once
                 record_addresses: { type: boolean }
+                show_past:
+                  type: boolean
+                  description: >-
+                    False refuses GET /stats/past with `past_off`. True again shows only what comes after.
+                    Left out, it stays as it is
       responses:
         "200":
           description: >-
@@ -1078,15 +2215,24 @@ paths:
       parameters:
         - name: limit
           in: query
-          schema: { type: integer, default: 50 }
+          schema: { type: integer, default: 100, maximum: 1000 }
+        - name: sign_ins
+          in: query
+          description: 0 leaves out who signed in and out
+          schema: { type: string, enum: ["0"] }
       responses:
         "200":
+          description: >-
+            Newest first. `target_name` is the name of what an entry is about, or null. Entries that concern a hidden group come
+            only to a session that has it open, those about hidden passwords only to their own person (ADR 0098). No session is
+            given the numbers of the chain, the fingerprints or a count of all entries; `total` counts those in the answer
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  events:
+                  total: { type: integer }
+                  audit_logs:
                     type: array
                     items:
                       $ref: "#/components/schemas/AuditEvent"
@@ -1094,6 +2240,9 @@ paths:
   /audit/verify:
     get:
       summary: Verify HMAC-SHA256 audit ledger hash chain
+      description: >-
+        Platform administrators. Always the whole chain, and only whether it holds: no numbers and no counts (ADR 0098). The
+        complete log is a command on the server, `scripts/export-log.js`.
       responses:
         "200":
           content:
@@ -1101,8 +2250,12 @@ paths:
               schema:
                 type: object
                 properties:
-                  verified: { type: boolean }
-                  eventsChecked: { type: integer }
+                  verification:
+                    type: object
+                    properties:
+                      valid: { type: boolean }
+                      reason: { type: string }
+                      integrity_profile: { type: string, enum: [empty, legacy-partial, canonical-v2, canonical-v3] }
 
   /audit/recovery-proof/latest:
     get:
@@ -1300,12 +2453,125 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    manageSignature:
+      type: apiKey
+      in: header
+      name: Signature
+      description: |
+        An HTTP message signature (RFC 9421, ecdsa-p256-sha256) with a management API key (ADR 0108). It opens /manage/v1 and
+        nothing else. Any program can make one. It takes this one form, good once and for 60 seconds at most:
+
+            Neronet-Server: <server, from GET /manage/v1/server>
+            Content-Digest: sha-256=:<base64 of the SHA-256 of the body, also of an empty one>:
+            Signature-Input: neronet=<parameters>
+            Signature: neronet=:<base64 of r and s, 64 bytes>:
+
+        The parameters, on one line, with the times in seconds since 1970, a nonce of 22 to 43 characters of base64url, and as
+        keyid the SHA-256 of the public key (the 65 bytes sent to /manage/v1/asks) in lower case hex:
+
+            ("@method" "@path" "@query" "neronet-server" "content-digest");created=<time>;expires=<time>;nonce="<nonce>";keyid="<keyid>";alg="ecdsa-p256-sha256";tag="neronet-manage-v1"
+
+        What is signed is these lines, joined by a line feed, with none at the end. The path begins with /api:
+
+            "@method": GET
+            "@path": /api/manage/v1/me
+            "@query": ?
+            "neronet-server": <server>
+            "content-digest": <the value of Content-Digest>
+            "@signature-params": <parameters>
     connectKey:
       type: http
       scheme: bearer
       description: A key for another program (ADR 0084). It opens /connect/v1 and nothing else.
 
   schemas:
+    ProgramBot:
+      type: object
+      required: [id, name, username, through_home, links, refused, linked, failed, keys]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        username: { type: string, nullable: true, description: "Null with `through_home`" }
+        sender_name: { type: string, nullable: true, description: The bot of somebody's own that writes there as well }
+        through_home: { type: boolean, description: "Its programs write through the server's own bot, in a topic of their own" }
+        links: { type: boolean, description: Whether addresses in what they say are passed on. Otherwise they are replaced }
+        refused: { type: boolean, description: Telegram no longer takes its token }
+        linked: { type: boolean, description: Whether the chat of who asks is linked }
+        failed: { type: boolean, description: Whether the last message to that chat did not arrive }
+        keys: { type: integer, description: How many keys tell through it. They end with it }
+    BotCommands:
+      type: object
+      required: [linked, mine, computers]
+      properties:
+        linked: { type: boolean, description: Whether the caller's own chat is linked with the server's bot }
+        mine:
+          type: [object, "null"]
+          properties:
+            may: { type: array, items: { type: string, enum: [status, devices, alerts] } }
+            wake: { type: array, items: { type: string } }
+            expires_at: { type: string, format: date-time }
+        computers:
+          type: array
+          items: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        others: { type: array, items: { type: string } }
+    LoggedAlert:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string }
+        since: { type: string, format: date-time, description: "Missing in `now` for a silent device while the past of the devices is turned off" }
+        ended_at: { type: string, format: date-time }
+        count: { type: integer }
+        name: { type: string }
+        target:
+          type: object
+          properties:
+            type: { type: string, enum: [device, service, person] }
+            id: { type: string }
+    Links:
+      type: object
+      required: [entrance, can_be_entrance, links, can_make]
+      properties:
+        entrance:
+          type: [object, "null"]
+          properties:
+            node_id: { type: [string, "null"] }
+            name: { type: [string, "null"] }
+            online: { type: [boolean, "null"] }
+            hidden: { type: boolean, description: A device that the caller may not know of has this task; the rest is null }
+            same_as_door: { type: [boolean, "null"] }
+            same_as_console: { type: [boolean, "null"] }
+        can_be_entrance:
+          type: array
+          items:
+            type: object
+            properties:
+              node_id: { type: string }
+              name: { type: string }
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              service:
+                type: object
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+              name: { type: string, description: The name of the page, as in the DNS }
+              ends_at: { type: string, format: date-time }
+              created_by:
+                type: [object, "null"]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+              created_at: { type: string, format: date-time }
+              last_used_at: { type: [string, "null"], format: date-time, description: By the minute }
+              open: { type: boolean }
+              managing: { type: string, enum: [unknown] }
+        can_make: { type: boolean }
+        reason: { type: string }
     Invitation:
       type: object
       properties:
@@ -1385,6 +2651,20 @@ components:
         subject: { type: string, enum: [user, device, everyone] }
         id: { type: string, description: The person or the device; not for everyone }
         minutes: { type: [integer, "null"], minimum: 15, maximum: 527040, description: null has no end }
+        hours: { $ref: "#/components/schemas/AccessHours" }
+        time_zone: { type: string, example: Europe/Rome, description: IANA name; required with hours }
+
+    AccessHours:
+      type: [object, "null"]
+      description: >-
+        When an access holds, by the clock of its time_zone (ADR 0091); null or left out is always. A `to` before `from`
+        is on the next day, and the hours belong to the day they began; equal is 24 hours. Lists answer with these fields
+        and time_zone in `hours`, and with `outside_hours`, whether it is closed now.
+      required: [days, from, to]
+      properties:
+        days: { type: array, minItems: 1, maxItems: 7, uniqueItems: true, items: { type: integer, minimum: 1, maximum: 7 }, description: 1 is Monday }
+        from: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
+        to: { type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" }
 
     AclRule:
       type: object
@@ -1409,12 +2689,14 @@ components:
     AuditEvent:
       type: object
       properties:
-        sequence_num: { type: integer }
+        id: { type: string, description: Tells the rows of an answer apart; it is not a number of the log }
         event_type: { type: string }
         actor_username: { type: string }
+        target_type: { type: string, nullable: true }
+        target_id: { type: string, nullable: true }
+        target_name: { type: string, nullable: true }
         message: { type: string }
         created_at: { type: string }
-        chain_hash: { type: string }
 
     RecoveryProof:
       type: object

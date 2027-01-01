@@ -1,17 +1,17 @@
 {
-  "title": "Percorsi a tre tappe",
+  "title": "Percorsi multi-hop",
   "banner": {
-    "title": "Non ancora in uso",
-    "body": "Accendere un dispositivo qui salva solo la scelta: per ora il suo traffico passa come sempre."
+    "title": "Non ancora attivo",
+    "body": "Attivare un dispositivo qui salva solo la scelta. Per ora il suo traffico segue il percorso di sempre."
   },
   "stats": {
-    "set": "Dispositivi con tre tappe",
+    "set": "Dispositivi multi-hop",
     "ofTotal": "su {{n}} dispositivi",
-    "exits": "Uscite disponibili",
-    "exitsHint": "Un percorso sicuro richiede uscite gestite da persone diverse."
+    "exits": "Nodi di uscita disponibili",
+    "exitsHint": "Un percorso sicuro richiede nodi di uscita gestiti da soggetti diversi."
   },
   "table": {
-    "caption": "Dispositivi e tappe"
+    "caption": "Dispositivi e percorsi"
   },
   "columns": {
     "device": "Dispositivo",
@@ -21,20 +21,20 @@
     "state": "Stato"
   },
   "value": {
-    "unknownCountry": "Non noto",
-    "set": "Impostato su tre tappe (salvato)",
+    "unknownCountry": "Sconosciuto",
+    "set": "Multi-hop salvato, non ancora attivo",
     "direct": "Diretto"
   },
   "action": {
-    "toggle": "Tre tappe per {{name}}"
+    "toggle": "Multi-hop per {{name}}"
   },
   "empty": {
     "title": "Nessun dispositivo registrato",
-    "body": "Registra un dispositivo per impostarne le tappe."
+    "body": "Aggiungi un dispositivo per sceglierne il percorso."
   },
   "error": {
     "load": "Impossibile caricare i dispositivi",
-    "save": "Impostazione non salvata.",
-    "moduleOff": "I percorsi a tre tappe sono spenti per questa organizzazione. Dalla console non si accendono: chiedi a chi gestisce il server."
+    "save": "Impossibile salvare l'impostazione.",
+    "moduleOff": "I percorsi multi-hop non sono attivi per questa organizzazione. Dalla console non si possono attivare. Chiedi a chi gestisce il server."
   }
 }

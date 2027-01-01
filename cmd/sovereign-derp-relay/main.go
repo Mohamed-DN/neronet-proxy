@@ -43,6 +43,7 @@ type relayConfig struct {
 	AdmissionURL   string
 	CredentialFile string
 	CAFile         string
+	StandInURL     string
 	Refresh        time.Duration
 	STUNAddr       string
 	Limits         derpwire.Limits
@@ -61,6 +62,7 @@ func main() {
 	flag.StringVar(&cfg.AdmissionURL, "admission-url", os.Getenv("SOVEREIGN_RELAY_ADMISSION_URL"), "control plane admission snapshot URL (https)")
 	flag.StringVar(&cfg.CredentialFile, "credential-file", os.Getenv("SOVEREIGN_RELAY_CREDENTIAL_FILE"), "file holding this relay's service credential (nrr1_...)")
 	flag.StringVar(&cfg.CAFile, "ca-file", os.Getenv("SOVEREIGN_RELAY_CA_FILE"), "CA bundle for the control plane; system roots when empty")
+	flag.StringVar(&cfg.StandInURL, "stand-in-url", os.Getenv("SOVEREIGN_RELAY_STAND_IN_URL"), "where a stand-in on this same computer names the devices while the control plane is silent, http://127.0.0.1:.../v1/relay-keys; none when empty")
 	flag.StringVar(&cfg.STUNAddr, "stun-addr", envOr("SOVEREIGN_RELAY_STUN_ADDR", "same"), "UDP address where nodes ask which public address they have, so that two behind routers can connect directly; \"same\" is the HTTPS port over UDP, \"off\" disables it")
 	flag.DurationVar(&cfg.Refresh, "refresh", 15*time.Second, "admission snapshot refresh interval")
 	mbit := flag.Uint64("device-mbit", envNumber("SOVEREIGN_RELAY_DEVICE_MBIT", derpwire.DefaultLimits.BytesPerSecond*8/1_000_000), "what one device may send through the relay over all its connections, in Mbit/s; 0 is no limit")
@@ -219,6 +221,12 @@ func run(ctx context.Context, cfg relayConfig, ready func(net.Addr)) error {
 	cache, err := derpwire.NewAdmissionCache(cfg.AdmissionURL, credential, roots, invalidate)
 	if err != nil {
 		return err
+	}
+	cache.LogTo(func(format string, args ...any) { cfg.Logf("[SOVEREIGN-DERP-RELAY] "+format, args...) })
+	if cfg.StandInURL != "" {
+		if err := cache.UseStandIn(cfg.StandInURL); err != nil {
+			return err
+		}
 	}
 	r, err := derpwire.NewRelay(identity, cache.Allows, cfg.Limits, cfg.Logf)
 	if err != nil {

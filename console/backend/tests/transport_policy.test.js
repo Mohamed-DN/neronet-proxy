@@ -15,7 +15,7 @@ const NetmapService = require('../services/NetmapService');
 const RevocationEngine = require('../services/RevocationEngine');
 const TransportPolicyService = require('../services/TransportPolicyService');
 const { nodeKey, register } = require('./helpers/nodeEnrolment');
-const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { issueConsoleTestToken, openHidden } = require('./helpers/consoleSession');
 const { settleAuditWrites } = require('../utils/audit');
 
 /**
@@ -229,6 +229,7 @@ describe('Transport policy authority', () => {
           FROM generate_series(1, 130) i`);
       await pool.query(`INSERT INTO compartments (id, organization_id, name, slug, is_hidden)
         VALUES ('cmp-hyb', 'org-default', 'hyb', 'hyb', TRUE)`);
+      await openHidden('usr-hyb');
       await pool.query(`INSERT INTO nodes (id, user_id, public_key, overlay_ipv4, overlay_ipv6, name, organization_id, device_kind, compartment_id)
         VALUES ('hyb-secret', 'usr-hyb', 'hyb-secret', '100.99.1.1', 'fd99::1:1', 'hyb-secret', 'org-default', 'mesh', 'cmp-hyb')`);
       try {
@@ -240,7 +241,8 @@ describe('Transport policy authority', () => {
         assert.ok(!names(below.without).includes('hyb-secret'));
         assert.strictEqual(below.devices, body.devices - 1);
 
-        assert.deepStrictEqual([below.others, body.others], [true, false]);
+        // No session sees every hidden group, so none is told that there is nothing more.
+        assert.deepStrictEqual([below.others, body.others], [true, true]);
 
         const refused = await ask('put', '').send({ require_hybrid: true });
         assert.deepStrictEqual([refused.status, refused.body.code], [409, 'devices_left_out']);
@@ -608,6 +610,30 @@ describe('Transport policy authority', () => {
       assert.strictEqual(await TransportPolicyService.expireRelayHomes(), 0);
     });
 
+    it('goes on with the last homes when the server itself was away', async () => {
+      await setOrgPolicy('org-default', ['udp', 'derp']);
+      await heartbeat(app, b.id, homes('relay-a'));
+      await db.pool.query("UPDATE nodes SET relay_homes_reported_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [b.id]);
+      const told = async () => peer(await netmap(app, a.id), b.id).relay_homes?.map((h) => h.relay_id);
+      assert.strictEqual(await told(), undefined);
+      TransportPolicyService.startSweeper();
+      try {
+        const before = await NetmapService.getVersion();
+        assert.deepStrictEqual(await told(), ['relay-a']);
+        assert.strictEqual(await TransportPolicyService.expireRelayHomes(), 0);
+        // The same homes again are no news for anybody, and are fresh from now on.
+        await heartbeat(app, b.id, homes('relay-a'));
+        assert.strictEqual(await NetmapService.getVersion(), before);
+        await db.pool.query("UPDATE nodes SET relay_homes_reported_at = NOW() - INTERVAL '2 days' WHERE id = $1", [
+          b.id
+        ]);
+        assert.strictEqual(await told(), undefined, 'homes of days ago count');
+      } finally {
+        TransportPolicyService.stopSweeper();
+      }
+      assert.strictEqual(await TransportPolicyService.expireRelayHomes(), 1);
+    });
+
     it('moves the version when a node re-registers with a different binary, and only then', async () => {
       const node = await registerNode(app, LEGACY);
       assert.strictEqual((await netmap(app, node.id)).transport_policy_version, undefined);
@@ -658,6 +684,51 @@ describe('Transport policy authority', () => {
       }
     });
 
+    it('is silent to a relay only while the database is away, and answers every other failure with 500', async (t) => {
+      const { Pool } = require('pg');
+      const { getPgPool } = require('../db/index');
+      const failureOf = async (work) => {
+        try {
+          await work();
+        } catch (err) {
+          return err;
+        }
+        throw new Error('it did not fail');
+      };
+      const nowhere = new Pool({ host: '127.0.0.1', port: 1, connectionTimeoutMillis: 2000 });
+      const client = await getPgPool().connect();
+      client.on('error', () => {});
+      const stopped = await failureOf(() => client.query('SELECT pg_terminate_backend(pg_backend_pid())'));
+      const gone = await failureOf(() => client.query('SELECT 1'));
+      client.release(true);
+      const cases = [
+        ['nobody listens', await failureOf(() => nowhere.query('SELECT 1')), 503],
+        ['it is stopping', stopped, 503],
+        ['the connection ended', gone, 503],
+        ['it is starting', Object.assign(new Error('the database system is starting up'), { code: '57P03' }), 503],
+        ['a table is missing', await failureOf(() => getPgPool().query('SELECT 1 FROM no_such_table')), 500],
+        ['all connections are taken', new Error('timeout exceeded when trying to connect'), 500],
+        ['a mistake of ours', new TypeError('x is not a function'), 500]
+      ];
+      for (const [what, err, status] of cases) {
+        for (const where of ['authenticateRelay', 'admissionSnapshot']) {
+          const mocks = [
+            t.mock.method(TransportPolicyService, 'authenticateRelay', async () => {
+              if (where === 'authenticateRelay') throw err;
+              return 'relay-x';
+            }),
+            t.mock.method(TransportPolicyService, 'admissionSnapshot', async () => {
+              throw err;
+            })
+          ];
+          const res = await admission(app, 'whatever');
+          mocks.forEach((mock) => mock.mock.restore());
+          assert.strictEqual(res.status, status, `${what}: ${res.status} (${err.code} ${err.message})`);
+        }
+      }
+      await nowhere.end();
+    });
+
     it('lists exactly the node keys allowed to use DERP', async () => {
       await setOrgPolicy('org-default', ['derp']);
       const res = await admission(app, relayCredentials['relay-a']);
@@ -666,6 +737,41 @@ describe('Transport policy authority', () => {
       const now = Math.floor(Date.now() / 1000);
       assert.ok(Math.abs(res.body.generated_at_unix - now) <= 5);
       assert.ok(res.body.max_staleness_seconds > 0 && res.body.max_staleness_seconds <= 86400);
+    });
+
+    it('gives a relay an hour for silence, and never more', async () => {
+      const name = 'SOVEREIGN_RELAY_ADMISSION_MAX_SILENCE_SECONDS';
+      const ask = () => admission(app, relayCredentials['relay-a']);
+      assert.strictEqual((await ask()).body.max_silence_seconds, 3600);
+      process.env[name] = '120';
+      try {
+        assert.strictEqual((await ask()).body.max_silence_seconds, 120);
+        process.env[name] = '3601';
+        assert.strictEqual((await ask()).status, 500);
+      } finally {
+        delete process.env[name];
+      }
+    });
+
+    it('writes down once how long a relay was alone', async () => {
+      const alone = (seconds) =>
+        admission(app, relayCredentials['relay-a']).set('X-Sovereign-Relay-Silence', String(seconds));
+      const rows = async () => {
+        await settleAuditWrites();
+        return (
+          await db.pool.query(
+            "SELECT target_id, metadata_json FROM audit_events WHERE event_type = 'RELAY_LIVED_ON_OLD_LIST'"
+          )
+        ).rows;
+      };
+      for (const nothing of ['', 'long', '-5', '59']) assert.strictEqual((await alone(nothing)).status, 200);
+      assert.strictEqual((await rows()).length, 0);
+      for (let i = 0; i < 3; i += 1) assert.strictEqual((await alone(754)).status, 200);
+      const written = await rows();
+      assert.strictEqual(written.length, 1);
+      assert.strictEqual(written[0].target_id, 'relay-a');
+      const metadata = written[0].metadata_json;
+      assert.strictEqual((typeof metadata === 'string' ? JSON.parse(metadata) : metadata).seconds, 754);
     });
 
     it('drops quarantined and revoked nodes, the other tenant and everybody above the ceiling', async () => {

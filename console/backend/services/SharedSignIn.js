@@ -15,6 +15,7 @@ const config = require('../config/env');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
 const { CryptoShreddingService } = require('./CryptoShreddingService');
+const { SHARED, mark } = require('./PersonalSwitch');
 const Oidc = require('./OidcService');
 const Protocol = require('./OidcProtocol');
 const ProviderSessions = require('./ProviderSessions');
@@ -293,7 +294,7 @@ async function remove(actor, { ipAddress, leavePeople = false } = {}) {
     await disconnectAll();
     return done;
   });
-  changes.forEach(Oidc.noteRoleChange);
+  for (const change of changes) await Oidc.noteRoleChange(change);
   record(actor, 'SHARED_SIGN_IN_REMOVED', `${actor.username} removed the shared sign-in`, { ipAddress, row });
 }
 
@@ -358,7 +359,7 @@ async function ofAccount(userId, sessionId) {
 }
 
 /** The caller has just proved with their password who they are here; now they prove it there. */
-async function startConnecting(user, sessionId) {
+async function startConnecting(user, sessionId, counts) {
   const row = await enabledConfig();
   if (!(await isLocalSession(sessionId))) {
     refuse(403, 'Sign in with your password here first', 'local_sign_in_needed');
@@ -369,7 +370,9 @@ async function startConnecting(user, sessionId) {
     purpose: 'connect',
     prompt: 'login',
     userId: user.id,
-    sessionId
+    sessionId,
+    // Sealed, and as a number: true and false differ in length.
+    counts: Number(counts)
   });
 }
 
@@ -395,7 +398,7 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
     const sealedRefresh = await CryptoShreddingService.sealForOrg(row.organization_id, refreshToken);
     let done;
     try {
-      done = await Oidc.inTransaction(async (client) => {
+      const work = async (client, mayGive) => {
         const current = await person(client, user.id, { lock: true });
         if (!current || current.status !== 'active')
           throw new OidcError('Account is suspended or revoked', 'suspended');
@@ -421,7 +424,10 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
                   updated_at = NOW() WHERE id = $1`,
           [user.id, row.id, claims.sub, before.rows[0]?.role ?? null]
         );
-        const { change: roleChange } = await Oidc.applyRole(client, current, row.organization_id, role);
+        await mark(client, user.id, [[SHARED, Boolean(pending.counts)]]);
+        const { change: roleChange } = await Oidc.applyRole(client, current, row.organization_id, role, {
+          mayGive
+        });
         // Whoever may no longer use their password goes on in this session as one of the shared sign-in, asked again as
         // all of those are. The others keep a session of their own.
         const adopted = ProviderSessions.mustUseProvider(await person(client, user.id));
@@ -436,12 +442,19 @@ async function finishConnecting({ code, state, sealedPending }, user, sessionId,
           await require('./ConsoleSessionService').adoptProviderSignIn(client, user.id, sessionId, signInId);
         }
         return { roleChange, adopted, heard: await ProviderGroups.hear(client, row, user, claims) };
-      });
+      };
+      done = await Oidc.givingRole(
+        row,
+        claims.sub,
+        role,
+        (mayGive) => Oidc.inTransaction((client) => work(client, mayGive)),
+        user.id
+      );
     } catch (err) {
       if (err.code === '23505') refuse(409, 'That sign-in is connected to another account here', 'connected_elsewhere');
       throw err;
     }
-    Oidc.noteRoleChange(done.roleChange);
+    await Oidc.noteRoleChange(done.roleChange);
     ProviderGroups.tell(row, done.heard);
     if (!done.adopted) Oidc.farewell(row, refreshToken);
     record(user, 'SHARED_SIGN_IN_CONNECTED', `${user.username} connected their account to the shared sign-in`, {
@@ -497,7 +510,7 @@ async function disconnect(userId, actor, { ipAddress, ownSession = null } = {}) 
     const roleChange = await takeBack(client, user, row.organization_id);
     return { user, row, roleChange, sessions: sessions.rows.map((s) => s.id) };
   });
-  Oidc.noteRoleChange(done.roleChange);
+  await Oidc.noteRoleChange(done.roleChange);
   record(actor, 'SHARED_SIGN_IN_DISCONNECTED', `${done.user.username} was disconnected from the shared sign-in`, {
     ipAddress,
     row: done.row,
@@ -522,5 +535,7 @@ module.exports = {
   startConnecting,
   finishConnecting,
   leave,
-  disconnect
+  disconnect,
+  person,
+  takeBack
 };

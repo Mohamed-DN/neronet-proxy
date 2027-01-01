@@ -18,7 +18,8 @@ if (!config.SERVER_ENDPOINT) {
   config.SERVER_ENDPOINT = 'vpn.example.com:51820';
 }
 
-const TEMPLATE_DB_NAME = 'neronet_test_template';
+// Branches with different migrations can test on one server, each with a template of its own.
+const TEMPLATE_DB_NAME = process.env.NERONET_TEST_TEMPLATE || 'neronet_test_template';
 const ADVISORY_LOCK_ID = 7429148;
 
 // Preserve the initial base database connection URL so that multiple setupTestDatabase calls
@@ -35,6 +36,21 @@ function getBaseDatabaseUrl() {
       'postgresql://neronet:neronet_dev_password@127.0.0.1:5432/neronet_test';
   }
   return INITIAL_BASE_DB_URL;
+}
+
+/**
+ * Nobody may be connected to a template that is copied. Our own pool says that it has ended before the server has closed
+ * its connections, and a connection that is ended from outside then fails the test file: so wait first, and end only
+ * what stays.
+ */
+async function leaveTemplate(db) {
+  const others = 'FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()';
+  for (let tries = 0; tries < 100; tries++) {
+    const { rowCount } = await db.query(`SELECT 1 ${others}`, [TEMPLATE_DB_NAME]);
+    if (rowCount === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  await db.query(`SELECT pg_terminate_backend(pid) ${others}`, [TEMPLATE_DB_NAME]);
 }
 
 /**
@@ -80,11 +96,7 @@ async function ensureTemplateDatabase(baseDbUrl) {
         await tplPool.end();
       }
 
-      // Terminate any lingering connections to template DB before using as template
-      await client.query(
-        `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-        [TEMPLATE_DB_NAME]
-      );
+      await leaveTemplate(client);
       logger.info(`Master template database ${TEMPLATE_DB_NAME} ready.`);
     }
 
@@ -116,11 +128,7 @@ async function setupTestDatabase() {
   });
 
   try {
-    // Terminate any background connections that might have attached to template
-    await maintenancePool.query(
-      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
-      [TEMPLATE_DB_NAME]
-    );
+    await leaveTemplate(maintenancePool);
 
     // Fast clone from template database (~10-20ms)
     await maintenancePool.query(`CREATE DATABASE "${dbName}" TEMPLATE "${TEMPLATE_DB_NAME}"`);

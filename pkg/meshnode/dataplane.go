@@ -51,8 +51,10 @@ type dataplaneOptions struct {
 	WhoisSocket string
 	// DoorSocket and DoorServices lead to the https door of this computer (door.go).
 	DoorSocket, DoorServices string
-	WhoisGroup               string
-	WhoisUID                 int
+	// EntranceSocket and EntranceGroup are for the entrance of this computer (entrance.go).
+	EntranceSocket, EntranceGroup string
+	WhoisGroup                    string
+	WhoisUID                      int
 
 	// NoEndpoints: declare no UDP address (see Params.NoEndpoints).
 	NoEndpoints bool
@@ -313,6 +315,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		// Its pages stay closed. The mesh goes on.
 		log.Printf("[SOVEREIGN-NODE] Door: %v", err)
 	}
+	if err := manager.UseEntrance(opts.EntranceSocket, opts.EntranceGroup, opts.DoorSocket != ""); err != nil {
+		log.Printf("[SOVEREIGN-NODE] Entrance: %v", err)
+	}
+	undo = append(undo, manager.entrance.close)
 	if !opts.MeshDNS {
 		log.Printf("[SOVEREIGN-NODE] Mesh names for profile devices are off (SOVEREIGN_MESH_DNS)")
 	}
@@ -330,6 +336,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.decoys = watch
 		if opts.MeshDNS {
 			manager.filter = newNameFilter(filepath.Join(filepath.Dir(netmapPath), nameListDir), opts.Control.NameList)
+			manager.split = newSplitDNS()
 		}
 	}
 
@@ -337,6 +344,10 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 		manager.lan = newLANShares(opts.LANNetworks, dev.LocalAddr(), dev.Listen, manager.lanAdmits)
 		if manager.lan != nil {
 			manager.lan.around = opts.LANOwn
+			dev.SetHomePings(manager.lan.offers)
+			if err := dataplane.CanPing(); err != nil {
+				log.Printf("[LAN] the system does not let this node ping what is in the home network, so a ping from outside gets no answer there (on Linux: net.ipv4.ping_group_range): %v", err)
+			}
 			if canWakeLAN() {
 				manager.lan.waker = newLANWaker(filepath.Dir(netmapPath))
 				if opts.LANWakeSocket != "" {
@@ -355,6 +366,12 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	pskManager := pskepoch.NewManager(dev, opts.Keypair, pskepoch.DefaultRotationInterval)
 	manager.SetPSKManager(pskManager)
 
+	if fetched != nil {
+		// The document is new, what a stand-in took away is not in it.
+		if err := manager.resumeStandIn(stored); err != nil {
+			log.Printf("[SOVEREIGN-NODE] What a stand-in took away is not known any more: %v", err)
+		}
+	}
 	switch {
 	case fetched != nil:
 		if applyErr := manager.Apply(fetched, time.Now()); applyErr != nil {
@@ -434,6 +451,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 	}
 	if manager.filter != nil {
 		go manager.filter.run(loopCtx)
+		go manager.split.run(loopCtx)
 	}
 	go manager.lan.run(loopCtx)
 	// Round trips to the profile devices this gateway serves, and the console's connection
@@ -454,6 +472,7 @@ func startDataplane(ctx context.Context, opts dataplaneOptions) (func(), error) 
 
 	return func() {
 		stopLoops()
+		manager.entrance.close()
 		stopVLESS()
 		pskManager.Stop()
 		if echo != nil {

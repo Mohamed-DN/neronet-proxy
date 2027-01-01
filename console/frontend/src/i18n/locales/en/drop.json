@@ -1,17 +1,17 @@
 {
-  "title": "Send a file",
-  "description": "Send a file to someone in your organization, encrypted on this device before it leaves.",
-  "loading": "Loading NeroDrop…",
+  "title": "File transfer",
+  "description": "Send a file to a user in your organization. It's encrypted on this device before it leaves.",
+  "loading": "Loading file transfer…",
   "error": {
-    "title": "NeroDrop could not load"
+    "title": "Couldn't load file transfer"
   },
   "unavailable": {
     "title": "Not set up yet",
-    "body": "An administrator has to start the file mailbox on the gateway."
+    "body": "An administrator needs to start file transfer on the gateway."
   },
   "disabled": {
     "title": "Turned off for your organization",
-    "body": "It has been switched off for the whole organization. Whoever administers it turns it on again with the switch at the bottom of this page."
+    "body": "An administrator can turn it on again with the switch at the bottom of this page."
   },
   "readOnly": "Your role can receive files but not send them.",
   "send": {
@@ -20,10 +20,10 @@
     "fileHint": "Up to {{size}}.",
     "chosen": "{{name}}, {{size}}",
     "recipient": "Send to",
-    "recipientPlaceholder": "Choose a person",
-    "keep": "How long it stays",
+    "recipientPlaceholder": "Choose a user",
+    "keep": "Keep for",
     "once": "One download, then deleted",
-    "onceHint": "Deleted from the server as soon as it has been downloaded, or after 24 hours.",
+    "onceHint": "Deleted from the server after the first download, or after 24 hours.",
     "day": "24 hours",
     "dayHint": "Can be downloaded again until it expires.",
     "submit": "Encrypt and send",
@@ -31,22 +31,22 @@
     "encrypting": "Encrypting on this device… {{percent}}%",
     "uploading": "Uploading the encrypted file… {{percent}}%",
     "noFile": "Choose a file.",
-    "noRecipient": "Choose who to send it to.",
+    "noRecipient": "Choose a recipient.",
     "tooLarge": "This file is larger than {{size}}. Choose a smaller one.",
-    "failed": "The file was not sent.",
-    "full": "The file mailbox is full. Try again later or send a smaller file.",
+    "failed": "Couldn't send the file.",
+    "full": "File transfer storage is full. Try again later or send a smaller file.",
     "tooMany": "You have too many files waiting. Wait until some are downloaded or expire.",
-    "noCrypto": "This browser cannot encrypt here. Open the console over https in an up-to-date browser."
+    "noCrypto": "This browser can't encrypt or decrypt files here. Open the console over HTTPS in an up-to-date browser."
   },
   "result": {
     "heading": "Sent to {{name}}",
-    "body": "Give {{name}} this link, or let them scan the code. The key that opens the file is inside the link, so send it only to them.",
+    "body": "Share this link or the QR code only with {{name}}. The link contains the key that opens the file.",
     "link": "Link",
     "copy": "Copy link",
     "copied": "Link copied.",
     "qr": "QR code with the link to the file for {{name}}",
     "code": "Short code",
-    "codeHint": "{{name}} sees the same code next to the file in their inbox.",
+    "codeHint": "{{name}} sees the same code next to the file under “Received”.",
     "expiresOnce": "Deleted after the first download, at the latest on {{date}}.",
     "expiresDay": "Available until {{date}}.",
     "another": "Send another file"
@@ -56,47 +56,47 @@
     "loading": "Loading received files…",
     "empty": {
       "title": "No files",
-      "body": "Files sent to you appear here until they expire. To open one you need the link from the person who sent it."
+      "body": "Files sent to you appear here until they expire. To open one, you need the sender's link."
     },
     "error": {
-      "title": "Received files could not be loaded"
+      "title": "Couldn't load received files"
     },
     "from": "From {{name}}",
     "code": "Code",
     "details": "{{size}} encrypted, until {{date}}",
     "received": "Already downloaded",
     "paste": "Paste the link you received",
-    "pasteHint": "The link holds the key. It never reaches the server.",
+    "pasteHint": "The link contains the key that opens the file. The key never reaches the server.",
     "open": "Open link",
-    "badLink": "That is not a NeroDrop link. Copy the whole link and try again."
+    "badLink": "This isn't a file transfer link. Copy the whole link and try again."
   },
   "receive": {
     "heading": "File from {{name}}",
     "headingUnknown": "A file for you",
-    "body": "The file is decrypted on this device. Nobody else can read it on the way.",
+    "body": "The file is decrypted on this device. Nobody else can read it in transit.",
     "start": "Download and decrypt",
     "busy": "Downloading",
     "progress": "Downloading and decrypting… {{percent}}%",
-    "done": "Decrypted and checked: nothing was changed on the way.",
+    "done": "Decrypted and verified. Nothing was changed in transit.",
     "save": "Save {{name}}",
-    "onceGone": "This was a one-download file: it has been deleted from the server.",
+    "onceGone": "This file allowed only one download. It has been deleted from the server.",
     "wrongLink": "This link does not open this file. Ask the sender to copy the link again.",
     "notFound": "This file is not addressed to you, or it no longer exists.",
     "gone": "This file has expired or was already downloaded.",
-    "failed": "The file was not downloaded.",
+    "failed": "Couldn't download the file.",
     "close": "Close"
   },
   "admin": {
-    "label": "Allow NeroDrop in this organization",
-    "description": "Nobody can send files any more, and files already sent can no longer be downloaded.",
-    "failed": "The setting was not saved.",
-    "confirmTitle": "Turn off NeroDrop?",
+    "label": "Allow file transfer in this organization",
+    "description": "No one will be able to send files, and files already sent can no longer be downloaded.",
+    "failed": "Couldn't save the setting.",
+    "confirmTitle": "Turn off file transfer?",
     "confirm": "Turn off"
   },
   "privacy": {
     "summary": "How your file is protected",
-    "encrypted": "The file and its name are encrypted in this browser. The key is only in the link, after the # sign, which never reaches the server.",
-    "path": "The encrypted file passes through the server and stays on the gateway until downloaded or expired. There its size, sender, recipient and expiry can be seen, not its content or name.",
-    "link": "To download it, the recipient must be signed in as themselves and have the link."
+    "encrypted": "The file and its name are encrypted in this browser. The key is only in the link, after the # sign. That part never reaches the server.",
+    "path": "The encrypted file passes through the server and stays on the gateway until it expires, or until the first download if you chose only one. Its size, sender, recipient and expiry can be seen there. Its content and name can't.",
+    "link": "To download it, the recipient needs the link and must be signed in to their own account."
   }
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { pulseTone } from '../../../charts/pulseTone';
@@ -110,7 +110,6 @@ export function ColourSwatches({
               {chosen && (
                 <Check
                   size={14}
-                  strokeWidth={3}
                   className={
                     !shown
                       ? 'text-ink'

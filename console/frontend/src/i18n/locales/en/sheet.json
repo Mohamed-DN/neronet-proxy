@@ -1,33 +1,33 @@
 {
-  "title": "Sheet for the family",
-  "description": "To print and keep at home, for yourself or for somebody you help.",
+  "title": "Emergency sheet",
+  "description": "To print and keep at home, for yourself or someone you help.",
   "back": "My devices",
-  "failed": "The sheet cannot be prepared now.",
+  "failed": "Couldn't prepare the sheet. Try again.",
   "print": "Print",
-  "heading": "NeroNet, the sheet for home",
+  "heading": "NeroNet emergency sheet",
   "who": "For {{name}}. Sign in at {{host}}.",
-  "space": "My space for files, {{name}}",
+  "space": "Personal space of {{name}}",
   "open": {
     "title": "What I can open",
-    "body": "Away from home, first turn on the connection in the WireGuard or NeroNet app. Then type the name exactly as it is.",
+    "body": "Away from home, first turn on the connection in the WireGuard or NeroNet app. Then type the name exactly as shown.",
     "windows": "On Windows: {{address}}",
-    "none": "Nothing yet. When you are given something, print a new sheet."
+    "none": "Nothing yet. When you get access, print a new sheet."
   },
   "lost": {
     "title": "I lost my phone",
-    "enter": "From another phone or computer open {{host}} and sign in. If it asks for the code of the app, use one of your recovery codes.",
-    "remove": "In \"My devices\" find the lost phone and press \"Remove\": from then on it cannot enter the network.",
-    "renew": "Further down, in \"My access\", change the password, then the code app with \"I no longer have the phone\".",
-    "back": "When you have the new phone, press \"Add a device\" and follow the steps.",
-    "neroid": "You also sign in with NeroID: remove the lost phone there too, under \"Your keys\".",
-    "cannot": "You cannot sign in? Call one of the people below straight away: they can block everything for you."
+    "enter": "On another phone or computer, open {{host}} and sign in. If it asks for a verification code, use one of your recovery codes.",
+    "remove": "In “My devices”, find the lost phone and press “Remove”. From then on, it can't access the network.",
+    "renew": "Further down, in “Local sign-in”, change your password. Then change the authenticator app, using “I no longer have the phone”.",
+    "back": "When you have the new phone, press “Add device” and follow the steps.",
+    "neroid": "You also sign in with NeroID. Remove the lost phone there too, in “My account”, under “Devices”.",
+    "cannot": "Can't sign in? Call one of the people below right away. They can block everything for you."
   },
   "call": {
-    "title": "Whom I call",
+    "title": "Who to call",
     "first": "Who looks after the network:",
-    "second": "If they do not answer:",
+    "second": "If they don't answer:",
     "name": "Name",
     "phone": "Phone"
   },
-  "secrets": "Do not write passwords or codes here: keep them somewhere locked."
+  "secrets": "Don't write passwords or codes here. Keep them somewhere locked."
 }

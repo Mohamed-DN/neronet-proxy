@@ -71,8 +71,10 @@ function pastFixedExpiry(row, now = Date.now()) {
 
 /** The admission columns of a device that enrols now. `key` is the pre-auth key it used, null for the fleet token. */
 async function forNewDevice(client, organizationId, key) {
+  // What the stand-in closed is not known here yet: nobody comes in by themselves until it is (ADR 0097).
+  const waits = require('./StandInState').additionsWait();
   // The fleet token is the operator's own configuration of an automated fleet: it admits, as it always did.
-  if (!key) return { hold: null, expiresAt: null, autoRenew: false, lifetimeDays: null };
+  if (!key) return { hold: waits ? 'pending_approval' : null, expiresAt: null, autoRenew: false, lifetimeDays: null };
   const org = (
     await client.query('SELECT require_device_approval, device_key_lifetime_days FROM organizations WHERE id = $1', [
       organizationId
@@ -80,7 +82,7 @@ async function forNewDevice(client, organizationId, key) {
   ).rows[0];
   const lifetimeDays = org ? org.device_key_lifetime_days : FALLBACK_LIFETIME_DAYS;
   return {
-    hold: org && !org.require_device_approval ? null : key.pre_approved ? null : 'pending_approval',
+    hold: !waits && ((org && !org.require_device_approval) || key.pre_approved) ? null : 'pending_approval',
     expiresAt: lifetimeDays ? new Date(Date.now() + lifetimeDays * DAY_MS) : null,
     autoRenew: Boolean(lifetimeDays),
     lifetimeDays
@@ -195,6 +197,25 @@ async function refuseBlocked(client, node) {
   );
 }
 
+/** The answer itself, for the caller's transaction, which holds the device. */
+async function settle(client, node, decision, actor) {
+  if (decision === 'approve') {
+    // The server's command line names nobody and may do anything: the device then passes to an owner, as below.
+    if (actor.id) await refuseBlocked(client, node);
+    await admit(client, node, actor.id || actor.username);
+    await ensureOwner(client, node, actor);
+    return;
+  }
+  if (node.admission_hold === 'rejected') {
+    throw new AdmissionError(409, 'already_rejected', 'This device was already refused');
+  }
+  await client.query(
+    `UPDATE nodes SET admission_hold = 'rejected', admission_changed_by = $2, admission_changed_at = NOW(),
+            updated_at = NOW() WHERE id = $1`,
+    [node.id, actor.id || actor.username]
+  );
+}
+
 /** An administrator's answer about a held device: 'approve' or 'reject'. The caller has checked their rights. */
 async function decide(nodeId, decision, actor, ip) {
   return EnrollmentService.transaction(async (client, afterCommit) => {
@@ -204,19 +225,7 @@ async function decide(nodeId, decision, actor, ip) {
       throw new AdmissionError(409, 'not_awaiting_approval', 'This device is not waiting for a decision');
     }
     const from = node.admission_hold;
-    if (decision === 'approve') {
-      // The server's command line names nobody and may do anything: the device then passes to an owner, as below.
-      if (actor.id) await refuseBlocked(client, node);
-      await admit(client, node, actor.id || actor.username);
-      await ensureOwner(client, node, actor);
-    } else {
-      if (from === 'rejected') throw new AdmissionError(409, 'already_rejected', 'This device was already refused');
-      await client.query(
-        `UPDATE nodes SET admission_hold = 'rejected', admission_changed_by = $2, admission_changed_at = NOW(),
-                updated_at = NOW() WHERE id = $1`,
-        [nodeId, actor.id || actor.username]
-      );
-    }
+    await settle(client, node, decision, actor);
     const approved = decision === 'approve';
     afterCommit.push(() =>
       logAuditEvent({
@@ -330,6 +339,10 @@ function startSweeper(intervalMs = 60_000) {
   if (sweepTimer) return;
   sweepTimer = setInterval(() => {
     sweepExpired().catch((err) => logger.warn(`[ADMISSION] key expiry check failed: ${err.message}`));
+    // A revocation that is over tells nobody anything any more, but its row still says who knew the device.
+    require('./RevocationEngine')
+      .purgeExpired()
+      .catch((err) => logger.warn(`Old revocations were not removed: ${err.message}`));
   }, intervalMs);
   sweepTimer.unref();
 }
@@ -341,6 +354,7 @@ function stopSweeper() {
 
 module.exports = {
   AdmissionError,
+  expiryDisabled,
   INFRASTRUCTURE_ROLES,
   MAX_LIFETIME_DAYS,
   refusal,
@@ -349,6 +363,7 @@ module.exports = {
   forNewDevice,
   onReturn,
   renew,
+  settle,
   decide,
   setKeyExpiry,
   sweepExpired,

@@ -28,10 +28,10 @@ const MfaSessionService = require('./MfaSessionService');
 const ControlPlaneKeyService = require('./ControlPlaneKeyService');
 const ExitService = require('./ExitService');
 const AclEngine = require('./AclEngine');
+const { hiddenNode } = require('./HiddenGroups');
 const { normalisePublicKeyHex } = require('../utils/crypto');
 const { logAuditEvent } = require('../utils/audit');
-const { isAdministrator } = require('../utils/quarantine');
-const { NOT_A_JUDGEMENT, ADMISSION_WAIT_REASONS } = require('../utils/quarantine');
+const { ADMISSION_WAIT_REASONS, isAdministrator } = require('../utils/quarantine');
 const logger = require('../utils/logger');
 
 const PLATFORMS = ['windows', 'macos', 'linux', 'android', 'ios'];
@@ -257,19 +257,8 @@ async function standing(client, userId, organizationId, authEpoch) {
     };
   }
   // The same rule as adding a device: an administrator's block is not undone by a new one.
-  if (!isAdministrator({ role: actor.role, org_role: actor.org_role })) {
-    const blocked = await client.query(
-      `SELECT 1 FROM nodes WHERE user_id = $1 AND organization_id = $2
-         AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
-      [u.id, organizationId, NOT_A_JUDGEMENT]
-    );
-    if (blocked.rows.length > 0)
-      return {
-        ok: false,
-        reason: 'owner_has_blocked_device',
-        message: 'You have a blocked device; an administrator must unblock it first'
-      };
-  }
+  if (await EnrollmentService.hasBlockedDevice(client, actor))
+    return { ok: false, reason: 'owner_has_blocked_device', message: EnrollmentService.BLOCKED_DEVICE };
   return { ok: true, user: u, actor };
 }
 
@@ -1336,9 +1325,11 @@ async function revokeSession(actor, sessionId, { reason = 'revoked', ip = null, 
 }
 
 async function ownDevices(session) {
+  // An app opens no hidden groups.
   const res = await getPgPool().query(
     `SELECT id, name, role, device_kind, overlay_ipv4, overlay_ipv6, is_healthy, is_quarantined, admission_hold
-       FROM nodes WHERE user_id = $1 AND organization_id = $2 ORDER BY created_at DESC LIMIT 200`,
+       FROM nodes WHERE user_id = $1 AND organization_id = $2 AND NOT ${hiddenNode('nodes')}
+      ORDER BY created_at DESC LIMIT 200`,
     [session.userId, session.organizationId]
   );
   return {
@@ -1361,12 +1352,12 @@ async function ownDevices(session) {
 // Exit choice for this device (ADR 0032 addendum). An app device is a direct client of a mesh exit.
 
 async function exitState(session, client = getPgPool()) {
-  const [exits, own, who] = await Promise.all([
-    ExitService.exitCandidates(session.organizationId, client),
+  const [own, who] = await Promise.all([
     client.query('SELECT exit_node_id, client_allow_lan FROM nodes WHERE id = $1', [session.nodeId]),
     client.query('SELECT id, role FROM users WHERE id = $1', [session.userId])
   ]);
   const row = own.rows[0] || {};
+  const exits = await ExitService.exitCandidates(session.organizationId, { chosen: row.exit_node_id, client });
   const canChoose = await ExitService.mayChooseExit(
     who.rows[0],
     session.organizationId,
@@ -1404,7 +1395,7 @@ async function setExit(session, body, ctx = {}) {
       throw new AppAuthError(403, 'exit_not_permitted', 'You may not choose an exit for this device');
     }
     if (b.node_id !== null) {
-      const exits = await ExitService.exitCandidates(session.organizationId);
+      const { exits } = await exitState(session);
       if (!exits.some((e) => e.node_id === b.node_id)) {
         throw new AppAuthError(404, 'no_such_exit', 'That node is not an exit your organisation offers');
       }

@@ -9,7 +9,7 @@ import {
   type OrderChange
 } from '../../services/queries/connectionOrder';
 import { effectiveRole } from '../../services/roles';
-import { Card, CardHeader, ErrorState, Skeleton, Switch, useToast } from '../../ui';
+import { Card, CardHeader, ErrorState, ReloadFailed, Skeleton, Switch, useToast } from '../../ui';
 import { ConnectionOrderEditor, orderSentence, originLabel } from './ConnectionOrderEditor';
 
 type RoleUser = Parameters<typeof effectiveRole>[0];
@@ -53,9 +53,12 @@ export function ConnectionOrderCard({ user }: { user: RoleUser }) {
   return (
     <Card>
       <CardHeader as="h2" title={t('org.title')} hint={t('org.body')} />
+      {query.isError && data && (
+        <ReloadFailed title={t('loadError')} error={query.error} onRetry={() => void query.refetch()} />
+      )}
       {query.isLoading ? (
         <Skeleton lines={4} />
-      ) : query.isError || !data || !Array.isArray(data.allowed) ? (
+      ) : !data || !Array.isArray(data.allowed) ? (
         <ErrorState title={t('loadError')} error={query.error} onRetry={() => query.refetch()} />
       ) : (
         <div className="space-y-5">

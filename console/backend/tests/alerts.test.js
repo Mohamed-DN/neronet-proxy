@@ -212,6 +212,7 @@ describe('alerts', () => {
     await pool.query('DELETE FROM alerts_told');
     await pool.query('DELETE FROM decoy_touches');
     await pool.query('DELETE FROM service_requests');
+    await pool.query('DELETE FROM open_requests');
     await pool.query('UPDATE nodes SET last_heartbeat = NOW(), admission_hold = NULL WHERE organization_id = $1', [
       ORG
     ]);
@@ -360,6 +361,15 @@ describe('alerts', () => {
       "INSERT INTO service_requests (id, service_id, user_id, minutes) VALUES ('rq', 'svc-alr', 'usr-alr-member', 60)"
     );
     assert.deepStrictEqual(await told(), ['admin: device 1', 'admin: request 1']);
+  });
+
+  it('tells of a request for something not listed, without its words', async () => {
+    await turnOn('admin');
+    await pool.query(
+      `INSERT INTO open_requests (id, organization_id, user_id, wanted) VALUES ('orq', '${ORG}', 'usr-alr-member', 'Proxmox')`
+    );
+    assert.deepStrictEqual(await told(), ['admin: request 1']);
+    assert.doesNotMatch(JSON.stringify(heard), /Proxmox/);
   });
 
   it('tells of a file space that waits, and of a new password for one', async () => {
@@ -892,10 +902,12 @@ describe('alerts', () => {
       assert.deepStrictEqual(await told(), ['owner: erase-soon 1']);
       await left(2);
       assert.deepStrictEqual(await told(), []);
-      // A switch of a person says nothing: it is silent on purpose.
-      await pool.query("UPDATE dead_man_switch SET switch_tier = 'personal_user' WHERE id = 'dms-soon'");
+      // A switch of a person says nothing of erasing: its person is only asked to confirm (personal_switch.test.js).
+      await pool.query(
+        "UPDATE dead_man_switch SET switch_tier = 'personal_user', user_id = 'usr-alr-owner' WHERE id = 'dms-soon'"
+      );
       await pool.query('DELETE FROM alerts_told');
-      assert.deepStrictEqual(await told(), []);
+      assert.deepStrictEqual(await told(), ['owner: confirm 1']);
       // Who set it or turned it off hears it too: it may have been somebody else with their password.
       await pool.query("DELETE FROM dead_man_switch WHERE id = 'dms-soon'");
       const own = { ipAddress: '127.0.0.1' };

@@ -8,7 +8,7 @@ import {
   type OrderChange
 } from '../../services/queries/connectionOrder';
 import type { MeshNode } from '../../services/types';
-import { Card, CardHeader, Skeleton, Switch, useToast } from '../../ui';
+import { Card, CardHeader, ReloadFailed, Skeleton, Switch, useToast } from '../../ui';
 import { ConnectionOrderEditor, orderSentence, originLabel } from './ConnectionOrderEditor';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -37,7 +37,7 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
       </Card>
     );
   }
-  if (query.isError || !data || !Array.isArray(data.allowed)) return null;
+  if (!data || !Array.isArray(data.allowed)) return null;
 
   const lineName = data.line?.name ?? null;
   const inheritLabel =
@@ -63,6 +63,9 @@ export function DeviceConnectionOrderCard({ device }: { device: MeshNode }) {
     <Card>
       <CardHeader as="h2" title={t('device.title')} hint={t('device.body')} />
       <div className="space-y-4 text-body">
+        {query.isError && (
+          <ReloadFailed title={t('loadError')} error={query.error} onRetry={() => void query.refetch()} />
+        )}
         <p className="text-body">
           {t('summary.now', {
             order: orderSentence(tt, data.effective.order, data.effective.forced),

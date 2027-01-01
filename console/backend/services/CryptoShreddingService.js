@@ -2,7 +2,7 @@ const crypto = require('node:crypto');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool, transaction } = require('../db/index');
 const config = require('../config/env');
-const { logAuditEvent } = require('../utils/audit');
+const { logAuditEvent, recordAuditEvent, forwardAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 
 /*
@@ -21,8 +21,8 @@ const logger = require('../utils/logger');
  * = new, restart: surviving DEKs are re-wrapped) and then destroy the old value.
  *
  * Data outside those columns (node rows, rules, audit events) is not encrypted with
- * the DEK. The shred deletes the organisation's nodes, rules, keys and compartments
- * and suspends its users; backups keep that data until they expire.
+ * the DEK. The erasure deletes them (Erasure.js, ADR 0107); backups keep that data until
+ * they expire.
  *
  * The KEK used to be SHA-256 of JWT_SECRET, with a literal committed to this
  * repository as the fallback. Data keys wrapped that way are still opened, with
@@ -51,6 +51,40 @@ async function governanceTransaction(operation) {
     }
   }
   return result;
+}
+
+/** The entries of what was erased, in the same transaction: last, because the ledger is locked until the commit. */
+async function writeDown(client, afterCommit, records) {
+  for (const event of records) {
+    const row = await recordAuditEvent(client, event);
+    afterCommit.push(() => forwardAuditEvent(row));
+  }
+}
+
+/** Runs an erasure that nobody else has to approve: only the server itself asks for one. */
+function erasing(targetType, targetId, work) {
+  return governanceTransaction(async (client, afterCommit) => {
+    await lockGovernanceTarget(client, targetType, targetId, { nodes: true });
+    await CryptoShreddingService.checkDestructionHolds(targetType, targetId, client);
+    const records = [];
+    const result = await work({ client, afterCommit, records });
+    await writeDown(client, afterCommit, records);
+    return result;
+  });
+}
+
+/** Runs the whole of `work` again when others were writing and one of the two had to give way. */
+async function patiently(work) {
+  for (let again = 0; ; again++) {
+    try {
+      return await work();
+    } catch (err) {
+      if (!['40P01', '55P03'].includes(err.code)) throw err;
+      if (again === 3) {
+        throw new GovernanceAccessError(409, 'The server is busy and nothing was erased: try again', 'erasure_busy');
+      }
+    }
+  }
 }
 
 async function lockGovernanceTarget(client, targetType, targetId, { nodes = false, allowDestroyed = false } = {}) {
@@ -161,8 +195,7 @@ class CryptoShreddingService {
    * Provision or retrieve an organization's Data Encryption Key (DEK).
    * Wrapped symmetrically with AES-256-GCM (KEK envelope encryption).
    */
-  static async getOrCreateOrgDEK(orgId) {
-    const pool = getPgPool();
+  static async getOrCreateOrgDEK(orgId, pool = getPgPool()) {
     const existingRes = await pool.query('SELECT * FROM organization_keys WHERE organization_id = $1', [orgId]);
 
     if (existingRes.rows.length > 0) {
@@ -197,7 +230,7 @@ class CryptoShreddingService {
     if (inserted.rows.length === 0) {
       // Another request created it first; use that one, or data sealed by the two
       // would be under different keys.
-      return CryptoShreddingService.getOrCreateOrgDEK(orgId);
+      return CryptoShreddingService.getOrCreateOrgDEK(orgId, pool);
     }
 
     return rawDEK;
@@ -231,10 +264,10 @@ class CryptoShreddingService {
    * Seal a secret that belongs to an organisation with its DEK. A shred of the
    * organisation makes it unreadable. Null and undefined pass through.
    */
-  static async sealForOrg(orgId, plaintext) {
+  static async sealForOrg(orgId, plaintext, client) {
     if (plaintext === null || plaintext === undefined) return plaintext;
     const org = orgId || 'org-default';
-    const dek = await CryptoShreddingService.getOrCreateOrgDEK(org);
+    const dek = await CryptoShreddingService.getOrCreateOrgDEK(org, client);
     return SEAL_PREFIX + gcmEncrypt(dek, Buffer.from(String(plaintext), 'utf8'), `secret:${org}`).toString('base64');
   }
 
@@ -243,10 +276,10 @@ class CryptoShreddingService {
    * sealing existed and is returned as it is (sealLegacySecrets converts those).
    * Throws KeyShreddedError when the organisation has been shredded.
    */
-  static async openForOrg(orgId, value) {
+  static async openForOrg(orgId, value, client) {
     if (value === null || value === undefined || !String(value).startsWith(SEAL_PREFIX)) return value;
     const org = orgId || 'org-default';
-    const dek = await CryptoShreddingService.getOrCreateOrgDEK(org);
+    const dek = await CryptoShreddingService.getOrCreateOrgDEK(org, client);
     const buf = Buffer.from(String(value).slice(SEAL_PREFIX.length), 'base64');
     return gcmDecrypt(dek, buf, `secret:${org}`).toString('utf8');
   }
@@ -587,7 +620,7 @@ class CryptoShreddingService {
 
   /** Second administrator approves and executes destruction. */
   static async approveAndExecuteDestruction(authorizationId, approverUserId, approverComment = '') {
-    const result = await governanceTransaction(async (client, afterCommit) => {
+    const approve = async (client, afterCommit) => {
       const authRes = await client.query('SELECT * FROM nuke_authorizations WHERE id = $1 FOR UPDATE', [
         authorizationId
       ]);
@@ -633,158 +666,66 @@ class CryptoShreddingService {
       }
       await lockGovernanceTarget(client, auth.target_type, auth.target_id);
       await CryptoShreddingService.checkDestructionHolds(auth.target_type, auth.target_id, client);
-      const context = { initiatorId: auth.initiator_user_id, approverId: approverUserId, client, afterCommit };
-      const shredResult =
-        auth.target_type === 'organization'
-          ? await CryptoShreddingService.executeOrgShred(auth.target_id, context)
-          : await CryptoShreddingService.executeGlobalShred(context);
+      // Before the erasure: of the requests only those stay that were carried out.
       await client.query(
         `UPDATE nuke_authorizations
             SET status = 'executed', approver_user_id = $1, approver_comment = $2, executed_at = NOW()
           WHERE id = $3`,
         [approverUserId, approverComment, authorizationId]
       );
+      const records = [];
+      const context = { initiatorId: auth.initiator_user_id, approverId: approverUserId, client, afterCommit, records };
+      const shredResult =
+        auth.target_type === 'organization'
+          ? await CryptoShreddingService.executeOrgShred(auth.target_id, context)
+          : await CryptoShreddingService.executeGlobalShred(context);
+      for (const event of records) {
+        event.metadata = { ...event.metadata, reason: auth.initiator_comment, approval: approverComment };
+      }
+      await writeDown(client, afterCommit, records);
       return { success: true, authorization_id: authorizationId, shredResult };
-    });
+    };
+    const result = await patiently(() => governanceTransaction(approve));
     if (result.expired) throw new Error('Authorization has expired');
     return result;
   }
 
-  /** Internal shred; helpers share the approval's transaction and deferred events. */
-  static async executeOrgShred(orgId, { initiatorId, approverId, client, afterCommit }) {
-    if (!client) {
-      return governanceTransaction(async (db, notifications) => {
-        await lockGovernanceTarget(db, 'organization', orgId, { nodes: true });
-        await CryptoShreddingService.checkDestructionHolds('organization', orgId, db);
-        return CryptoShreddingService.executeOrgShred(orgId, {
-          initiatorId,
-          approverId,
-          client: db,
-          afterCommit: notifications
-        });
-      });
-    }
-    const RevocationEngine = require('./RevocationEngine');
-    const AclEngine = require('./AclEngine');
-    const nodeIds = (await client.query('SELECT id FROM nodes WHERE organization_id = $1', [orgId])).rows.map(
-      (r) => r.id
-    );
-    await RevocationEngine.revokeNodeKeys(nodeIds, { reason: 'organization_shredded', actorId: approverId, client });
-    await client.query(
-      `INSERT INTO organization_keys (organization_id, key_epoch, encrypted_dek, dek_hash, status, shredded_at)
-       VALUES ($1, 1, 'SHREDDED', 'SHREDDED', 'destroyed', NOW())
-       ON CONFLICT (organization_id) DO UPDATE SET
-         encrypted_dek = 'SHREDDED', dek_hash = 'SHREDDED', status = 'destroyed', shredded_at = NOW()`,
-      [orgId]
-    );
-    await client.query('DELETE FROM nodes WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM acl_rules WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM access_groups WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM connect_keys WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM app_sessions WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM app_device_codes WHERE approved_organization_id = $1', [orgId]);
-    // The organisation is gone, so no key can rejoin it: its bans end with it.
-    await client.query('DELETE FROM app_key_bans WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM preauth_keys WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM compartments WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM organization_oidc_configs WHERE organization_id = $1', [orgId]);
-    await client.query('DELETE FROM door_certificates WHERE organization_id = $1', [orgId]);
-    // With the spaces, the reasons people wrote, and the tokens.
-    await client.query('DELETE FROM space_providers WHERE organization_id = $1', [orgId]);
-    const users = await client.query(
-      `UPDATE users SET status = 'revoked', totp_secret = NULL, totp_pending_secret = NULL,
-                        oidc_refresh_token = NULL, updated_at = NOW()
-        WHERE organization_id = $1 AND role <> 'super-admin' RETURNING id`,
-      [orgId]
-    );
-    if (users.rowCount) {
-      await client.query(
-        'UPDATE refresh_tokens SET revoked = TRUE, revoked_at = NOW() WHERE user_id = ANY($1) AND revoked = FALSE',
-        [users.rows.map((r) => r.id)]
+  /** Erases an organisation, in the transaction of the approval or in one of its own. */
+  static async executeOrgShred(orgId, context) {
+    if (!context.client) {
+      return erasing('organization', orgId, (within) =>
+        CryptoShreddingService.executeOrgShred(orgId, { ...context, ...within })
       );
     }
-    await client.query('UPDATE organizations SET destroyed_at = NOW() WHERE id = $1', [orgId]);
-    await AclEngine.bumpEpoch('netmap', client);
-    afterCommit.push(() => AclEngine.bumpNetmap());
-    afterCommit.push(() =>
-      logAuditEvent({
-        eventType: 'ORG_CRYPTO_SHREDDED',
-        organizationId: orgId,
-        severity: 'critical',
-        actorUserId: approverId,
-        targetId: orgId,
-        targetType: 'organization',
-        message: `Organization ${orgId} crypto-shredded with dual authorization (${initiatorId} + ${approverId})`,
-        metadata: {
-          initiator: initiatorId,
-          approver: approverId,
-          nodes_revoked: nodeIds.length,
-          users_revoked: users.rowCount
-        }
-      })
-    );
+    const { client, afterCommit, records } = context;
+    const done = await require('./Erasure').eraseOrganization(client, afterCommit, orgId, context);
+    records.push(done.event);
     return {
       shredded_organization_id: orgId,
       key_status: 'destroyed',
-      nodes_revoked: nodeIds.length,
-      users_revoked: users.rowCount,
+      accounts_deleted: done.deleted,
       irreversibility:
         'The data key is destroyed: secrets sealed with it cannot be opened from the live database. ' +
         'Backups taken before now stay readable until the key-encryption key is rotated and the old one destroyed.'
     };
   }
 
-  /** Internal global shred, under the same governance lock as tenant holds. */
-  static async executeGlobalShred({ initiatorId, approverId, client, afterCommit }) {
-    if (!client) {
-      return governanceTransaction(async (db, notifications) => {
-        await lockGovernanceTarget(db, 'global', 'global', { nodes: true });
-        await CryptoShreddingService.checkDestructionHolds('global', 'global', db);
-        return CryptoShreddingService.executeGlobalShred({
-          initiatorId,
-          approverId,
-          client: db,
-          afterCommit: notifications
-        });
-      });
+  /** Erases everything of the network, under the same lock as the holds of its organisations. */
+  static async executeGlobalShred(context) {
+    if (!context.client) {
+      return erasing('global', 'global', (within) =>
+        CryptoShreddingService.executeGlobalShred({ ...context, ...within })
+      );
     }
-    const RevocationEngine = require('./RevocationEngine');
-    const AclEngine = require('./AclEngine');
-    const nodeIds = (await client.query('SELECT id FROM nodes')).rows.map((r) => r.id);
-    await RevocationEngine.revokeNodeKeys(nodeIds, { reason: 'global_shredded', actorId: approverId, client });
-    await client.query(
-      `UPDATE organization_keys SET encrypted_dek = 'SHREDDED_GLOBAL_00000000', status = 'destroyed', shredded_at = NOW()`
-    );
-    await client.query('DELETE FROM acl_rules');
-    await client.query('DELETE FROM network_routes');
-    await client.query('DELETE FROM nodes');
-    await client.query('DELETE FROM access_groups');
-    await client.query('DELETE FROM connect_keys');
-    await client.query('DELETE FROM app_sessions');
-    await client.query('DELETE FROM door_certificates');
-    await client.query('DELETE FROM space_providers');
-    await client.query('DELETE FROM app_device_codes');
-    await client.query('DELETE FROM app_key_bans');
-    await client.query("DELETE FROM preauth_keys WHERE id <> 'pak_bootstrap_admin'");
-    // This one is written again from the configuration at every start, so what stays is that it is revoked.
-    await client.query(
-      "UPDATE preauth_keys SET revoked_at = COALESCE(revoked_at, NOW()) WHERE id = 'pak_bootstrap_admin'"
-    );
-    await AclEngine.bumpEpoch('netmap', client);
-    afterCommit.push(() => AclEngine.bumpNetmap());
-    afterCommit.push(() =>
-      logAuditEvent({
-        eventType: 'GLOBAL_CRYPTO_SHREDDED',
-        // Platform-wide shred of all fleet keys; no single tenant.
-        organizationId: null,
-        severity: 'critical',
-        actorUserId: approverId,
-        targetId: 'global',
-        targetType: 'global',
-        message: `Global fleet and organization keys crypto-shredded with dual authorization (${initiatorId} + ${approverId})`
-      })
-    );
-    return { target: 'global', status: 'shredded' };
+    const { client, afterCommit, records } = context;
+    const done = await require('./Erasure').eraseNetwork(client, afterCommit, context);
+    records.push(done.event);
+    return {
+      target: 'global',
+      status: 'shredded',
+      accounts_deleted: done.deleted,
+      administrators_kept: done.kept
+    };
   }
 }
 

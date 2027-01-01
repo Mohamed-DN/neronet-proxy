@@ -125,9 +125,10 @@ func decideLAN(rules []InternetRule, p Packet) error {
 	if p.Fragment {
 		return errEgressFragment
 	}
-	if p.Protocol != ProtoTCP && p.Protocol != ProtoUDP {
+	if p.Protocol != ProtoTCP && p.Protocol != ProtoUDP && p.Echo != echoAsk {
 		return errEgressProto
 	}
+	// A ping has no port: a rule about one says nothing of it, one that closes everything closes it too.
 	return firstInternetRule(rules, p)
 }
 
@@ -196,6 +197,12 @@ func (t *LANTable) shows(src, target netip.Addr) bool {
 
 func reversed(p Packet) Packet {
 	p.Src, p.Dst, p.SrcPort, p.DstPort = p.Dst, p.Src, p.DstPort, p.SrcPort
+	switch p.Echo {
+	case echoAsk:
+		p.Echo = echoAnswer
+	case echoAnswer:
+		p.Echo = echoAsk
+	}
 	return p
 }
 
@@ -240,6 +247,12 @@ func (f *filteredTUN) lanWrite(raw []byte, p Packet, t *LANTable) bool {
 		s := f.lanStack()
 		if s == nil || t.pieces.judge(p, func() error { return h.decide(p) }) != nil {
 			f.forwardDropped.Add(1)
+			return true
+		}
+		if p.Echo == echoAsk {
+			if !f.pingHome(raw, p, s.lan) {
+				f.forwardDropped.Add(1)
+			}
 			return true
 		}
 		s.inject(raw)

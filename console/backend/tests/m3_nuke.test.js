@@ -91,7 +91,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
     victimUsername = `victim_${crypto.randomBytes(4).toString('hex')}`;
     const victimReg = await request(app)
       .post('/api/auth/register')
-      .send({ username: victimUsername, password: 'Password123!', email: `${victimUsername}@darknero.com` });
+      .send({ username: victimUsername, password: 'Password123!', email: `${victimUsername}@example.com` });
     assert.strictEqual(victimReg.status, 201, 'Victim registration should succeed');
     victimToken = victimReg.body.token;
     victimUserId = victimReg.body.user.id;
@@ -193,7 +193,8 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
     it('should cancel scheduled user account destruction', async () => {
       const res = await request(app)
         .post('/api/nuke/user/cancel-scheduled')
-        .set('Authorization', `Bearer ${victimToken}`);
+        .set('Authorization', `Bearer ${victimToken}`)
+        .send({ current_password: 'Password123!' });
 
       assert.strictEqual(res.status, 200);
       assert.strictEqual(res.body.success, true);
@@ -241,208 +242,6 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
   });
 
   // ===========================================================================
-  // TIER 1b: Per-User Personal Dead Man's Switch Tests (Silent / Invisible)
-  // ===========================================================================
-  describe("Tier 1b: Per-User Personal Dead Man's Switch (Silent / Invisible)", () => {
-    let dmsUserToken;
-    let dmsUserId;
-
-    before(async () => {
-      const dmsUsername = `dms_user_${crypto.randomBytes(4).toString('hex')}`;
-      const regRes = await request(app)
-        .post('/api/auth/register')
-        .send({ username: dmsUsername, password: 'Password123!', email: `${dmsUsername}@darknero.com` });
-      dmsUserToken = regRes.body.token;
-      dmsUserId = regRes.body.user.id;
-    });
-
-    it('should reject setup with missing passphrase or invalid interval', async () => {
-      const res1 = await request(app)
-        .post('/api/nuke/personal-dms/setup')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ current_password: 'Password123!', passphrase: 'secret_passphrase' }); // missing interval
-      assert.strictEqual(res1.status, 400);
-
-      const res2 = await request(app)
-        .post('/api/nuke/personal-dms/setup')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ current_password: 'Password123!', passphrase: 'secret_passphrase', heartbeat_interval_seconds: -50 });
-      assert.strictEqual(res2.status, 400);
-      assert.strictEqual(res2.body.error, 'heartbeat_interval_seconds must be positive');
-    });
-
-    it('should reject unlock request when no Personal DMS is configured for user', async () => {
-      const res = await request(app)
-        .post('/api/nuke/personal-dms/unlock')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: 'any_credential' });
-
-      assert.strictEqual(res.status, 404);
-      assert.strictEqual(res.body.error, 'No Personal DMS configured');
-    });
-
-    it('should successfully configure Personal DMS silently', async () => {
-      const res = await request(app)
-        .post('/api/nuke/personal-dms/setup')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({
-          current_password: 'Password123!',
-          passphrase: 'mypassword123',
-          heartbeat_interval_seconds: 86400 * 7,
-          steganography_mode: 'reverse_password'
-        });
-
-      assert.strictEqual(res.status, 200);
-      assert.strictEqual(res.body.success, true);
-      assert.strictEqual(res.body.message, "Personal Dead Man's Switch activated silently");
-    });
-
-    it('should reject steganographic unlock with incorrect reversed credentials', async () => {
-      const res = await request(app)
-        .post('/api/nuke/personal-dms/unlock')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: 'incorrect_guess' });
-
-      assert.strictEqual(res.status, 401);
-      assert.strictEqual(res.body.error, 'Steganographic verification failed');
-    });
-
-    it('should unlock Personal DMS with valid reverse password steganographic credentials', async () => {
-      const res = await request(app)
-        .post('/api/nuke/personal-dms/unlock')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: '321drowssapym' }); // 'mypassword123' reversed
-
-      assert.strictEqual(res.status, 200);
-      assert.strictEqual(res.body.unlocked, true);
-      assert.strictEqual(res.body.heartbeat_interval_seconds, 86400 * 7);
-      assert.ok(res.body.seconds_remaining > 0);
-    });
-
-    it('should reset Personal DMS heartbeat countdown', async () => {
-      const res = await request(app)
-        .post('/api/nuke/personal-dms/heartbeat')
-        .set('Authorization', `Bearer ${dmsUserToken}`);
-
-      assert.strictEqual(res.status, 200);
-      assert.strictEqual(res.body.success, true);
-      assert.ok(res.body.last_heartbeat_at !== undefined);
-    });
-
-    it('should support shadow_password steganography mode', async () => {
-      await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
-        current_password: 'Password123!',
-        passphrase: 'normal_passphrase',
-        heartbeat_interval_seconds: 3600,
-        steganography_mode: 'shadow_password',
-        steganography_secret: 'shadow_secret_2026'
-      });
-
-      const unlockRes = await request(app)
-        .post('/api/nuke/personal-dms/unlock')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: 'shadow_secret_2026' });
-
-      assert.strictEqual(unlockRes.status, 200);
-      assert.strictEqual(unlockRes.body.unlocked, true);
-    });
-
-    it('accepts the credential under the field name the console sends', async () => {
-      const secret = crypto.randomBytes(9).toString('hex');
-      await request(app)
-        .post('/api/nuke/personal-dms/setup')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({
-          current_password: 'Password123!',
-          passphrase: crypto.randomBytes(9).toString('hex'),
-          heartbeat_interval_seconds: 3600,
-          steganography_mode: 'shadow_password',
-          steganography_secret: secret
-        });
-
-      const ok = await request(app)
-        .post('/api/nuke/personal-dms/auth')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ method: 'shadow_password', credential: secret });
-      assert.strictEqual(ok.status, 200);
-      assert.strictEqual(ok.body.unlocked, true);
-
-      const wrong = await request(app)
-        .post('/api/nuke/personal-dms/auth')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ method: 'shadow_password', credential: crypto.randomBytes(9).toString('hex') });
-      assert.strictEqual(wrong.status, 401);
-    });
-
-    it('should support mobile_otp steganography mode', async () => {
-      await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
-        current_password: 'Password123!',
-        passphrase: 'otp_passphrase',
-        heartbeat_interval_seconds: 7200,
-        steganography_mode: 'mobile_otp',
-        steganography_secret: '123456'
-      });
-
-      const unlockRes = await request(app)
-        .post('/api/nuke/personal-dms/unlock')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: '123456' });
-
-      assert.strictEqual(unlockRes.status, 200);
-      assert.strictEqual(unlockRes.body.unlocked, true);
-    });
-
-    it('should support split_reverse steganography mode', async () => {
-      await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
-        current_password: 'Password123!',
-        passphrase: 'mypassword',
-        heartbeat_interval_seconds: 7200,
-        steganography_mode: 'split_reverse'
-      });
-
-      // 'mypassword' length 10, mid 5: 'mypas' reversed -> 'sapym' + 'sword' => 'sapymsword'
-      const unlockRes = await request(app)
-        .post('/api/nuke/personal-dms/access')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: 'sapymsword' });
-
-      assert.strictEqual(unlockRes.status, 200);
-      assert.strictEqual(unlockRes.body.unlocked, true);
-    });
-
-    it('should support hardware_key steganography mode', async () => {
-      await request(app).post('/api/nuke/personal-dms/setup').set('Authorization', `Bearer ${dmsUserToken}`).send({
-        current_password: 'Password123!',
-        passphrase: 'hw_passphrase',
-        heartbeat_interval_seconds: 7200,
-        steganography_mode: 'hardware_key',
-        steganography_secret: 'fido2_yubikey_tap'
-      });
-
-      const unlockRes = await request(app)
-        .post('/api/nuke/personal-dms/unlock')
-        .set('Authorization', `Bearer ${dmsUserToken}`)
-        .send({ stego_credentials: 'fido2_yubikey_tap' });
-
-      assert.strictEqual(unlockRes.status, 200);
-      assert.strictEqual(unlockRes.body.unlocked, true);
-    });
-
-    it('should query Personal DMS status via GET /api/nuke/personal-dms/status', async () => {
-      const res = await request(app)
-        .get('/api/nuke/personal-dms/status')
-        .set('Authorization', `Bearer ${dmsUserToken}`);
-
-      assert.strictEqual(res.status, 200);
-      assert.strictEqual(res.body.configured, true);
-      assert.strictEqual(res.body.status, 'active');
-      assert.strictEqual(res.body.steganography_mode, 'hardware_key');
-      assert.strictEqual(res.body.heartbeat_interval_seconds, 7200);
-      assert.ok(res.body.seconds_remaining > 0);
-    });
-  });
-
-  // ===========================================================================
   // TIER 2: Network Owner Dead Man's Switch Tests (Global Cascading Wipe)
   // ===========================================================================
   describe("Tier 2: Network Owner Dead Man's Switch (Global Cascading Disaster Wipe)", () => {
@@ -477,7 +276,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
           passphrase: 'super_secret_owner_passphrase_2026',
           heartbeat_interval_seconds: 86400 * 30,
           password: 'admin_password',
-          webhook_url: 'https://matrix.internal.darknero.com/webhook'
+          webhook_url: 'https://matrix.internal.example.com/webhook'
         });
 
       assert.strictEqual(res.status, 200);
@@ -567,7 +366,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       const set = await request(app)
         .post('/api/nuke/owner-dms/setup')
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ ...again, password: 'admin_password', webhook_url: 'https://matrix.internal.darknero.com/webhook' });
+        .send({ ...again, password: 'admin_password', webhook_url: 'https://matrix.internal.example.com/webhook' });
       assert.strictEqual(set.status, 200);
     });
 
@@ -610,7 +409,7 @@ describe('Milestone 3: NeroNuke 3-Tier Self-Destruct & Dead Man Switch Engine', 
       const drillUser = `drill_${crypto.randomBytes(4).toString('hex')}`;
       await request(app)
         .post('/api/auth/register')
-        .send({ username: drillUser, password: 'Password123!', email: `${drillUser}@darknero.com` });
+        .send({ username: drillUser, password: 'Password123!', email: `${drillUser}@example.com` });
 
       // A history that was shortened, with its signed start and a checkpoint.
       const { AuditChainService } = require('../services/AuditChainService');

@@ -5,6 +5,7 @@ const DecoyService = require('../services/DecoyService');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -14,7 +15,7 @@ const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const actorOf = (req) => ({
   actorId: req.user.id,
-  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+  sight: sightOf(req.user)
 });
 const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
 const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
@@ -105,7 +106,7 @@ router.post(
       expected
         ? `${who} tries decoys on purpose: nothing more is kept about it`
         : `The attempt of ${who} on ${touch.device_name}, port ${touch.port}, was looked at`,
-      { touch_id: touch.id, decoy_id: touch.decoy_id, expected }
+      { touch_id: touch.id, decoy_id: touch.decoy_id, decoy_node_id: touch.device_id, expected }
     );
     res.json({ reviewed: touch.id });
   })

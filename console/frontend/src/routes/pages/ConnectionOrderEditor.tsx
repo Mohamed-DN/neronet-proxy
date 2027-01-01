@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { ApiError } from '../../services/apiClient';
@@ -11,7 +11,7 @@ import type {
   DeviceRef,
   OrderChange
 } from '../../services/queries/connectionOrder';
-import { Button, ConfirmDialog, IconButton, Segmented, Switch, cn } from '../../ui';
+import { Button, ConfirmDialog, IconButton, Segmented, Switch, Unsaved, cn } from '../../ui';
 import { Hint } from '../../ui/Hint';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -268,7 +268,7 @@ export function ConnectionOrderEditor({
                 >
                   <GripVertical
                     aria-hidden="true"
-                    className={cn('h-4 w-4 shrink-0', item.enabled ? 'cursor-grab' : 'opacity-30')}
+                    className={cn('shrink-0', item.enabled ? 'cursor-grab' : 'opacity-30')}
                   />
                   <span aria-hidden="true" className="w-5 shrink-0 text-center text-caption font-semibold tabular-nums">
                     {position ?? '–'}
@@ -322,6 +322,7 @@ export function ConnectionOrderEditor({
         </p>
       )}
 
+      <Unsaved when={mayEdit && dirty} what={t('org.title')} />
       {mayEdit ? (
         <div className="flex flex-wrap gap-2">
           <Button

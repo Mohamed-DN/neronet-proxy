@@ -70,12 +70,14 @@ interface Api {
   exits: unknown;
   nodes: unknown[];
   manifest: unknown;
+  gateway: boolean;
   methods: unknown[] | null;
 }
 
 const api: Api = {
   registerStatus: 201,
   registerBody: DEVICE,
+  gateway: true,
   exits: NO_EXITS,
   nodes: [],
   manifest: null,
@@ -86,14 +88,22 @@ const api: Api = {
 function stubApi(overrides: Partial<Api> = {}) {
   Object.assign(
     api,
-    { registerStatus: 201, registerBody: DEVICE, exits: NO_EXITS, nodes: [], manifest: null, methods: null },
+    {
+      registerStatus: 201,
+      registerBody: DEVICE,
+      exits: NO_EXITS,
+      nodes: [],
+      manifest: null,
+      methods: null,
+      gateway: true
+    },
     overrides
   );
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (/\/devices\/exits$/.test(url)) return json(200, api.exits);
     if (/\/devices\/profile\/methods$/.test(url) && api.methods)
-      return json(200, { default: 'wireguard', methods: api.methods });
+      return json(200, { default: 'wireguard', methods: api.methods, gateway: api.gateway });
     if (/\/devices\/profile$/.test(url) && init?.method === 'POST') return json(api.registerStatus, api.registerBody);
     if (/\/nodes$/.test(url)) return json(200, { nodes: api.nodes });
     if (url.endsWith('/downloads/manifest.json') && api.manifest) return json(200, api.manifest);
@@ -154,7 +164,7 @@ function waitStatus(): HTMLElement {
 async function createFor(platform: RegExp | null, user = userEvent.setup()) {
   if (platform) await user.click(screen.getByRole('radio', { name: platform }));
   await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-  await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+  await user.click(screen.getByRole('button', { name: 'Create connection' }));
   return user;
 }
 
@@ -183,7 +193,7 @@ describe('AddDeviceRoute, step 1', () => {
     expect(screen.getByRole('radio', { name: /iPhone or iPad/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /Windows/ })).not.toBeChecked();
     // One primary button, and the name is filled in but secondary and editable.
-    expect(screen.getAllByRole('button', { name: 'Create the connection' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Create connection' })).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue("anna's iPhone");
   });
 
@@ -303,6 +313,15 @@ describe('AddDeviceRoute, the access', () => {
     expect(screen.getByText(/confirm when iPhone asks/)).toBeInTheDocument();
   });
 
+  it('says before the form that no gateway serves phones yet, instead of after it', async () => {
+    stubApi({ methods: [{ id: 'wireguard' }], gateway: false });
+    renderAdd();
+    expect(await screen.findByText(/An administrator first has to choose/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
+    // A member cannot choose one, so there is no button to where it is chosen.
+    expect(screen.queryByRole('link', { name: 'Open Settings' })).toBeNull();
+  });
+
   it('adding a computer from a phone gives a file to carry over, since a computer app cannot scan a screen', async () => {
     setUserAgent(UA.android);
     stubApi();
@@ -361,17 +380,17 @@ describe('AddDeviceRoute, who uses it', () => {
     setUserAgent(UA.iphone);
     const fetchMock = stubApi();
     renderAdd();
-    const who = within(screen.getByRole('group', { name: 'Used by' }));
+    const who = within(screen.getByRole('group', { name: 'Device users' }));
     for (const radio of who.getAllByRole('radio')) expect(radio).not.toBeChecked();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
     expect(await alertWith(/Choose who uses the device/)).toBeInTheDocument();
     expect(writes(fetchMock)).toHaveLength(0);
 
-    await user.click(who.getByRole('radio', { name: /^Others too/ }));
+    await user.click(who.getByRole('radio', { name: /^Shared/ }));
     expect(screen.queryByText('Choose who uses the device.')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
     await screen.findByRole('heading', { level: 2, name: /^Connect iPhone/ });
     expect(JSON.parse(String((writes(fetchMock)[0]?.[1] as RequestInit).body)).only_me).toBe(false);
   });
@@ -381,7 +400,7 @@ describe('AddDeviceRoute, who uses it', () => {
     stubApi();
     renderAdd('light', { name: 'Old phone', onlyMe: false });
 
-    expect(screen.getByRole('radio', { name: /^Others too/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Shared/ })).toBeChecked();
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Old phone');
   });
 });
@@ -393,7 +412,7 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     const phone = renderAdd();
     await createFor(null);
     expect(
-      await screen.findByLabelText(/Where should it stay off/, { selector: 'input, textarea, select' })
+      await screen.findByLabelText(/Wi-Fi networks where it stays off/, { selector: 'input, textarea, select' })
     ).toBeInTheDocument();
     expect(screen.queryByText('Automatic connection')).toBeNull();
     phone.unmount();
@@ -403,7 +422,7 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     const computer = renderAdd();
     await createFor(/iPhone or iPad/);
     expect(await screen.findByText(/In WireGuard, tap the connection and then "Edit"/)).toBeInTheDocument();
-    expect(screen.getByText(/Open this page on the iPhone/)).toBeInTheDocument();
+    expect(screen.getByText(/open this page on the iPhone and create/)).toBeInTheDocument();
     computer.unmount();
 
     renderAdd();
@@ -427,7 +446,7 @@ describe('AddDeviceRoute, a phone after the first connection', () => {
     renderAdd();
     const user = await createFor(null);
     await user.type(
-      await screen.findByLabelText(/Where should it stay off/, { selector: 'input, textarea, select' }),
+      await screen.findByLabelText(/Wi-Fi networks where it stays off/, { selector: 'input, textarea, select' }),
       'Casa Rossi{Enter}Casa Rossi 5G'
     );
     await user.click(screen.getByRole('button', { name: 'Download the file' }));
@@ -493,9 +512,9 @@ describe('AddDeviceRoute, waiting and connected', () => {
       await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS + 500);
     });
 
-    expect(await screen.findByText(/We do not see it yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/If you can't, you can set it up/)).toBeInTheDocument();
     expect(waitStatus()).toHaveAttribute('data-state', 'slow');
-    expect(screen.getByRole('link', { name: "I'll do it later" })).toHaveAttribute('href', '/me');
+    expect(screen.getByRole('link', { name: 'Later' })).toHaveAttribute('href', '/me');
   });
 
   it('keeps the trouble section closed, with the copy button and the blocked-network help inside it', async () => {
@@ -521,14 +540,14 @@ describe('AddDeviceRoute, waiting and connected', () => {
     const view = renderAdd();
 
     const user = await createFor(null);
-    const summary = await screen.findByText('Trouble');
+    const summary = await screen.findByText('Troubleshooting');
     const trouble = summary.closest('details') as HTMLElement;
     expect(trouble).not.toHaveAttribute('open');
-    const heading = within(trouble).getByRole('heading', { level: 3, name: 'Networks that block VPNs (port 443)' });
+    const heading = within(trouble).getByRole('heading', { level: 3, name: 'HTTPS connection (port 443)' });
     expect(heading.closest('section')).toHaveTextContent('wstunnel client --tls-verify-certificate');
 
     await user.click(summary);
-    await user.click(screen.getByRole('button', { name: 'Download the file for blocked networks' }));
+    await user.click(screen.getByRole('button', { name: 'Download the port 443 file' }));
     expect(files).toEqual(['anna-s-pc-443.conf']);
     await expectNoAxeViolations(view.container, 'light');
   });
@@ -539,9 +558,9 @@ describe('AddDeviceRoute, waiting and connected', () => {
     renderAdd();
 
     await createFor(null);
-    await screen.findByText('Trouble');
+    await screen.findByText('Troubleshooting');
 
-    expect(screen.queryByRole('heading', { name: /Networks that block VPNs/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /HTTPS connection \(port 443\)/ })).toBeNull();
   });
 });
 
@@ -550,7 +569,7 @@ describe('AddDeviceRoute, sending all traffic through the network', () => {
     setUserAgent(UA.iphone);
     stubApi({ exits: NO_EXITS });
     const first = renderAdd();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Create the connection' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create connection' })).toBeInTheDocument());
     expect(screen.queryByRole('switch')).toBeNull();
     first.unmount();
 
@@ -626,7 +645,7 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    const alert = await alertWith(/This browser cannot protect the connection/);
+    const alert = await alertWith(/This browser can't protect the connection/);
     expect(alert).toHaveFocus();
     expect(writes(fetchMock)).toHaveLength(0);
   });
@@ -638,7 +657,7 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    const alert = await alertWith(/choose the always-on computer they go through/);
+    const alert = await alertWith(/a gateway must be chosen in Settings: the always-on computer they go through/);
     expect(alert).toHaveFocus();
   });
 
@@ -649,7 +668,9 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    expect(await alertWith(/choose the always-on computer they go through/)).toBeInTheDocument();
+    expect(
+      await alertWith(/a gateway must be chosen in Settings: the always-on computer they go through/)
+    ).toBeInTheDocument();
   });
 
   it('409 owner_has_blocked_device tells the person an administrator must unblock their device', async () => {
@@ -662,7 +683,9 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    const alert = await alertWith(/You have a blocked device: an administrator must unblock it before you add another/);
+    const alert = await alertWith(
+      /You have a blocked device\. An administrator must unblock it before you can add another/
+    );
     expect(alert).toHaveFocus();
   });
 
@@ -673,7 +696,7 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    expect(await alertWith(/The connection was not created/)).toBeInTheDocument();
+    expect(await alertWith(/Couldn't create the connection/)).toBeInTheDocument();
     expect(screen.queryByText(/already in use/)).toBeNull();
   });
 
@@ -706,7 +729,7 @@ describe('AddDeviceRoute, failures', () => {
 
     await createFor(null);
 
-    expect(await alertWith(/The connection was not created/)).toBeInTheDocument();
+    expect(await alertWith(/Couldn't create the connection/)).toBeInTheDocument();
   });
 
   it('an empty name is refused without a request', async () => {
@@ -786,19 +809,19 @@ function registrations(fetchMock: ReturnType<typeof stubApi>) {
 }
 
 describe('AddDeviceRoute, access methods', () => {
-  it('shows no choice when the server offers only the normal way, or does not answer', async () => {
+  it("shows no choice when the server offers only the normal way, or isn't responding", async () => {
     setUserAgent(UA.windows);
     stubApi({ methods: [M('wireguard')] });
     const view = renderAdd();
     await screen.findByRole('radio', { name: /Windows/ });
-    expect(screen.queryByText('Way to connect')).toBeNull();
+    expect(screen.queryByText('Connection protocol')).toBeNull();
     view.unmount();
 
     vi.unstubAllGlobals();
     stubApi({ methods: null });
     renderAdd();
     await screen.findByRole('radio', { name: /Windows/ });
-    expect(screen.queryByText('Way to connect')).toBeNull();
+    expect(screen.queryByText('Connection protocol')).toBeNull();
   });
 
   it('offers the three ways after the device, in words about the situation, with the protocol muted', async () => {
@@ -806,12 +829,12 @@ describe('AddDeviceRoute, access methods', () => {
     stubApi({ methods: ALL_METHODS });
     renderAdd();
 
-    expect(await screen.findByText('Way to connect')).toBeInTheDocument();
-    const radios = screen.getAllByRole('radio', { name: /Normal|VPN/ });
+    expect(await screen.findByText('Connection protocol')).toBeInTheDocument();
+    const radios = screen.getAllByRole('radio', { name: /WireGuard|HTTPS|AmneziaWG/ });
     expect(radios.map((r) => r.getAttribute('value'))).toEqual(['wireguard', 'wireguard-wss', 'amneziawg']);
-    expect(screen.getByRole('radio', { name: /^Normal/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /Network that blocks VPNs \(port 443\)/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Network that recognizes VPNs.*AmneziaWG/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Standard \(WireGuard\)/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /HTTPS \(port 443\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Obfuscated \(AmneziaWG\)/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Fine almost everywhere/ })).toBeInTheDocument();
   });
 
@@ -820,9 +843,9 @@ describe('AddDeviceRoute, access methods', () => {
     stubApi({ methods: ALL_METHODS });
     renderAdd();
 
-    await screen.findByText('Way to connect');
-    expect(screen.queryByRole('radio', { name: /blocks VPNs/ })).toBeNull();
-    expect(screen.getByRole('radio', { name: /recognizes VPNs/ })).toBeInTheDocument();
+    await screen.findByText('Connection protocol');
+    expect(screen.queryByRole('radio', { name: /HTTPS \(port 443\)/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /Obfuscated \(AmneziaWG\)/ })).toBeInTheDocument();
   });
 
   it('sends the chosen method and builds the AmneziaWG profile and steps from the answer', async () => {
@@ -854,11 +877,11 @@ describe('AddDeviceRoute, access methods', () => {
     );
     renderAdd();
 
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /recognizes VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /Obfuscated \(AmneziaWG\)/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Connect Android' })).toBeInTheDocument();
     expect(registrations(fetchMock)[0]).toMatchObject({ access_method: 'amneziawg' });
@@ -890,19 +913,19 @@ describe('AddDeviceRoute, access methods', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:config'), revokeObjectURL: vi.fn() }));
     renderAdd();
 
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /blocks VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /HTTPS \(port 443\)/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     await screen.findByRole('heading', { level: 2, name: 'Connect Windows' });
     expect(registrations(fetchMock)[0]).toMatchObject({ access_method: 'wireguard-wss' });
-    // The steps are in the main list, not behind 'Trouble'.
-    const trouble = screen.getByText('Trouble').closest('details') as HTMLElement;
+    // The steps are in the main list, not behind 'Troubleshooting'.
+    const trouble = screen.getByText('Troubleshooting').closest('details') as HTMLElement;
     expect(within(trouble).queryByRole('heading', { level: 3 })).toBeNull();
     expect(screen.getAllByText(/wstunnel client --tls-verify-certificate/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: 'Download the file for blocked networks' }));
+    await user.click(screen.getByRole('button', { name: 'Download the port 443 file' }));
     expect(downloads).toEqual(['anna-s-pc-443.conf']);
   });
 
@@ -915,11 +938,11 @@ describe('AddDeviceRoute, access methods', () => {
     });
     renderAdd();
 
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /recognizes VPNs/ }));
+    await user.click(screen.getByRole('radio', { name: /Obfuscated \(AmneziaWG\)/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     expect(await alertWith(/no longer available/)).toBeInTheDocument();
   });
@@ -928,11 +951,11 @@ describe('AddDeviceRoute, access methods', () => {
     setUserAgent(UA.windows);
     stubApi({ methods: ALL_METHODS });
     const light = renderAdd('light');
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     await expectNoAxeViolations(light.container, 'light');
     light.unmount();
     const dark = renderAdd('dark');
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     await expectNoAxeViolations(dark.container, 'dark');
   });
 });
@@ -958,8 +981,8 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     stubApi({ methods: WITH_VLESS });
     renderAdd();
 
-    await screen.findByText('Way to connect');
-    const radio = screen.getByRole('radio', { name: /Heavily censored network.*VLESS \+ REALITY/ });
+    await screen.findByText('Connection protocol');
+    const radio = screen.getByRole('radio', { name: /Anti-censorship \(VLESS\)/ });
     expect(radio).toHaveAttribute('value', 'vless-reality');
     expect(radio).toHaveAccessibleName(/looks like ordinary web traffic/);
   });
@@ -972,11 +995,11 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     });
     renderAdd();
 
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /Heavily censored network/ }));
+    await user.click(screen.getByRole('radio', { name: /Anti-censorship \(VLESS\)/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Connect Android' })).toBeInTheDocument();
     expect(registrations(fetchMock)[0]).toMatchObject({ access_method: 'vless-reality' });
@@ -988,7 +1011,7 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     expect(screen.queryByRole('button', { name: 'Download the file' })).toBeNull();
     expect(screen.queryByRole('img', { name: /QR code/ })).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Copy the link' }));
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
     await expect(navigator.clipboard.readText()).resolves.toBe(VLESS_LINK);
     expect(screen.getByText(/add a profile from the clipboard/)).toBeInTheDocument();
   });
@@ -1001,12 +1024,12 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     });
     renderAdd();
 
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     const user = userEvent.setup();
     await user.click(screen.getByRole('radio', { name: /iPhone or iPad/ }));
-    await user.click(screen.getByRole('radio', { name: /Heavily censored network/ }));
+    await user.click(screen.getByRole('radio', { name: /Anti-censorship \(VLESS\)/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     expect(await screen.findByRole('img', { name: "QR code of the link for anna's iPhone" })).toBeInTheDocument();
     const qr = (await import('qrcode')).default as unknown as { toDataURL: ReturnType<typeof vi.fn> };
@@ -1023,14 +1046,14 @@ describe('AddDeviceRoute, VLESS + REALITY', () => {
     stubApi({ methods: WITH_VLESS, registerBody: { ...DEVICE, access_method: 'vless-reality' } });
     renderAdd();
 
-    await screen.findByText('Way to connect');
+    await screen.findByText('Connection protocol');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('radio', { name: /Heavily censored network/ }));
+    await user.click(screen.getByRole('radio', { name: /Anti-censorship \(VLESS\)/ }));
     await user.click(screen.getByRole('radio', { name: /^Only me/ }));
-    await user.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
     await waitFor(() => expect(screen.getAllByRole('alert').some((a) => a.textContent)).toBe(true));
-    expect(screen.queryByRole('button', { name: 'Copy the link' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   });
 });
 
@@ -1064,7 +1087,7 @@ describe('AddDeviceRoute, making an access again', () => {
   async function createAgain() {
     renderAdd('light', OLD);
     await userEvent.click(screen.getByRole('radio', { name: /Windows/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create connection' }));
   }
 
   it('makes the new access first, then removes the old one and takes its names', async () => {
@@ -1075,7 +1098,7 @@ describe('AddDeviceRoute, making an access again', () => {
     expect(screen.getByRole('radio', { name: /^Only me/ })).toBeChecked();
     expect(changes(fetchMock)).toEqual([]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create connection' }));
     expect(await screen.findByText('Old connection of Work phone removed.')).toBeInTheDocument();
     expect(changes(fetchMock)).toEqual([
       'POST /devices/profile',
@@ -1107,7 +1130,7 @@ describe('AddDeviceRoute, making an access again', () => {
       registerBody: { code: 'no_profile_gateway', error: 'no_profile_gateway' }
     });
     await createAgain();
-    await alertWith(/cannot be added yet/);
+    await alertWith(/You can't add phones and computers yet/);
     expect(changes(fetchMock)).toEqual(['POST /devices/profile']);
   });
 
@@ -1116,7 +1139,7 @@ describe('AddDeviceRoute, making an access again', () => {
     let fail = true;
     const fetchMock = stubReplace(() => (fail ? json(500, { error: 'x' }) : json(404, { error: 'Node not found' })));
     await createAgain();
-    const alert = await alertWith(/was not removed/);
+    const alert = await alertWith(/Couldn't remove/);
     // The new access is there all the same.
     expect(screen.getByRole('button', { name: 'Download the file' })).toBeInTheDocument();
     fail = false;
@@ -1137,10 +1160,10 @@ describe('AddDeviceRoute, making an access again', () => {
       }
     });
     renderAdd('light', { ...OLD, method: 'amneziawg', exit: 'node-fr' });
-    await screen.findByRole('radio', { name: /AmneziaWG/ });
-    expect(screen.getByRole('radio', { name: /AmneziaWG/ })).toBeChecked();
+    await screen.findByRole('radio', { name: /Obfuscated \(AmneziaWG\)/ });
+    expect(screen.getByRole('radio', { name: /Obfuscated \(AmneziaWG\)/ })).toBeChecked();
     await screen.findByRole('switch');
-    await userEvent.click(screen.getByRole('button', { name: 'Create the connection' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create connection' }));
     await waitFor(() => expect(writes(fetchMock).length).toBeGreaterThan(0));
     const [, init] = writes(fetchMock)[0]!;
     expect(JSON.parse(String(init?.body))).toMatchObject({ access_method: 'amneziawg', exit_node_id: 'node-fr' });

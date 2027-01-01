@@ -244,7 +244,7 @@ func TestAStopThatIsCarriedOutLate(t *testing.T) {
 // in too, and the next time it comes back by itself.
 func TestGoingBackEndsWhatLeftTheServerOff(t *testing.T) {
 	h, dir := livedIn(t, false)
-	if err := writeEnv(dir, Settings{Reach: Home, Address: "192.168.1.10"}, map[string]string{restartSetting: "unless-stopped"}); err != nil {
+	if err := writeEnv(dir, Settings{Reach: Home, Address: "192.168.7.10"}, map[string]string{restartSetting: "unless-stopped"}); err != nil {
 		t.Fatal(err)
 	}
 	dies := func() {

@@ -1,51 +1,61 @@
 {
   "title": "Privacy",
-  "description": "Che cosa conserva questo server su persone e dispositivi, e per quanto tempo.",
-  "loadFailed": "Non è stato possibile caricare la pagina",
+  "description": "Che cosa conserva questo server su utenti e dispositivi, e per quanto tempo.",
+  "loadFailed": "Impossibile caricare la pagina. Riprova.",
   "history": {
-    "title": "Registro",
-    "body": "Chi è entrato e chi ha cambiato cosa. Una voce scaduta viene cancellata, e nessuno può modificare le altre senza che si veda.",
-    "term": "Durata",
+    "title": "Registro attività",
+    "body": "Chi ha eseguito l'accesso e chi ha modificato cosa. Le voci scadute vengono eliminate. Nessuno può alterare le altre senza che si veda.",
+    "term": "Conservazione",
     "d30": "30 giorni",
     "d90": "90 giorni",
     "d365": "1 anno",
-    "forever": "Sempre",
+    "forever": "Illimitata",
     "count_one": "{{count}} voce, {{date}}",
     "count_other": "{{count}} voci dal {{date}}",
+    "since": "Dal {{date}}",
     "addresses": "Indirizzi di rete",
-    "addressesBody": "L'indirizzo da cui qualcuno entra o cambia qualcosa. Ti aiuta a riconoscere un intruso.",
-    "onlyOwner": "Può cambiarlo solo chi gestisce il server.",
+    "addressesBody": "L'indirizzo da cui un utente accede o fa modifiche. Ti aiuta a riconoscere un intruso.",
+    "onlyOwner": "Può modificarlo solo chi gestisce il server.",
     "stopped": {
-      "legal_hold": "Non si cancella nulla: un'organizzazione ha chiesto di conservare i suoi dati.",
-      "other": "Non si cancella nulla: la parte vecchia del registro è stata alterata. Controllala prima nella pagina Registro."
+      "legal_hold": "Non viene eliminato nulla. Un'organizzazione ha chiesto di conservare i suoi dati.",
+      "other": "Non viene eliminato nulla. La parte vecchia del registro è stata alterata. Prima controllala in «Registro attività»."
     }
   },
   "confirm": {
-    "title": "Cancellare le voci più vecchie?",
-    "body": "Le voci del registro più vecchie di {{term}} vengono cancellate ora, e in seguito man mano che invecchiano. Non si possono recuperare.",
-    "button": "Cancella e conserva {{term}}"
+    "title": "Eliminare le voci più vecchie?",
+    "body": "Le voci del registro più vecchie di {{term}} vengono eliminate ora, e le altre quando raggiungono quell'età. Non si possono recuperare.",
+    "button": "Elimina e conserva {{term}}"
+  },
+  "map": {
+    "title": "Mappa della rete",
+    "past": "Cronologia connessioni",
+    "pastBody": "Chi gestisce la rete vede quando ogni dispositivo era connesso, minuto per minuto, negli ultimi 7 giorni. Se non è attiva, non lo vede nessuno. Se la riattivi, mostra solo ciò che viene dopo."
   },
   "keeps": {
     "title": "Conservato",
     "person": "Nome, e-mail e password",
-    "personBody": "Finché esiste l'account. La password solo in una forma da cui non si può risalire all'originale.",
+    "personBody": "Finché esiste l'account. La password è conservata solo in una forma da cui non si può risalire all'originale.",
     "device": "Dispositivi",
     "deviceBody": "Nome, chiave, ultimo contatto e indirizzo, finché il dispositivo è nella rete.",
-    "traffic": "Quantità di traffico",
-    "trafficBody": "Solo la quantità, non con chi né che cosa.",
+    "traffic": "Traffico e orari di connessione",
+    "trafficBody": "Solo la quantità di traffico, non con chi né che cosa.",
+    "pastShown": "Chi gestisce la rete vede sulla mappa quando ogni dispositivo era connesso, minuto per minuto.",
+    "pastHidden": "«Cronologia connessioni» non è attiva. Sulla mappa nessuno vede quando un dispositivo era connesso.",
     "session": "Accessi",
-    "apps": "App collegate",
-    "appsBody": "Nome del dispositivo e sistema. Contati da quando le scolleghi; 1 anno se non lo fai.",
+    "apps": "App connesse",
+    "appsBody": "Nome del dispositivo e sistema. Contati da quando le disconnetti. Se non lo fai, restano 1 anno.",
     "requests": "Inviti e richieste",
-    "decoys": "Trappole toccate",
+    "decoys": "Accessi agli honeypot",
+    "alerts": "Avvisi passati",
+    "alertsBody": "Che cos'era, quando è iniziato e quando è finito.",
     "spaces": "Spazi",
-    "spacesBody": "Di chi è ogni spazio. Il nome resta anche dopo l'account, finché i file possono essere lì.",
-    "log": "Registro",
-    "server": "Registri tecnici",
-    "serverBody": "Quale pagina è stata chiesta e quando, senza chi l'ha chiesta.",
+    "spacesBody": "A chi appartiene ogni spazio. Il nome resta anche dopo l'account, finché i file possono essere ancora lì.",
+    "log": "Registro attività",
+    "server": "Log del server",
+    "serverBody": "Quale pagina è stata richiesta e quando, non da chi.",
     "serverTerm": "Gli ultimi 30 MB",
-    "forever": "Sempre",
-    "whileThere": "Finché resta",
+    "forever": "Illimitata",
+    "whileThere": "Fino alla rimozione",
     "sessionBody": "Contati da quando finiscono.",
     "requestsBody": "Contati da quando si chiudono.",
     "days_one": "{{count}} giorno",
@@ -53,24 +63,24 @@
   },
   "never": {
     "title": "Mai conservato",
-    "content": "Quello che invii e i siti che visiti.",
-    "authors": "A chi sviluppa NeroNet non arriva nulla."
+    "content": "Ciò che invii e i siti che visiti.",
+    "authors": "Nulla viene inviato a chi sviluppa NeroNet."
   },
   "outside": {
     "title": "Fuori da questo server",
-    "backup": "Copie di sicurezza",
-    "copies_one": "Il registro viene copiato anche in un altro sistema, che segue le sue regole.",
-    "copies_other": "Il registro viene copiato anche in altri {{count}} sistemi, che seguono le loro regole.",
+    "backup": "Backup",
+    "copies_one": "Il registro attività viene copiato anche in un altro sistema, che segue le proprie regole.",
+    "copies_other": "Il registro attività viene copiato anche in altri {{count}} sistemi, che seguono le proprie regole.",
     "alerts": "Avvisi",
-    "exported": "Registri scaricati",
+    "exported": "Registri esportati",
     "names": "Nomi dei siti",
-    "backupBody": "Una copia contiene ancora ciò che qui è stato cancellato, finché non la elimini.",
-    "alertsBody": "Passano da chi fa quel browser, che vede che il tuo server ne ha inviato uno e quando, non che cosa dice.",
+    "backupBody": "Un backup contiene ancora ciò che qui è stato eliminato, finché non elimini il backup.",
+    "alertsBody": "Passano dal produttore del browser che li riceve. Vede che il tuo server ne ha inviato uno e quando, non che cosa dice.",
     "exportedBody": "Restano dove sono stati salvati.",
-    "namesBody": "Il suo proxy li chiede a Cloudflare o Quad9, in forma cifrata. NeroNet non ne scrive nessuno."
+    "namesBody": "Il proxy di questo server li chiede a Cloudflare o Quad9, in forma cifrata. NeroNet non ne registra nessuno."
   },
   "errors": {
-    "failed": "La modifica non è stata salvata."
+    "failed": "Impossibile salvare la modifica. Riprova."
   },
   "saved": "Salvato"
 }

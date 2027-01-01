@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const request = require('supertest');
 const { setupTestDatabase } = require('./helpers/db');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
+const { verifyLedger } = require('./helpers/auditVerify');
 const { createApp } = require('../server');
 const config = require('../config/env');
 const { AuditChainService } = require('../services/AuditChainService');
@@ -98,7 +98,7 @@ describe('Audit canonical format upgrade with historical PostgreSQL rows and HTT
     app = createApp();
     const admin = (await db.pool.query("SELECT * FROM users WHERE id='usr-admin'")).rows[0];
     assert.equal(admin.role, 'super-admin');
-    token = await issueConsoleTestToken(admin, { expiresIn: '1h' });
+    token = await issueConsoleTestToken({ ...admin, compartment_access: 'root' }, { expiresIn: '1h' });
   });
 
   beforeEach(async () => {
@@ -115,11 +115,7 @@ describe('Audit canonical format upgrade with historical PostgreSQL rows and HTT
     if (db) await db.cleanup();
   });
 
-  async function verify(query = {}) {
-    const response = await request(app).get('/api/audit/verify').query(query).auth(token, { type: 'bearer' });
-    assert.equal(response.status, 200);
-    return response.body.verification;
-  }
+  const verify = (query = {}) => verifyLedger(app, token, query);
 
   async function append(overrides = {}) {
     return appendHistoricalV2(db.pool, {

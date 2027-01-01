@@ -11,10 +11,10 @@
 # docker-compose.gateway-awg.yml (ADR 0036): include it and set NERONET_AWG_PORT. Without it
 # this file publishes the one WireGuard port below and nothing else.
 #
-# The data plane is userspace (netstack): no extra capabilities, no sysctls, no
-# ip_forward. The gateway relays a device's packets inside its own tunnel wrapper and only
-# what that device's policy allows. The router forwards UDP NERONET_GATEWAY_PORT (51820 by
-# default) to this host; nothing else needs to be reachable for the devices.
+# The data plane is userspace (netstack): no extra capabilities, no ip_forward. The gateway
+# relays a device's packets inside its own tunnel wrapper and only what that device's policy
+# allows. The router forwards UDP NERONET_GATEWAY_PORT (51820 by default) to this host; nothing
+# else needs to be reachable for the devices.
 services:
   gateway:
     build:
@@ -48,7 +48,7 @@ services:
       - SOVEREIGN_OVERLAY_ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
       - SOVEREIGN_CONTROL_PLANE_CA=/run/secrets/control_plane_ca
       # Home networks whose printers, cameras and the like this node may open as services (ADR 0058), for example
-      # 192.168.1.0/24. Empty: none. Not "auto": from in here that would be the network of these containers.
+      # 192.168.7.0/24. Empty: none. Not "auto": from in here that would be the network of these containers.
       - SOVEREIGN_LAN_NETWORKS=${NERONET_LAN_NETWORKS:-}
       - SOVEREIGN_LAN_AUTO=false
       # Whether an administrator may open one of those networks whole (ADR 0061): true, or empty for no. The addresses of
@@ -56,7 +56,7 @@ services:
       - SOVEREIGN_LAN_WHOLE=${NERONET_LAN_WHOLE:-}
       - SOVEREIGN_LAN_WHOLE_EXCEPT=${NERONET_LAN_WHOLE_EXCEPT:-}
       # The addresses of this computer in the home network, which stay closed also one by one, and the programs on it that
-      # may be opened all the same, for example 192.168.1.10:2283.
+      # may be opened all the same, for example 192.168.7.10:2283.
       - SOVEREIGN_LAN_OWN=${NERONET_LAN_OWN:-}
       - SOVEREIGN_LAN_OWN_PROGRAMS=${NERONET_LAN_OWN_PROGRAMS:-}
       # Whether devices may leave to the Internet through this computer (ADR 0032). Whoever does has its address there.
@@ -89,6 +89,10 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    # Lets the node ask a thing in the home network whether it is there, when somebody outside pings it (ADR 0109). It holds
+    # for this container alone and is no capability: a program may send a ping and hear the answer to it, nothing else.
+    sysctls:
+      net.ipv4.ping_group_range: "10001 10001"
     depends_on:
       frontend:
         condition: service_healthy

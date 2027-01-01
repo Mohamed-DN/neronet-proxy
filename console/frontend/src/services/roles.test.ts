@@ -19,6 +19,7 @@ const ROLE_ORDER: ConsoleRole[] = ['super-admin', 'owner', 'admin', 'network_adm
 
 const MATRIX: Record<PageId, number[]> = {
   overview: [1, 1, 1, 1, 1, 0, 0],
+  alerts: [1, 1, 1, 0, 0, 0, 0],
   topology: [1, 1, 1, 1, 1, 0, 0],
   subnets: [1, 1, 1, 1, 1, 0, 0],
   nodes: [1, 1, 1, 1, 1, 0, 0],
@@ -34,6 +35,7 @@ const MATRIX: Record<PageId, number[]> = {
   cloudpc: [1, 1, 1, 0, 0, 0, 0],
   nuke: [1, 1, 0, 0, 0, 0, 0],
   peering: [1, 0, 0, 0, 0, 0, 0],
+  account: [1, 1, 1, 1, 1, 1, 1],
   me: [1, 1, 1, 1, 1, 1, 1],
   meAdd: [1, 1, 1, 1, 1, 1, 1],
   drop: [1, 1, 1, 1, 1, 1, 1],

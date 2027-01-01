@@ -619,7 +619,7 @@ describe('keys for other programs', () => {
     assert.strictEqual((await ask(key, 'devices')).status, 200, 'a server that was only off keeps its keys');
     settle('--restored');
     assert.strictEqual((await ask(key, 'devices')).status, 401);
-    const [shown] = await ConnectKeys.list(ORG, { seesHidden: false });
+    const [shown] = await ConnectKeys.list(ORG, { sight: 'standard' });
     assert.strictEqual(shown.ended_why, 'restore');
     // The console sessions end too (restore_ends.test.js), and there is more to test.
     as.admin = { Authorization: `Bearer ${await issueConsoleTestToken(people.admin)}` };

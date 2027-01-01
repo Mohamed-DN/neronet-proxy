@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAcceptPageKey, type NetworkService } from '../../../services/queries/services';
@@ -34,7 +34,7 @@ export function PageState({ service, mayDecide }: { service: NetworkService; may
   return (
     <div className="mt-2 text-body text-warning">
       <p className="flex items-center gap-2">
-        <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+        <TriangleAlert aria-hidden="true" />
         {t(text, { device: service.device_name, port: service.port })}
       </p>
       {mayDecide && key && (

@@ -1,8 +1,21 @@
 const { getPgPool } = require('../db');
 const { nodeVisibility } = require('./FleetVisibility');
+const { EVERYTHING } = require('./HiddenGroups');
 
-async function readMetricHistory(accessTier, scope, hours) {
-  const visible = nodeVisibility(accessTier, scope, 1);
+/**
+ * Which samples `s` of a visible device `n` count: those of its organization and person of today. One taken while the
+ * device was hidden counts only if it stands today in a hidden group that is open to this sight: `openToday` is the SQL
+ * for that. The caller has left out the devices of groups that are closed to the sight, so it is whether its group is
+ * hidden at all.
+ */
+function sampleVisibility(sight, openToday) {
+  return `s.organization_id=COALESCE(n.organization_id, 'org-default')
+          AND s.user_id IS NOT DISTINCT FROM n.user_id
+          ${sight === EVERYTHING ? '' : `AND (s.is_hidden=FALSE OR ${openToday})`}`;
+}
+
+async function readMetricHistory(sight, scope, hours) {
+  const visible = nodeVisibility(sight, scope, 1);
   const rows = await getPgPool().query(
     `WITH visible_samples AS (
        SELECT s.*,
@@ -15,9 +28,7 @@ async function readMetricHistory(accessTier, scope, hours) {
               LAG(s.native_tx_bytes) OVER source AS previous_tx
          FROM node_metric_samples s JOIN nodes n ON n.id=s.node_id ${visible.join}
         WHERE s.sampled_at > NOW() - make_interval(hours => $1) AND ${visible.where}
-          AND s.organization_id=COALESCE(n.organization_id, 'org-default')
-          AND s.user_id IS NOT DISTINCT FROM n.user_id
-          ${accessTier === 'root' ? '' : 'AND s.is_hidden=FALSE'}
+          AND ${sampleVisibility(sight, 'COALESCE(c.is_hidden, FALSE)')}
        WINDOW source AS (PARTITION BY s.node_id ORDER BY s.sampled_at)
      ), source_rates AS (
        SELECT *,
@@ -104,4 +115,4 @@ function trafficCoverage(row) {
   };
 }
 
-module.exports = { readMetricHistory, counterRates, sameSources, trafficCoverage };
+module.exports = { sampleVisibility, readMetricHistory, counterRates, sameSources, trafficCoverage };

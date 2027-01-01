@@ -13,6 +13,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/posture"
 	"github.com/sovereign/proxy/v4/pkg/routes"
+	"github.com/sovereign/proxy/v4/pkg/standin"
 )
 
 // GenerateNodeID formats static public key into hex Node ID
@@ -220,8 +221,14 @@ type HeartbeatRequest struct {
 	// DoorRequest is what the door on this computer asks its certificate with (ADR 0066). Absent when it asks for none.
 	DoorRequest *DoorRequest `json:"door_request,omitempty"`
 
+	// LinkUses says when each link of the door on this computer was last used (ADR 0092). Absent when none was.
+	LinkUses []LinkUse `json:"link_uses,omitempty" jsonschema:"maxItems=256"`
+
 	// NameFilter says how the filter for names is doing (ADR 0072), and nothing of what was asked. Absent without one.
 	NameFilter *NameFilterState `json:"name_filter,omitempty"`
+
+	// SplitDNS says whether the resolver of the home answers (ADR 0105), and nothing of what was asked. Absent without one.
+	SplitDNS *SplitDNSState `json:"split_dns,omitempty"`
 
 	// RouterPort says what became of NetmapSelf.RouterPort. Absent while that is off.
 	RouterPort *RouterPortState `json:"router_port,omitempty"`
@@ -367,6 +374,8 @@ type LANClient struct {
 	NodeID    string         `json:"node_id"`
 	Addresses []string       `json:"addresses"`
 	Rules     []InternetRule `json:"rules,omitempty"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // LANAccess is a home network behind another node that a device may use.
@@ -374,6 +383,8 @@ type LANAccess struct {
 	Mapped string         `json:"mapped" jsonschema:"maxLength=18"`
 	Rules  []InternetRule `json:"rules,omitempty"`
 	Names  []LANName      `json:"names,omitempty"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // LANName is the full mesh name of a thing in a home network, and its address in the mapped range.
@@ -416,12 +427,14 @@ type DecoyTouch struct {
 
 // RelayAdmissionSnapshot is the service-only answer of POST /v4/control/relay/admission:
 // the WireGuard public keys (hex) a DERP relay may admit. Its expiry is absolute,
-// generated_at_unix + max_staleness_seconds: failing to refresh cannot prolong it.
+// generated_at_unix + max_staleness_seconds: failing to refresh cannot prolong it. While nobody
+// answers at all it is max_silence_seconds instead, which the relay limits itself; 0 or absent is no longer life.
 // A key here grants a relay session, never a peer; peers come only from the netmap.
 type RelayAdmissionSnapshot struct {
 	Keys                []string `json:"keys"`
 	GeneratedAtUnix     int64    `json:"generated_at_unix"`
 	MaxStalenessSeconds int64    `json:"max_staleness_seconds"`
+	MaxSilenceSeconds   int64    `json:"max_silence_seconds,omitempty"`
 }
 
 type RelayCandidate struct {
@@ -697,22 +710,6 @@ type AwgParams struct {
 	ContentPadding      string `json:"content_padding,omitempty"`
 }
 
-// StealthConfig is the retired sketch of AmneziaWG parameters: fixed 32-bit headers, one
-// set for everyone. No node reads it any more; the real parameters are AwgConfig. The type
-// stays only so documents the console still writes with it validate.
-type StealthConfig struct {
-	Jc       uint32 `json:"jc,omitempty"`
-	Jmin     uint32 `json:"jmin,omitempty"`
-	Jmax     uint32 `json:"jmax,omitempty"`
-	S1       uint32 `json:"s1,omitempty"`
-	S2       uint32 `json:"s2,omitempty"`
-	H1       uint32 `json:"h1,omitempty"`
-	H2       uint32 `json:"h2,omitempty"`
-	H3       uint32 `json:"h3,omitempty"`
-	H4       uint32 `json:"h4,omitempty"`
-	Disguise string `json:"disguise,omitempty"`
-}
-
 // DNSConfig carries MagicDNS configuration in the Netmap.
 type DNSConfig struct {
 	MagicDNS      bool     `json:"magic_dns"`
@@ -780,6 +777,30 @@ type DoorCertificate struct {
 	Chain string `json:"chain,omitempty" jsonschema:"maxLength=65536"`
 }
 
+// EntrancePage is a page that visitors from the internet may ask for at an entrance (ADR 0092), and the address of the
+// service it has in the mesh.
+type EntrancePage struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Port    uint16 `json:"port"`
+}
+
+// DoorLink lets whoever has its secret open one page through an entrance until EndsAt (RFC 3339). ServiceID and Name are
+// those of the DoorPage. The control plane has the SHA-256 of the secret, never the secret.
+type DoorLink struct {
+	ID           string `json:"id"`
+	ServiceID    string `json:"service_id"`
+	Name         string `json:"name"`
+	SecretSHA256 string `json:"secret_sha256"`
+	EndsAt       string `json:"ends_at"`
+}
+
+// LinkUse is when a link was last used, in RFC 3339 and UTC and rounded down to the minute.
+type LinkUse struct {
+	ID string `json:"id" jsonschema:"minLength=1,maxLength=64"`
+	At string `json:"at" jsonschema:"maxLength=20,pattern=^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00Z$"`
+}
+
 // NetmapSelf is how this node is addressed inside the overlay.
 type NetmapSelf struct {
 	OverlayIPv4 string `json:"overlay_ipv4"`
@@ -794,9 +815,6 @@ type NetmapSelf struct {
 
 	// Transport is the active transport protocol: "wireguard" or "amneziawg".
 	Transport string `json:"transport,omitempty"`
-
-	// Stealth is retired and ignored (see StealthConfig).
-	Stealth *StealthConfig `json:"stealth,omitempty"`
 
 	// Awg is the organisation's AmneziaWG parameter set (ADR 0036). It is sent to the
 	// organisation's gateway only; absent, the gateway runs no AmneziaWG device.
@@ -832,9 +850,21 @@ type NetmapSelf struct {
 	// DoorCertificate is set while the control plane gets the certificate of the door (ADR 0066).
 	DoorCertificate *DoorCertificate `json:"door_certificate,omitempty"`
 
+	// EntrancePages are the pages this node passes visitors from the internet on to (ADR 0092). Sent only to the node
+	// chosen as the entrance, which reported web-entrance-v1.
+	EntrancePages []EntrancePage `json:"entrance_pages,omitempty" jsonschema:"maxItems=256"`
+	// DoorEntrances are the addresses in the mesh from which nobody opens a page here without a link, and DoorLinks the
+	// links there are. Sent only to a node that reported door-links-v1.
+	DoorEntrances []string   `json:"door_entrances,omitempty"`
+	DoorLinks     []DoorLink `json:"door_links,omitempty" jsonschema:"maxItems=256"`
+
 	// NameFilter is what this node filters the names outside the mesh with, for those who resolve here (ADR 0072). Sent
 	// only to a node that reported name-filter-v1; absent, it filters nothing.
 	NameFilter *NameFilter `json:"name_filter,omitempty"`
+
+	// SplitDNS are the names that a resolver in the home of this node answers, for those who resolve here (ADR 0105). Sent
+	// only to a node that reported split-dns-v1.
+	SplitDNS *SplitDNS `json:"split_dns,omitempty"`
 
 	// RouterPort says that an administrator wants this node to ask its home router to let packets for the WireGuard port
 	// in (ADR 0083). Sent only to a node that reported router-port-v1.
@@ -866,6 +896,20 @@ type NameFilterState struct {
 	Entries int `json:"entries,omitempty" jsonschema:"minimum=0,maximum=3000000"`
 }
 
+// SplitDNS says which names go to a resolver of the home, and to nobody else.
+type SplitDNS struct {
+	// Domains are endings of names: each holds for itself and for everything below it.
+	Domains []string `json:"domains" jsonschema:"minItems=1,maxItems=16"`
+	// Resolver is an address of the home network and a port.
+	Resolver string `json:"resolver"`
+}
+
+// SplitDNSState is "loading" before the first answer, "on", "silent" when the resolver does not answer and these names
+// have none, or "refused" when it is no address of a home network or an ending is none.
+type SplitDNSState struct {
+	State string `json:"state" jsonschema:"enum=on,enum=loading,enum=silent,enum=refused"`
+}
+
 // RouterPortState is what a node's home router answered: "asking" before the first answer, "open", "none" when no router
 // answers, "refused", or "inside" when its address is not one at which others reach it, as behind a second router.
 type RouterPortState struct {
@@ -890,6 +934,8 @@ type SharedScreen struct {
 type ScreenGuest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Until is when this ends, as acl.CompiledFilterRule.Until.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // ConnectionOrigin is the scope a connection order was set at (ADR 0037): "default",
@@ -944,9 +990,6 @@ type NetmapPeer struct {
 	// Transport is the transport protocol to communicate with this peer.
 	Transport string `json:"transport,omitempty"`
 
-	// Stealth is retired and ignored (see StealthConfig).
-	Stealth *StealthConfig `json:"stealth,omitempty"`
-
 	// AccessMethod is the way a profile device connects to its gateway (ADR 0036):
 	// "wireguard" (also when empty) or "amneziawg". Only "amneziawg" changes anything: the
 	// gateway puts the device on its AmneziaWG device, if it runs one, and otherwise
@@ -981,6 +1024,10 @@ type NetmapPeer struct {
 	// static PSK, listed only in its organisation gateway's netmap. The gateway keeps
 	// it out of the epoch PSK rotation and accepts it from any authenticated source.
 	Profile bool `json:"profile,omitempty"`
+
+	// EndsAt is when a pass ends (ADR 0090), RFC 3339 in UTC. From then on the gateway takes the peer for absent, also
+	// when it cannot ask the control plane. Sent only to a gateway that reported pass-end-v1.
+	EndsAt string `json:"ends_at,omitempty" jsonschema:"format=date-time"`
 
 	// HybridHandshake says that this node and the peer both announced "hybrid-kex-v1", so
 	// their handshakes combine X25519 with ML-KEM-768 (ADR 0050). A node that does not know
@@ -1085,6 +1132,40 @@ type NetmapResponse struct {
 	// MembershipList is the owner's signed list of devices (ADR 0047), byte for byte as it was uploaded, for a node
 	// that announces MembershipCapability. The control plane stores it and cannot make one.
 	MembershipList string `json:"membership_list,omitempty"`
+
+	// StandIn is the server that may stand in while this one is dark, for a node that announces standin.Capability.
+	StandIn *StandIn `json:"stand_in,omitempty"`
+}
+
+// StandIn is what a node has to know beforehand of the server that may stand in, and of the judge that lets it. The keys
+// are Ed25519, in lower-case hexadecimal.
+type StandIn struct {
+	URL       string `json:"url"`
+	ServerKey string `json:"server_key" jsonschema:"pattern=^[0-9a-f]{64}$"`
+	JudgeKey  string `json:"judge_key" jsonschema:"pattern=^[0-9a-f]{64}$"`
+	HomeKey   string `json:"home_key" jsonschema:"pattern=^[0-9a-f]{64}$"`
+	// Credential counts at the stand-in alone. The node never shows it the one this server gave.
+	Credential string `json:"credential" jsonschema:"pattern=^nso1_[0-9a-f]{64}$"`
+	// Grant is the newest one the judge gave this server.
+	Grant *standin.Envelope `json:"grant,omitempty" jsonschema:"nullable"`
+	// Read is how far this server has read the list of what the stand-in took away.
+	Read *StandInRead `json:"read,omitempty" jsonschema:"nullable"`
+	// Lifted are entries, of any list that was read, that somebody has lifted here.
+	Lifted []StandInEntry `json:"lifted,omitempty"`
+	// BackupDays is how old the oldest backup is that this server could be loaded from.
+	BackupDays int `json:"backup_days" jsonschema:"minimum=0"`
+}
+
+// StandInEntry names one entry of a list: its numbers begin again in each.
+type StandInEntry struct {
+	Number uint64 `json:"number"`
+	N      uint64 `json:"n"`
+}
+
+// StandInRead names a list by the number of its grant, and the last entry read.
+type StandInRead struct {
+	Number uint64 `json:"number"`
+	UpTo   uint64 `json:"up_to"`
 }
 
 // MembershipCapability is announced by a node that checks its peers against the owner's signed list.

@@ -1,11 +1,11 @@
-import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { Monitor, Moon, Sun, type SymbolIcon } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
 import { useTheme } from '../theme/ThemeProvider';
 import type { ThemePreference } from './tokens';
 
-const OPTIONS: Array<{ value: ThemePreference; icon: LucideIcon; key: string }> = [
+const OPTIONS: Array<{ value: ThemePreference; icon: SymbolIcon; key: string }> = [
   { value: 'light', icon: Sun, key: 'theme.light' },
   { value: 'dark', icon: Moon, key: 'theme.dark' },
   { value: 'system', icon: Monitor, key: 'theme.system' }
@@ -37,11 +37,11 @@ export function ThemeToggle({ className }: { className?: string }) {
             aria-label={t(key)}
             onClick={() => setPreference(value)}
             className={cn(
-              'inline-flex h-6 w-7 items-center justify-center rounded-control transition-colors focus-visible:outline-focus',
+              'inline-flex h-6 w-7 max-xl:h-11 max-xl:w-11 items-center justify-center rounded-control transition-colors focus-visible:outline-focus',
               active ? 'bg-surface-raised text-accent shadow-raised' : 'text-muted hover:text-content'
             )}
           >
-            <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+            <Icon aria-hidden="true" />
           </button>
         );
       })}

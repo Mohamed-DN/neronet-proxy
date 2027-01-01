@@ -414,7 +414,7 @@ func TestAnHTTPSProgramIsKnownByItsKey(t *testing.T) {
 		Keys: []string{strings.Repeat("0", 64)}}}
 	l.serveAll(s)
 	a, body := ask(t, l.browser("s1", true), "GET", "https://"+photos+"/", map[string]string{"Accept-Language": "it-IT,it;q=0.9"})
-	if a.StatusCode != http.StatusBadGateway || reached || !strings.Contains(body, "chiusa per sicurezza") || strings.Contains(body, "127.0.0.1") {
+	if a.StatusCode != http.StatusBadGateway || reached || !strings.Contains(body, "bloccata per sicurezza") || strings.Contains(body, "127.0.0.1") {
 		t.Errorf("another key: %d %v %s", a.StatusCode, reached, body)
 	}
 	if got := <-changed; got != "s1" {
@@ -483,7 +483,7 @@ func TestAProgramThatIsOffIsExplained(t *testing.T) {
 	_ = free.Close()
 	l.serveAll(s)
 	a, body := ask(t, l.browser("s1", true), "GET", "https://"+photos+"/", nil)
-	if a.StatusCode != http.StatusBadGateway || !strings.Contains(body, "does not answer") || strings.Contains(body, "127.0.0.1") {
+	if a.StatusCode != http.StatusBadGateway || !strings.Contains(body, "Application unavailable") || strings.Contains(body, "127.0.0.1") {
 		t.Errorf("%d %s", a.StatusCode, body)
 	}
 }
@@ -545,35 +545,35 @@ func TestOneDeviceCannotUseTheDoorUp(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	key := strings.Repeat("a", 64)
-	closed := []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:5000"), netip.MustParseAddrPort("192.168.1.160:0")}
+	closed := []netip.AddrPort{netip.MustParseAddrPort("127.0.0.1:5000"), netip.MustParseAddrPort("192.168.7.61:0")}
 	for _, c := range []struct {
 		name, scheme, at string
 		keys             []string
 		ok               bool
 	}{
 		{photos, "http", "127.0.0.1:2283", nil, true},
-		{photos, "http", "192.168.1.50:80", nil, true},
-		{photos, "https", "192.168.1.50:8443", []string{key}, true},
+		{photos, "http", "192.168.7.60:80", nil, true},
+		{photos, "https", "192.168.7.60:8443", []string{key}, true},
 		{photos, "https", "203.0.113.7:443", []string{key}, true},
 		{photos, "http", "[fd12:3456::1]:80", nil, true},
 		{photos, "http", "203.0.113.7:80", nil, false},
-		{photos, "https", "192.168.1.50:8443", nil, true}, // closed until somebody accepts its key
-		{photos, "https", "192.168.1.50:8443", []string{key, key, key}, false},
-		{photos, "https", "192.168.1.50:8443", []string{"zz"}, false},
-		{photos, "http", "192.168.1.50:80", []string{key}, false},
+		{photos, "https", "192.168.7.60:8443", nil, true}, // closed until somebody accepts its key
+		{photos, "https", "192.168.7.60:8443", []string{key, key, key}, false},
+		{photos, "https", "192.168.7.60:8443", []string{"zz"}, false},
+		{photos, "http", "192.168.7.60:80", []string{key}, false},
 		{photos, "http", "127.0.0.1:5000", nil, false},
 		{photos, "http", "127.0.0.9:5000", nil, false},
 		{photos, "http", "[::1]:5000", nil, false},
 		{photos, "http", "[::1]:8080", nil, false},
 		{photos, "http", "[::ffff:127.0.0.1]:5000", nil, false},
-		{photos, "https", "192.168.1.160:9999", []string{key}, false},
+		{photos, "https", "192.168.7.61:9999", []string{key}, false},
 		{photos, "http", "100.64.0.3:80", nil, false},
 		{photos, "http", "[::ffff:100.64.0.3]:80", nil, false},
 		{photos, "https", "169.254.169.254:443", []string{key}, false},
 		{photos, "http", "0.0.0.0:80", nil, false},
-		{photos, "http", "192.168.1.50:445", nil, false},
-		{photos, "http", "192.168.1.50:0", nil, false},
-		{photos, "ftp", "192.168.1.50:21", nil, false},
+		{photos, "http", "192.168.7.60:445", nil, false},
+		{photos, "http", "192.168.7.60:0", nil, false},
+		{photos, "ftp", "192.168.7.60:21", nil, false},
 		{"Photos.home.example.org", "http", "127.0.0.1:80", nil, false},
 		{"photos", "http", "127.0.0.1:80", nil, false},
 		{"*.example.org", "http", "127.0.0.1:80", nil, false},

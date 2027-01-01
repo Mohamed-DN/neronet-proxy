@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check } from '../ui/icons';
 
 import { cn } from '../ui/cn';
 
@@ -30,7 +30,7 @@ export function ChoiceRow({ group, value, checked, onChoose, title, body }: Choi
           <span className="block text-body font-medium">{title}</span>
           <span className="sr-only">{body}</span>
         </span>
-        {checked && <Check aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />}
+        {checked && <Check aria-hidden="true" className="symbol-line" />}
       </span>
     </label>
   );

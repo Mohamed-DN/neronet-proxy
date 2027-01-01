@@ -22,17 +22,15 @@ curl -X POST http://127.0.0.1:8081/api/stats/topology/link \
 `
 
 ### Step 3: Forensic Log Extraction
-Extract tamper-evident HMAC audit trails:
-`ash
-curl -G http://127.0.0.1:8081/api/audit/logs \
-  -H Authorization: Bearer  \
-  --data-urlencode node_id=<NODE_ID> \
-  -o incident_audit_<NODE_ID>.json
-`
-Verify audit signature integrity:
-`ash
-node -e require('./console/backend/lib/audit').verifyChain('incident_audit_<NODE_ID>.json')
-`
+The console and the API show only what the signed-in person may see, without the numbers and fingerprints of the chain. Take
+the complete log on the server; the check of the chain is printed beside it
+([ADR 0098](../adr/0098-hidden-groups-belong-to-opening-passwords.md)):
+
+```
+docker compose exec -T backend node scripts/export-log.js > incident_audit.jsonl
+```
+
+The file holds everything, hidden segments included: keep it where only you can.
 
 ### Step 4: Revocation & Key Invalidation
 Once forensics conclude:

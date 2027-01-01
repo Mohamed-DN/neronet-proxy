@@ -2,20 +2,36 @@
  * Services (ADR 0053): administrators name what runs on their devices and choose who may use it; everybody sees
  * their own and can ask for more.
  */
-const net = require('net');
 const express = require('express');
 const router = express.Router();
 const ServiceAccess = require('../services/ServiceAccess');
+const OpenRequests = require('../services/OpenRequests');
 const ServiceCheck = require('../services/ServiceCheck');
-const ServiceNames = require('../services/ServiceNames');
+const ServiceWay = require('../services/ServiceWay');
 const DoorPages = require('../services/DoorPages');
+const AclPolicyGuard = require('../services/AclPolicyGuard');
 const DoorCertificates = require('../services/DoorCertificates');
 const CertificateLists = require('../services/CertificateLists');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator, administers } = require('../middleware/rbac');
 const { requireOwnPassword } = require('../middleware/ownPassword');
-const { parseDeviceName } = require('../utils/deviceName');
 const { logAuditEvent } = require('../utils/audit');
+const {
+  CHECKS,
+  bad,
+  checked,
+  grantOf,
+  grantsOf,
+  grantState,
+  hoursOf,
+  minutesOf,
+  newServiceOf,
+  ownWords,
+  requireZones,
+  serviceState,
+  textOf
+} = require('../services/serviceFields');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -25,109 +41,30 @@ const requireReader = requireOrgRole('owner', 'admin', 'network_admin', 'auditor
 const orgOf = (req) => req.user.organization_id || 'org-default';
 const actorOf = (req) => ({
   actorId: req.user.id,
-  seesHidden: (req.user.compartment_access || req.user.access_tier) === 'root'
+  sight: sightOf(req.user)
 });
-
-const bad = (message, code = 'invalid_request') => Object.assign(new Error(message), { status: 400, code });
 
 /** A route: what it answers, with the refusals of ServiceAccess as their own status and code. */
 const route = (handler) => async (req, res, next) => {
   try {
     await handler(req, res);
   } catch (err) {
-    if (err.failures) return res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
-    if (err.status && err.code) return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err.failures) {
+      // Every assertion is judged; one about something hidden from the caller is not named (ADR 0098).
+      const failures = await AclPolicyGuard.seenBy(err.failures, sightOf(req.user)).catch(() => []);
+      return res.status(409).json({ error: 'policy_tests_failed', failures });
+    }
+    if (err.status && err.code) {
+      const { message, code, networks, at } = err;
+      // `at` is the place in a list.
+      const more = { ...(networks && { networks }), ...(at !== undefined && { at }) };
+      return res.status(err.status).json({ error: message, code, ...more });
+    }
     next(err);
   }
 };
 
 const bodyOf = (req) => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
-
-function textOf(value, field) {
-  if (value === undefined || value === null) return '';
-  // Control characters have no use in a sentence, and PostgreSQL refuses one of them.
-  if (typeof value !== 'string' || value.length > 300 || /\p{Cc}/u.test(value)) {
-    throw bad(`${field} must be at most 300 characters on one line`);
-  }
-  return value.trim();
-}
-
-/** Whole minutes from the shortest access to `max`; null is no end, where that is allowed. */
-function minutesOf(value, max, { endless = false } = {}) {
-  if (endless && value === null) return null;
-  if (Number.isInteger(value) && value >= ServiceAccess.MIN_MINUTES && value <= max) return value;
-  throw bad(`minutes must be a whole number from ${ServiceAccess.MIN_MINUTES} to ${max}`, 'invalid_minutes');
-}
-
-const CHECKS = {
-  name(value) {
-    const name = parseDeviceName(value);
-    if (!name) throw bad('name must be 1 to 64 visible characters, with a letter or a digit', 'invalid_name');
-    return name;
-  },
-  description: (value) => textOf(value, 'description'),
-  kind(value) {
-    if (!ServiceAccess.KINDS.includes(value)) throw bad(`kind must be one of ${ServiceAccess.KINDS.join(', ')}`);
-    return value;
-  },
-  protocol(value) {
-    if (value !== 'TCP' && value !== 'UDP') throw bad('protocol must be TCP or UDP');
-    return value;
-  },
-  port(value) {
-    if (!Number.isInteger(value) || value < 1 || value > 65535) {
-      throw bad('port must be a whole number from 1 to 65535', 'invalid_port');
-    }
-    return value;
-  },
-  dns_label: (value) => ServiceNames.parseLabel(value),
-  lan_host(value) {
-    if (typeof value !== 'string' || !net.isIPv4(value))
-      throw bad('lan_host must be an IPv4 address', 'invalid_address');
-    return value;
-  },
-  lan_port: (value) => CHECKS.port(value),
-  lan_network(value) {
-    if (typeof value !== 'string' || value.length > 18) throw bad('lan_network must be a network', 'invalid_network');
-    return value;
-  },
-  // Judged with the network (WholeNetwork.parseNames).
-  lan_names: (value) => value,
-  requestable: (value) => yesOrNo(value, 'requestable'),
-  // Phones may open it at the address it has at home (ADR 0067).
-  home_address: (value) => yesOrNo(value, 'home_address'),
-  // Woken when somebody opens it and it sleeps (ADR 0073).
-  wake: (value) => yesOrNo(value, 'wake'),
-  // The shared folder of a file service; empty takes it away. People paste what their computer shows.
-  folder(value) {
-    const parts = (typeof value === 'string' ? value : '?').trim().split(/[\\/]+/);
-    const folder = parts.filter(Boolean).join('/');
-    if (folder.length > 200 || /[:*?"<>|\p{Cc}]/u.test(folder) || parts.some((part) => /^\.{1,2}$/.test(part))) {
-      throw bad('folder must be the name of a shared folder', 'invalid_folder');
-    }
-    return folder || null;
-  },
-  // Opened over https by the door of the device (ADR 0064).
-  page: (value) => yesOrNo(value, 'page'),
-  other_origins: (value) => yesOrNo(value, 'other_origins')
-};
-
-function yesOrNo(value, field) {
-  if (typeof value !== 'boolean') throw bad(`${field} must be true or false`);
-  return value;
-}
-
-const checked = (body, fields) => Object.fromEntries(fields.map((field) => [field, CHECKS[field](body[field])]));
-
-/** Who is let in and until when. The end is always stated, so that an access without one is on purpose. */
-function grantOf(value) {
-  const { subject, id, minutes } = value && typeof value === 'object' ? value : {};
-  if (!['user', 'device', 'group', 'everyone'].includes(subject)) {
-    throw bad('subject must be user, device, group or everyone');
-  }
-  if (subject !== 'everyone' && (typeof id !== 'string' || !id || id.length > 64)) throw bad('id is required');
-  return { subject, id, minutes: minutesOf(minutes, ServiceAccess.MAX_MINUTES, { endless: true }) };
-}
 
 const audit = (req, eventType, service, message, metadata) =>
   logAuditEvent({
@@ -143,51 +80,6 @@ const audit = (req, eventType, service, message, metadata) =>
     metadata
   });
 
-const grantState = ({ id, subject, user_id, node_id, group_id, expires_at }) => ({
-  id,
-  subject,
-  user_id,
-  node_id,
-  ...(group_id && { group_id }),
-  expires_at
-});
-const serviceState = ({
-  id,
-  node_id,
-  name,
-  description,
-  kind,
-  protocol,
-  port,
-  requestable,
-  lan_host,
-  lan_port,
-  lan_network,
-  mapped_network,
-  lan_names,
-  dns_label,
-  page,
-  other_origins,
-  page_keys,
-  home_address,
-  wake,
-  folder
-}) => ({
-  id,
-  node_id,
-  name,
-  description,
-  kind,
-  protocol,
-  port,
-  requestable,
-  ...(dns_label ? { dns_label } : {}),
-  ...(folder ? { folder } : {}),
-  ...(page ? { page, other_origins, page_keys } : {}),
-  ...(lan_host ? { lan_host, lan_port, home_address, wake } : {}),
-  ...(lan_network ? { lan_network, mapped_network, lan_names } : {})
-});
-
 // --- Everybody ---------------------------------------------------------------
 
 router.get(
@@ -195,6 +87,53 @@ router.get(
   route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json(await ServiceAccess.listFor(orgOf(req), req.user.id, administers(req.user)));
+  })
+);
+
+// Something that is not in the list, in their own words. The record outlives the request, so it has the id alone.
+const auditOpen = (req, eventType, request, message) =>
+  logAuditEvent({
+    eventType,
+    organizationId: orgOf(req),
+    severity: 'warn',
+    actorUserId: req.user.id,
+    actorUsername: req.user.username,
+    targetId: request.id,
+    targetType: 'request',
+    message,
+    ipAddress: req.ip,
+    metadata: { request_id: request.id, ...(request.user_id && { user_id: request.user_id }) }
+  });
+
+router.get(
+  '/open-requests/mine',
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json({ request: await OpenRequests.mine(orgOf(req), req.user.id) });
+  })
+);
+
+router.post(
+  '/open-requests',
+  route(async (req, res) => {
+    const { wanted: words, reason } = bodyOf(req);
+    const wanted = ownWords(words, 'wanted');
+    if (!/[\p{L}\p{N}]/u.test(wanted) || wanted.length > 100) {
+      throw bad('wanted must be 1 to 100 characters, with a letter or a digit', 'invalid_wanted');
+    }
+    const asked = { wanted, reason: ownWords(reason, 'reason') };
+    const request = await OpenRequests.ask(orgOf(req), req.user.id, asked);
+    await auditOpen(req, 'SERVICE_ACCESS_ASKED', request, `${req.user.username} asked for something not listed`);
+    res.status(201).json({ request });
+  })
+);
+
+router.delete(
+  '/open-requests/mine',
+  route(async (req, res) => {
+    const request = await OpenRequests.close(orgOf(req), { userId: req.user.id, status: 'withdrawn' });
+    await auditOpen(req, 'SERVICE_ACCESS_ASK_WITHDRAWN', request, `${req.user.username} took back a request`);
+    res.json({ status: 'withdrawn' });
   })
 );
 
@@ -237,11 +176,21 @@ router.delete(
   })
 );
 
-// Why a service of theirs does not open (ADR 0079), and to tell an administrator.
+// Why a service of theirs does not open (ADR 0079), and to tell an administrator. With a person, an administrator asks
+// where the way of that person ends (ADR 0093).
 router.post(
   '/:id/checks',
+  (req, res, next) => (bodyOf(req).person === undefined ? next() : requireAdministrator(req, res, next)),
   route(async (req, res) => {
-    res.status(201).json(await ServiceCheck.start(orgOf(req), req.params.id, req.user.id));
+    const { person } = bodyOf(req);
+    if (person === undefined) {
+      return res.status(201).json(await ServiceCheck.start(orgOf(req), req.params.id, req.user.id));
+    }
+    if (typeof person !== 'string' || !person || person.length > 64 || /\p{Cc}/u.test(person)) {
+      throw bad('person must be the id of a person');
+    }
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json(await ServiceCheck.startFor(orgOf(req), req.params.id, person, actorOf(req)));
   })
 );
 
@@ -249,7 +198,18 @@ router.get(
   '/:id/checks/:check',
   route(async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id));
+    const eyes = { administers: administers(req.user), sight: actorOf(req).sight };
+    res.json(await ServiceCheck.read(orgOf(req), req.params.id, req.params.check, req.user.id, eyes));
+  })
+);
+
+router.post(
+  '/:id/checks/:check/wake',
+  requireAdministrator,
+  route(async (req, res) => {
+    const service = await ServiceCheck.wake(orgOf(req), req.params.id, req.params.check, actorOf(req));
+    await audit(req, 'SERVICE_WOKEN', service, `The computer of the service ${service.name} woken`);
+    res.json({ ok: true });
   })
 );
 
@@ -264,6 +224,39 @@ router.post(
 // --- Whoever runs the network --------------------------------------------------
 
 router.get(
+  '/open-requests',
+  requireReader,
+  route(async (req, res) => {
+    res.json({ requests: await OpenRequests.waiting(orgOf(req)) });
+  })
+);
+
+// Before giving somebody anything: what of theirs would open it.
+router.get(
+  '/people/:person',
+  requireAdministrator,
+  route(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await ServiceWay.personOf(orgOf(req), req.params.person, actorOf(req).sight));
+  })
+);
+
+// A yes is an access to a service, which says so itself (`answers`).
+router.post(
+  '/open-requests/:request/deny',
+  requireAdministrator,
+  route(async (req, res) => {
+    const request = await OpenRequests.close(orgOf(req), {
+      id: req.params.request,
+      status: 'denied',
+      by: req.user.id
+    });
+    await auditOpen(req, 'SERVICE_ACCESS_DENIED', request, 'A request for something not listed was denied');
+    res.json({ status: 'denied' });
+  })
+);
+
+router.get(
   '/',
   requireReader,
   route(async (req, res) => {
@@ -275,42 +268,8 @@ router.post(
   '/',
   requireAdministrator,
   route(async (req, res) => {
-    const body = {
-      description: '',
-      kind: 'other',
-      protocol: 'TCP',
-      requestable: false,
-      page: false,
-      access: [],
-      ...bodyOf(req)
-    };
-    if (typeof body.node_id !== 'string' || !body.node_id) throw bad('node_id is required');
-    if (!Array.isArray(body.access) || body.access.length > ServiceAccess.MAX_GRANTS) {
-      throw bad(`access must be a list of at most ${ServiceAccess.MAX_GRANTS}`);
-    }
-    const fields = {
-      node_id: body.node_id,
-      ...checked(body, ['name', 'description', 'kind', 'protocol', 'requestable']),
-      // A whole home network has no port. A thing of the home network says where it is, and gets a port of the device that leads there.
-      ...(body.kind === ServiceAccess.NETWORK
-        ? checked({ lan_names: [], ...body }, ['lan_network', 'lan_names'])
-        : body.lan_host === undefined
-          ? checked({ home_address: false, wake: false, ...body }, ['port', 'home_address', 'wake'])
-          : checked({ home_address: false, wake: false, ...body }, [
-              'lan_host',
-              'lan_port',
-              'home_address',
-              'wake',
-              ...(body.port === undefined ? [] : ['port'])
-            ])),
-      // Made from the name when it is left out.
-      ...(body.page
-        ? { page: CHECKS.page(body.page), other_origins: CHECKS.other_origins(body.other_origins ?? false) }
-        : {}),
-      ...(body.folder === undefined ? {} : checked(body, ['folder'])),
-      ...(body.dns_label === undefined || body.kind === ServiceAccess.NETWORK ? {} : checked(body, ['dns_label']))
-    };
-    const access = body.access.map(grantOf);
+    const { fields, access } = newServiceOf(bodyOf(req));
+    await requireZones(access.map((a) => a.hours));
     const service = await ServiceAccess.create(orgOf(req), fields, access, actorOf(req));
     await audit(req, 'SERVICE_CREATED', service, `Service ${service.name} created`, {
       after: serviceState(service),
@@ -324,7 +283,7 @@ router.delete(
   '/:id/troubles/:check',
   requireAdministrator,
   route(async (req, res) => {
-    const seen = await ServiceAccess.visibleOf(orgOf(req), actorOf(req).seesHidden);
+    const seen = await ServiceAccess.visibleOf(orgOf(req), actorOf(req).sight);
     if (!seen.has(req.params.id)) throw Object.assign(bad('no such service', 'no_such_service'), { status: 404 });
     await ServiceCheck.settle(req.params.id, req.params.check);
     res.json({ ok: true });
@@ -552,12 +511,21 @@ router.post(
   '/:id/access',
   requireAdministrator,
   route(async (req, res) => {
-    const wanted = grantOf(bodyOf(req));
-    const { service, grant } = await ServiceAccess.grant(orgOf(req), req.params.id, wanted, actorOf(req));
-    await audit(req, 'SERVICE_ACCESS_GRANTED', service, `Access to the service ${service.name} given`, {
-      after: grantState(grant)
-    });
-    res.status(201).json({ access: grantState(grant) });
+    // One, or several at once as a list.
+    const body = bodyOf(req);
+    const several = Array.isArray(body.access);
+    if (several && (body.access.length === 0 || body.access.length > ServiceAccess.MAX_GRANTS)) {
+      throw bad(`access must be a list of 1 to ${ServiceAccess.MAX_GRANTS}`);
+    }
+    const wanted = several ? grantsOf(body.access) : [grantOf(body)];
+    await requireZones(wanted.map((one) => one.hours));
+    const { service, grants } = await ServiceAccess.grantAll(orgOf(req), req.params.id, wanted, actorOf(req));
+    for (const grant of grants) {
+      await audit(req, 'SERVICE_ACCESS_GRANTED', service, `Access to the service ${service.name} given`, {
+        after: grantState(grant)
+      });
+    }
+    res.status(201).json({ access: several ? grants.map(grantState) : grantState(grants[0]) });
   })
 );
 
@@ -587,8 +555,8 @@ for (const add of [true, false]) {
     route(async (req, res) => {
       const nodeId = add ? bodyOf(req).node_id : req.params.nodeId;
       if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 64) throw bad('node_id is required');
-      const { seesHidden } = actorOf(req);
-      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, seesHidden });
+      const { sight } = actorOf(req);
+      const service = await ServiceAccess.changeCarrier(orgOf(req), req.params.id, nodeId, { add, sight });
       await audit(
         req,
         'SERVICE_UPDATED',
@@ -608,7 +576,14 @@ router.post(
     const approve = req.params.answer === 'approve';
     const { minutes: stated } = bodyOf(req);
     const minutes = stated === undefined ? undefined : minutesOf(stated, ServiceAccess.MAX_MINUTES, { endless: true });
-    const decided = await ServiceAccess.decide(orgOf(req), req.params.requestId, { approve, minutes }, actorOf(req));
+    const hours = approve ? hoursOf(bodyOf(req)) : null;
+    await requireZones([hours]);
+    const decided = await ServiceAccess.decide(
+      orgOf(req),
+      req.params.requestId,
+      { approve, minutes, hours },
+      actorOf(req)
+    );
     await audit(
       req,
       approve ? 'SERVICE_ACCESS_GRANTED' : 'SERVICE_ACCESS_DENIED',

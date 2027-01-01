@@ -38,6 +38,7 @@ import {
 } from './browserContext';
 
 import { setArrival } from './sharedSignIn';
+import { NoAnswerError, SESSION_MS, timedFetch } from './timedFetch';
 
 export const API_BASE = '/api';
 
@@ -239,12 +240,16 @@ async function renewBrowserSelection(snapshot: SessionSnapshot, waited: boolean)
       if ([401, 403, 409].includes((error as { status?: number }).status ?? 0)) return await recover(expected);
       throw error;
     }
-    const res = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', ...browserHeaders(expected) },
-      body: JSON.stringify({ operation_id: operation.operation_id })
-    });
+    const res = await timedFetch(
+      `${API_BASE}/auth/refresh`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', ...browserHeaders(expected) },
+        body: JSON.stringify({ operation_id: operation.operation_id })
+      },
+      SESSION_MS
+    );
     if (!isCurrentCredential(snapshot)) return obsolete();
     if (!res.ok) {
       reportServerAnswered(res.status);
@@ -275,12 +280,16 @@ async function performRefresh(snapshot: SessionSnapshot): Promise<RefreshOutcome
   try {
     // The refresh token travels as the HttpOnly cookie the control plane set at
     // sign-in (path /api/auth/refresh); the body carries nothing.
-    const res = await fetch(`${API_BASE}/auth/refresh`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}'
-    });
+    const res = await timedFetch(
+      `${API_BASE}/auth/refresh`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      },
+      SESSION_MS
+    );
     if (!isCurrentCredential(snapshot)) return obsolete();
 
     if (!res.ok) {
@@ -438,7 +447,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}, 
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, init);
+    res = await timedFetch(`${API_BASE}${path}`, init);
   } catch (err) {
     requireAuthority(snapshot);
     // An aborted request is the caller's own doing, not a broken control plane:
@@ -446,7 +455,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}, 
     if (isAbortError(err)) throw err;
     const message = err instanceof Error ? err.message : 'the control plane could not be reached';
     reportTransportFailure(message);
-    throw new ApiError(message, 0);
+    throw new ApiError(message, 0, err instanceof NoAnswerError ? err.code : null);
   }
 
   requireAuthority(snapshot);

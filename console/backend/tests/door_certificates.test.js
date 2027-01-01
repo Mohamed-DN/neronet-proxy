@@ -806,7 +806,7 @@ describe('the certificate of the door', () => {
   it('asks no name server at home, and only the authority itself', async () => {
     await turnOn();
     await asks(home, doorKey());
-    let address = '192.168.1.1';
+    let address = '192.168.7.1';
     const asked = [];
     dns.Resolver.prototype.resolveNs = async () => ['ns.example.com'];
     dns.Resolver.prototype.resolve4 = async () => [address];
@@ -821,7 +821,7 @@ describe('the certificate of the door', () => {
     const acme = new Acme({ directory: 'https://authority.example/dir', key: Acme.newKey() });
     global.fetch = () => assert.fail('somebody else was asked');
     for (const url of [
-      'https://192.168.1.1/order',
+      'https://192.168.7.1/order',
       'https://authority.example:8443/order',
       'http://authority.example/'
     ]) {

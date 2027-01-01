@@ -30,6 +30,7 @@ const ModuleLoader = require('./ModuleLoader');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
 const { retryDeadlock } = require('../utils/retryDeadlock');
+const { compartmentOf } = require('./HiddenGroups');
 
 const DEFAULT_ORG = 'org-default';
 
@@ -152,7 +153,7 @@ async function wipeHiddenCompartments(user, { ipAddress, via = 'login' } = {}) {
   const pool = getPgPool();
   const nodeRes = await pool.query(
     `SELECT n.id FROM nodes n
-       JOIN compartments c ON c.id = n.compartment_id
+       JOIN compartments c ON c.id = ${compartmentOf('n')}
       WHERE c.organization_id = $1 AND c.is_hidden = TRUE`,
     [orgId]
   );

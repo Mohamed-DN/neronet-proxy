@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { KeyRound, Laptop, Pencil, Plus, Trash2, User, UserPlus, X } from 'lucide-react';
+import { KeyRound, Laptop, Pencil, Plus, Trash2, User, UserPlus, X } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import AuthContext from '../../context/AuthContext';
@@ -96,9 +96,10 @@ export default function GroupsRoute() {
               <CardHeader
                 as="h2"
                 title={group.name}
-                description={group.description || undefined}
+                description={group.follows ? t(`follows.${group.follows}Hint`) : group.description || undefined}
                 actions={
-                  mayDecide && (
+                  mayDecide &&
+                  !group.follows && (
                     <>
                       <IconButton
                         icon={Pencil}
@@ -132,13 +133,13 @@ export default function GroupsRoute() {
                     return (
                       <li key={member.id} className="flex items-center justify-between gap-3 py-2">
                         <p className="flex min-w-0 items-center gap-2 text-body text-content">
-                          <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />
+                          <Icon aria-hidden="true" className="shrink-0 text-ink-muted" />
                           <span className="min-w-0 break-words">{member.name}</span>
                           <span className="shrink-0 text-caption text-ink-muted">
                             {member.user_id ? t('card.devices', { count: member.devices ?? 0 }) : t('card.device')}
                           </span>
                         </p>
-                        {mayDecide && !group.provider && (
+                        {mayDecide && !group.provider && !group.follows && (
                           <IconButton
                             icon={X}
                             label={t('card.takeOut', { who: member.name, name: group.name })}
@@ -152,7 +153,7 @@ export default function GroupsRoute() {
                 </ul>
               )}
               <div className="mt-2 flex flex-wrap gap-2">
-                {mayDecide && !group.provider && (
+                {mayDecide && !group.provider && !group.follows && (
                   <Button
                     size="sm"
                     aria-label={t('addTitle', { name: group.name })}
@@ -163,7 +164,7 @@ export default function GroupsRoute() {
                     <span className="sr-only">: {group.name}</span>
                   </Button>
                 )}
-                {(group.provider ? isPlatform : mayTie && group.members.length === 0) && (
+                {(group.provider ? isPlatform : mayTie && !group.follows && group.members.length === 0) && (
                   <Button size="sm" icon={KeyRound} onClick={() => ask({ what: 'provider', group })}>
                     {t(group.provider ? 'provider.end' : 'provider.tie')}
                     <span className="sr-only">: {group.name}</span>

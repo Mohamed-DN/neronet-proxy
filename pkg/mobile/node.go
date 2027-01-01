@@ -60,6 +60,8 @@ type Status struct {
 	Exit       string
 	ExitNodeID string
 	ExitStatus string
+	// ExitGone: the exit chosen is offered no more, or the tunnel runs without it. ChooseExit("") always clears it then.
+	ExitGone bool
 }
 
 // Exit is one exit the person may choose.
@@ -228,6 +230,7 @@ func statusOf(st clientcore.State) *Status {
 		Connected: st.Phase == clientcore.PhaseConnected, Unverified: st.TransportUnverified,
 		Overlay: st.Overlay, NodeID: st.NodeID, Account: st.Account,
 		Exit: st.Exit, ExitNodeID: st.ExitNodeID, ExitStatus: st.ExitStatus,
+		ExitGone: st.ExitGone || st.Phase == clientcore.PhaseConnected && st.ExitStatus == clientcore.ExitWaiting,
 	}
 	if s.Connected {
 		switch st.Method {

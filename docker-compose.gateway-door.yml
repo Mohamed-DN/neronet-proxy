@@ -2,9 +2,9 @@
 # and without a browser warning. It needs docker-compose.gateway.yml. Off unless you include this file.
 #
 #   NERONET_EXTRA_COMPOSE_FILE="docker-compose.gateway.yml docker-compose.gateway-door.yml"
-#   NERONET_LAN_NETWORKS=192.168.1.0/24            # the home network whose pages may be opened
-#   NERONET_LAN_OWN=192.168.1.10                   # this computer: no page leads to its programs, such as the console,
-#   NERONET_LAN_OWN_PROGRAMS=192.168.1.10:2283     # but for the ones named here
+#   NERONET_LAN_NETWORKS=192.168.7.0/24            # the home network whose pages may be opened
+#   NERONET_LAN_OWN=192.168.7.10                   # this computer: no page leads to its programs, such as the console,
+#   NERONET_LAN_OWN_PROGRAMS=192.168.7.10:2283     # but for the ones named here
 #
 # Then choose the device in the console: Access > Services, "Pages over https". There NeroNet can also get the certificate
 # by itself (ADR 0066); the door makes the key and keeps it in a volume of its own. If you have a certificate already:

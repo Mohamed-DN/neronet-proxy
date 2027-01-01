@@ -35,7 +35,7 @@ describe('CIDR encoding for the Go wire format', () => {
     // net.ParseCIDR returns the masked network, so a route stored against a host
     // address must be delivered as the network or the node cannot match it.
     assert.strictEqual(RouteEngine.cidrToGoIPNet('10.100.0.5/24').IP, '10.100.0.0');
-    assert.strictEqual(RouteEngine.cidrToGoIPNet('192.168.1.0/16').IP, '192.168.0.0');
+    assert.strictEqual(RouteEngine.cidrToGoIPNet('192.168.7.0/16').IP, '192.168.0.0');
   });
 
   it('handles the boundary prefixes', () => {

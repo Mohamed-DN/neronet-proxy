@@ -59,12 +59,12 @@ poteva confermare la presenza, e uno già scaduto cancellerebbe il server ripris
 anche gli account con una data di eliminazione. Questi restano come sono, e quello con la data già passata viene
 eliminato all'avvio.
 
-Chiude inoltre tutte le [chiavi per altri programmi](admin-guide.md#chiavi-per-altri-programmi), tutti gli inviti aperti e
+Chiude inoltre tutte le [chiavi API](admin-guide.md#chiavi-api), tutte le [passkey](admin-guide.md#passkey), tutti gli inviti aperti, tutti i pass per i visitatori e
 tutte le [pre-auth key](admin-guide.md#iscrivere-un-nodo) ancora valide: ciò che è stato usato o chiuso dopo la copia
-funzionerebbe di nuovo. Creane di nuovi nella console. Ognuno accede di nuovo alla console. La chiave scritta nella
+funzionerebbe di nuovo. Creane di nuovi nella console. Ognuno accede di nuovo alla console con la password. La chiave scritta nella
 configurazione del server (`SOVEREIGN_BOOTSTRAP_PREAUTH_KEY`), i dispositivi e le app vanno avanti. Lo stesso succede quando si
 sposta un server su un'altra macchina, perché nessuno può sapere quanto è vecchia la copia. Un'istantanea di tutta la
-macchina, rimessa al suo posto, non fa niente di tutto questo: guarda tu le chiavi e gli inviti, e chiudi quelli che non ci devono essere.
+macchina, rimessa al suo posto, non fa niente di tutto questo: guarda tu le chiavi, i pass e gli inviti, e chiudi quelli che non ci devono essere.
 
 > **Ciò che era stato chiuso dopo il backup torna aperto.** Le persone bloccate o tolte da allora rientrano, e così i
 > dispositivi rimossi e i vecchi token dei server di file. Il ripristino scrive l'ora dell'ultima cosa

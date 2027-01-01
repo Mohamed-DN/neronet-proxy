@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 
+import { groupName } from '../../../services/groupName';
 import type { AclPortRange, AclSimulationResult, MeshNode } from '../../../services/types';
 import {
   ANY_CIDR,
@@ -37,7 +38,10 @@ export function endWords(
   groups: readonly NamedGroup[] = []
 ): string {
   const group = groupIdOf(cidr);
-  if (group) return t('ends.group', { name: groups.find((g) => g.id === group)?.name ?? group });
+  if (group) {
+    const named = groups.find((g) => g.id === group);
+    return t('ends.group', { name: named ? groupName(named) : group });
+  }
   if (cidr === MESH_CIDR) return t('ends.allDevices');
   if (cidr === ANY_CIDR) return t('anyAddress');
   const device = deviceAt(cidr, nodes);

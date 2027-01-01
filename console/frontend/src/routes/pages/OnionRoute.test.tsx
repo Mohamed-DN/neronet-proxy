@@ -90,7 +90,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     renderPage();
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('The devices could not be loaded');
+    expect(alert).toHaveTextContent("Couldn't load the devices");
     expect(screen.queryByText('No devices registered')).toBeNull();
   });
 
@@ -98,7 +98,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     stubApi({ '/nodes': () => json({ nodes: NODES }) });
     renderPage();
 
-    await screen.findByRole('table', { name: 'Devices and their stops' });
+    await screen.findByRole('table', { name: 'Devices and routes' });
     expect(within(screen.getByRole('row', { name: /alpha/ })).getByText('Unknown')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /beta/ })).getByText('DE')).toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     stubApi({ '/nodes': () => json({ nodes: NODES }) });
     renderPage();
 
-    await screen.findByRole('table', { name: 'Devices and their stops' });
+    await screen.findByRole('table', { name: 'Devices and routes' });
     expect(screen.getAllByRole('columnheader')).toHaveLength(2);
     const row = screen.getByRole('row', { name: /beta/ });
     expect(row).toHaveTextContent('100.64.0.11');
@@ -123,7 +123,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('switch', { name: 'Three stops for alpha' }));
+    await user.click(await screen.findByRole('switch', { name: 'Multi-hop for alpha' }));
 
     await waitFor(() =>
       expect(calls).toContainEqual({
@@ -142,16 +142,16 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole('switch', { name: 'Three stops for alpha' }));
+    await user.click(await screen.findByRole('switch', { name: 'Multi-hop for alpha' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/switched off for this organization/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Multi-hop routes are off for this organization/);
   });
 
   it('has no kill switch control', async () => {
     stubApi({ '/nodes': () => json({ nodes: NODES }) });
     renderPage();
 
-    await screen.findByRole('table', { name: 'Devices and their stops' });
+    await screen.findByRole('table', { name: 'Devices and routes' });
     expect(screen.queryByText(/kill/i)).toBeNull();
   });
 
@@ -165,7 +165,7 @@ describe('OnionRoute (three-stop routes, in TypeScript)', () => {
   it.each(['light', 'dark'] as const)('has no axe violations in %s theme', async (theme) => {
     stubApi({ '/nodes': () => json({ nodes: NODES }) });
     const { container, unmount } = renderPage(theme);
-    await screen.findByRole('table', { name: 'Devices and their stops' });
+    await screen.findByRole('table', { name: 'Devices and routes' });
     await expectNoAxeViolations(container, theme);
     unmount();
   });

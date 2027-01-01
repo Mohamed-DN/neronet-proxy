@@ -77,10 +77,11 @@ class StringsParityTest {
     @Test
     fun noAllCapsWords() {
         val word = Regex("[A-Za-z]{4,}")
+        val initials = setOf("HTTPS")
         for (doc in listOf(english, italian)) {
             for (text in everyText(doc)) {
                 for (match in word.findAll(text)) {
-                    assertFalse("all-caps word ${match.value} in: $text", match.value == match.value.uppercase())
+                    assertFalse("all-caps word ${match.value} in: $text", match.value == match.value.uppercase() && match.value !in initials)
                 }
             }
         }

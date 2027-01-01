@@ -55,7 +55,7 @@ PHOTOS, NOTES = f'photos.{ENDING}', f'notes.{ENDING}'
 PHOTOS_PORT, NOTES_PORT = 2342, 8443
 ACME, ROOTS, DNS, DNS_API, DESEC = 14000, 15000, 8053, 8055, 8099
 # The computer around the node, if this one were in a container.
-COMPUTER = '192.168.1.9'
+COMPUTER = '192.168.7.9'
 DOOR_USER = pwd.getpwnam('nobody')
 
 # A page that remembers how often it was changed, says who called, and answers on a WebSocket.
@@ -325,24 +325,19 @@ def main(lab):
     check('and the other page stays open', got['status'] == 200, got)
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ('--node', '--neronet', '--door', '--pebble'):
-        parser.add_argument(name, type=Path, required=True)
-    options = parser.parse_args()
-    for name, path in vars(options).items():
-        setattr(options, name, path.resolve())
+def run(kind, options, test, place, resolver):
+    """Runs a test in a laboratory of its own. The browser stands at `place` and asks `resolver` for names."""
     if os.geteuid() != 0:
         sys.exit('run as root: network namespaces and interfaces are made')
-    # What `ip netns exec` puts in place of /etc/resolv.conf: the browser asks the mesh, as on a phone.
-    names = Path('/etc/netns') / joint.netns('phone')
+    # What `ip netns exec` puts in place of /etc/resolv.conf.
+    names = Path('/etc/netns') / joint.netns(place)
     names.mkdir(parents=True)
-    (names / 'resolv.conf').write_text(f'nameserver {whole.MESH_DNS}\n')
+    (names / 'resolv.conf').write_text(f'nameserver {resolver}\n')
     with tempfile.TemporaryDirectory(prefix='door-') as folder:
-        lab = Lab(options, Path(folder))
+        lab = kind(options, Path(folder))
         lab.browser = None
         try:
-            main(lab)
+            test(lab)
         except Exception as error:  # noqa: BLE001 - whatever stopped the run is a failure of it
             check('the run came to its end', False, f'{type(error).__name__}: {error}')
         finally:
@@ -358,3 +353,14 @@ if __name__ == '__main__':
     if joint.failures:
         sys.exit(f"{len(joint.failures)} failed: {'; '.join(joint.failures)}")
     print('all passed')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ('--node', '--neronet', '--door', '--pebble'):
+        parser.add_argument(name, type=Path, required=True)
+    options = parser.parse_args()
+    for name, path in vars(options).items():
+        setattr(options, name, path.resolve())
+    # The phone asks the mesh.
+    run(Lab, options, main, 'phone', whole.MESH_DNS)

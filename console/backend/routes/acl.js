@@ -8,7 +8,9 @@ const OwnDevices = require('../services/OwnDevices');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireOrgRole, requireAdministrator } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
+const logger = require('../utils/logger');
 const { isPostgres, getPgPool, transaction } = require('../db/index');
+const { sightOf, hiddenNode } = require('../services/HiddenGroups');
 
 // The policy and its tests describe the organisation's network (CIDRs, ports, descriptions):
 // the console shows them to the people who run or audit it, not to every member. A member
@@ -55,37 +57,29 @@ async function rulesOrganization(req, rules) {
 
 // Open means every peer is permitted: no rule applies and the default policy is open.
 async function policyIsOpen(req, rules) {
-  if (rules.some((rule) => !rule.service_id && !rule.own)) return false;
+  if (rules.some((rule) => !rule.service_id && !rule.own && !rule.pass)) return false;
   if (!isPostgres()) return true;
   const orgRes = await getPgPool().query('SELECT default_policy FROM organizations WHERE id = $1', [orgOf(req)]);
   return orgRes.rows.length > 0 && orgRes.rows[0].default_policy === 'open';
 }
-
-const accessTierOf = (req) => req.user.compartment_access || req.user.access_tier || 'standard';
-// Enrolled nodes inherit the default compartment while compartment_id is empty. Its
-// visibility follows the same effective compartment the data plane uses.
-const EFFECTIVE_COMPARTMENT = "COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))";
 
 // Organisation roles that read every node of the organisation. A member reads their own.
 const READ_ALL_ROLES = new Set(['owner', 'admin', 'network_admin', 'auditor']);
 
 /**
  * The node the caller may read the policy of, or null: unknown, in another
- * organisation, in a hidden compartment below the root tier, or somebody else's when
+ * organisation, in a group hidden from the caller, or somebody else's when
  * the caller is a plain member. All four read as "no such node", as they do on
  * /api/nodes, so the answer does not say which one it was.
  */
 async function readableNode(req, nodeId, { adminView = false } = {}) {
   const res = await getPgPool().query(
-    `SELECT n.id, n.user_id, COALESCE(n.organization_id, 'org-default') AS organization_id,
-            COALESCE(c.is_hidden, FALSE) AS is_hidden
-       FROM nodes n LEFT JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT}
-      WHERE n.id = $1`,
-    [nodeId]
+    `SELECT n.id, n.user_id, COALESCE(n.organization_id, 'org-default') AS organization_id
+       FROM nodes n WHERE n.id = $1 AND NOT ${hiddenNode('n', '$2')}`,
+    [nodeId, sightOf(req.user)]
   );
   const node = res.rows[0];
   if (!node) return null;
-  if (node.is_hidden && accessTierOf(req) !== 'root') return null;
   if (isSuperAdmin(req)) return node;
   if (node.organization_id !== orgOf(req)) return null;
   // adminView: the caller already passed the ACL administration check.
@@ -94,16 +88,16 @@ async function readableNode(req, nodeId, { adminView = false } = {}) {
 }
 
 /**
- * A compiled policy names its peers by address. Below the root tier a hidden node is
- * not a peer anyone can see, so its entries are left out: a visible node peered with a
- * hidden compartment would otherwise give the hidden node's address away.
+ * A compiled policy names its peers by address. A node hidden from the caller is not a
+ * peer they can see, so its entries are left out: a visible node peered with a hidden
+ * group would otherwise give the hidden node's address away.
  */
 async function withoutHiddenPeers(req, policy) {
-  if (!policy || accessTierOf(req) === 'root') return policy;
+  if (!policy) return policy;
   const res = await getPgPool().query(
-    `SELECT n.overlay_ipv4 FROM nodes n JOIN compartments c ON c.id = ${EFFECTIVE_COMPARTMENT}
-      WHERE c.is_hidden = TRUE AND COALESCE(n.organization_id, 'org-default') = $1`,
-    [policy.organization_id || (await AclEngine.nodeOrganization(policy.node_id))]
+    `SELECT n.overlay_ipv4 FROM nodes n
+      WHERE COALESCE(n.organization_id, 'org-default') = $1 AND ${hiddenNode('n', '$2')}`,
+    [policy.organization_id || (await AclEngine.nodeOrganization(policy.node_id)), sightOf(req.user)]
   );
   const hidden = new Set(res.rows.map((r) => String(r.overlay_ipv4)));
   if (hidden.size === 0) return policy;
@@ -115,10 +109,15 @@ async function withoutHiddenPeers(req, policy) {
   };
 }
 
-// A save refused by the policy guard (ADR 0028): the failing assertions, and nothing written.
+// A save refused by the policy guard (ADR 0028): the failing assertions, and nothing written. Every assertion is judged;
+// one about something hidden from the caller is not named (ADR 0098).
 function refusedByPolicyTests(res, err) {
   if (!err || !err.failures) return false;
-  res.status(409).json({ error: 'policy_tests_failed', failures: err.failures });
+  const answer = (failures) => res.status(409).json({ error: 'policy_tests_failed', failures });
+  AclPolicyGuard.seenBy(err.failures, sightOf(res.req.user)).then(answer, (broken) => {
+    logger.error(`Refused save told without its failing assertions: ${broken.message}`);
+    answer([]);
+  });
   return true;
 }
 
@@ -445,7 +444,7 @@ router.post('/impact', requireAdministrator, async (req, res, next) => {
 
     const impact = await AclImpact.compare({
       organizationId: org,
-      accessTier: accessTierOf(req),
+      sight: sightOf(req.user),
       before,
       after,
       cancelled: () => res.destroyed
@@ -638,7 +637,7 @@ const ownDevicesAsked = (body) => {
 
 router.get('/own-devices', requireAdministrator, async (req, res, next) => {
   try {
-    return res.json(await OwnDevices.view(orgOf(req), accessTierOf(req) === 'root'));
+    return res.json(await OwnDevices.view(orgOf(req), sightOf(req.user)));
   } catch (err) {
     next(err);
   }
@@ -649,16 +648,16 @@ router.post('/own-devices/impact', requireAdministrator, async (req, res, next) 
   try {
     const asked = ownDevicesAsked(req.body);
     if (asked.error) return res.status(400).json({ error: asked.error });
-    const seesHidden = accessTierOf(req) === 'root';
+    const sight = sightOf(req.user);
     const compare = ({ before, after }) =>
       AclImpact.compare({
         organizationId: orgOf(req),
-        accessTier: accessTierOf(req),
+        sight,
         before,
         after,
         cancelled: () => res.destroyed
       });
-    const impact = await OwnDevices.set(orgOf(req), asked, { seesHidden, look: compare });
+    const impact = await OwnDevices.set(orgOf(req), asked, { sight, look: compare });
     if (!impact) return;
     return res.json(impact);
   } catch (err) {
@@ -672,9 +671,9 @@ router.put('/own-devices', requireAdministrator, async (req, res, next) => {
     const asked = ownDevicesAsked(req.body);
     if (asked.error) return res.status(400).json({ error: asked.error });
     const org = orgOf(req);
-    const seesHidden = accessTierOf(req) === 'root';
+    const sight = sightOf(req.user);
     const previous = await OwnDevices.modeOf(org);
-    await OwnDevices.set(org, asked, { seesHidden });
+    await OwnDevices.set(org, asked, { sight });
     await logAuditEvent({
       eventType: 'ACL_OWN_DEVICES_CHANGED',
       organizationId: org,
@@ -692,7 +691,7 @@ router.put('/own-devices', requireAdministrator, async (req, res, next) => {
         default_policy: asked.defaultPolicy
       }
     });
-    return res.json(await OwnDevices.view(org, seesHidden));
+    return res.json(await OwnDevices.view(org, sight));
   } catch (err) {
     if (refusedByPolicyTests(res, err)) return;
     if (err.code === 'no_such_device') return res.status(err.status).json({ error: err.message, code: err.code });
@@ -725,7 +724,7 @@ router.post('/simulate', requirePolicyReader, async (req, res, next) => {
       port: port !== undefined ? Number(port) : 0,
       defaultPolicy,
       organizationId: orgId,
-      accessTier: accessTierOf(req)
+      sight: sightOf(req.user)
     });
 
     return res.status(200).json(result);
@@ -778,7 +777,7 @@ router.post('/preview', requireAdministrator, async (req, res, next) => {
 // 10. Policy tests (ADR 0028): assertions every ACL save is checked against.
 router.get('/tests', requirePolicyReader, async (req, res, next) => {
   try {
-    return res.status(200).json({ tests: await AclPolicyGuard.listTests(orgOf(req)) });
+    return res.status(200).json({ tests: await AclPolicyGuard.listTests(orgOf(req), sightOf(req.user)) });
   } catch (err) {
     next(err);
   }
@@ -787,7 +786,7 @@ router.get('/tests', requirePolicyReader, async (req, res, next) => {
 router.post('/tests', requireAdministrator, async (req, res, next) => {
   try {
     const test = await AclPolicyGuard.createTest(orgOf(req), req.body, req.user.id, {
-      accessTier: accessTierOf(req)
+      sight: sightOf(req.user)
     });
     await logAuditEvent({
       eventType: 'ACL_POLICY_TEST_CREATED',
@@ -810,7 +809,7 @@ router.post('/tests', requireAdministrator, async (req, res, next) => {
 
 router.delete('/tests/:id', requireAdministrator, async (req, res, next) => {
   try {
-    const before = (await AclPolicyGuard.listTests(orgOf(req))).find((t) => t.id === req.params.id);
+    const before = (await AclPolicyGuard.listTests(orgOf(req), sightOf(req.user))).find((t) => t.id === req.params.id);
     if (!before || !(await AclPolicyGuard.deleteTest(orgOf(req), req.params.id))) {
       return res.status(404).json({ error: `no policy test ${req.params.id}` });
     }
@@ -834,7 +833,7 @@ router.delete('/tests/:id', requireAdministrator, async (req, res, next) => {
 
 router.post('/tests/run', requirePolicyReader, async (req, res, next) => {
   try {
-    return res.status(200).json(await AclPolicyGuard.runTests(orgOf(req)));
+    return res.status(200).json(await AclPolicyGuard.runTests(orgOf(req), sightOf(req.user)));
   } catch (err) {
     next(err);
   }

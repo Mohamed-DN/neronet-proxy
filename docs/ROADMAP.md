@@ -38,23 +38,45 @@ weeks, L is more.
 |---|---|---|---|---|
 | iPhone and other devices with existing apps | WireGuard and similar store apps by QR code, with renewal, limits and removal on the site, and what such a device does not get said plainly | S | Third-party apps | - |
 | HTTPS for services ([ADR 0064](adr/0064-https-door.md)) | The pages of a home with the padlock and no browser warning. The door is there, and NeroNet gets and renews the certificate ([ADR 0066](adr/0066-certificate-of-the-door.md)), and can watch the public lists for others ([ADR 0070](adr/0070-look-in-the-certificate-lists.md)); not yet tried with a public authority or on a real phone | L | The ending of the names is public in the transparency logs, the names are not | Services |
-| Sharing by link | A relative opens one service and installs nothing. Off until switched on | L | Opens a door to the Internet | HTTPS names |
+| A link for somebody who installs nothing ([ADR 0092](adr/0092-a-link-for-somebody-who-installs-nothing.md)) | A relative opens one page in a browser until a time, through a rented server that cannot read it. Off until an entrance is chosen. It is there, not yet tried on a real phone | L | Opens a door to the Internet: whoever has the link is in | HTTPS names |
 | Groups of people and devices ([ADR 0082](adr/0082-groups.md), first part of [ADR 0031](adr/0031-device-groups-and-linked-networks.md)) | One change for "Family" in every service and rule, with what it opens or closes shown before. It is there, not yet used on a real network | M | Access rules | Services |
 | Devices of one person ([ADR 0088](adr/0088-devices-of-one-person.md)) | Everybody opens their own computer from their own phone, and nobody else's, without a rule for each. Off until switched on. It is there, not yet used on a real network | S | A device wrongly taken for somebody's: each is confirmed | Access rules |
+| A pass for a visitor ([ADR 0090](adr/0090-a-pass-for-a-visitor.md)) | A visitor scans a code with the WireGuard app and reaches a few chosen services until a time, without an account. It is there, not yet tried on a real phone | M | Whoever has the code has the pass | Services |
+| Hours of an access ([ADR 0091](adr/0091-hours-of-an-access.md)) | A service open only on chosen days and hours. It is there, not yet used on a real network | M | Access rules | Services |
 | Groups filled from NeroID ([ADR 0089](adr/0089-groups-from-neroid.md)) | Somebody from outside gets one key in NeroID and reaches one service here, and nothing more once it is taken back. Off until a group is tied. It is there, not yet used with a real NeroID | M | NeroID opens something here: only what an administrator tied, and a day without it closes it | Groups, shared sign-in |
 | Blocking trackers and dangerous sites ([ADR 0072](adr/0072-names-that-are-not-answered.md)) | For phones and computers with the WireGuard app and for whoever uses an exit, without recording what was asked; or the filter the home has already, such as AdGuard Home. It is there, not yet tried on a real phone | M | A wrong block breaks a site: there are exceptions | Name resolution |
+| Names of a home ([ADR 0105](adr/0105-names-that-a-home-answers.md)) | A gateway asks the resolver of its home for the names under a few domains, and for no other name; a device hears only of what it may open. It is there, off, not yet tried with AdGuard Home, Pi-hole or a real phone | S | Names of the home would leak if another resolver were asked: none is | Name resolution |
+| Ping in a home ([ADR 0109](adr/0109-ping-in-a-home.md)) | From outside a ping says whether a thing at home is there, as it does at home. It is there, not yet tried on a real phone | S | It would tell what is there: only who may open the thing gets an answer | Things of the home network |
+| Printers that phones find ([ADR 0110](adr/0110-printers-that-phones-find.md)) | A printer at home appears in the phone's own list also from outside, for whoever may use it. It is there, not yet tried with a real iPhone and a real printer | S | A phone may not ask this way through the WireGuard app | Things of the home network |
 | Wake-on-LAN ([ADR 0073](adr/0073-waking-a-computer-at-home.md)) | A home computer that sleeps wakes when somebody who may use it opens it. It is there, not yet tried with a real computer | S | What opens a service by itself wakes it too | A device that is on at home |
 | Told from outside when the server does not answer ([ADR 0085](adr/0085-told-from-outside.md)) | After a power cut at home a device elsewhere rings on the phone within minutes, and the server says when it is back. It is there, not yet tried with a real power cut | S | False alarms | A device elsewhere |
 | Keys for other programs ([ADR 0084](adr/0084-keys-for-other-programs.md)) | Home automation or a dashboard reads which devices are connected, which services answer and the open alerts, and wakes one computer. It is there, not yet used by a real program | M | A leaked key: it opens no door and ends by itself | - |
-| Alerts on Telegram ([ADR 0086](adr/0086-alerts-on-telegram.md)) | The same alerts in a chat with one's own bot. Off until somebody makes the bot. The device outside can write there too, with a bot of its own ([ADR 0087](adr/0087-telegram-from-outside.md)). Not yet tried with the real Telegram | S | Telegram reads the text, which holds no names | - |
+| Alerts on Telegram ([ADR 0086](adr/0086-alerts-on-telegram.md)) | The same alerts in a chat with one's own bot. Off until somebody makes the bot. The device outside can write there too, with a bot of its own ([ADR 0087](adr/0087-telegram-from-outside.md)), made from the first one without copying a token ([ADR 0100](adr/0100-the-bots-in-one-place.md)). Other programs and bots write through the first one ([ADR 0102](adr/0102-bots-for-other-programs.md)), and it answers a few commands and wakes a computer ([ADR 0103](adr/0103-commands-and-other-bots-through-the-first-one.md)). Not yet tried with the real Telegram | S | Telegram reads the text, which holds no names | - |
+| Sign in with a passkey ([ADR 0099](adr/0099-sign-in-with-a-passkey.md)) | A finger, a face or the PIN of the device instead of name, password and code. It is there, not yet tried on a real phone | S | Somebody made to put a finger on it: only the ordinary session opens | A name and https |
 
 ### Later
 
 New work on NeroNet's own apps and installers comes after everything above (owner,
 2026-12-22). iPhone, iPad and TV apps also need Apple's paid programme: nothing starts before
-the owner says so. Then: desktop and terminal in the browser, passkeys, several networks on one device, MASQUE
+the owner says so. Then: desktop and terminal in the browser, several networks on one device, MASQUE
 over HTTP/3 only where measurements show networks the present methods do not pass
 ([ADR 0063](adr/0063-which-vpn-protocols.md)), a NeroFS folder as a ready-made service.
+
+For later, designed and not started: every device under its person, also without an account, and several NeroNets
+seen and managed from one place ([design](design/devices-and-several-networks.md)).
+
+### Promised once, and not finished
+
+Found on 2027-01-01 by comparing the older plans with the code. None of it had been decided away.
+
+| What | What is there | What is missing |
+|---|---|---|
+| Warrant canary | The address answers and checks a signature | A way to publish one: today it can only say that none was published, and the console does not name it |
+| A home router as a node and an exit ([ADR 0039](adr/0039-router-exit-nodes.md)) | The decision | The package |
+| Exits through Tor ([ADR 0038](adr/0038-tor-exits-and-onion.md)) | The decision | Everything |
+| Three-hop paths | Cells and choice of path | Circuits, after an outside review |
+| Two networks joined | Agreements and their page | The devices of the other network; belongs with several NeroNets |
+| Permissions and roles of one's own ([ADR 0030](adr/0030-iam-permissions-roles-grants.md)) | Fixed roles, groups | A decision: still proposed, and groups may be enough |
 
 ### Not planned
 
@@ -91,10 +113,12 @@ direction, within the DarkNero product family. [ADR 0027](adr/0027-graph-console
 records the interaction model, provenance and authorization boundaries. This
 supersedes the earlier fixed radial/straight-edge preference while retaining its
 history. Authenticated peer-path telemetry and real overlay validation remain
-prerequisites for an observed-path view. The intended `neronet.darknero.com`
+prerequisites for an observed-path view. The intended `neronet.example.com`
 service name does not imply that DNS, TLS or a deployment is available.
 
 ## Earlier engineering plan
+
+Kept as history. It is not an order of work any more: the order is at the top of this page.
 
 Working document. Figures are measured against a running deployment; the methods are
 reproducible from the commands in each section.
@@ -338,7 +362,7 @@ This needs, in order:
 | Feature | Claimed | Actual |
 |---|---|---|
 | NeroDrop | P2P encrypted transfer, 64 KB chunks, BLAKE3 | `routes/nerodrop.js:68` emits a fabricated SDP string. No `RTCPeerConnection` in the frontend. |
-| Cloud PC | Selkies WebRTC streaming, multi-monitor, USB/IP | Rows pointing at `wss://signal.internal.darknero.com`, a host that does not exist. |
+| Cloud PC | Selkies WebRTC streaming, multi-monitor, USB/IP | Rows pointing at `wss://signal.internal.example.com`, a host that does not exist. |
 | App Bundles | Provisioning for Nextcloud, Immich, Seafile, Guacamole | CRUD on `app_bundles`. No container orchestration. |
 
 Interface without implementation. The console presents all three as active.
@@ -376,8 +400,8 @@ routes, the client methods, the fixtures and the seeded rows are removed; the
 labelled "Sovereign Cloud PC" rendered `components/AppBundles.jsx`, which despite its
 filename calls `/cloud-pc`; that component is Cloud PC and is handled separately.
 
-Cloud PC is frozen (D4, [ADR 0010](adr/0010-freeze-cloud-pc.md)). Its instances still point at `wss://signal.internal.
-darknero.com`, which does not resolve, so streaming cannot connect: the listing and
+Cloud PC is frozen (D4, [ADR 0010](adr/0010-freeze-cloud-pc.md)). Its instances still point at
+`wss://signal.internal.example.com`, which does not resolve, so streaming cannot connect: the listing and
 the custom-domain management are real, the session is not. The code stays behind the
 server-side flag `SOVEREIGN_FEATURE_CLOUD_PC`, off by default. With the flag off every
 `/api/cloud-pc` path answers 404, including the public custom-domain gateway, and the

@@ -120,7 +120,7 @@ func TestAServiceIsOnePortOfItsAddress(t *testing.T) {
 	table := NewServiceTable([]ServiceAddress{
 		{Proto: ProtoTCP, At: netip.MustParseAddrPort(serviceAt + ":445"), Node: node},
 		{Proto: ProtoTCP, At: netip.MustParseAddrPort("100.64.0.9:445"), Node: node},  // the address of a device
-		{Proto: ProtoTCP, At: netip.MustParseAddrPort("100.112.1.9:445"), Node: node}, // of a home
+		{Proto: ProtoTCP, At: netip.MustParseAddrPort("100.112.7.9:445"), Node: node}, // of a home
 		{Proto: ProtoTCP, At: netip.MustParseAddrPort(serviceAt + ":80"), Node: node}, // a second time
 	})
 	if table.Len() != 1 {

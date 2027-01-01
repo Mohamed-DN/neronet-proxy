@@ -52,6 +52,11 @@ jobs:
           # The backend image loads a copy of the schemas; it must match the generated ones.
           diff -r --exclude=fixtures api/contract/v4 console/backend/api/contract/v4
 
+      - name: icon and manifest of neronet-sign
+        run: |
+          go generate ./cmd/neronet-sign
+          git diff --exit-code cmd/neronet-sign
+
       # A software TPM for the tests of the sealed key store; without it they would skip.
       - name: install swtpm
         run: sudo apt-get update -qq && sudo apt-get install -y -qq swtpm
@@ -94,10 +99,16 @@ jobs:
           govulncheck ./...
 
   backend:
-    name: backend
+    name: backend (run ${{ matrix.run }} of 3)
     runs-on: ubuntu-latest
-    # The three runs below take 24 to 30 minutes, depending on the machine.
+    # One run takes 14 to 18 minutes, depending on the machine.
     timeout-minutes: 45
+    # A test that passes once and fails once is a defect, and a single run hides it. Each has a machine of its own: one after
+    # the other they took 43 minutes and more.
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
     services:
       valkey:
         image: valkey/valkey:9.1-alpine
@@ -142,16 +153,7 @@ jobs:
       - name: format:check
         run: npm run format:check
 
-      # Three runs in one job. A test that passes once and fails once is a defect,
-      # and a single run hides it.
-      - name: npm test (run 1 of 3)
-        run: npm test
-
-      - name: npm test (run 2 of 3)
-        run: npm test
-
-      - name: npm test (run 3 of 3)
-        run: npm test
+      - run: npm test
 
   frontend:
     name: frontend
@@ -191,6 +193,27 @@ jobs:
       - name: contrast gate
         working-directory: .
         run: node scripts/design/contrast.mjs
+
+  judge:
+    name: judge
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: judge
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: judge/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: npm test
+        run: npm test
 
   stack-smoke:
     name: stack-smoke
@@ -249,6 +272,14 @@ jobs:
       # Last: it removes a node from the fleet.
       - name: Overlay revocation
         run: sh scripts/dev/scenarios/overlay.sh revoke
+
+      # On the PostgreSQL the product ships; the server's own tests run on an older one.
+      - name: The health check finds nothing wrong in the database
+        run: |
+          found=$(docker exec -i "$COMPOSE_PROJECT_NAME-postgres-1" psql -XqAt -v ON_ERROR_STOP=1 \
+            -U neronet -d neronet_db < scripts/ops/database-health.sql)
+          echo "${found:-nothing}"
+          test -z "$found"
 
       - name: Service logs
         if: failure()
@@ -575,6 +606,14 @@ jobs:
           PGPASSWORD=neronet_dev_password psql -h 127.0.0.1 -U neronet -d postgres -qc 'CREATE DATABASE neronet_door'
           sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_door" \
             python3 scripts/dev/test-door.py --node sovereign-node --neronet ./neronet --door ./neronet-door --pebble ./pebble
+
+      - name: Open a page from the Internet with a link
+        run: |
+          go build -o . ./cmd/neronet-entrance
+          PGPASSWORD=neronet_dev_password psql -h 127.0.0.1 -U neronet -d postgres -qc 'CREATE DATABASE neronet_link'
+          sudo --preserve-env=VALKEY_URL env "PATH=$PATH" DATABASE_URL="${DATABASE_URL%/*}/neronet_link" \
+            python3 scripts/dev/test-link.py --node sovereign-node --neronet ./neronet --door ./neronet-door \
+              --entrance ./neronet-entrance --pebble ./pebble
 
   # On a disk that forgets what was not synced: single files, the server scripts, then all of it while it is busy.
   power-cut:

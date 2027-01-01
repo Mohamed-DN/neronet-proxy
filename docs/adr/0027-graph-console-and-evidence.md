@@ -9,7 +9,7 @@
 NeroNet belongs to the DarkNero product family. The owner chose Graphify as the
 primary visual reference, superseding earlier preferences for a fixed radial
 layout and straight edges. Earlier plans remain historical context. The intended
-service name is `neronet.darknero.com`; this decision does not configure DNS,
+service name is `neronet.example.com`; this decision does not configure DNS,
 publish a service or demonstrate certificate issuance for that name.
 
 The current topology API supplies inventory and policy pairs. A transport label

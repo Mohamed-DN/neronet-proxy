@@ -33,6 +33,8 @@ type RecordEntry struct {
 	device netip.Addr
 	// elsewhere: the port at its own address is not the one at the device.
 	elsewhere bool
+	// port is the one people use at the address of a service.
+	port uint16
 }
 
 // Door is one port of an address.
@@ -87,6 +89,8 @@ type Server struct {
 	ptrAddr       map[string]netip.Addr   // reverse name -> the address it stands for
 	selfAddrs     map[netip.Addr]bool     // this node's own overlay addresses
 	searchDomains []string
+	services      []string // the first labels of the services, in order
+	printers      func(port uint16) []string
 
 	conn   *net.UDPConn
 	closed atomic.Bool
@@ -301,7 +305,10 @@ func (s *Server) answerFor(reqBytes []byte, visible Visible, forwardBare bool) (
 			entry = s.visibleEntry(entry, visible)
 			found = entry != nil
 		}
-		if found {
+		if answers, ok := s.discover(question, qName, visible); ok && !found {
+			s.meshHits.Add(1)
+			resp.Answers = answers
+		} else if found {
 			s.meshHits.Add(1)
 			if qType == dnsmessage.TypeA || qType == dnsmessage.TypeALL {
 				for _, ip := range entry.IPv4 {
@@ -597,7 +604,7 @@ func (s *Server) UpdateNetmap(self control.NetmapSelf, peers []control.NetmapPee
 
 	// Reset records while preserving structure
 	s.records = make(map[string]*RecordEntry)
-	s.signedPages = nil
+	s.signedPages, s.services = nil, nil
 	if dnsConfig != nil {
 		s.signedPages = dnsConfig.SignedPages
 	}
@@ -687,12 +694,19 @@ func (s *Server) addServicesLocked(services []control.ServiceName) {
 			}
 		}
 		entry := &RecordEntry{IPv4: []net.IP{opens.AsSlice()}, device: at, door: &Door{Protocol: svc.Protocol, Port: svc.Port}}
-		entry.elsewhere = svc.At != "" && svc.AtPort != svc.Port
+		if entry.port = svc.Port; svc.At != "" {
+			entry.port = svc.AtPort
+		}
+		entry.elsewhere = entry.port != svc.Port
 		s.records[label] = entry
+		if !slices.Contains(s.services, label) {
+			s.services = append(s.services, label)
+		}
 		for _, d := range s.searchDomains {
 			s.records[label+"."+d] = entry
 		}
 	}
+	slices.Sort(s.services)
 	for _, label := range reservedLabels {
 		delete(s.records, label)
 		for _, d := range s.searchDomains {
@@ -765,7 +779,8 @@ func extractNames(shortName, fqdn string, searchDomains []string) []string {
 		}
 	}
 
-	if shortName != "" {
+	// A display name is any text. One with a dot would be somebody else's full name, such as that of a thing in a home network.
+	if shortName = strings.Trim(shortName, "."); shortName != "" && !strings.Contains(shortName, ".") {
 		add(shortName)
 		for _, d := range searchDomains {
 			add(shortName + "." + d)

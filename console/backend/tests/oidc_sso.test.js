@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const { issueConsoleTestToken } = require('./helpers/consoleSession');
 const { setupTestDatabase } = require('./helpers/db');
 const AccountRemoval = require('../services/AccountRemoval');
+const { settleAuditWrites } = require('../utils/audit');
 const { createApp } = require('../server');
 
 /**
@@ -272,6 +273,72 @@ describe('OIDC sign-in', () => {
     assert.strictEqual(row.organization_id, orgId);
     assert.strictEqual(row.role, 'user');
     assert.strictEqual(await membershipRole('idp-sub-alice'), 'admin');
+  });
+
+  it('gives a newcomer no role that a policy test refuses, and lets nobody in where being a member is refused', async () => {
+    const { rows: owners } = await pool.query(
+      `INSERT INTO users (id, username, email, password_hash, role, organization_id)
+       VALUES ('usr-sso-first', 'sso-first', 'sso-first', 'x', 'user', $1) RETURNING id`,
+      [orgId]
+    );
+    const node = (id, n) =>
+      pool.query(
+        `INSERT INTO nodes (id, organization_id, name, overlay_ipv4, overlay_ipv6, public_key, role, is_healthy, user_id)
+         VALUES ($1, $2, $1, $3, $4, $1, 'CLIENT_ORIGIN', TRUE, $5)`,
+        [id, orgId, `100.64.62.${n}`, `fd00:62::${n}`, owners[0].id]
+      );
+    await node('node-sso-nas', 1);
+    await node('node-sso-pc', 2);
+    // Whoever arrives owns a device the moment the account is there, so a test has something to measure.
+    await pool.query(`
+      CREATE FUNCTION sso_gift() RETURNS trigger LANGUAGE plpgsql AS $f$
+      BEGIN UPDATE nodes SET person_user_id = NEW.id WHERE id = 'node-sso-pc'; RETURN NULL; END $f$;
+      CREATE TRIGGER sso_gift AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION sso_gift();`);
+    await pool.query(
+      `INSERT INTO acl_policy_tests (id, organization_id, source_ip, destination_ip, protocol, port, expect)
+       VALUES ('tst-sso', $1, '100.64.62.2', '100.64.62.1', 'TCP', 2342, 'DROP')`,
+      [orgId]
+    );
+    await require('../services/AccessGroups').list(orgId, { sight: 'standard' });
+    const opens = async (follows) => {
+      await pool.query("DELETE FROM acl_rules WHERE id = 'rule-sso'");
+      await pool.query(
+        `INSERT INTO acl_rules (id, organization_id, action, source_group_id, source_cidr, destination_cidr, protocol, port_start, port_end, priority)
+         SELECT 'rule-sso', organization_id, 'ACCEPT', id, '100.64.0.0/32', '100.64.62.1/32', 'TCP', 2342, 2342, 10
+           FROM access_groups WHERE organization_id = $1 AND follows = $2`,
+        [orgId, follows]
+      );
+    };
+    const arrive = (who) =>
+      signIn({ sub: `idp-sub-${who}`, email: `${who}@enterprise.test`, groups: ['idp-org-admins'] });
+    try {
+      await opens('admins');
+      const lower = await arrive('nora');
+      assert.strictEqual(lower.status, 200, JSON.stringify(lower.body));
+      assert.strictEqual(await membershipRole('idp-sub-nora'), 'member');
+
+      await opens('users');
+      const out = await arrive('otto');
+      assert.deepStrictEqual([out.status >= 400, out.body.token], [true, undefined], JSON.stringify(out.body));
+      const { rowCount } = await pool.query("SELECT 1 FROM users WHERE oidc_sub = 'idp-sub-otto'");
+      assert.strictEqual(rowCount, 0, 'no account is left behind');
+      await settleAuditWrites();
+      const { rows } = await pool.query(
+        "SELECT message FROM audit_events WHERE event_type = 'ROLE_NOT_GIVEN' AND organization_id = $1 ORDER BY created_at",
+        [orgId]
+      );
+      assert.match(rows[0].message, /did not get the role admin/);
+      assert.match(rows[1].message, /did not get the role member/);
+
+      await pool.query("DELETE FROM acl_policy_tests WHERE id = 'tst-sso'");
+      assert.strictEqual((await arrive('otto')).status, 200);
+      assert.strictEqual(await membershipRole('idp-sub-otto'), 'admin');
+    } finally {
+      await pool.query('DROP TRIGGER sso_gift ON users; DROP FUNCTION sso_gift();');
+      await pool.query("DELETE FROM acl_rules WHERE id = 'rule-sso'");
+      await pool.query("DELETE FROM acl_policy_tests WHERE id = 'tst-sso'");
+      await pool.query("DELETE FROM nodes WHERE id IN ('node-sso-nas', 'node-sso-pc')");
+    }
   });
 
   it('follows group changes on the next sign-in', async () => {

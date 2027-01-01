@@ -387,7 +387,7 @@ func TestWatchNeverNamesTheTokenOfItsBot(t *testing.T) {
 func TestWatchTakesNoOtherAddress(t *testing.T) {
 	for _, address := range []string{
 		"http://fcm.googleapis.com/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x",
-		"https://192.168.1.1/x", "https://evilfcm.googleapis.com/x", "https://push.apple.com/x", "https://fcm.googleapis.com.evil.org/x",
+		"https://192.168.7.1/x", "https://evilfcm.googleapis.com/x", "https://push.apple.com/x", "https://fcm.googleapis.com.evil.org/x",
 		"https://notify.windows.com.evil.org/x", "https://fcm.googleapis.com/x#y", "https://.push.apple.com/", "//fcm.googleapis.com/x", "",
 	} {
 		if checkWatchMessages([]control.WatchMessage{watchMessage(address)}) == nil {
@@ -418,12 +418,12 @@ func TestWatchTakesNoOtherAddress(t *testing.T) {
 	}
 	atHome(t, func(h *watchHome) {
 		h.beat(order("v1", watchMessage(chrome)))
-		h.beat(order("v2", watchMessage("https://192.168.1.1/")))
+		h.beat(order("v2", watchMessage("https://192.168.7.1/")))
 		if r := h.beat(&control.WatchOrder{Version: "v2"}); r.Version != "v1" {
 			t.Fatalf("it holds %q", r.Version)
 		}
 	})
-	for _, address := range []string{"127.0.0.1", "10.0.0.1", "192.168.1.1", "100.64.0.1", "169.254.1.1", "::1", "fd00::1", "fe80::1", "224.0.0.1", "0.0.0.0"} {
+	for _, address := range []string{"127.0.0.1", "10.0.0.1", "192.168.7.1", "100.64.0.1", "169.254.1.1", "::1", "fd00::1", "fe80::1", "224.0.0.1", "0.0.0.0"} {
 		if isPublic(netip.MustParseAddr(address)) {
 			t.Errorf("%s is taken for a public address", address)
 		}
@@ -444,7 +444,7 @@ func TestWatchMakesTheRequestItself(t *testing.T) {
 					r.Header.Get("TTL") != "60" || r.Header.Get("Topic") != "server" || r.Header.Get("Content-Encoding") != "aes128gcm" {
 					t.Errorf("sent %s %s %v %q", r.Method, r.URL, r.Header, body)
 				}
-				return &http.Response{StatusCode: status, Header: http.Header{"Location": {"https://192.168.1.1/"}}, Body: io.NopCloser(strings.NewReader("x"))}, nil
+				return &http.Response{StatusCode: status, Header: http.Header{"Location": {"https://192.168.7.1/"}}, Body: io.NopCloser(strings.NewReader("x"))}, nil
 			}),
 		}
 		gone, err := postWatchMessage(t.Context(), client, watchMessage(chrome))
@@ -460,7 +460,7 @@ func TestWatchMakesTheRequestItself(t *testing.T) {
 func TestWatchWithABrokenFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "identity")
 	kept := newServerWatch(path, func() uint64 { return 0 }).path
-	bad, _ := json.Marshal(watchState{Version: "v1", Messages: []control.WatchMessage{watchMessage("https://192.168.1.1/")}})
+	bad, _ := json.Marshal(watchState{Version: "v1", Messages: []control.WatchMessage{watchMessage("https://192.168.7.1/")}})
 	for _, raw := range [][]byte{[]byte("{"), bad} {
 		if err := os.WriteFile(kept, raw, 0o600); err != nil {
 			t.Fatal(err)

@@ -333,9 +333,12 @@ deny 0-65535 0.0.0.0/0 0-65535
                 '-ca-file', self.work / 'tls.crt', '-refresh', '2s', *self.options.relay_flag), env=self.clean)
 
     def node_up(self, host, *flags):
+        # A folder of its own: a node keeps its last map beside its key, and would start with the one of another.
+        own = self.work / host
+        own.mkdir(exist_ok=True)
         self.start(f'node-{host}', inside(
             host, self.options.node, '-control-url', CONTROL, '-control-ca', self.work / 'tls.crt', '-dataplane', 'tun',
-            '-identity', self.work / f'{host}.key', *self.options.node_flag, *flags),
+            '-identity', own / 'node.key', *self.options.node_flag, *flags),
             env={**self.clean, 'SOVEREIGN_REGISTRATION_TOKEN': self.secrets['SOVEREIGN_REGISTRATION_TOKEN']})
 
     def nodes_up(self, *hosts):

@@ -34,11 +34,11 @@ describe('DeviceAdmissionCard', () => {
   it('says what each choice does and saves both settings', async () => {
     const user = userEvent.setup();
     const { container } = show(organization({ require_device_approval: true, device_key_lifetime_days: 180 }));
-    expect(screen.getByText(/reaches nothing until an administrator approves it/)).toBeInTheDocument();
+    expect(screen.getByText(/no access until an administrator approves/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole('switch', { name: /^Approval/ }));
-    expect(screen.getByText(/enters at once/)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
+    await user.click(screen.getByRole('switch', { name: /^Require approval/ }));
+    expect(screen.getByText(/Devices with a valid auth key join right away/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save: Device approval' }));
     await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
   });
 
@@ -47,16 +47,19 @@ describe('DeviceAdmissionCard', () => {
     show(
       organization({ require_device_approval: true, device_key_lifetime_days: 180, device_key_rotation_days: null })
     );
-    await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
-    await waitFor(() => expect(sent).toEqual([{ require_device_approval: true, device_key_lifetime_days: 180 }]));
-    await user.click(screen.getByRole('combobox', { name: 'New key every' }));
+    expect(screen.getByRole('button', { name: 'Save: Device approval' })).toBeDisabled();
+    await user.click(screen.getByRole('switch'));
+    expect(screen.getByText('Unsaved changes: Require approval')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save: Device approval' }));
+    await waitFor(() => expect(sent).toEqual([{ require_device_approval: false, device_key_lifetime_days: 180 }]));
+    await user.click(screen.getByRole('combobox', { name: 'Key rotation' }));
     await user.click(await screen.findByRole('option', { name: '90 days' }));
-    await user.click(screen.getByRole('button', { name: 'Save: New devices' }));
+    await user.click(screen.getByRole('button', { name: 'Save: Device approval' }));
     await waitFor(() => expect(sent[1]).toMatchObject({ device_key_rotation_days: 90 }));
   });
 
   it('is absent for a control plane without these settings', () => {
     show(organization({}));
-    expect(screen.queryByText('New devices')).not.toBeInTheDocument();
+    expect(screen.queryByText('Device approval')).not.toBeInTheDocument();
   });
 });

@@ -14,40 +14,48 @@ const { resolveUserOrg, requireAdministrator, administers } = require('../middle
 const { ownPasswordLimiter } = require('../middleware/rateLimit');
 const { getPgPool } = require('../db/index');
 const { logAuditEvent } = require('../utils/audit');
-const { NOT_A_JUDGEMENT, isAdministrator } = require('../utils/quarantine');
-const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
-const { parseDeviceName, firstFreeName } = require('../utils/deviceName');
+const { parseDeviceName } = require('../utils/deviceName');
 const EnrollmentService = require('../services/EnrollmentService');
 const AclEngine = require('../services/AclEngine');
 const ExitService = require('../services/ExitService');
 const { MESH_DNS, meshDnsEnabled, effectiveSearchDomain, covers } = require('../utils/meshNames');
 const ProfileGatewayService = require('../services/ProfileGatewayService');
 const { assign, markDefault, validEndpoint, withNetmapTransaction } = ProfileGatewayService;
-const DeviceNameService = require('../services/DeviceNameService');
+const ProfileDevices = require('../services/ProfileDevices');
+const { isKey, wireguardKey } = ProfileDevices;
+const Passes = require('../services/Passes');
 const DevicePersonService = require('../services/DevicePersonService');
 const OwnDevices = require('../services/OwnDevices');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
+const { sightOf, hiddenNode, nodeInSight } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
 
 const orgOf = (req) => req.user.organization_id || 'org-default';
+
+/** The profile device of the caller's organisation that the address names, or null. One in a hidden group is not there. */
+async function deviceInSight(req) {
+  const node = await nodeInSight(req);
+  return node?.device_kind === 'profile' && (node.organization_id || 'org-default') === orgOf(req) ? node : null;
+}
+const gatewaysInSight = (req) => ProfileGatewayService.gateways(orgOf(req), undefined, sightOf(req.user));
+const gatewayInSight = (req, id) => ProfileGatewayService.gatewayById(orgOf(req), id, undefined, sightOf(req.user));
+const servedInSight = (req) => ProfileGatewayService.devicesServed(orgOf(req), undefined, sightOf(req.user));
+
+// A pass is taken back or given another end (routes/passes.js), and nothing else about it changes. Here for all there is.
+router.use('/:id/:what', async (req, res, next) => {
+  try {
+    if (['GET', 'HEAD'].includes(req.method)) return next();
+    const device = await deviceInSight(req);
+    const theirs = device?.pass_ends_at && (administers(req.user) || device.user_id === req.user.id);
+    return theirs ? res.status(409).json(Passes.IS_A_PASS) : next();
+  } catch (err) {
+    return next(err);
+  }
+});
 const OVERLAY = ['100.64.0.0/10'];
-
-function isKey(value) {
-  if (typeof value !== 'string') return false;
-  const raw = Buffer.from(value, 'base64');
-  return raw.length === 32 && raw.toString('base64') === value;
-}
-
-// A node enrolled over the control plane stores its key in hex; a WireGuard
-// configuration takes base64. The profile is built from this answer, so it carries the
-// form every WireGuard app reads.
-function wireguardKey(stored) {
-  const hex = normalisePublicKeyHex(stored);
-  return hex ? Buffer.from(hex, 'hex').toString('base64') : null;
-}
 
 // The strict-network tunnel (docker-compose.wss.yml, ADR 0032 draft method wg-wss). Its
 // path prefix is a per-installation secret: anyone who knows it can open the WebSocket,
@@ -99,11 +107,7 @@ function gatewayView(row) {
 // how many devices each serves and when it was last heard from.
 router.get('/gateways', async (req, res, next) => {
   try {
-    const org = orgOf(req);
-    const [rows, served] = await Promise.all([
-      ProfileGatewayService.gateways(org),
-      ProfileGatewayService.devicesServed(org)
-    ]);
+    const [rows, served] = await Promise.all([gatewaysInSight(req), servedInSight(req)]);
     const gateways = rows.map((row, i) => ({
       // The first row is the default, flagged or not (ProfileGatewayService's order).
       ...gatewayView({ ...row, is_default_profile_gateway: i === 0 }),
@@ -146,16 +150,17 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
     const node = (
       await getPgPool().query(
         `SELECT id, name, public_key, profile_gateway_endpoint FROM nodes WHERE id = $1 AND COALESCE(organization_id, 'org-default') = $2
-            AND device_kind = 'mesh'`,
-        [node_id, org]
+            AND device_kind = 'mesh' AND NOT ${hiddenNode('nodes', '$3')}`,
+        [node_id, org, sightOf(req.user)]
       )
     ).rows[0];
     if (!node) return res.status(404).json({ error: `no node ${node_id}` });
 
     // The address stands in what each device was given: it goes on looking for the old one (ADR 0029).
     const moved = node.profile_gateway_endpoint && node.profile_gateway_endpoint !== endpoint;
-    const left = moved ? (await ProfileGatewayService.devicesServed(org)).get(node.id) || 0 : 0;
-    const isDefault = await assign(org, node.id, endpoint, wantDefault === true);
+    const left = moved ? (await servedInSight(req)).get(node.id) || 0 : 0;
+    await assign(org, node.id, endpoint, wantDefault === true);
+    const isDefault = (await gatewaysInSight(req))[0]?.id === node.id;
 
     await logAuditEvent({
       eventType: 'PROFILE_GATEWAY_SET',
@@ -184,7 +189,7 @@ router.put('/gateway', requireAdministrator, async (req, res, next) => {
 router.put('/gateways/:id/default', requireAdministrator, async (req, res, next) => {
   try {
     const org = orgOf(req);
-    const gateway = await ProfileGatewayService.gatewayById(org, req.params.id);
+    const gateway = await gatewayInSight(req, req.params.id);
     if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
     await withNetmapTransaction((client) => markDefault(client, org, gateway.id));
     await logAuditEvent({
@@ -210,15 +215,15 @@ router.put('/gateways/:id/default', requireAdministrator, async (req, res, next)
 router.delete('/gateways/:id', requireAdministrator, async (req, res, next) => {
   try {
     const org = orgOf(req);
-    const all = await ProfileGatewayService.gateways(org);
+    const all = await gatewaysInSight(req);
     const gateway = all.find((g) => g.id === req.params.id);
     if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
-    const devices = (await ProfileGatewayService.devicesServed(org)).get(gateway.id) || 0;
+    const devices = (await servedInSight(req)).get(gateway.id) || 0;
     if (devices > 0) {
       return res.status(409).json({
         code: 'profile_gateway_serves_devices',
         devices,
-        error: `This gateway still serves ${devices} device(s). Move them to another gateway first.`
+        error: `This gateway still serves ${devices} device(s). Move them to another gateway first, and take back its passes.`
       });
     }
     if (all[0].id === gateway.id && all.length > 1) {
@@ -261,18 +266,12 @@ router.put('/:id/gateway', async (req, res, next) => {
     if (typeof gateway_node_id !== 'string' || !gateway_node_id) {
       return res.status(400).json({ error: 'gateway_node_id must be a node id' });
     }
-    const device = (
-      await getPgPool().query(
-        `SELECT id, gateway_node_id FROM nodes
-          WHERE id = $1 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $2`,
-        [req.params.id, org]
-      )
-    ).rows[0];
+    const device = await deviceInSight(req);
     if (!device) return res.status(404).json({ error: `no device ${req.params.id}` });
     if (!(await ProfileGatewayService.mayUseGateway(req.user, org, gateway_node_id))) {
       return res.status(403).json({ error: 'gateway_not_permitted', code: 'gateway_not_permitted' });
     }
-    const gateway = await ProfileGatewayService.gatewayById(org, gateway_node_id);
+    const gateway = await gatewayInSight(req, gateway_node_id);
     if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
     const before = await ProfileGatewayService.servingGateway(org, device.gateway_node_id);
     const changed = !before || before.id !== gateway.id;
@@ -310,7 +309,10 @@ router.put('/:id/gateway', async (req, res, next) => {
 router.get('/exits', async (req, res, next) => {
   try {
     const org = orgOf(req);
-    const [exits, selfService] = await Promise.all([ExitService.exitCandidates(org), ExitService.selfService(org)]);
+    const [exits, selfService] = await Promise.all([
+      ExitService.exitCandidates(org, { sight: sightOf(req.user) }),
+      ExitService.selfService(org)
+    ]);
     const canChoose = administers(req.user) || selfService;
     return res.json({ can_choose: canChoose, self_service: selfService, exits });
   } catch (err) {
@@ -346,9 +348,10 @@ router.put('/exit-policy', requireAdministrator, async (req, res, next) => {
 });
 
 // The exit node a request names, if it is one this organisation's devices may use.
-async function validExit(org, exitNodeId) {
+async function validExit(req, exitNodeId) {
   if (typeof exitNodeId !== 'string' || !exitNodeId) return null;
-  return (await ExitService.exitCandidates(org)).find((e) => e.node_id === exitNodeId) || null;
+  const exits = await ExitService.exitCandidates(orgOf(req), { sight: sightOf(req.user) });
+  return exits.find((e) => e.node_id === exitNodeId) || null;
 }
 
 // Choose, change or remove a device's exit. Null removes it.
@@ -363,13 +366,7 @@ router.put('/:id/exit', async (req, res, next) => {
       return res.status(400).json({ error: 'allow_lan must be a boolean' });
     }
     const pool = getPgPool();
-    const device = (
-      await pool.query(
-        `SELECT id, user_id, person_user_id, exit_allow_lan FROM nodes
-          WHERE id = $1 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $2`,
-        [req.params.id, org]
-      )
-    ).rows[0];
+    const device = await deviceInSight(req);
     if (!device) return res.status(404).json({ error: `no device ${req.params.id}` });
     const theirs = administers(req.user) || !DevicePersonService.givenToAnother(device, req.user);
     if (!theirs || !(await ExitService.mayChooseExit(req.user, org, { ownerId: device.user_id }))) {
@@ -381,7 +378,7 @@ router.put('/:id/exit', async (req, res, next) => {
     }
     let exit = null;
     if (exit_node_id !== null) {
-      exit = await validExit(org, exit_node_id);
+      exit = await validExit(req, exit_node_id);
       if (!exit) return res.status(404).json({ error: 'no_such_exit', code: 'no_such_exit' });
     }
     const allowLan = exit === null ? false : allow_lan === undefined ? device.exit_allow_lan : allow_lan;
@@ -434,7 +431,7 @@ router.get('/profile/methods', async (req, res, next) => {
       if (!(await ProfileGatewayService.mayUseGateway(req.user, orgOf(req), wanted))) {
         return res.status(403).json({ error: 'gateway_not_permitted', code: 'gateway_not_permitted' });
       }
-      gateway = await ProfileGatewayService.gatewayById(orgOf(req), wanted);
+      gateway = await gatewayInSight(req, wanted);
       if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
     } else {
       gateway = await ProfileGatewayService.defaultGateway(orgOf(req));
@@ -447,6 +444,8 @@ router.get('/profile/methods', async (req, res, next) => {
     return res.json({
       default: order[0] || 'wireguard',
       order_origin: origin,
+      // Without one no phone can be added: the page says so before the form, not after it.
+      gateway: Boolean(gateway),
       methods: order.map((id) => ({ id, label: AccessMethodService.LABELS[id] }))
     });
   } catch (err) {
@@ -491,13 +490,8 @@ router.put('/:id/only-me', async (req, res, next) => {
     const { only_me: onlyMe } = req.body || {};
     if (typeof onlyMe !== 'boolean') return res.status(400).json({ error: 'only_me must be a boolean' });
     const org = orgOf(req);
-    const { rows } = await getPgPool().query(
-      `SELECT id FROM nodes
-        WHERE id = $1 AND user_id = $2 AND device_kind = 'profile' AND COALESCE(organization_id, 'org-default') = $3`,
-      [req.params.id, req.user.id, org]
-    );
-    if (rows.length === 0) return res.status(404).json({ error: `no device ${req.params.id}` });
-    const [device] = rows;
+    const device = await deviceInSight(req);
+    if (device?.user_id !== req.user.id) return res.status(404).json({ error: `no device ${req.params.id}` });
     const changed = await DevicePersonService.declare(device.id, org, req.user.id, onlyMe);
     if (changed === null) {
       return res.status(409).json({
@@ -533,29 +527,21 @@ router.post('/profile', async (req, res, next) => {
   try {
     const { name, public_key, preshared_key, exit_node_id, gateway_node_id, access_method, only_me, replaces } =
       req.body || {};
-    let label = parseDeviceName(name, { symbolsOnly: true });
-    if (!label) return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
+    const wanted = parseDeviceName(name, { symbolsOnly: true });
+    if (!wanted)
+      return res.status(400).json({ error: 'name must be 1 to 64 visible characters', code: 'invalid_name' });
     if (!isKey(public_key)) return res.status(400).json({ error: 'public_key must be a 32-byte base64 key' });
     if (!isKey(preshared_key)) return res.status(400).json({ error: 'preshared_key must be a 32-byte base64 key' });
     if (only_me !== undefined && typeof only_me !== 'boolean') {
       return res.status(400).json({ error: 'only_me must be a boolean' });
     }
 
-    // A member whose device an administrator blocked cannot add another: it would undo the
-    // block. A block the risk engine set by itself does not count (the score can recover).
-    if (!isAdministrator(req.user)) {
-      const blocked = await getPgPool().query(
-        `SELECT 1 FROM nodes WHERE user_id = $1 AND COALESCE(organization_id, 'org-default') = $2
-            AND is_quarantined AND NOT (COALESCE(quarantine_reason, '') = ANY($3::text[])) LIMIT 1`,
-        [req.user.id, orgOf(req), NOT_A_JUDGEMENT]
-      );
-      if (blocked.rows.length > 0) {
-        return res.status(409).json({
-          error: 'owner_has_blocked_device',
-          code: 'owner_has_blocked_device',
-          message: 'You have a blocked device; an administrator must unblock it before you add another.'
-        });
-      }
+    if (await EnrollmentService.hasBlockedDevice(getPgPool(), { ...req.user, organization_id: orgOf(req) })) {
+      return res.status(409).json({
+        error: 'owner_has_blocked_device',
+        code: 'owner_has_blocked_device',
+        message: EnrollmentService.BLOCKED_DEVICE
+      });
     }
 
     // The default gateway, unless an administrator chose another of the organisation's, or the access is made again for
@@ -567,8 +553,8 @@ router.post('/profile', async (req, res, next) => {
         await getPgPool().query(
           `SELECT gateway_node_id, exit_node_id FROM nodes WHERE id = $1 AND user_id = $2 AND device_kind = 'profile'
               AND COALESCE(person_user_id, user_id) = user_id
-              AND COALESCE(organization_id, 'org-default') = $3`,
-          [replaces, req.user.id, orgOf(req)]
+              AND COALESCE(organization_id, 'org-default') = $3 AND NOT ${hiddenNode('nodes', '$4')}`,
+          [replaces, req.user.id, orgOf(req), sightOf(req.user)]
         )
       ).rows[0];
     if (gateway_node_id !== undefined && gateway_node_id !== null) {
@@ -579,7 +565,7 @@ router.post('/profile', async (req, res, next) => {
           message: 'Only an administrator can choose the gateway of a device.'
         });
       }
-      gateway = await ProfileGatewayService.gatewayById(orgOf(req), gateway_node_id);
+      gateway = await gatewayInSight(req, gateway_node_id);
       if (!gateway) return res.status(404).json({ error: 'no_such_gateway', code: 'no_such_gateway' });
     } else {
       gateway =
@@ -645,70 +631,46 @@ router.post('/profile', async (req, res, next) => {
           message: 'Only an administrator can send a device through an exit in this organisation.'
         });
       }
-      exit = await validExit(orgOf(req), exit_node_id);
+      exit = await validExit(req, exit_node_id);
       if (!exit) return res.status(404).json({ error: 'no_such_exit', code: 'no_such_exit' });
     } else if (exit_node_id === undefined && old && old.exit_node_id) {
       // Made again without a word about the exit: the caller may not choose one, and somebody chose this for them.
       // Losing it in silence would send their traffic out in the open.
-      exit = await validExit(orgOf(req), old.exit_node_id);
+      exit = await validExit(req, old.exit_node_id);
       if (!exit) return res.status(404).json({ error: 'no_such_exit', code: 'no_such_exit' });
     }
 
-    const taken = await getPgPool().query('SELECT 1 FROM nodes WHERE public_key = ANY($1::text[])', [
-      publicKeyForms(public_key)
-    ]);
-    if (taken.rows.length > 0)
+    if (await ProfileDevices.keyInUse(public_key))
       return res.status(409).json({ error: 'public_key is already in use', code: 'public_key_in_use' });
 
-    const id = `dev-${crypto.randomBytes(6).toString('hex')}`;
     let organizationId;
-    let vips;
-    let searchDomain;
-    let storedDnsName;
-    await EnrollmentService.transaction(async (client) => {
+    const made = await EnrollmentService.transaction(async (client) => {
       const actor = await EnrollmentService.authorizeConsole(
         client,
         req.user,
         req.sessionAuthority.organizationIdAtIssue
       );
       organizationId = actor.organization_id;
-      const org = await client.query('SELECT search_domain, slug FROM organizations WHERE id = $1', [organizationId]);
-      searchDomain = effectiveSearchDomain(org.rows[0] && org.rows[0].search_domain, org.rows[0] && org.rows[0].slug);
-      label = await firstFreeName(client, { organizationId, name: label, exceptId: id });
-      vips = await allocateNextVip(client);
-      // The name other devices reach this one by (ADR 0034), unique in the organisation.
-      storedDnsName = await DeviceNameService.insertWithDnsName(
-        client,
-        { organizationId, name: label, searchDomain },
-        (dnsName) =>
-          client.query(
-            `INSERT INTO nodes (id, user_id, name, public_key, preshared_key, overlay_ipv4, overlay_ipv6, role,
-                              ip_class, is_healthy, is_quarantined, organization_id, device_kind, exit_node_id,
-                              gateway_node_id, dns_name, access_method, vless_uuid, person_user_id,
-                              person_source)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, 'CLIENT_ORIGIN', 'UNKNOWN', TRUE, FALSE, $8, 'profile', $9, $10, $11, $12, $13, $14, $15)`,
-            [
-              id,
-              actor.id,
-              label,
-              public_key,
-              preshared_key,
-              vips.overlayIpv4,
-              vips.overlayIpv6,
-              organizationId,
-              exit ? exit.node_id : null,
-              gateway.id,
-              dnsName,
-              method,
-              vlessUuid,
-              // Whoever prepares a profile is not its person (migration 065) unless they say that nobody else uses it.
-              only_me === true ? actor.id : null,
-              only_me === true ? 'declared' : null
-            ]
-          )
-      );
+      await EnrollmentService.mayAddDevice(client, actor);
+      const device = await ProfileDevices.insert(client, {
+        organizationId,
+        makerId: actor.id,
+        name: wanted,
+        publicKey: public_key,
+        gatewayId: gateway.id,
+        more: {
+          preshared_key,
+          exit_node_id: exit ? exit.node_id : null,
+          access_method: method,
+          vless_uuid: vlessUuid,
+          person_user_id: only_me === true ? actor.id : null,
+          person_source: only_me === true ? 'declared' : null
+        }
+      });
       await AclEngine.bumpNetmap(client);
+      return device;
     });
+    const { id, name: label } = made;
 
     await logAuditEvent({
       eventType: 'PROFILE_DEVICE_CREATED',
@@ -718,13 +680,13 @@ router.post('/profile', async (req, res, next) => {
       actorUsername: req.user.username,
       targetId: id,
       targetType: 'node',
-      message: `Profile device ${id} (${label}) joined through gateway ${gateway.id} at ${vips.overlayIpv4}`,
+      message: `Profile device ${id} (${label}) joined through gateway ${gateway.id} at ${made.overlayIpv4}`,
       ipAddress: req.ip,
       metadata: {
         after: {
           id,
           name: label,
-          overlay_ipv4: vips.overlayIpv4,
+          overlay_ipv4: made.overlayIpv4,
           gateway: gateway.id,
           access_method: method,
           exit_node_id: exit ? exit.node_id : null,
@@ -737,8 +699,8 @@ router.post('/profile', async (req, res, next) => {
     return res.status(201).json({
       device_id: id,
       name: label,
-      overlay_ipv4: vips.overlayIpv4,
-      overlay_ipv6: vips.overlayIpv6,
+      overlay_ipv4: made.overlayIpv4,
+      overlay_ipv6: made.overlayIpv6,
       gateway: { public_key: wireguardKey(gateway.public_key), endpoint: gateway.profile_gateway_endpoint },
       allowed_ips: exit ? ExitService.FULL_TUNNEL : OVERLAY,
       // The gateway's resolver answers this address: mesh names from the netmap, and for a
@@ -746,10 +708,10 @@ router.post('/profile', async (req, res, next) => {
       // With the mesh resolver switched off only an exit profile has anything to ask.
       dns: exit || meshDnsEnabled() ? [MESH_DNS] : [],
       // Written after the address in the DNS line, so a stock app searches it: `phone` works.
-      search_domain: searchDomain,
+      search_domain: made.searchDomain,
       ...(exit ? { exit: { node_id: exit.node_id, name: exit.name, kind: exit.kind } } : {}),
       console_url: `https://${req.get('host')}/me`,
-      dns_name: storedDnsName,
+      dns_name: made.dnsName,
       strict_network: strictNetworkOf(req),
       access_method: method,
       only_me: only_me === true,
@@ -764,16 +726,8 @@ router.post('/profile', async (req, res, next) => {
         : {})
     });
   } catch (err) {
-    if (err && err.code === '23505') {
-      // Only the key is the person's to change; any other unique clash (an overlay address
-      // taken in a race) is ours, so say so instead of blaming their key.
-      if (String(err.constraint || '').includes('public_key')) {
-        return res.status(409).json({ error: 'public_key is already in use', code: 'public_key_in_use' });
-      }
-      return res
-        .status(503)
-        .json({ error: 'try_again', code: 'try_again', message: 'The device could not be added; try again.' });
-    }
+    const clash = ProfileDevices.clashOf(err);
+    if (clash) return res.status(clash.status).json(clash.body);
     next(err);
   }
 });

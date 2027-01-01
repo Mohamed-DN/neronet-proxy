@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../../i18n/format';
 import { ApiError } from '../../services/apiClient';
-import { because } from '../../services/because';
+import { because, changeFailed } from '../../services/because';
 import {
   useMakeDefaultGateway,
   useProfileGateways,
@@ -31,6 +31,7 @@ import {
   useToast,
   type TableColumn
 } from '../../ui';
+import { useShell } from '../shell';
 
 // A device's public endpoint: a host (letters, digits, dots, brackets, colons, hyphens) and a port.
 const ENDPOINT_PATTERN = /^[A-Za-z0-9.[\]:-]{1,255}:([0-9]{1,5})$/;
@@ -65,6 +66,7 @@ function removeRefusal(error: unknown, name: string, t: TFunction<readonly ['set
 export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGateway>[0] }) {
   const { t, i18n } = useTranslation(['settings', 'ui']);
   const { notify } = useToast();
+  const { openEnroll } = useShell();
   const gateways = useProfileGateways();
   const nodes = useNodes();
   const setGateway = useSetProfileGateway();
@@ -102,7 +104,7 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
       setEndpoint('');
       notify(t('gateway.added', { name: node?.name || nodeId }), { tone: 'success' });
     } catch (error) {
-      setFormError(because(t('gateway.failed'), error));
+      setFormError(changeFailed(t('gateway.failed'), error));
     }
   };
 
@@ -226,7 +228,10 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
         <form onSubmit={add} className="mt-4 space-y-4 border-t border-border pt-4">
           <h3 className="text-body font-semibold text-content">{t('gateway.addTitle')}</h3>
           {candidates.length === 0 && !nodes.isLoading ? (
-            <p className="text-caption text-subtle">{t('gateway.noCandidate')}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="mr-auto text-body text-content">{t('gateway.noCandidate')}</p>
+              <Button onClick={openEnroll}>{t('gateway.addDevice')}</Button>
+            </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <FormField label={t('gateway.node')}>
@@ -249,15 +254,17 @@ export function GatewaysCard({ user }: { user: Parameters<typeof canChooseGatewa
               {formError}
             </p>
           )}
-          <Button
-            type="submit"
-            variant="secondary"
-            aria-label={t('gateway.addTitle')}
-            loading={setGateway.isPending}
-            disabled={!nodeId}
-          >
-            {t('gateway.add')}
-          </Button>
+          {candidates.length > 0 && (
+            <Button
+              type="submit"
+              variant="secondary"
+              aria-label={t('gateway.addTitle')}
+              loading={setGateway.isPending}
+              disabled={!nodeId}
+            >
+              {t('gateway.add')}
+            </Button>
+          )}
         </form>
       ) : (
         <p className="pt-3 text-caption text-subtle">{t('gateway.onlyAdmin')}</p>

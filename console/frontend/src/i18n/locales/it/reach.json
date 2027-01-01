@@ -1,0 +1,65 @@
+{
+  "person": "Utente",
+  "service": "Servizio",
+  "choose": "Scegli…",
+  "again": "Riprova",
+  "failed": "Impossibile verificare l'accesso. Riprova.",
+  "way": "Da {{who}} a {{name}}",
+  "stop": {
+    "device": "Dispositivo",
+    "access": "Accesso",
+    "computer": "Computer",
+    "program": "Servizio"
+  },
+  "state": {
+    "passed": "superato",
+    "end": "interrotto qui",
+    "open": "sconosciuto",
+    "later": "non raggiunto"
+  },
+  "from": {
+    "user": "Personale",
+    "group": "Gruppo {{name}}",
+    "everyone": "Tutti",
+    "device": "Solo {{name}}"
+  },
+  "none": "Nessuno",
+  "why": {
+    "noDevice": "Nessun dispositivo è assegnato a {{who}}. Aprine uno e scegli l'utente.",
+    "isolated": "{{device}} è bloccato.",
+    "waiting": "{{device}} attende l'approvazione di un amministratore.",
+    "away": "{{device}} non è connesso. Attiva lì NeroNet o l'app WireGuard.",
+    "noAccess": "{{who}} non ha accesso a {{name}}.",
+    "rule": "Bloccato da una regola di accesso.",
+    "namedRule": "Bloccato dalla regola «{{rule}}».",
+    "subnet": "{{device}} e {{computer}} sono in segmenti di rete non connessi tra loro.",
+    "outdated": "Bloccato finché non aggiorni NeroNet su {{devices}}.",
+    "hours": "Fuori dall'orario del servizio.",
+    "closed": "Accesso bloccato. Controlla le regole.",
+    "held": "{{computer}} è bloccato o in attesa di approvazione.",
+    "off": "{{computer}} è spento o senza Internet.",
+    "asleep": "Non risponde. Forse è in sospensione.",
+    "beside": "Non risponde. Controlla che sia acceso e connesso alla sua rete locale.",
+    "silent": "Non risponde. Riavvia il programma su {{computer}}.",
+    "asked": "Verifica da {{computer}} in corso. Richiede al massimo 25 secondi.",
+    "waking": "Riattivazione in corso. Può richiedere un minuto.",
+    "partly": "Alcune regole bloccano una parte di questa rete.",
+    "unseen": "Da qui non si può verificare se risponde.",
+    "well": "Accesso consentito"
+  },
+  "heard": "Ultimo contatto {{ago}}.",
+  "do": {
+    "devices": "Apri i dispositivi",
+    "device": "Apri il dispositivo",
+    "rules": "Apri le regole",
+    "subnets": "Apri i segmenti di rete",
+    "services": "Apri i servizi",
+    "allow": "Consenti",
+    "wake": "Riattiva"
+  },
+  "allow": {
+    "title": "Consentire a {{who}} di usare {{name}}?",
+    "body": "L'accesso dura 1 settimana. Puoi modificarlo o revocarlo in «Servizi»."
+  },
+  "wakeFailed": "Impossibile riattivare il computer. Riprova."
+}

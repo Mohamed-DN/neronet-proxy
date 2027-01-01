@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Trash2 } from 'lucide-react';
+import { Trash2 } from './icons';
 
 import { Button } from './Button';
 import { IconButton } from './IconButton';
@@ -11,7 +11,7 @@ describe('Button', () => {
   it('keeps an icon passed in the children on one line with the label', () => {
     renderUI(
       <Button>
-        <Trash2 data-testid="own-icon" className="h-4 w-4" />
+        <Trash2 data-testid="own-icon" />
         Request erasure
       </Button>
     );

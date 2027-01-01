@@ -35,6 +35,39 @@ export interface ConfirmDialogProps {
   children?: React.ReactNode;
 }
 
+/** The words to type before something that cannot be taken back, for a dialog with more to fill in too. */
+export function PhraseField({
+  phrase,
+  value,
+  onChange
+}: {
+  phrase: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { t } = useTranslation('ui');
+  // The sentence marks with <1></1> where the word to type stands.
+  const [before, , after] = t('confirm.prompt').split(/<\/?1>/);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-caption text-content">
+        {before}
+        <code className="font-mono text-danger">{phrase}</code>
+        {after}
+      </p>
+      <FormField label={t('confirm.label')} error={value && value !== phrase ? t('confirm.mismatch') : null}>
+        <Input
+          mono
+          value={value}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </FormField>
+    </div>
+  );
+}
+
 /**
  * Confirmation for an action that cannot be taken back.
  *
@@ -72,9 +105,6 @@ export function ConfirmDialog({
   }, [open]);
 
   const satisfied = !disabled && (!confirmPhrase || typed === confirmPhrase);
-  // The sentence marks with <1></1> where the word to type stands.
-  const [before, , after] = t('confirm.prompt').split(/<\/?1>/);
-
   return (
     <Dialog
       open={open}
@@ -99,21 +129,8 @@ export function ConfirmDialog({
     >
       {children}
       {confirmPhrase && (
-        <div className="mt-3 flex flex-col gap-2">
-          <p className="text-caption text-content">
-            {before}
-            <code className="font-mono text-danger">{confirmPhrase}</code>
-            {after}
-          </p>
-          <FormField label={t('confirm.label')} error={typed.length > 0 && !satisfied ? t('confirm.mismatch') : null}>
-            <Input
-              mono
-              value={typed}
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setTyped(event.target.value)}
-            />
-          </FormField>
+        <div className="mt-3">
+          <PhraseField phrase={confirmPhrase} value={typed} onChange={setTyped} />
         </div>
       )}
       {askPassword && (

@@ -3,9 +3,11 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expectNoAxeViolations, renderUI } from '../../test/harness';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import TopologyRoute from './TopologyRoute';
+import AuthContext, { type AuthValue } from '../../context/AuthContext';
 import { ShellProvider } from '../shell';
 import { createQueryClient } from '../../services/queries/client';
 import type { TopologyNode, TopologyLink, Compartment } from '../../services/types';
@@ -91,7 +93,14 @@ function jsonResponse(data: unknown, status = 200) {
   );
 }
 
-function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' = 'light') {
+/** The session, as far as the map asks: whether it has the hidden segments open. */
+function Session({ access, children }: { access: string; children: React.ReactNode }) {
+  const [held, noteAccess] = useState(access);
+  const auth = { user: { id: 'usr-1', username: 'anna', compartment_access: held }, noteAccess };
+  return <AuthContext.Provider value={auth as unknown as AuthValue}>{children}</AuthContext.Provider>;
+}
+
+function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' = 'light', access = 'standard') {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({
     queries: { retry: false, refetchOnWindowFocus: false }
@@ -99,14 +108,16 @@ function renderTopology(initialEntries = ['/topology'], theme: 'light' | 'dark' 
 
   return renderUI(
     <QueryClientProvider client={queryClient}>
-      <ShellProvider>
-        <MemoryRouter initialEntries={initialEntries}>
-          <Routes>
-            <Route path="/topology" element={<TopologyRoute />} />
-            <Route path="/nodes/:id" element={<div data-testid="node-detail-route">Node Detail Page</div>} />
-          </Routes>
-        </MemoryRouter>
-      </ShellProvider>
+      <Session access={access}>
+        <ShellProvider>
+          <MemoryRouter initialEntries={initialEntries}>
+            <Routes>
+              <Route path="/topology" element={<TopologyRoute />} />
+              <Route path="/nodes/:id" element={<div data-testid="node-detail-route">Node Detail Page</div>} />
+            </Routes>
+          </MemoryRouter>
+        </ShellProvider>
+      </Session>
     </QueryClientProvider>,
     { theme }
   );
@@ -326,7 +337,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     ]);
     const { container } = renderTopology();
     await station('Laptop');
-    expect(container.querySelector('[data-link-count="offline"]')).toHaveTextContent('A device is switched off 2');
+    expect(container.querySelector('[data-link-count="offline"]')).toHaveTextContent("A device isn't connected 2");
   });
 
   it('highlights the devices in one state, and goes back to all of them', async () => {
@@ -356,7 +367,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect([...container.querySelectorAll('[data-link-count]')].map((item) => item.textContent)).toEqual([
       'A device is blocked 1'
     ]);
-    expect(screen.getByText(/^Direct and relayed paths are not measured yet/)).toBeInTheDocument();
+    expect(screen.getByText(/^Direct and relayed paths aren't measured yet/)).toBeInTheDocument();
   });
 
   it('gives gateways, profile devices and ordinary devices their own words', async () => {
@@ -370,10 +381,10 @@ describe('Network map: readable, honest and keyboard-first', () => {
     );
     const user = userEvent.setup();
     renderTopology();
-    expect(await station('Gateway')).toHaveAccessibleName(/Gateway or exit/);
+    expect(await station('Gateway')).toHaveAccessibleName(/Gateway or exit node/);
     expect(await station('Phone')).toHaveAccessibleName(/With the WireGuard app/);
     await openDevice(user, 'Laptop');
-    expect(screen.getByText(/^No line leaves from here/)).toBeInTheDocument();
+    expect(screen.getByText(/^No connections from here/)).toBeInTheDocument();
   });
 
   it('reports a device with problems accurately in the details and in the list view', async () => {
@@ -389,7 +400,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     const user = userEvent.setup();
     const { container } = renderTopology();
     await station('Berlin Exit Bravo');
-    const search = screen.getByRole('combobox', { name: /Search by name, ID or network address/i });
+    const search = screen.getByRole('combobox', { name: /^Search devices$/i });
     await user.type(search, 'berl');
     expect(search).toHaveFocus();
     expect(screen.getByRole('option', { name: /Berlin Exit Bravo/ })).toHaveAttribute('aria-selected', 'true');
@@ -423,7 +434,7 @@ describe('Network map: readable, honest and keyboard-first', () => {
     expect(branches().map((branch) => branch.devices.length)).toEqual([98, 1]);
 
     // One line by itself, then the same devices grouped by country with one line for the unknown ones.
-    await user.click(screen.getByRole('combobox', { name: 'Line' }));
+    await user.click(screen.getByRole('combobox', { name: 'Segment' }));
     await user.click(screen.getByRole('option', { name: 'Group 3' }));
     expect(stops(container)).toHaveLength(10);
     await user.click(screen.getByRole('combobox', { name: 'Group by' }));
@@ -440,15 +451,12 @@ describe('Network map: readable, honest and keyboard-first', () => {
     serveTopology(nodes, []);
     const user = userEvent.setup();
     const { container } = renderTopology();
-    expect(await screen.findByText(/each line is one stop/)).toBeInTheDocument();
+    expect(await screen.findByText(/many devices, each segment shows as one node\. Open one/)).toBeInTheDocument();
     expect(stops(container)).toEqual(['line:group-0', 'line:group-1', 'line:group-2', 'line:group-3']);
     await user.click(container.querySelector('[data-station-id="line:group-2"]')!);
     expect(stops(container)).toHaveLength(80);
     // A search reaches a device on a line that is not drawn.
-    await user.type(
-      screen.getByRole('combobox', { name: /Search by name, ID or network address/i }),
-      'Node 301{Enter}'
-    );
+    await user.type(screen.getByRole('combobox', { name: /^Search devices$/i }), 'Node 301{Enter}');
     expect(await station('Node 301')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -513,9 +521,9 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     const { container } = renderTopology();
 
     // Verify Page Title and Controls
-    expect(await screen.findByRole('heading', { name: 'Map', level: 1 })).toBeInTheDocument();
-    expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Hidden groups' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Network map', level: 1 })).toBeInTheDocument();
+    expect((await screen.findAllByText('Hidden segments: not visible')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Show hidden segments' })).toBeInTheDocument();
 
     // Switch to ^List$ view to verify DOM content easily
     const listBtn = screen.getByRole('button', { name: /^List$/i });
@@ -572,11 +580,11 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     renderTopology();
 
     // Click Unlock Ghost Vaults button
-    const unlockBtn = await screen.findByRole('button', { name: 'Hidden groups' });
+    const unlockBtn = await screen.findByRole('button', { name: 'Show hidden segments' });
     await user.click(unlockBtn);
 
     // Dialog appears
-    expect(screen.getByRole('heading', { name: 'Hidden groups', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hidden segments', level: 2 })).toBeInTheDocument();
 
     // Enter master password
     const passwordInput = screen.getByPlaceholderText('Enter the unlock password');
@@ -596,8 +604,8 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
 
     // Badge updates to Ghost Vaults Active and button changes to Lock Ghost Vaults
     await waitFor(() => {
-      expect(screen.getAllByText('Hidden groups: shown').length).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: 'Hide hidden groups' })).toBeInTheDocument();
+      expect(screen.getAllByText('Hidden segments: visible').length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'Hide hidden segments' })).toBeInTheDocument();
     });
 
     // Switch to List view
@@ -637,7 +645,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     const user = userEvent.setup();
     renderTopology();
 
-    const unlockBtn = await screen.findByRole('button', { name: 'Hidden groups' });
+    const unlockBtn = await screen.findByRole('button', { name: 'Show hidden segments' });
     await user.click(unlockBtn);
 
     const passwordInput = screen.getByPlaceholderText('Enter the unlock password');
@@ -647,10 +655,10 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     await user.click(confirmBtn);
 
     // Error is displayed
-    expect(await screen.findByText('Wrong password. Try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
 
     // Vault remains locked
-    expect((await screen.findAllByText('Hidden groups: not shown')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Hidden segments: not visible')).length).toBeGreaterThan(0);
   });
 
   it('4. Lock Ghost Vaults: immediately conceals secret nodes and reverts tier', async () => {
@@ -681,11 +689,11 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     vi.stubGlobal('fetch', fetchSpy as unknown as typeof fetch);
 
     const user = userEvent.setup();
-    renderTopology();
+    renderTopology(['/topology'], 'light', 'root');
 
     // Initially active
-    const lockBtn = await screen.findByRole('button', { name: 'Hide hidden groups' });
-    expect(screen.getAllByText('Hidden groups: shown').length).toBeGreaterThan(0);
+    const lockBtn = await screen.findByRole('button', { name: 'Hide hidden segments' });
+    expect((await screen.findAllByText('Hidden segments: visible')).length).toBeGreaterThan(0);
 
     // Click lock
     await user.click(lockBtn);
@@ -699,8 +707,8 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
 
     // Reverted back to Inactive
     await waitFor(() => {
-      expect(screen.getAllByText('Hidden groups: not shown').length).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: 'Hidden groups' })).toBeInTheDocument();
+      expect(screen.getAllByText('Hidden segments: not visible').length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'Show hidden segments' })).toBeInTheDocument();
     });
   });
 
@@ -730,7 +738,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     await user.click(listBtn);
 
     // Type "Rome" in search
-    const searchInput = screen.getByPlaceholderText('Search by name, ID or network address…');
+    const searchInput = screen.getByPlaceholderText('Search devices');
     await user.type(searchInput, 'Rome');
 
     expect(screen.getByText('Rome Gateway Alpha')).toBeInTheDocument();
@@ -758,7 +766,7 @@ describe('WP-406: TopologyRoute (Interactive Topology & Ghost Vaults Dynamic Unl
     renderTopology();
 
     expect(await screen.findByText('No devices yet')).toBeInTheDocument();
-    expect(screen.getByText('Connect your first device from My devices and it will appear here.')).toBeInTheDocument();
+    expect(screen.getByText('Connect your first device and it will appear here.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect a device' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Map$/ })).not.toBeInTheDocument();
   });
@@ -941,7 +949,7 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Block this connection?' });
     expect(
       within(dialog).getByText(
-        'Two blocking rules are added, one for each direction, so the two devices cannot exchange data.'
+        "Two blocking rules are added, one for each direction. The two devices won't be able to exchange data."
       )
     ).toBeInTheDocument();
 
@@ -972,7 +980,7 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     await block(userEvent.setup());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The connection was not blocked. The server has a fault. Try again shortly.'
+      "Couldn't block the connection. Server error. Try again shortly."
     );
     expect(deleted).toEqual([]);
   });
@@ -994,7 +1002,7 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     renderTopology();
     await block(userEvent.setup());
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('the map does not confirm the block');
+    expect(await screen.findByRole('alert')).toHaveTextContent("the map doesn't confirm the block");
     expect(screen.queryByText('Connection blocked.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Block connection' })).toBeInTheDocument();
   });
@@ -1081,8 +1089,8 @@ describe('Network map: blocking is confirmed, atomic and honest', () => {
     const user = userEvent.setup();
     renderTopology();
 
-    await user.click(await screen.findByRole('button', { name: 'Hidden groups' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Hidden groups' });
+    await user.click(await screen.findByRole('button', { name: 'Show hidden segments' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hidden segments' });
     expect(dialog.textContent).not.toMatch(/deniab|negabil|plausib/i);
   });
 

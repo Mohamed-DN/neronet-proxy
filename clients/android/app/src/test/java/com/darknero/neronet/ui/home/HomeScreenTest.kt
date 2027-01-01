@@ -43,15 +43,15 @@ class HomeScreenTest {
 
     private val profile = ProfileSummary(
         id = "p1",
-        title = "darknero.com",
+        title = "example.com",
         deviceId = "laptop-7",
         addresses = listOf("100.64.12.34"),
         dns = listOf("100.64.0.53"),
-        consoleUrl = "https://console.darknero.com",
+        consoleUrl = "https://console.example.com",
         peers = listOf(
             PeerSummary(
                 publicKey = "PEERKEY",
-                endpointHost = "gw.darknero.com",
+                endpointHost = "gw.example.com",
                 endpointPort = 51820,
                 allowedIps = listOf("100.64.0.0/10"),
                 keepaliveSeconds = 25,
@@ -121,7 +121,7 @@ class HomeScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         val text = statusText()
         assertTrue(text, text.contains("Protected"))
-        assertTrue(text, text.contains("Connected to darknero.com"))
+        assertTrue(text, text.contains("Connected to example.com"))
     }
 
     @Test
@@ -162,10 +162,10 @@ class HomeScreenTest {
         var chosen: AddMethod? = null
         setHome(state(TunnelPhase.Disconnected, hasProfiles = false, summary = null), onAdd = { chosen = it })
 
-        rule.onNodeWithText("Scan the QR code").assertHasClickAction()
-        rule.onNodeWithText("Import a file").assertHasClickAction()
-        rule.onNodeWithText("Paste the text").assertHasClickAction()
-        rule.onNodeWithText("Scan the QR code").performClick()
+        rule.onNodeWithText("Scan QR code").assertHasClickAction()
+        rule.onNodeWithText("Import file").assertHasClickAction()
+        rule.onNodeWithText("Paste text").assertHasClickAction()
+        rule.onNodeWithText("Scan QR code").performClick()
         assertEquals(AddMethod.QR, chosen)
     }
 
@@ -173,10 +173,10 @@ class HomeScreenTest {
     fun detailsToggleExpands() {
         setHome(state(connectedTwelveMinutes))
 
-        rule.onAllNodesWithText("Reachable network").assertCountEquals(0)
+        rule.onAllNodesWithText("Reachable networks").assertCountEquals(0)
         rule.onNodeWithText("Show details").performClick()
         rule.onNodeWithText("Hide details").assertExists()
-        rule.onNodeWithText("Reachable network").assertExists()
+        rule.onNodeWithText("Reachable networks").assertExists()
     }
 
     @Test

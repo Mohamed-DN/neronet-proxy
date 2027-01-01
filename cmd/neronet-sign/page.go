@@ -42,13 +42,22 @@ var pageHTML = localpage.Build(pageSource)
 // back, both in the part of an address that is sent to no server. Whoever else can reach it on this computer needs the
 // passphrase to sign anything.
 type signPage struct {
-	dir string
-	now func() time.Time
+	dir  string
+	now  func() time.Time
+	host string // what the page answers to; empty is the address the console knows
+	end  func() // ends the program
+
+	secret []byte // proves to a second start that this page is the owner's
+	word   string // what the page this program opened asks for the given file with
 
 	mu      sync.Mutex
-	shown   *proposal // what the page shows, and so all that can be signed
+	given   *givenList // the file the program was opened with, for the page to take once
+	quiet   int        // minutes without a word from the page
+	shown   *proposal  // what the page shows, and so all that can be signed
 	shownID string
 }
+
+var errPortTaken = errors.New("another program has port " + pagePort)
 
 type pageProblem struct {
 	Code   string `json:"code"`
@@ -57,18 +66,104 @@ type pageProblem struct {
 
 func (p *pageProblem) Error() string { return p.Code + " " + p.Detail }
 
-// openPage shows the page until the window is closed.
-func openPage() error {
+// givenList is a list of devices from a file. What is no list stays null, and the page says so.
+type givenList struct {
+	List json.RawMessage `json:"list"`
+}
+
+// quietMinutes is how long the program waits for a page that was closed. An open page says every minute that it is there.
+// Signing leads back to the console, and from there often to another list.
+const quietMinutes = 30
+
+// openPage shows the page, with the file the program was opened with, until the page is done with it.
+func openPage(files ...string) error {
 	dir, err := keyDir()
 	if err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:"+pagePort)
-	if err != nil {
-		return fmt.Errorf("another program has port %s, or neronet-sign is open already: %w", pagePort, err)
+	s := &signPage{dir: dir, now: time.Now}
+	if len(files) > 0 {
+		s.given = readGiven(files)
 	}
-	address := "http://127.0.0.1:" + pagePort + "/"
-	fmt.Printf("\nNeroNet: the owner's signature. The page is open at\n\n  %s\n\nKeep this window open until you are done.\n", address)
+	listener, err := net.Listen("tcp4", "127.0.0.1:"+pagePort)
+	if err != nil && s.given != nil {
+		// The page that is open may show another list. This one gets a page of its own, and no program hands a list to another.
+		listener, err = net.Listen("tcp4", "127.0.0.1:0")
+	}
+	if err != nil {
+		// Twice, because the first may have started in the same moment and have no secret yet.
+		for range 2 {
+			if host := "127.0.0.1:" + pagePort; isOurs(dir, host) {
+				return openBrowser("http://" + host + "/")
+			}
+			time.Sleep(time.Second)
+		}
+		return fmt.Errorf("%w: %w", errPortTaken, err)
+	}
+	s.host = listener.Addr().String()
+	address := "http://" + s.host + "/"
+	if s.host == "127.0.0.1:"+pagePort {
+		if s.secret, err = newProof(dir); err != nil {
+			log.Print("a second start will not find this one: ", err)
+		}
+		defer func() { _ = os.Remove(proofPath(dir)) }()
+	}
+	fmt.Printf("\nNeroNet: the owner's signature. The page is open at\n\n  %s\n\nIt ends by itself half an hour after the page is closed, or with Ctrl+C.\n", address)
+	opened := address
+	if s.given != nil {
+		s.word = rand.Text()
+		opened += "#open=" + s.word
+	}
+	if err := openBrowser(opened); err != nil {
+		_ = listener.Close()
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	s.end = stop
+	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		minute := time.NewTicker(time.Minute)
+		defer minute.Stop()
+		for ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+			case <-minute.C:
+				// Counted, not read from a clock: a computer that slept all night has not waited for the page.
+				if s.waited() {
+					stop()
+				}
+			}
+		}
+		last, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(last)
+	}()
+	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	<-ctx.Done()
+	return nil
+}
+
+// waited counts a minute, and says whether the page has been silent for too many.
+func (s *signPage) waited() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.quiet++
+	return s.quiet > quietMinutes
+}
+
+func readGiven(files []string) *givenList {
+	if len(files) == 1 && isDeviceExport(files[0]) {
+		if data, err := os.ReadFile(files[0]); err == nil {
+			return &givenList{List: data}
+		}
+	}
+	return &givenList{}
+}
+
+func openBrowser(address string) error {
 	command, args := "xdg-open", []string{address}
 	switch runtime.GOOS {
 	case "windows":
@@ -77,17 +172,7 @@ func openPage() error {
 		command = "open"
 	}
 	if exec.Command(command, args...).Start() != nil {
-		fmt.Println("The browser did not open by itself: copy the address into it.")
-	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	srv := &http.Server{Handler: &signPage{dir: dir, now: time.Now}, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		_ = srv.Close()
-	}()
-	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-		return err
+		say(words().noBrowser + " " + address)
 	}
 	return nil
 }
@@ -95,8 +180,12 @@ func openPage() error {
 func (s *signPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	localpage.Protect(w.Header())
 	// A name that somebody points at this computer does not make their page part of this one.
-	if r.Host != "127.0.0.1:"+pagePort {
-		http.Error(w, "open http://127.0.0.1:"+pagePort+"/", http.StatusMisdirectedRequest)
+	host := s.host
+	if host == "" {
+		host = "127.0.0.1:" + pagePort
+	}
+	if r.Host != host {
+		http.Error(w, "open http://"+host+"/", http.StatusMisdirectedRequest)
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/" {
@@ -105,10 +194,15 @@ func (s *signPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A page of another site can send this header only after asking, and nothing here says yes.
-	if r.Header.Get("X-NeroNet-Sign") == "" {
+	// The browser also says itself which page is asking.
+	origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
+	if r.Header.Get("X-NeroNet-Sign") == "" || (origin != "" && origin != "http://"+host) || (site != "" && site != "same-origin") {
 		http.NotFound(w, r)
 		return
 	}
+	s.mu.Lock()
+	s.quiet = 0
+	s.mu.Unlock()
 	said, err := s.answer(r)
 	status := http.StatusOK
 	if err != nil {
@@ -127,6 +221,27 @@ func (s *signPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *signPage) answer(r *http.Request) (any, error) {
 	r.Body = http.MaxBytesReader(nil, r.Body, 8<<20)
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/here":
+		return true, nil
+	case "POST /api/close":
+		if s.end != nil {
+			s.end()
+		}
+		return true, nil
+	case "GET /api/given":
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.given == nil || r.URL.Query().Get("word") != s.word {
+			return nil, nil
+		}
+		given := s.given
+		s.given = nil
+		return given, nil
+	case "GET /api/proof":
+		if s.secret == nil {
+			return nil, &pageProblem{Code: "other", Detail: r.URL.Path}
+		}
+		return hex.EncodeToString(proof(s.secret, s.host, r.URL.Query().Get("question"))), nil
 	case "GET /api/key":
 		return s.key()
 	case "POST /api/key":

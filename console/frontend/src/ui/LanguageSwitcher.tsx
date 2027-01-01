@@ -32,7 +32,7 @@ export function LanguageSwitcher({
             aria-pressed={language === current}
             onClick={() => void setLanguage(language)}
             className={cn(
-              'inline-flex h-7 items-center rounded-control px-2.5 text-caption focus-visible:outline-focus',
+              'inline-flex h-7 max-xl:h-11 items-center rounded-control px-2.5 text-caption focus-visible:outline-focus',
               language === current
                 ? 'bg-surface-hover font-medium text-content'
                 : 'text-muted hover:bg-surface-hover hover:text-content'
@@ -55,7 +55,7 @@ export function LanguageSwitcher({
           if (isLanguage(next)) void setLanguage(next);
         }}
         className={cn(
-          'h-7 rounded-control border border-border bg-surface-sunken px-2 text-caption text-content',
+          'h-7 max-xl:h-11 rounded-control border border-border bg-surface-sunken px-2 text-caption text-content',
           'focus-visible:outline-focus'
         )}
       >

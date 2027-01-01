@@ -464,16 +464,34 @@ func (m *Mux) ConfirmAuthenticated(key, address string) bool {
 	// scheduled still go out: the confirmed path is the way in, which says nothing
 	// about the first path the race used on the way out.
 	ps.dataRacing = false
-	if a := ps.attempt; a != nil && !a.answered {
-		a.answered = true
-		for _, t := range a.timers {
-			t.Stop()
-		}
-		a.timers = nil
-		ps.fails = 0
-		ps.winner = tr
-	}
 	return true
+}
+
+// ConfirmHandshake ends the race of this node's last initiation. Like ConfirmAuthenticated it is called only by the
+// WireGuard state sampler, and only when a handshake with the peer was completed: data alone does not prove it. A
+// session is renewed while the old one still carries data, perhaps over a later path than the one tried first, and
+// taking that data for the answer kept every renewal from the path that works until the old session had run out.
+func (m *Mux) ConfirmHandshake(key string) {
+	k, _, err := normaliseKey(key)
+	if err != nil {
+		return
+	}
+	ps := m.peerByKey(k)
+	if ps == nil {
+		return
+	}
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	a := ps.attempt
+	if a == nil || a.answered {
+		return
+	}
+	a.answered = true
+	for _, t := range a.timers {
+		t.Stop()
+	}
+	a.timers = nil
+	ps.fails = 0
 }
 
 func (m *Mux) PeerAllows(key, address string) bool {

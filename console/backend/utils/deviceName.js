@@ -11,6 +11,12 @@ const INVALID_NAME = {
   code: 'invalid_name'
 };
 
+/**
+ * What is said of every name and address that cannot be taken, whatever keeps it: it may be something that the caller may
+ * not know of (ADR 0098). The code next to it says which field it is about, never why.
+ */
+const NOT_FREE = 'this cannot be used here: choose another';
+
 /** The name as it is stored, or null when it cannot be one. `symbolsOnly` allows one with no letter or digit. */
 function parseDeviceName(value, { symbolsOnly = false } = {}) {
   if (typeof value !== 'string') return null;
@@ -81,4 +87,4 @@ async function firstFreeName(client, { organizationId, name, exceptId }) {
   return name;
 }
 
-module.exports = { INVALID_NAME, parseDeviceName, lockNames, labelsInUse, isNameTaken, firstFreeName };
+module.exports = { INVALID_NAME, NOT_FREE, parseDeviceName, lockNames, labelsInUse, isNameTaken, firstFreeName };

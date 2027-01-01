@@ -1,7 +1,9 @@
 package mobile
 
 import (
+	"context"
 	"encoding/binary"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
@@ -237,6 +239,28 @@ func TestWithAnExitTheQueryGoesOnThroughTheTunnel(t *testing.T) {
 	d.SetExit(false)
 	if !d.handle(askPacket(t, 1, "peer.mesh."), func([]byte) {}) {
 		t.Error("without an exit the query is answered here")
+	}
+}
+
+// The node takes the exit away: the phone's interface still carries everything, and no name is asked beside it.
+func TestAnExitThatIsTakenAwayOpensNothingOnThePhone(t *testing.T) {
+	d := newMeshDNS()
+	d.dial = func(context.Context, string, string) (net.Conn, error) {
+		t.Error("a resolver outside the tunnel was asked")
+		return nil, errors.New("no")
+	}
+	d.SetUpstream([]string{"192.0.2.53"})
+	tun := newFakeTUN()
+	host := newHostTUN(tun, 1280, d)
+	defer func() { _ = host.Close() }()
+	d.SetExit(true)
+	d.Sink(&control.NetmapResponse{}, nil)
+	d.Sink(nil, nil)
+	if d.handle(askPacket(t, 1, "example.org."), func([]byte) { t.Error("answered here") }) {
+		t.Error("the query was taken out of the tunnel")
+	}
+	if !host.Alive() || tun.isClosed() {
+		t.Error("the interface is gone, and with it what keeps the traffic in")
 	}
 }
 

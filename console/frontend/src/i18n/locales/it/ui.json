@@ -9,7 +9,7 @@
     "ok": "Rilevato",
     "loading": "Caricamento",
     "empty": "Nessun dato",
-    "error": "Caricamento non riuscito",
+    "error": "Impossibile caricare",
     "notMeasured": "Non misurato",
     "notImplemented": "Non implementato"
   },
@@ -18,29 +18,30 @@
     "warning": "Degradato",
     "critical": "Critico",
     "unknown": "Sconosciuto",
-    "notMeasured": "Non misurato"
+    "notMeasured": "Non misurato",
+    "waiting": "In attesa"
   },
   "empty": {
     "title": "Nessun dato"
   },
   "error": {
-    "title": "Dati non caricati",
+    "title": "Impossibile caricare i dati",
     "retry": "Riprova",
     "forbiddenTitle": "Il tuo ruolo non può aprire questa pagina"
   },
   "featureOff": {
-    "title": "Questa funzione è spenta",
-    "body": "Su questo server i computer virtuali in cloud non sono attivi."
+    "title": "Funzione disattivata",
+    "body": "Su questo server le macchine virtuali nel cloud non sono attive."
   },
   "notImplemented": {
     "title": "Non implementato",
-    "body": "Questa parte non è ancora pronta: non mostra dati veri."
+    "body": "Questa parte non è ancora pronta. Non mostra dati reali."
   },
   "loading": {
     "label": "Caricamento"
   },
   "notMeasured": {
-    "explain": "Questo dato non è mai arrivato."
+    "explain": "Nessun dato ricevuto."
   },
   "table": {
     "sortedAscending": "ordinata in modo crescente",
@@ -60,21 +61,21 @@
     "confirm": "Conferma"
   },
   "confirm": {
-    "prompt": "Non si può annullare. Scrivi <1>{{phrase}}</1> per confermare.",
+    "prompt": "L'operazione è irreversibile. Scrivi <1>{{phrase}}</1> per confermare.",
     "label": "Frase di conferma",
     "mismatch": "La frase non corrisponde ancora."
   },
   "code": {
     "copy": "Copia",
     "copied": "Copiato",
-    "copyFailed": "Copia non riuscita"
+    "copyFailed": "Impossibile copiare"
   },
   "skipToContent": "Vai al contenuto",
   "theme": {
     "label": "Tema",
     "light": "Chiaro",
     "dark": "Scuro",
-    "system": "Come il dispositivo"
+    "system": "Sistema"
   },
   "language": {
     "label": "Lingua",
@@ -83,67 +84,77 @@
   },
   "filteredEmpty": {
     "title": "Nessun risultato con questi filtri",
-    "body": "Cambia o togli i filtri per vedere di più.",
-    "reset": "Togli i filtri"
+    "body": "Cambia o rimuovi i filtri per vedere di più.",
+    "reset": "Rimuovi filtri"
   },
   "compartment": {
-    "default": "Sotto-rete principale"
+    "default": "Segmento principale"
   },
   "live": {
     "locationUnknown": "Posizione sconosciuta",
-    "locationDeclared": "{{country}}, indicata da un amministratore",
+    "locationDeclared": "{{country}}, impostata da un amministratore",
     "locationAgent": "{{country}}, impostata da chi gestisce il dispositivo",
     "responseValue": "{{rtt}} ms, {{when}}",
     "responseNoReply": "Nessuna risposta, {{when}}",
     "responseNotMeasured": "Non misurato",
     "connectionTerm": "Connessione",
-    "exitTerm": "Uscita",
+    "exitTerm": "Nodo di uscita",
     "connectionUdp": "Diretta (UDP)",
     "connectionRelay": "Tramite relay",
     "connectionSince": "da {{when}}",
     "udpLeft": {
       "no_handshake": "UDP non ha avuto risposta",
       "went_quiet": "UDP ha smesso di rispondere",
-      "not_allowed": "UDP non è consentito per questo dispositivo",
+      "not_allowed": "UDP non è consentito per il dispositivo",
       "error": "UDP non ha funzionato"
     },
     "exit": {
       "answering": "Risponde",
       "not_answering": "Non risponde",
-      "waiting": "In attesa dell’uscita",
-      "active": "Non ancora verificata"
+      "waiting": "In attesa del nodo di uscita",
+      "active": "Non ancora verificato"
     }
   },
   "ownPassword": {
-    "label": "La tua password, per conferma",
-    "hint": "Se entri con l'accesso della tua azienda, lasciala vuota.",
-    "own_password_needed": "Scrivi la tua password.",
-    "own_password_wrong": "La tua password non è giusta.",
-    "sign_in_again": "Esci, entra di nuovo e ripeti entro 5 minuti.",
-    "authority_too_recent": "Entrambe le persone devono essere amministratori, con la stessa password, da almeno 24 ore prima della richiesta.",
-    "too_many": "Troppi tentativi. Aspetta 15 minuti."
+    "label": "La tua password",
+    "hint": "Lasciala vuota se accedi con l'account aziendale.",
+    "own_password_needed": "Inserisci la tua password.",
+    "own_password_wrong": "Password errata. Riprova.",
+    "sign_in_again": "Esci e accedi di nuovo, poi ripeti l'operazione entro 5 minuti.",
+    "authority_too_recent": "Entrambi gli utenti devono essere amministratori da almeno 24 ore prima della richiesta. In quel periodo ruolo, password e Single Sign-On non devono essere cambiati.",
+    "too_many": "Troppi tentativi. Riprova tra 15 minuti."
   },
   "passwordNote": {
     "title": "Qualcun altro ha scelto la tua password",
-    "body": "È successo il {{date}}. Finché non ne scegli una tua, quella persona può entrare al posto tuo. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
+    "body": "L'ha scelta il {{date}} e può accedere al posto tuo finché non la cambi. Se non te lo aspettavi, avvisa chi gestisce questa rete.",
     "now": "La tua password attuale",
     "chosen": "Nuova password",
     "hint": "Almeno 8 caratteri. Devi conoscerla solo tu.",
-    "unchanged": "È quella attuale. Scegline un'altra.",
-    "save": "Cambia la mia password",
-    "done": "Password cambiata. Le altre tue sessioni sono finite.",
-    "failed": "La password non è stata cambiata."
+    "unchanged": "È la tua password attuale. Scegline un'altra.",
+    "save": "Cambia password",
+    "done": "Password cambiata. Le altre tue sessioni sono state disconnesse.",
+    "failed": "Impossibile cambiare la password."
   },
   "why": {
     "unreachable": "Il server non ha risposto. Controlla la connessione, poi riprova.",
-    "session": "La tua sessione è finita. Entra di nuovo.",
-    "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore, o a chi gestisce il server.",
-    "gone": "Non c'è più, oppure il tuo ruolo non te lo mostra. Ricarica la pagina.",
-    "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di rifarlo.",
+    "lost": "Il server non ha risposto. Prima di riprovare, controlla se l'operazione è riuscita.",
+    "session": "Sessione scaduta. Accedi di nuovo.",
+    "forbidden": "Il tuo ruolo non lo permette. Chiedi a un amministratore o a chi gestisce il server.",
+    "gone": "L'elemento non esiste più, oppure il tuo ruolo non può vederlo. Ricarica la pagina.",
+    "changed": "Nel frattempo è cambiato qualcosa. Ricarica la pagina e controlla prima di ripetere l'operazione.",
     "refused": "Il server non ha accettato la richiesta. Controlla quello che hai inserito.",
-    "many": "Ci sono stati troppi tentativi. Aspetta qualche minuto, poi riprova.",
-    "fault": "Il server ha un guasto. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
-    "page": "Il browser non ci è riuscito. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
+    "many": "Troppi tentativi. Riprova tra qualche minuto.",
+    "manyFor_one": "Troppi tentativi. Riprova tra {{count}} minuto.",
+    "manyFor_other": "Troppi tentativi. Riprova tra {{count}} minuti.",
+    "fault": "Errore del server. Riprova tra poco. Se continua, avvisa chi gestisce il server.",
+    "page": "Operazione non riuscita nel browser. Ricarica la pagina e riprova. Se continua, avvisa chi gestisce il server."
   },
-  "acceptNoSignIn": "Il tuo account è creato, ma non sono riuscito a farti entrare."
+  "acceptNoSignIn": "Il tuo account è stato creato, ma l'accesso non è riuscito.",
+  "unsaved": {
+    "what": "Modifiche non salvate: {{what}}",
+    "title": "Abbandonare la pagina?",
+    "change": "Perderai le modifiche non salvate.",
+    "running": "C'è un'operazione in corso. Se lasci la pagina, si ferma.",
+    "leave": "Abbandona la pagina"
+  }
 }

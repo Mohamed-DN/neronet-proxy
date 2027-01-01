@@ -119,6 +119,17 @@ func TestThePageMakesAKeyAndSignsWhatItShowed(t *testing.T) {
 		shown.Changes[0].Kind != "changed" || shown.Changes[0].Was == nil || shown.Changes[0].Differs[0] != "public_key_hex" || shown.Changes[1].Kind != "new" {
 		t.Errorf("%q %+v", code, shown)
 	}
+	// A network where every device still waits for its approval: nobody is on the list, and it is a list.
+	if code := ask("/api/review", map[string]any{"list": list("", held)}, &shown); code != "" || shown.Devices != 0 {
+		t.Fatalf("%q %+v", code, shown)
+	}
+	if code := ask("/api/sign", map[string]string{"shown": shown.Shown, "passphrase": pass}, &signed); code != "" {
+		t.Fatal(code)
+	}
+	var bundle struct{ Payload []byte }
+	if err := json.Unmarshal([]byte(signed.Bundle), &bundle); err != nil || !strings.Contains(string(bundle.Payload), `"devices":[]`) {
+		t.Errorf("%v %s", err, bundle.Payload)
+	}
 	if code := ask("/api/review", map[string]any{"list": map[string]string{"a": "b"}}, nil); code != "not_a_list" {
 		t.Errorf("something else: %q", code)
 	}
@@ -130,6 +141,14 @@ func TestAnotherSiteCannotUseThePage(t *testing.T) {
 		"a name that leads here":   func(r *http.Request) { r.Host = "evil.example:7643"; r.Header.Set("X-NeroNet-Sign", "1") },
 		"a form of another site":   func(*http.Request) {},
 		"the question before that": func(r *http.Request) { r.Method = http.MethodOptions },
+		"its header, from a site": func(r *http.Request) {
+			r.Header.Set("X-NeroNet-Sign", "1")
+			r.Header.Set("Origin", "https://evil.example")
+		},
+		"another local page": func(r *http.Request) {
+			r.Header.Set("X-NeroNet-Sign", "1")
+			r.Header.Set("Sec-Fetch-Site", "same-site")
+		},
 	} {
 		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:7643/api/key", strings.NewReader(`{"passphrase":"correct horse battery"}`))
 		change(r)
@@ -230,5 +249,117 @@ func TestThePageHasBothLanguagesInFull(t *testing.T) {
 				t.Errorf("%s has no words", code)
 			}
 		}
+	}
+}
+
+// A list dropped on the program reaches the page once, and something else is said to be no list.
+func TestTheProgramOpensAListDroppedOnIt(t *testing.T) {
+	dir := t.TempDir()
+	list, other := filepath.Join(dir, "devices.json"), filepath.Join(dir, "photo.jpg")
+	if err := os.WriteFile(list, []byte(`{"organization_id":"org","devices":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ask := func(page *signPage, word string) string {
+		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:7643/api/given?word="+word, nil)
+		r.Header.Set("X-NeroNet-Sign", "1")
+		w := httptest.NewRecorder()
+		page.ServeHTTP(w, r)
+		return strings.TrimSpace(w.Body.String())
+	}
+	page := &signPage{given: readGiven([]string{list}), word: "word"}
+	if got := ask(page, ""); got != "null" {
+		t.Errorf("whoever does not know the word: %s", got)
+	}
+	if got := ask(page, "word"); got != `{"list":{"organization_id":"org","devices":[]}}` {
+		t.Error(got)
+	}
+	if got := ask(page, "word"); got != "null" {
+		t.Errorf("a second time: %s", got)
+	}
+	for _, files := range [][]string{{other}, {list, other}} {
+		if got := ask(&signPage{given: readGiven(files), word: "word"}, "word"); got != `{"list":null}` {
+			t.Errorf("%v: %s", files, got)
+		}
+	}
+}
+
+func TestTheProgramEndsWithItsPage(t *testing.T) {
+	ended := false
+	page := &signPage{dir: t.TempDir(), now: time.Now, end: func() { ended = true }}
+	ask := func(method, path string) {
+		r := httptest.NewRequest(method, "http://127.0.0.1:7643"+path, nil)
+		r.Header.Set("X-NeroNet-Sign", "1")
+		page.ServeHTTP(httptest.NewRecorder(), r)
+	}
+	for range quietMinutes {
+		if page.waited() {
+			t.Fatal("too early")
+		}
+	}
+	ask(http.MethodGet, "/api/here")
+	if page.waited() {
+		t.Error("an open page does not hold it")
+	}
+	for range quietMinutes {
+		page.quiet++
+	}
+	if !page.waited() || ended {
+		t.Error("it waits for ever")
+	}
+	if ask(http.MethodPost, "/api/close"); !ended {
+		t.Error("the page cannot close it")
+	}
+}
+
+func TestASecondStartTrustsOnlyTheOwnersPage(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "signing")
+	start := func(h http.Handler) string {
+		server := httptest.NewServer(h)
+		t.Cleanup(server.Close)
+		return server.Listener.Addr().String()
+	}
+	page := &signPage{dir: dir, now: time.Now}
+	page.host = start(page)
+	if isOurs(dir, page.host) {
+		t.Error("trusted without a secret")
+	}
+	var err error
+	if page.secret, err = newProof(dir); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || (os.PathSeparator == '/' && info.Mode().Perm() != 0o700) {
+		t.Errorf("the folder: %v %v", info, err)
+	}
+	if !isOurs(dir, page.host) {
+		t.Error("the owner's own page is not known")
+	}
+	if isOurs(dir, "127.0.0.1:1") {
+		t.Error("nobody is there")
+	}
+	// Somebody else of this computer, with everything that can be seen from outside.
+	stranger := start(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-NeroNet-Sign", "page")
+		_, _ = w.Write([]byte(`"` + strings.Repeat("00", 32) + `"`))
+	}))
+	// Somebody who passes the question on to the real page, which answers for its own port.
+	between := start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = page.host
+		page.ServeHTTP(w, r)
+	}))
+	away := start(http.RedirectHandler("http://"+page.host+"/api/proof", http.StatusTemporaryRedirect))
+	for name, host := range map[string]string{"a stranger": stranger, "one between": between, "one that sends on": away} {
+		if isOurs(dir, host) {
+			t.Errorf("%s is trusted", name)
+		}
+	}
+	// The secret a crash left behind is no use to the next run, nor the other way round.
+	if _, err := newProof(dir); err != nil {
+		t.Fatal(err)
+	}
+	if isOurs(dir, page.host) {
+		t.Error("an old secret is still good")
 	}
 }

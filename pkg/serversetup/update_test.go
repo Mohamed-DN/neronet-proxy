@@ -460,7 +460,7 @@ func (h houseAs) Compose(_ context.Context, dir string, files []string, pipes Pi
 				}
 				b := &box{id: id(1000*len(h.said) + slices.Index(inOrder, service)), service: service, project: h.project, policy: policy, version: version, volumes: map[string]string{}}
 				if service == "frontend" {
-					b.ports = map[string][]binding{"8443/tcp": {{"192.168.1.10", "8443"}}}
+					b.ports = map[string][]binding{"8443/tcp": {{"192.168.7.10", "8443"}}}
 				}
 				for at, key := range volumesOf[service] {
 					b.volumes[at] = names[key]
@@ -568,7 +568,7 @@ func at(t *testing.T, dir, version string, h *house) *Installer {
 func livedIn(t *testing.T, podman bool) (*house, string) {
 	t.Helper()
 	h, dir := newHouse(podman), t.TempDir()
-	home := Settings{Reach: Home, Address: "192.168.1.10"}
+	home := Settings{Reach: Home, Address: "192.168.7.10"}
 	i := at(t, dir, "v1.0.0", h)
 	if err := writeFiles(dir, home, i.Images, (&Installer{podman: podman}).restarts(nil)); err != nil {
 		t.Fatal(err)

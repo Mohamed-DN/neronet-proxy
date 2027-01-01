@@ -1,7 +1,9 @@
 const { isPostgres, getPgPool, getDatabase } = require('../db/index');
 const { derivePostureStatus, emptyPostureCounts } = require('../utils/posture');
 const { nodeVisibility } = require('./FleetVisibility');
+const { NONE } = require('./HiddenGroups');
 const { MAX_COUNTER } = require('./HeartbeatBuffer');
+const ProfileHandshake = require('./ProfileHandshake');
 
 // Nodes report every 15 seconds. A node is counted as live if it has been heard
 // from within four of those intervals, which absorbs one lost datagram and a slow
@@ -27,14 +29,14 @@ let timer = null;
  * are cumulative, so the value is a total transferred, not a rate; deriving a rate
  * is the caller's job and needs two samples.
  */
-async function readFleetState(accessTier = 'standard', scope = {}) {
+async function readFleetState(sight = NONE, scope = {}) {
   // cpu_usage_pct = 0 is the node saying "not measured": nothing on a node samples
   // CPU yet, and the wire field has no null. Averaging those zeros in reported a
   // fleet-wide 0% load as if it were a measurement, so they are excluded and the
   // average is null when no node measured anything. Memory retains the legacy
   // stored value: native heartbeats send MB into a column named memory_usage_pct.
   // Its unit contract needs a separate correction before interpreting it as %.
-  const visible = nodeVisibility(accessTier, scope, 1);
+  const visible = nodeVisibility(sight, scope, 1);
 
   const sql = `
     SELECT
@@ -102,13 +104,13 @@ async function readFleetState(accessTier = 'standard', scope = {}) {
  * the fleet sizes this console handles and is the first thing to turn into a stored
  * column if that stops being true.
  */
-async function readPostureCounts(accessTier = 'standard', organizationId = undefined, userId = undefined) {
+async function readPostureCounts(sight = NONE, organizationId = undefined, userId = undefined) {
   let rows;
 
   if (isPostgres()) {
     // organizationId limits the count to one organisation's nodes; without it the
     // count covers the platform.
-    const visible = nodeVisibility(accessTier, { organizationId, userId });
+    const visible = nodeVisibility(sight, { organizationId, userId });
     const result = await getPgPool().query(
       `SELECT n.posture_checks FROM nodes n ${visible.join} WHERE ${visible.where}`,
       visible.params
@@ -216,7 +218,7 @@ async function collectOnce() {
        (node_id, organization_id, user_id, is_hidden, is_live, is_quarantined,
         rx_bytes, tx_bytes, cpu_usage_pct, memory_usage_pct,
         native_generation, native_sequence, native_received_at, native_status,
-        native_traffic_available, native_rx_bytes, native_tx_bytes, native_memory_runtime_sys_bytes)
+        native_traffic_available, native_rx_bytes, native_tx_bytes, native_memory_runtime_sys_bytes, handshake_live)
      SELECT n.id, COALESCE(n.organization_id, 'org-default'), n.user_id,
             COALESCE(c.is_hidden, FALSE),
             COALESCE(n.last_heartbeat > NOW() - make_interval(secs => $1), FALSE),
@@ -227,13 +229,17 @@ async function collectOnce() {
             CASE WHEN t.received_at IS NULL THEN 'unknown'
                  WHEN t.received_at BETWEEN clock_timestamp()-interval '60 seconds' AND clock_timestamp() THEN 'fresh'
                  ELSE 'stale' END,
-            t.traffic_available,t.rx_bytes,t.tx_bytes,t.memory_runtime_sys_bytes
+            t.traffic_available,t.rx_bytes,t.tx_bytes,t.memory_runtime_sys_bytes,
+            -- A store app sends no heartbeat, so is_live is false for it always. Without a handshake: not measured.
+            -- Only the map of the past reads it, so with that turned off it is not written.
+            CASE WHEN n.device_kind = 'profile' AND COALESCE((SELECT show_past FROM privacy_settings), TRUE)
+                 THEN n.last_handshake_at >= NOW() - make_interval(secs => $2) END
        FROM nodes n LEFT JOIN compartments c
          ON c.id=COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
        LEFT JOIN node_native_telemetry t ON t.node_id=n.id
          AND t.organization_id=COALESCE(n.organization_id,'org-default')
          AND t.user_id IS NOT DISTINCT FROM n.user_id AND t.source='wireguard-device'`,
-    [LIVENESS_WINDOW_SECONDS]
+    [LIVENESS_WINDOW_SECONDS, ProfileHandshake.windowSeconds()]
   );
   await getPgPool().query('DELETE FROM node_metric_samples WHERE sampled_at < NOW() - make_interval(hours => $1)', [
     RETENTION_HOURS

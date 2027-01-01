@@ -16,6 +16,8 @@ type SocketFact = 'unknown' | 'open' | 'closed';
 
 export interface ConnectionState {
   status: ConnectionStatus;
+  /** The server answers with an error of its own; otherwise `degraded` is the live channel alone. */
+  fault: boolean;
   /** The last failure, verbatim. An operator needs the real message. */
   lastError: string | null;
   /** Set while the live channel is waiting to retry. */
@@ -28,7 +30,7 @@ let apiFact: ApiFact = 'unknown';
 let socketFact: SocketFact = 'unknown';
 let lastError: string | null = null;
 let reconnectingInMs: number | null = null;
-let snapshot: ConnectionState = { status: 'unknown', lastError: null, reconnectingInMs: null };
+let snapshot: ConnectionState = { status: 'unknown', fault: false, lastError: null, reconnectingInMs: null };
 
 function derive(): ConnectionStatus {
   if (apiFact === 'unreachable') return 'offline';
@@ -43,9 +45,10 @@ function derive(): ConnectionStatus {
 }
 
 function publish(): void {
-  const next: ConnectionState = { status: derive(), lastError, reconnectingInMs };
+  const next: ConnectionState = { status: derive(), fault: apiFact === 'server-error', lastError, reconnectingInMs };
   if (
     next.status === snapshot.status &&
+    next.fault === snapshot.fault &&
     next.lastError === snapshot.lastError &&
     next.reconnectingInMs === snapshot.reconnectingInMs
   ) {
@@ -118,5 +121,5 @@ export function resetConnectionState(): void {
   socketFact = 'unknown';
   lastError = null;
   reconnectingInMs = null;
-  snapshot = { status: 'unknown', lastError: null, reconnectingInMs: null };
+  snapshot = { status: 'unknown', fault: false, lastError: null, reconnectingInMs: null };
 }

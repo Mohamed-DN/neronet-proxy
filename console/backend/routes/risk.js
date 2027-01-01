@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const RiskEngine = require('../services/RiskEngine');
+const AuditReader = require('../services/AuditReader');
 const { authenticateToken } = require('../middleware/auth');
 const { getPgPool } = require('../db/index');
 const { resolveMetricsScope, nodeVisibility } = require('../services/FleetVisibility');
 const { readPostureCounts } = require('../services/MetricsCollector');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 
@@ -12,7 +14,7 @@ router.use(authenticateToken);
 // every count. The organisation and the role come from the account's record, not from the token.
 async function viewOf(req) {
   return {
-    tier: req.user.compartment_access || req.user.access_tier || 'standard',
+    tier: sightOf(req.user),
     scope: await resolveMetricsScope(req.user, req.query.org_id)
   };
 }
@@ -140,7 +142,8 @@ async function recentRiskEvents(limit, tier, scope) {
   );
 
   return rows.map((r) => ({
-    id: r.id,
+    // It only tells the rows apart. The entry's own is a running number.
+    id: AuditReader.handleOf(r.id),
     event_type: r.event_type,
     node_id: r.target_id,
     actor: r.actor_username,

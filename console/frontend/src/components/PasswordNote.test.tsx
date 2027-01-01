@@ -45,12 +45,12 @@ async function fill(chosen = 'only-mine-1') {
   await userEvent.type(screen.getByLabelText(/Your current password/), 'given-to-me');
   await userEvent.type(screen.getByLabelText(/New password/), chosen);
 }
-const save = () => screen.getByRole('button', { name: 'Change my password' });
+const save = () => screen.getByRole('button', { name: 'Change password' });
 
 describe('the note about a password somebody else chose', () => {
   it('says so and lets the person choose their own', async () => {
     const { container } = open();
-    expect(screen.getByRole('heading', { name: 'Somebody else chose your password' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Someone else chose your password' })).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await fill('short');
     expect(save()).toBeDisabled();
@@ -68,7 +68,7 @@ describe('the note about a password somebody else chose', () => {
     await fill();
     await userEvent.click(save());
     expect(await screen.findByText(/Password changed/)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Somebody else chose your password' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Someone else chose your password' })).not.toBeInTheDocument();
   });
 
   it('says what went wrong', async () => {
@@ -76,14 +76,14 @@ describe('the note about a password somebody else chose', () => {
     await fill();
     answer = { status: 400, body: { error: 'no', code: 'own_password_wrong' } };
     await userEvent.click(save());
-    expect(await screen.findByText('Your own password is not right.')).toBeInTheDocument();
-    expect(screen.queryByText(/was not changed/)).not.toBeInTheDocument();
+    expect(await screen.findByText('Incorrect password. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't change the password/)).not.toBeInTheDocument();
     answer = { status: 400, body: { error: 'same', code: 'password_unchanged' } };
     await userEvent.click(save());
-    expect(await screen.findByText(/This is the current one/)).toBeInTheDocument();
+    expect(await screen.findByText(/This is your current password/)).toBeInTheDocument();
     answer = { status: 400, body: { error: 'too long' } };
     await userEvent.click(save());
-    expect(await screen.findByText(/was not changed/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't change the password/)).toBeInTheDocument();
     expect(auth.refreshUser).not.toHaveBeenCalled();
   });
 

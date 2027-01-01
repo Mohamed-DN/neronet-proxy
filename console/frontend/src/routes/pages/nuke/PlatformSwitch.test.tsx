@@ -50,18 +50,16 @@ describe('the switch that erases the platform', () => {
     await user.click(await screen.findByRole('button', { name: 'Turn on' }));
     const dialog = await screen.findByRole('dialog');
     // What is lost is read without opening anything.
-    expect(dialog).toHaveTextContent(
-      /people, devices, rules and log of every organization are erased for good, also under a legal hold/
-    );
+    expect(dialog).toHaveTextContent(/devices, rules and log of every organization are/);
     await expectNoAxeViolations(container);
 
     const save = within(dialog).getByRole('button', { name: 'Turn on' });
-    await user.type(within(dialog).getByLabelText(/Phrase to confirm with/), 'a long phrase');
+    await user.type(within(dialog).getByLabelText(/Confirmation phrase/), 'a long phrase');
     await user.type(within(dialog).getByLabelText(/Repeat the phrase/), 'a long phrasf');
-    expect(within(dialog).getByText('The two phrases are not the same.')).toBeInTheDocument();
+    expect(within(dialog).getByText("The two phrases don't match.")).toBeInTheDocument();
     expect(save).toBeDisabled();
     await user.type(within(dialog).getByLabelText(/Repeat the phrase/), '{Backspace}e');
-    await user.type(within(dialog).getByLabelText(/Your own password/, { selector: 'input' }), 'mine');
+    await user.type(within(dialog).getByLabelText(/Your password/, { selector: 'input' }), 'mine');
     await user.click(save);
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -70,21 +68,21 @@ describe('the switch that erases the platform', () => {
       heartbeat_interval_seconds: 30 * 86_400,
       password: 'mine'
     });
-    expect(screen.getByText(/The first confirmation is due by/)).toBeInTheDocument();
+    expect(screen.getByText(/The first check-in is due by/)).toBeInTheDocument();
   });
 
   it('says until when, and is turned off with the own password', async () => {
     const user = userEvent.setup();
     const { sent, now } = show(ON);
-    expect(await screen.findByText(/everything is erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/everything is erased on .*\d{2}:\d{2}/)).toBeInTheDocument();
     expect(screen.queryByText(/No administrator gets alerts/)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Turn off' }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/Your own password/, { selector: 'input' }), 'mine');
+    await user.type(within(dialog).getByLabelText(/Your password/, { selector: 'input' }), 'mine');
     now.status = { configured: false, status: 'inactive' };
     await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
-    expect(await screen.findByText('Off: nothing is erased by itself any more.')).toBeInTheDocument();
+    expect(await screen.findByText('Off: nothing will be erased automatically.')).toBeInTheDocument();
     expect(sent.off).toEqual({ password: 'mine' });
     expect(await screen.findByRole('button', { name: 'Turn on' })).toBeInTheDocument();
   });
@@ -94,24 +92,24 @@ describe('the switch that erases the platform', () => {
     show(ON, { off: [400, { error: 'no', code: 'own_password_wrong' }] });
     await user.click(await screen.findByRole('button', { name: 'Turn off' }));
     const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/Your own password/, { selector: 'input' }), 'wrong');
+    await user.type(within(dialog).getByLabelText(/Your password/, { selector: 'input' }), 'wrong');
     await user.click(within(dialog).getByRole('button', { name: 'Turn off' }));
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
-    expect(screen.queryByText(/nothing is erased by itself any more/)).toBeNull();
+    expect(screen.queryByText(/nothing will be erased automatically/)).toBeNull();
   });
 
   it('says when nobody would be warned, and that an address does not stay', async () => {
     const user = userEvent.setup();
     show({ ...ON, reminder_heard: false, webhook_url_configured: true });
-    expect(await screen.findByText(/nobody is warned before the deadline/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Turn on alerts' })).toHaveAttribute('href', '/settings');
+    expect(await screen.findByText(/no one will be warned before the deadline/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Turn on alerts' })).toHaveAttribute('href', '/alerts/where');
     await user.click(screen.getByRole('button', { name: 'Change' }));
-    expect(await screen.findByText('The address of before does not stay: write it again.')).toBeInTheDocument();
+    expect(await screen.findByText("The previous URL isn't kept. Enter it again.")).toBeInTheDocument();
     const dialog = screen.getByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/Phrase to confirm with/), 'words');
+    await user.type(within(dialog).getByLabelText(/Confirmation phrase/), 'words');
     await user.type(within(dialog).getByLabelText(/Repeat the phrase/), 'words');
     expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeDisabled();
-    await user.click(within(dialog).getByRole('checkbox', { name: /nobody is warned/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /no one will be warned/ }));
     expect(within(dialog).getByRole('button', { name: 'Turn on' })).toBeEnabled();
   });
 

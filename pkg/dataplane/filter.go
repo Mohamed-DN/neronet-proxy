@@ -43,6 +43,8 @@ type Packet struct {
 	First bool
 	// TCPFlags are the flags of a TCP packet, zero if its header is not all there.
 	TCPFlags acl.TCPFlags
+	// Echo says that a whole IPv4 packet is a ping, or the answer to one.
+	Echo echoKind
 }
 
 func (p Packet) String() string {
@@ -139,11 +141,17 @@ type filteredTUN struct {
 	// Home networks (lan.go). lan is nil on a node that has nothing to do with any, lanDial until it carries one.
 	lan     atomic.Pointer[LANTable]
 	lanDial atomic.Pointer[egressStack]
+	// Pings of things at home (home_ping.go). pingable is nil where no service leads to one.
+	pingsOnce sync.Once
+	pings     *homePings
+	pingable  atomic.Pointer[func(netip.AddrPort) bool]
 
 	// Addresses of services (service.go). Nil on a node that knows of none.
 	services atomic.Pointer[ServiceTable]
 	// pages is where connections to web pages end on a node with a door (page.go).
 	pages atomic.Pointer[egressStack]
+	// entrances are the devices that pass on visitors from the internet (page.go). Nil on a node that has none.
+	entrances atomic.Pointer[map[netip.Addr]bool]
 
 	// Mesh names (meshdns.go). meshDNS is nil unless the gateway serves them.
 	meshDNS atomic.Pointer[MeshDNS]
@@ -665,6 +673,10 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 			continue
 		}
 		f.clampSegments(raw)
+		if f.entranceWrite(raw) {
+			startFiltering(i)
+			continue
+		}
 		if f.meshDNS.Load() != nil {
 			if pkt, ok := ParsePacket(raw); ok && f.meshDNSWrite(raw, pkt) {
 				startFiltering(i)
@@ -686,7 +698,7 @@ func (f *filteredTUN) Write(bufs [][]byte, offset int) (int, error) {
 				called = netip.AddrPortFrom(pkt.Dst, pkt.DstPort)
 				pkt, ok = ParsePacket(raw)
 			}
-			if ok && f.pageWrite(raw, pkt, services) {
+			if ok && (f.pingService(raw, pkt) || f.pageWrite(raw, pkt, services)) {
 				startFiltering(i)
 				continue
 			}
@@ -859,6 +871,9 @@ func parseIPv4(b []byte) (Packet, bool) {
 	if !pkt.Fragment {
 		pkt.SrcPort, pkt.DstPort = transportPorts(pkt.Protocol, b[ihl:totalLen])
 		pkt.TCPFlags = tcpFlags(pkt.Protocol, b[ihl:totalLen])
+		if !pkt.First {
+			pkt.Echo = echoOf(pkt.Protocol, b[ihl:totalLen])
+		}
 	}
 	return pkt, true
 }

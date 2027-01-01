@@ -64,7 +64,7 @@ WireGuard retrying the old endpoint once. It never reached the network.
 
 ## Set-up on a server that `neronet-server` looks after
 
-Press "Networks that block VPNs" in its guide. The console's own nginx passes the secret path to the tunnel
+Press "Protocols for restricted networks" in its guide. The console's own nginx passes the secret path to the tunnel
 (`NERONET_WSS_ROUTE=on` for the `frontend` service), so there is no port and no proxy to set up. The guide also opens
 AmneziaWG on UDP 51821.
 
@@ -82,20 +82,20 @@ On the NeroNet host:
 
    ```sh
    NERONET_EXTRA_COMPOSE_FILE="docker-compose.proxy.yml docker-compose.gateway.yml docker-compose.wss.yml"
-   NERONET_WSS_BIND=192.168.1.160     # the address Nginx Proxy Manager reaches
+   NERONET_WSS_BIND=192.168.7.61     # the address Nginx Proxy Manager reaches
    NERONET_WSS_PORT=8444              # any free TCP port on the host
    ```
 
    then `sh scripts/dev/stack.sh up`. The backend reads the same secret and gives it to signed-in
-   users on the "Add a device" result page in `/me`, and nowhere else.
+   users on the "Add device" result page in `/me`, and nowhere else.
 
 In Nginx Proxy Manager, on the **existing** proxy host for the console's name (for example
-`neronet.darknero.com`):
+`neronet.example.com`):
 
 1. Open the host, tab **Custom locations**, **Add location**.
 2. **Define location**: `/` followed by the value of `NERONET_WSS_PATH_PREFIX` from `.env`, for
    example `/3f9c…` (the whole value, no trailing slash).
-3. **Scheme** `http`, **Forward Hostname / IP** `192.168.1.160`, **Forward Port** `8444`
+3. **Scheme** `http`, **Forward Hostname / IP** `192.168.7.61`, **Forward Port** `8444`
    (the `NERONET_WSS_PORT` above). It is `http` because NPM already terminated TLS; the
    tunnel listens for plain WebSocket.
 4. Turn **Websockets Support** on for the host (Details tab) if it is not on already; the
@@ -106,7 +106,7 @@ In Nginx Proxy Manager, on the **existing** proxy host for the console's name (f
 The router needs **no change**: TCP 443 already reaches Nginx Proxy Manager, and the tunnel
 rides on it. Do not forward port 8444 on the router: only NPM should reach it.
 
-Check from any machine: `curl -s -o /dev/null -w '%{http_code}\n' https://neronet.darknero.com/`
+Check from any machine: `curl -s -o /dev/null -w '%{http_code}\n' https://neronet.example.com/`
 still answers as before (the console), and a laptop with UDP blocked connects with the
 command from `/me`.
 
@@ -131,13 +131,13 @@ that user (under rootless Podman, mode 0640 or 0644 for a key owned by the host 
 
 ## On the laptop
 
-`/me` shows, after "Add a device", the section "Networks that block VPNs (port 443)" with:
+`/me` shows, after "Add device", the section "HTTPS connection (port 443)" with:
 
 - the command for Linux and macOS, and for Windows (PowerShell), already filled in:
 
   ```sh
   wstunnel client --tls-verify-certificate -P <secret> \
-    -L 'udp://127.0.0.1:51820:gateway:51820?timeout_sec=0' wss://neronet.darknero.com
+    -L 'udp://127.0.0.1:51820:gateway:51820?timeout_sec=0' wss://neronet.example.com
   ```
 
 - a second WireGuard file, `<name>-443.conf`: the same keys and address, but

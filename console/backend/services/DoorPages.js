@@ -7,6 +7,7 @@
  */
 const { getPgPool, isPostgres } = require('../db/index');
 const { hasPlaceFor } = require('./HomeNetwork');
+const { hiddenNode } = require('./HiddenGroups');
 const { isPublicEnding, effectiveSearchDomain } = require('../utils/meshNames');
 
 /** What a device with a door reports at registration. */
@@ -98,16 +99,15 @@ async function record(nodeId, said) {
 }
 
 /** The device with the door, those that could be it, and whether the names can have a certificate. */
-async function doorOf(organizationId, { seesHidden }) {
+async function doorOf(organizationId, { sight }) {
   const { rows } = await getPgPool().query(
     `SELECT o.door_node_id, o.search_domain, o.slug AS org_slug, n.id, n.name, n.node_capabilities
        FROM organizations o LEFT JOIN nodes n
          ON COALESCE(n.organization_id, '${DEFAULT_ORG}') = o.id AND n.device_kind <> 'profile' AND NOT n.is_quarantined
         AND ($2 = ANY(n.node_capabilities) OR n.id = o.door_node_id)
-        AND ($3 OR NOT EXISTS (SELECT 1 FROM compartments h WHERE h.is_hidden
-              AND h.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))
+        AND NOT ${hiddenNode('n', '$3')}
       WHERE o.id = $1 ORDER BY LOWER(n.name), n.id`,
-    [organizationId, CAPABILITY, seesHidden]
+    [organizationId, CAPABILITY, sight]
   );
   const ending = effectiveSearchDomain(rows[0]?.search_domain, rows[0]?.org_slug);
   const devices = rows.filter((r) => r.id);
@@ -133,12 +133,17 @@ async function doorOf(organizationId, { seesHidden }) {
 }
 
 /** Another device gets the door, or none. Pages of services on other devices close, and open again with the door. */
-async function chooseDoor(organizationId, nodeId, { seesHidden }) {
+async function chooseDoor(organizationId, nodeId, { sight }) {
   if (nodeId !== null) {
-    const { devices } = await doorOf(organizationId, { seesHidden });
+    const { devices } = await doorOf(organizationId, { sight });
     if (!devices.some((d) => d.id === nodeId)) {
       throw refuse(409, 'not_a_door', 'this device does not run the program that opens pages over https');
     }
+    const { rowCount } = await getPgPool().query(
+      'SELECT 1 FROM organizations WHERE id = $1 AND entrance_node_id = $2',
+      [organizationId, nodeId]
+    );
+    if (rowCount > 0) throw refuse(409, 'same_machine', 'this device takes visitors from the Internet (ADR 0092)');
   }
   const { rows } = await getPgPool().query(
     `UPDATE organizations o SET door_node_id = $2::text,

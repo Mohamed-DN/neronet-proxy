@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { thirdPartyNotices, unkeyedIcons } from './scripts/vite-savings.mjs';
+import products from './src/products.json' with { type: 'json' };
+import { namesOnce, productNames, thirdPartyNotices } from './scripts/vite-savings.mjs';
 
 /*
  * The dev proxy pointed at 127.0.0.1:8082 while the stack that `scripts/dev/stack.sh`
@@ -37,12 +38,19 @@ function offlinePageVersion() {
 }
 
 export default defineConfig({
-  plugins: [react(), offlinePageVersion(), thirdPartyNotices(), unkeyedIcons()],
+  // The names first: the cache of the offline page is named after what it says.
+  plugins: [
+    react(),
+    productNames(products, { readFile: readFileSync, writeFile: writeFileSync }),
+    offlinePageVersion(),
+    thirdPartyNotices(),
+    namesOnce(readFileSync, products)
+  ],
   // Their text is in third-party-notices.txt (scripts/vite-savings.mjs).
   esbuild: { legalComments: 'none' },
   /*
    * Spelled out because Vitest 3 on Vite 6 resolved `react-router` to its CommonJS
-   * build (the `node` condition) while `react-router/dom` resolved to the ES build.
+   * build (the `node` condition) while `react-router/dom`, imported then, resolved to the ES build.
    * The two builds keep separate copies of the router context, so every <Link>
    * under a RouterProvider threw "basename of useContext(...) is null". With the
    * `module` condition first, both entry points use the ES build, as the bundler does.
@@ -67,8 +75,9 @@ export default defineConfig({
       }
     }
   },
-  // Only the whole file is ever imported. With names, every text file listed each of its keys twice more.
-  json: { namedExports: false },
+  // Only the whole file is ever imported. With names, every text file listed each of its keys twice more. Written as an
+  // object and not as text for JSON.parse, whose quotes around every key cost 0.9 kB gzip in all.
+  json: { namedExports: false, stringify: false },
   build: {
     outDir: 'dist',
     /*
@@ -79,7 +88,15 @@ export default defineConfig({
     target: ['chrome94', 'edge94', 'firefox93', 'safari15'],
     // Two passes of terser send 9 kB gzip less than esbuild's minifier, for a build some seconds longer.
     minify: 'terser',
-    terserOptions: { module: true, ecma: 2021, compress: { passes: 2 }, format: { comments: false } },
+    // A function that is only called is not copied to where it is called (inline: 1): 0.6 kB gzip less in all.
+    terserOptions: {
+      module: true,
+      ecma: 2021,
+      compress: { passes: 2, inline: 1 },
+      // Vite asks by default for the workarounds of Safari 10, older than any browser in the target.
+      mangle: { safari10: false },
+      format: { comments: false }
+    },
     /*
      * Fetches ahead of time what a page needs, for Firefox before 115 and Safari before 17. Without it they fetch the same
      * files a moment later.
@@ -90,6 +107,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
+        // The hash alone. Every import between two chunks, and the list of what a page needs, repeats the file names, and
+        // the names of the source files made them 3.6 kB gzip longer in all.
+        // Seven letters are the fewest that Rollup takes for this many files.
+        chunkFileNames: 'assets/[hash:7].js',
+        // A file smaller than this goes in with another that loads beside it: each one has imports of its own and nothing to
+        // compress against. 13 kB gzip less in all, for 19 kB more on the first visit to the portal and 10 kB more with the
+        // sign-in form.
+        experimentalMinChunkSize: 6000,
         /*
          * React and the icons, which the sign-in form needs anyway, in one file. Left
          * to Rollup each icon that two pages share became a file of its own, with its
@@ -101,7 +126,9 @@ export default defineConfig({
          * arrived with the form.
          */
         manualChunks: (id) =>
-          /node_modules\/(react|react-dom|scheduler|lucide-react)\//.test(id) ? 'vendor' : undefined
+          /node_modules\/(react|react-dom|scheduler)\//.test(id) || /src\/ui\/(icons|cn)\.tsx?$/.test(id)
+            ? 'vendor'
+            : undefined
       }
     }
     /*

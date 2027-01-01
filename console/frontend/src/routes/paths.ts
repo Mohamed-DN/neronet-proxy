@@ -6,8 +6,11 @@
  * under another. The keys are the identifiers the navigation and the `chrome`
  * translations already use.
  */
+
 export const ROUTES = {
   overview: '/overview',
+  /** What needs somebody now, and what did in the last days (ADR 0095). */
+  alerts: '/alerts',
   topology: '/topology',
   subnets: '/subnets',
   nodes: '/nodes',
@@ -28,6 +31,8 @@ export const ROUTES = {
   users: '/users',
   settings: '/settings',
   nuke: '/nuke',
+  /** How whoever is signed in comes in, for people who work in the console; the others have it on `/me`. */
+  account: '/account',
   me: '/me',
   meAdd: '/me/add',
   /** NeroDrop (ADR 0033): send and receive end-to-end encrypted files. Every signed-in member. */
@@ -36,6 +41,9 @@ export const ROUTES = {
 } as const;
 
 export type RouteId = keyof typeof ROUTES;
+
+/** Where alerts arrive: browsers, Telegram, and the device that watches the server from outside. */
+export const ALERTS_WHERE_PATH = '/alerts/where';
 
 /** The privacy page in the portal, for people who have no console: to read, not to change. */
 export const PORTAL_PRIVACY_PATH = '/me/privacy';
@@ -59,6 +67,10 @@ export const DEFAULT_PATH = ROUTES.overview;
 export function nodePath(id: string): string {
   return `${ROUTES.nodes}/${encodeURIComponent(id)}`;
 }
+
+/** The map with the way of one person to one service (ADR 0093). */
+export const reachPath = (person: string, service: string): string =>
+  `${ROUTES.topology}?${new URLSearchParams({ person, service })}`;
 
 /**
  * Where to send an operator after they sign in.

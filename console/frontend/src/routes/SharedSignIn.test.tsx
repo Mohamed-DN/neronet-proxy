@@ -1,15 +1,15 @@
 import { StrictMode } from 'react';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SharedAccountCard from '../components/SharedAccountCard';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import '../i18n';
 import { clearSession, readAccessToken } from '../services/authToken';
-import { askAgainNextTime, browser, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
+import { askAgainNextTime, browser, readArrival, setArrival, SHARED_RETURN_PATH } from '../services/sharedSignIn';
 import { expectNoAxeViolations, renderUI } from '../test/harness';
+import { testRouter } from '../test/router';
 import EnterRoute from './EnterRoute';
 import LoginRoute from './LoginRoute';
 import { ENTER_PATH, LOGIN_PATH, ROUTES } from './paths';
@@ -31,7 +31,7 @@ const ACCOUNT = {
 type Answer = { status?: number; body?: unknown };
 let answers: Record<string, Answer>;
 let sent: Array<{ path: string; body: Record<string, unknown> }>;
-let router: ReturnType<typeof createMemoryRouter>;
+let router: ReturnType<typeof testRouter>;
 const bodies = (path: string) => sent.filter((one) => one.path === path).map((one) => one.body);
 
 beforeEach(() => {
@@ -65,12 +65,18 @@ afterEach(() => {
 
 /** A page that only somebody signed in sees. */
 function Inside() {
-  const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <SharedAccountCard /> : <p>Nobody is signed in</p>;
+  const { isAuthenticated, logout } = useAuth();
+  if (!isAuthenticated) return <p>Nobody is signed in</p>;
+  return (
+    <>
+      <SharedAccountCard />
+      <button onClick={() => void logout()}>Sign out here</button>
+    </>
+  );
 }
 
 function open(path: string) {
-  router = createMemoryRouter(
+  router = testRouter(
     [
       { path: LOGIN_PATH, element: <LoginRoute /> },
       { path: SHARED_RETURN_PATH, element: <SharedReturnRoute /> },
@@ -78,13 +84,13 @@ function open(path: string) {
       { path: ROUTES.me, element: <Inside /> },
       { path: '*', element: <h1>A page</h1> }
     ],
-    { initialEntries: [path] }
+    path
   );
   return renderUI(
     <StrictMode>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {router.element((routed) => (
+        <AuthProvider>{routed}</AuthProvider>
+      ))}
     </StrictMode>
   );
 }
@@ -98,7 +104,7 @@ const back = (code: string) => open(`${SHARED_RETURN_PATH}?code=${code}&state=s`
 const neroId = () => screen.findByRole('button', { name: 'Sign in with NeroID' });
 
 describe('the link from NeroID', () => {
-  const where = () => `${router.state.location.pathname}${router.state.location.search}`;
+  const where = () => `${router.location.pathname}${router.location.search}`;
   const toLogin = (next: string) => `${LOGIN_PATH}?next=${encodeURIComponent(next)}`;
 
   it.each([
@@ -197,7 +203,7 @@ describe('the button on the sign-in page', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'first_time' } };
     left('sign_in', '/drop');
     const { container } = back('first-1');
-    expect(await screen.findByText(/^This is your first time here with NeroID/)).toHaveAttribute('role', 'status');
+    expect(await screen.findByText(/^This is your first sign-in with NeroID/)).toHaveAttribute('role', 'status');
     await expectNoAxeViolations(container);
     await userEvent.click(await screen.findByRole('button', { name: 'Create a new account' }));
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ is_new: true }]));
@@ -209,11 +215,11 @@ describe('the button on the sign-in page', () => {
     answers['/auth/login'] = { body: { token: 'session', user: USER } };
     left('sign_in', '/drop');
     back('first-2');
-    await screen.findByText(/^This is your first time/);
+    await screen.findByText(/^This is your first sign-in with NeroID/);
     await userEvent.type(screen.getByLabelText(/name/i), 'anna');
     await userEvent.type(screen.getByLabelText(/password/i, { selector: 'input' }), 'secret');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(ROUTES.me));
+    await waitFor(() => expect(router.location.pathname).toBe(ROUTES.me));
     expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
   });
 
@@ -235,8 +241,76 @@ describe('the button on the sign-in page', () => {
     const button = await neroId();
     await userEvent.type(screen.getByLabelText('Username or e-mail'), 'anna');
     await userEvent.type(screen.getByLabelText('Password'), 'right{Enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent('your account signs in with NeroID only');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your account signs in with NeroID only');
     expect(button).toHaveFocus();
+  });
+});
+
+describe('signing in with a passkey', () => {
+  const OFFER = '/auth/passkeys/offer?host=localhost';
+  const get = vi.fn();
+  const button = () => screen.findByRole('button', { name: 'Sign in with a passkey' });
+
+  beforeEach(() => {
+    answers[OFFER] = { body: { offered: true } };
+    answers['/auth/passkeys/sign-in/start'] = { body: { challenge: 'AQI', rpId: 'localhost' } };
+    answers['/auth/passkeys/sign-in'] = { body: { token: 'session', user: USER } };
+    get.mockReset().mockResolvedValue({
+      id: 'key',
+      type: 'public-key',
+      response: { signature: new Uint8Array([1]).buffer, userHandle: null }
+    });
+    vi.stubGlobal('PublicKeyCredential', class {});
+    Object.defineProperty(navigator, 'credentials', { value: { get }, configurable: true });
+  });
+
+  it('asks for no name and opens the page that was wanted', async () => {
+    const { container } = open(`${LOGIN_PATH}?next=${encodeURIComponent(ROUTES.me)}`);
+    await button();
+    await expectNoAxeViolations(container);
+    await userEvent.click(await button());
+    await waitFor(() => expect(router.location.pathname).toBe(ROUTES.me));
+    expect(readAccessToken()).toBe('session');
+    expect([...get.mock.calls[0]![0].publicKey.challenge]).toEqual([1, 2]);
+    expect(bodies('/auth/passkeys/sign-in')).toEqual([
+      { response: { id: 'key', rawId: 'key', type: 'public-key', response: { signature: 'AQ' } } }
+    ]);
+  });
+
+  it('is there only when the server offers it and the browser can', async () => {
+    answers[OFFER] = { body: { offered: false } };
+    const { unmount } = open(LOGIN_PATH);
+    await neroId();
+    expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull();
+    unmount();
+    answers[OFFER] = { body: { offered: true } };
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+    sent = [];
+    open(LOGIN_PATH);
+    await neroId();
+    expect(screen.queryByRole('button', { name: 'Sign in with a passkey' })).toBeNull();
+    expect(bodies(OFFER)).toEqual([]);
+  });
+
+  it('says nothing when the person closes the window, and what to do when it is refused', async () => {
+    open(LOGIN_PATH);
+    get.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    await userEvent.click(await button());
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
+    await waitFor(async () => expect(await button()).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+    for (const [status, code, words] of [
+      [401, 'passkey_unknown', "This passkey isn't linked to an account here"],
+      [401, 'passkey_copied', 'may have been copied'],
+      [403, 'suspended', 'is blocked'],
+      [403, 'use_shared_sign_in', 'Your account signs in with NeroID only'],
+      [500, null, "Couldn't sign in."]
+    ] as const) {
+      answers['/auth/passkeys/sign-in'] = { status, body: { error: 'no', code } };
+      await userEvent.click(await button());
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(readAccessToken()).toBeNull();
+    }
   });
 });
 
@@ -246,10 +320,11 @@ describe('coming back from NeroID', () => {
     left('sign_in', '/nodes');
     back('one');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/nodes');
+    expect(router.location.pathname).toBe('/nodes');
     expect(bodies('/auth/oidc/callback')).toEqual([{ code: 'one', state: 's' }]);
     expect(readAccessToken()).toBe('session');
-    expect(strip.mock.calls[0]?.[2]).not.toContain('one');
+    // The router writes its own state first, without an address.
+    expect(strip.mock.calls.find(([, , url]) => url)?.[2]).not.toContain('one');
     expect(sessionStorage.getItem(LEFT)).toBeNull();
   });
 
@@ -257,11 +332,18 @@ describe('coming back from NeroID', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x', code: 'no_access' } };
     left('sign_in', '/drop?a=1#key');
     back('two');
-    expect(await screen.findByRole('alert')).toHaveTextContent('you have no role in NeroNet yet');
-    const { search, hash } = router.state.location;
+    expect(await screen.findByRole('alert')).toHaveTextContent("you don't have a role in NeroNet yet");
+    const { search, hash } = router.location;
     expect([new URLSearchParams(search).get('next'), hash]).toEqual(['/drop?a=1', '#key']);
     await userEvent.click(await neroId());
     await waitFor(() => expect(bodies('/shared-sign-in/start')).toEqual([{ fresh: true }]));
+  });
+
+  it('says how long to wait after too many tries on the way back', async () => {
+    answers['/auth/oidc/callback'] = { status: 429, body: { error: 'x', retry_after_seconds: 300 } };
+    left('sign_in', '/nodes');
+    back('five');
+    expect((await screen.findByRole('alert')).textContent).toBe('Too many attempts. Try again in 5 minutes.');
   });
 
   it('shows its own words for an error in the address', async () => {
@@ -276,7 +358,7 @@ describe('coming back from NeroID', () => {
     answers['/auth/oidc/callback'] = { status: 401, body: { error: 'x' } };
     left('sign_in', '/nodes');
     back('three');
-    expect(await screen.findByRole('alert')).toHaveTextContent('NeroID did not confirm the sign-in');
+    expect(await screen.findByRole('alert')).toHaveTextContent("NeroID didn't confirm the sign-in");
   });
 
   it('goes through the second step of NeroNet', async () => {
@@ -284,16 +366,42 @@ describe('coming back from NeroID', () => {
     answers['/auth/mfa/verify'] = { body: { token: 'session', user: USER } };
     left('sign_in', '/nodes');
     back('four');
-    await userEvent.type(await screen.findByLabelText(/App code/), '123456{Enter}');
+    await userEvent.type(await screen.findByLabelText(/Verification code/), '123456{Enter}');
     expect(await screen.findByRole('heading', { name: 'A page' })).toBeInTheDocument();
     expect(bodies('/auth/mfa/verify')).toEqual([{ mfa_token: 'm1', code: '123456' }]);
+  });
+
+  it('keeps nothing of a second step that was set up, once it is done and after signing out', async () => {
+    const waiting = { mfa_required: true, mfa_setup_required: true, mfa_token: 'm2' };
+    answers['/auth/oidc/callback'] = { body: waiting };
+    answers['/auth/mfa/setup'] = {
+      body: { secret: 'NEWSECRET', qrDataUrl: 'data:,', otpauthUri: 'otpauth://x', recoveryCodes: ['one'] }
+    };
+    answers['/auth/mfa/verify'] = { status: 401, body: { error: 'x', code: 'invalid_code' } };
+    answers['/auth/logout'] = {};
+    left('sign_in', ROUTES.me);
+    back('eight');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('checkbox'));
+    await user.type(screen.getByLabelText(/Verification code/), '000000{Enter}');
+    await screen.findByRole('alert');
+    expect(readArrival().mfa?.token).toBe('m2');
+    answers['/auth/mfa/verify'] = { body: { token: 'session', user: USER } };
+    await user.type(screen.getByLabelText(/Verification code/), '123456{Enter}');
+    expect(await screen.findByRole('button', { name: 'Connect NeroID' })).toBeInTheDocument();
+    expect(JSON.stringify(readArrival())).toBe('{}');
+
+    setArrival({ mfa: { token: 'm3', enrolment: null } });
+    await user.click(screen.getByRole('button', { name: 'Sign out here' }));
+    await screen.findByText('Nobody is signed in');
+    expect(readArrival().mfa).toBeUndefined();
   });
 
   it('says why a session that came from there has ended', async () => {
     // What the refused renewal notes: browserSession.test.ts.
     setArrival({ problem: 'provider_session_over' });
     open(LOGIN_PATH);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your sign-in with NeroID has ended');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your NeroID session has ended');
   });
 });
 
@@ -307,7 +415,7 @@ describe('connecting an account', () => {
     expect(screen.getByText(/you sign in with NeroID only/)).toBeInTheDocument();
     await expectNoAxeViolations(container);
     await userEvent.type(screen.getByLabelText(/Your NeroNet password/), 'mine');
-    await userEvent.click(screen.getByRole('button', { name: 'Go on to NeroID' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to NeroID' }));
     await waitFor(() => expect(browser.go).toHaveBeenCalledWith(NEROID));
     expect(bodies('/shared-sign-in/account/connect')).toEqual([{ current_password: 'mine' }]);
     expect(JSON.parse(sessionStorage.getItem(LEFT)!)).toEqual({ purpose: 'connect', next: ROUTES.me });
@@ -321,8 +429,8 @@ describe('connecting an account', () => {
     };
     left('connect', ROUTES.me);
     back('five');
-    expect(await screen.findByText('Done: your account is connected.')).toBeInTheDocument();
-    expect(screen.getByText(/Your NeroNet password no longer opens this account/)).toBeInTheDocument();
+    expect(await screen.findByText('Your account is connected to NeroID.')).toBeInTheDocument();
+    expect(screen.getByText(/Your NeroNet password no longer works/)).toBeInTheDocument();
     expect(bodies('/shared-sign-in/account/connect/finish')).toEqual([{ code: 'five', state: 's' }]);
     expect(bodies('/auth/oidc/callback')).toEqual([]);
   });
@@ -346,7 +454,7 @@ describe('connecting an account', () => {
     signedIn();
     answers['/shared-sign-in/account'] = { body: { ...ACCOUNT, connected: true, has_password: false } };
     open(ROUTES.me);
-    expect(await screen.findByText(/it has no NeroNet password/)).toBeInTheDocument();
+    expect(await screen.findByText(/and has no NeroNet password/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Disconnect NeroID' })).toBeNull();
   });
 });

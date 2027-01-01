@@ -114,7 +114,7 @@ describe('ADR 0028 pair 1: policy guard on ACL saves', () => {
       ...SSH,
       defaultPolicy: 'deny',
       organizationId: orgA,
-      accessTier: 'root',
+      sight: 'root',
       rules: candidate
     });
     assert.strictEqual(result.verdict, 'DROP');

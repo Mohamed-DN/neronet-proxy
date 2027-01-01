@@ -158,9 +158,9 @@ func TestNameFilterRefusesAListThatIsNotTheOneNamed(t *testing.T) {
 
 func TestNameFilterTakesOnlyAResolverOfAHomeNetwork(t *testing.T) {
 	for at, want := range map[string]bool{
-		"192.168.1.5:53": true, "10.0.0.2:5353": true, "172.16.3.4:53": true,
+		"192.168.7.5:53": true, "10.0.0.2:5353": true, "172.16.3.4:53": true,
 		"127.0.0.1:53": false, "100.100.100.100:53": false, "100.64.0.1:53": false, "9.9.9.9:53": false, "169.254.1.1:53": false,
-		"[fd00::1]:53": false, "192.168.1.5:0": false, "192.168.1.5": false, "adguard.home:53": false,
+		"[fd00::1]:53": false, "192.168.7.5:0": false, "192.168.7.5": false, "adguard.home:53": false,
 	} {
 		n := newNameFilter(t.TempDir(), (&shelf{}).fetch)
 		n.set(&control.NameFilter{Resolver: at})
@@ -175,11 +175,11 @@ func TestNameFilterTakesOnlyAResolverOfAHomeNetwork(t *testing.T) {
 
 func TestNameFilterRemembersTheResolverOfTheHomeAcrossDocuments(t *testing.T) {
 	n := newNameFilter(t.TempDir(), (&shelf{}).fetch)
-	n.set(&control.NameFilter{Resolver: "192.168.1.5:53"})
+	n.set(&control.NameFilter{Resolver: "192.168.7.5:53"})
 	own := n.now().Own
 	filterSays(t, n, "loading")
 	own.Note(false, time.Now())
-	n.set(&control.NameFilter{Resolver: "192.168.1.5:53"})
+	n.set(&control.NameFilter{Resolver: "192.168.7.5:53"})
 	if n.now().Own != own {
 		t.Error("a new document made the node forget that the filter is silent")
 	}

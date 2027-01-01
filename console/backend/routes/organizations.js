@@ -4,6 +4,7 @@ const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg, requireRole, requireOrgRole, requireNotAuditor } = require('../middleware/rbac');
 const { RemovalError } = require('../services/MemberRemoval');
 const MemberStanding = require('../services/MemberStanding');
+const RoleGroups = require('../services/RoleGroups');
 const { requireOwnPassword } = require('../middleware/ownPassword');
 const SignedDeviceList = require('../services/SignedDeviceList');
 const OidcService = require('../services/OidcService');
@@ -12,6 +13,7 @@ const TransportPolicyService = require('../services/TransportPolicyService');
 const AccessMethodService = require('../services/AccessMethodService');
 const ConnectionOrderService = require('../services/ConnectionOrderService');
 const { logAuditEvent } = require('../utils/audit');
+const { sightOf } = require('../services/HiddenGroups');
 
 router.use(authenticateToken);
 router.use(resolveUserOrg);
@@ -64,16 +66,13 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
-/** Below the root tier hidden compartments stay unknown. */
-const tierOf = (user) => user.compartment_access || user.access_tier || 'standard';
-
 // Which devices "only post-quantum" would leave out (ADR 0050).
 router.get('/:id/post-quantum', requireOrgRole('owner', 'admin'), async (req, res, next) => {
   try {
     if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
       return res.status(404).json({ error: 'Organization not found' });
     }
-    return res.status(200).json(await OrgService.hybridDevices(req.params.id, tierOf(req.user)));
+    return res.status(200).json(await OrgService.hybridDevices(req.params.id, sightOf(req.user)));
   } catch (err) {
     next(err);
   }
@@ -95,7 +94,7 @@ router.put('/:id', requireOrgRole('owner', 'admin'), async (req, res, next) => {
       });
     }
     if (wanted.require_hybrid === true) {
-      const { without, others, seen } = await OrgService.hybridDevices(req.params.id, tierOf(req.user));
+      const { without, others, seen } = await OrgService.hybridDevices(req.params.id, sightOf(req.user));
       if ((without.length > 0 || others) && leaveOut !== seen) {
         return res.status(409).json({
           error: 'Some devices would no longer reach the others. Confirm with leave_out.',
@@ -193,7 +192,7 @@ router.put('/:id/access-methods', requireOrgRole('owner', 'admin'), async (req, 
     }
     // ADR 0037: switching a method off must not leave a device with no way to connect, and the
     // devices whose profile was made for it must be named and confirmed first.
-    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body);
+    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body, sightOf(req.user));
     if (plan && plan.strands_total > 0) {
       return res.status(409).json({
         error: 'would_strand_devices',
@@ -244,7 +243,7 @@ router.post('/:id/access-methods/preview', requireOrgRole('owner', 'admin'), asy
     if (req.user.role !== 'super-admin' && req.user.organization_id !== req.params.id) {
       return res.status(404).json({ error: 'Organization not found' });
     }
-    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body);
+    const plan = await ConnectionOrderService.planAllowedChange(req.params.id, req.body, sightOf(req.user));
     if (!plan) return res.status(400).json({ error: 'invalid_access_methods', code: 'invalid_access_methods' });
     res.set('Cache-Control', 'no-store');
     return res.status(200).json(plan);
@@ -259,7 +258,7 @@ router.post('/:id/access-methods/regenerate', requireOrgRole('owner', 'admin'), 
       return res.status(404).json({ error: 'Organization not found' });
     }
     const method = req.body && req.body.method !== undefined ? req.body.method : 'amneziawg';
-    const result = await AccessMethodService.regenerateParams(req.params.id, method);
+    const result = await AccessMethodService.regenerateParams(req.params.id, method, sightOf(req.user));
     if (!result) return res.status(404).json({ error: 'Organization not found' });
     await logAuditEvent({
       eventType: method === 'vless-reality' ? 'ACCESS_METHODS_VLESS_REGENERATED' : 'ACCESS_METHODS_AWG_REGENERATED',
@@ -306,6 +305,9 @@ router.delete('/:id', requireOrgRole('owner'), requireOwnOrganization, confirmCl
   }
 });
 
+/** The mark of what the caller was shown that this opens and closes (RoleGroups). */
+const agreedIn = (req) => (typeof req.body?.agreed === 'string' ? req.body.agreed : undefined);
+
 // 6. List Organization Members
 router.get('/:id/members', requireOrgRole('owner', 'admin', 'network_admin', 'auditor'), async (req, res, next) => {
   try {
@@ -342,12 +344,13 @@ router.post('/:id/members', requireOrgRole('owner', 'admin'), async (req, res, n
       return res.status(403).json({ error: 'Forbidden: only an owner can add an owner' });
     }
 
-    const membership = await OrgService.addMember(req.params.id, user_id, newRole, req.user);
+    const membership = await OrgService.addMember(req.params.id, user_id, newRole, req.user, { agreed: agreedIn(req) });
     if (!membership) {
       return res.status(409).json({ error: 'Already a member; change the role with PUT' });
     }
     return res.status(201).json({ membership });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     if (/^(belongs|blocked)_elsewhere$/.test(err.code))
       return res.status(err.status).json({ error: err.message, code: err.code });
     next(err);
@@ -362,6 +365,7 @@ const standing = (work) => async (req, res, next) => {
     }
     return res.status(200).json(await work(req));
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     if (err instanceof RemovalError) return res.status(err.status).json({ error: err.message, code: err.code });
     return next(err);
   }
@@ -374,7 +378,9 @@ router.post(
 router.post(
   '/:id/members/:userId/unblock',
   requireOrgRole('owner', 'admin'),
-  standing((req) => MemberStanding.unblock(req.params.id, req.params.userId, req.user, { ipAddress: req.ip }))
+  standing((req) =>
+    MemberStanding.unblock(req.params.id, req.params.userId, req.user, { ipAddress: req.ip, agreed: agreedIn(req) })
+  )
 );
 router.post(
   '/:id/members/:userId/reset-authenticator',
@@ -423,7 +429,9 @@ router.put('/:id/members/:userId', requireOrgRole('owner'), async (req, res, nex
       return res.status(400).json({ error: 'role is required' });
     }
 
-    const updated = await OrgService.updateMemberRole(req.params.id, req.params.userId, role, req.user);
+    const updated = await OrgService.updateMemberRole(req.params.id, req.params.userId, role, req.user, {
+      agreed: agreedIn(req)
+    });
     if (!updated) {
       return res.status(404).json({ error: 'Member not found' });
     }
@@ -431,6 +439,7 @@ router.put('/:id/members/:userId', requireOrgRole('owner'), async (req, res, nex
     const { ended_keys: endedKeys, ...membership } = updated;
     return res.status(200).json({ membership, ended_keys: endedKeys });
   } catch (err) {
+    if (await RoleGroups.answer(err, sightOf(req.user), res)) return undefined;
     if (err.message && err.message.includes('last owner')) {
       return res.status(400).json({ error: err.message });
     }
@@ -477,7 +486,7 @@ const deviceList = (work) => async (req, res, next) => {
 router.get(
   '/:id/device-list',
   requireOrgRole('owner', 'admin', 'network_admin'),
-  deviceList(async (req, res) => res.json(await SignedDeviceList.exportFor(req.params.id)))
+  deviceList(async (req, res) => res.json(await SignedDeviceList.exportFor(req.params.id, sightOf(req.user))))
 );
 router.put(
   '/:id/device-list',

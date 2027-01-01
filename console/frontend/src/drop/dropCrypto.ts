@@ -95,7 +95,7 @@ function associated(id: string, index: number, final: boolean): Uint8Array {
 }
 
 async function importKey(subtle: SubtleCrypto, raw: Uint8Array, usage: KeyUsage): Promise<CryptoKey> {
-  if (raw.length !== 32) throw new DropIntegrityError('A NeroDrop key is 32 bytes.');
+  if (raw.length !== 32) throw new DropIntegrityError('A key is 32 bytes.');
   return subtle.importKey('raw', raw as BufferSource, { name: 'AES-GCM' }, false, [usage]);
 }
 
@@ -287,7 +287,7 @@ function parseManifest(plain: Uint8Array): OpenedManifest {
     (m.size as number) < 0 ||
     m.chunk !== CHUNK_BYTES
   ) {
-    throw new DropIntegrityError('This file was made by a NeroDrop version this page does not read.');
+    throw new DropIntegrityError('This file was made by a version that this page does not read.');
   }
   return { v: 1, name: m.name, type: m.type, size: m.size as number, chunk: m.chunk };
 }

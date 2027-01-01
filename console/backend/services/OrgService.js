@@ -1,9 +1,12 @@
+const AccountHome = require('./AccountHome');
 const { v4: uuidv4 } = require('uuid');
 const { getPgPool, transaction } = require('../db/index');
 const { parseEnding } = require('../utils/meshNames');
 const crypto = require('node:crypto');
 const { logAuditEvent } = require('../utils/audit');
 const { MAX_LIFETIME_DAYS } = require('./DeviceAdmission');
+const { NONE, hiddenNode, sightOf } = require('./HiddenGroups');
+const RoleGroups = require('./RoleGroups');
 
 const MEMBER_ROLES = ['owner', 'admin', 'network_admin', 'auditor', 'member'];
 
@@ -66,7 +69,9 @@ class OrgService {
   static async listOrganizations(userId, role) {
     const pool = getPgPool();
     if (role === 'super-admin') {
-      const res = await pool.query(`SELECT ${COLUMNS_SQL} FROM organizations ORDER BY created_at ASC`);
+      const res = await pool.query(
+        `SELECT ${COLUMNS_SQL} FROM organizations WHERE destroyed_at IS NULL ORDER BY created_at ASC`
+      );
       return res.rows;
     }
 
@@ -180,19 +185,18 @@ class OrgService {
    */
   /**
    * Which devices with the NeroNet program cannot do the hybrid handshake (ADR 0050), and how many there are with it. Who may
-   * not know that a compartment exists is not told of its devices either, not even how many: they come with the root tier.
-   * `others` says to everybody else that there may be more, whether or not there are.
+   * not know that a compartment exists is not told of its devices either, not even how many (ADR 0098). `others` says to
+   * everybody that there may be more, whether or not there are: no session sees every hidden group.
    */
-  static async hybridDevices(orgId, accessTier) {
+  static async hybridDevices(orgId, sight = NONE) {
     const { rows } = await getPgPool().query(
       `SELECT COALESCE(n.name, n.id) AS name, n.id, (n.profile_gateway_endpoint IS NOT NULL) AS phones,
               'hybrid-kex-v1' = ANY(n.node_capabilities) AS hybrid
          FROM nodes n
-         LEFT JOIN compartments c ON c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, 'org-default'))
         WHERE COALESCE(n.organization_id, 'org-default') = $1 AND n.device_kind IS DISTINCT FROM 'profile'
-          AND ($2 = 'root' OR c.is_hidden IS NOT TRUE)
+          AND NOT ${hiddenNode('n', '$2')}
         ORDER BY phones DESC, name`,
-      [orgId, accessTier]
+      [orgId, sight]
     );
     const lacking = rows.filter((r) => !r.hybrid);
     // What somebody who confirms has seen: the same word only for the same devices.
@@ -201,7 +205,7 @@ class OrgService {
       .update(JSON.stringify(lacking.map((r) => [r.id, r.phones]).sort()))
       .digest('hex');
     const without = lacking.map(({ name, phones }) => ({ name, phones }));
-    return { devices: rows.length, without, others: accessTier !== 'root', seen };
+    return { devices: rows.length, without, others: true, seen };
   }
 
   static async updateOrganization(
@@ -388,7 +392,7 @@ class OrgService {
   /**
    * Add or invite member to an organization
    */
-  static async addMember(orgId, userId, role = 'member', actor) {
+  static async addMember(orgId, userId, role = 'member', actor, { agreed } = {}) {
     requireKnownRole(role);
 
     const pool = getPgPool();
@@ -413,40 +417,56 @@ class OrgService {
 
     // Adding never changes an existing member's role; updateMemberRole does, under
     // its own permission. An upsert here let an admin re-add themselves as owner.
-    const res = await pool.query(
-      `INSERT INTO memberships (id, user_id, organization_id, role)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (user_id, organization_id) DO NOTHING
-       RETURNING *`,
-      [memId, userId, orgId, role]
+    const add = async (client) => {
+      const added = await client.query(
+        `INSERT INTO memberships (id, user_id, organization_id, role)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id, organization_id) DO NOTHING
+         RETURNING *`,
+        [memId, userId, orgId, role]
+      );
+      if (added.rows.length === 0) return null;
+      const { rows: moving } = await client.query(
+        `SELECT id, organization_id, totp_secret FROM users
+          WHERE id = $1 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL) FOR UPDATE`,
+        [userId]
+      );
+      const seed = moving[0] && (await AccountHome.seedOf(client, moving[0]));
+      // Update user's active organization_id if not set,
+      // or if they belonged to none since they were removed from their last one: that also suspended the account.
+      await client.query(
+        `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
+                status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended'
+                                   AND NOT suspended_before_removal THEN 'active' ELSE status END,
+                suspended_before_removal = FALSE
+          WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
+        [orgId, userId]
+      );
+      if (moving[0]) await AccountHome.settle(client, moving[0], orgId, seed);
+      return added.rows[0];
+    };
+    const { result: membership, logged } = await RoleGroups.locked(() =>
+      require('./EnrollmentService').transaction((client) =>
+        RoleGroups.changing(client, { organizationId: orgId, userId, asks: true, agreed, sight: sightOf(actor) }, () =>
+          add(client)
+        )
+      )
     );
-    if (res.rows.length === 0) {
-      return null;
-    }
-
-    // Update user's active organization_id if not set,
-    // or if they belonged to none since they were removed from their last one: that also suspended the account.
-    await pool.query(
-      `UPDATE users SET organization_id = $1, removed_from_organization_id = NULL,
-              status = CASE WHEN removed_from_organization_id IS NOT NULL AND status = 'suspended'
-                                 AND NOT suspended_before_removal THEN 'active' ELSE status END,
-              suspended_before_removal = FALSE
-        WHERE id = $2 AND (organization_id IS NULL OR removed_from_organization_id IS NOT NULL)`,
-      [orgId, userId]
-    );
+    if (!membership) return null;
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_ADD',
-      organizationId: res.rows[0].organization_id,
+      organizationId: orgId,
       severity: 'info',
       actorUserId: actor?.id,
       actorUsername: actor?.username,
       targetId: userId,
       targetType: 'user',
-      message: `${await nameOf(userId)} added to the organisation with the role ${role}`
+      message: `${await nameOf(userId)} added to the organisation with the role ${role}`,
+      ...(logged && { metadata: logged })
     });
 
-    return res.rows[0];
+    return membership;
   }
 
   /**
@@ -481,11 +501,11 @@ class OrgService {
   /**
    * Update member role in organization
    */
-  static async updateMemberRole(orgId, userId, newRole, actor) {
+  static async updateMemberRole(orgId, userId, newRole, actor, { agreed } = {}) {
     requireKnownRole(newRole);
 
     // The owners are locked, so that two of them stepping down at the same moment cannot leave none.
-    const res = await require('./EnrollmentService').transaction(async (client) => {
+    const change = async (client) => {
       const owners = await client.query(
         `SELECT m.user_id, u.status FROM memberships m JOIN users u ON u.id = m.user_id
           WHERE m.organization_id = $1 AND m.role = 'owner' ORDER BY m.created_at, m.id FOR UPDATE OF m`,
@@ -507,7 +527,18 @@ class OrgService {
         [newRole, orgId, userId]
       );
       return { rows: changed.rows, endedKeys: await require('./ConnectKeys').endedNow(client, orgId, userId) };
-    });
+    };
+    const {
+      result: res,
+      logged,
+      broken
+    } = await RoleGroups.locked(() =>
+      require('./EnrollmentService').transaction((client) =>
+        RoleGroups.changing(client, { organizationId: orgId, userId, asks: true, agreed, sight: sightOf(actor) }, () =>
+          change(client)
+        )
+      )
+    );
     if (!res.rows.length) return null;
 
     logAuditEvent({
@@ -519,8 +550,11 @@ class OrgService {
       targetId: userId,
       targetType: 'user',
       message: `Role of ${await nameOf(userId)} changed to ${newRole}`,
-      ...(res.endedKeys.length > 0 && { metadata: { ended_keys: res.endedKeys } })
+      ...((res.endedKeys.length > 0 || logged) && {
+        metadata: { ...(res.endedKeys.length > 0 && { ended_keys: res.endedKeys }), ...logged }
+      })
     });
+    await RoleGroups.tellBroken(orgId, userId, broken);
 
     return { ...res.rows[0], ended_keys: res.endedKeys };
   }
@@ -531,12 +565,14 @@ class OrgService {
   static async removeMember(orgId, userId, actor) {
     const removed = await require('./MemberRemoval').removeMember(orgId, userId, actor);
     if (!removed) return false;
-    const { hidden, ...all } = removed;
-    const told = {
+    const { hidden, unseen, ...all } = removed;
+    const without = (ids) => ({
       ...all,
-      held: all.held.filter((id) => !hidden.includes(id)),
-      kept: all.kept.filter((id) => !hidden.includes(id))
-    };
+      held: all.held.filter((id) => !ids.includes(id)),
+      kept: all.kept.filter((id) => !ids.includes(id))
+    });
+    // The log is read by everybody: nothing hidden goes into it, whoever removes.
+    const told = without(hidden);
 
     logAuditEvent({
       eventType: 'ORG_MEMBER_REMOVE',
@@ -552,7 +588,7 @@ class OrgService {
       metadata: told
     });
 
-    return (actor?.compartment_access || actor?.access_tier) === 'root' ? all : told;
+    return without(unseen);
   }
 
   /**

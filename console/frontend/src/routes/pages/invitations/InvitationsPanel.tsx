@@ -1,12 +1,14 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Copy, UserPlus } from 'lucide-react';
+import { Link } from 'react-router';
+import { TriangleAlert, Copy, UserPlus } from '../../../ui/icons';
 
 import { useAuth } from '../../../context/AuthContext';
 import { QrCode } from '../../../devices/QrCode';
 import { formatDate, formatDateTime } from '../../../i18n/format';
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { wasDeclined } from '../../../services/accessChange';
+import { because, answerLost } from '../../../services/because';
 import {
   useCreateInvitation,
   useInvitations,
@@ -15,9 +17,10 @@ import {
   type Invitation,
   type InvitationStatus
 } from '../../../services/queries/invitations';
+import { useAclRules } from '../../../services/queries/acl';
 import { useOrganizations } from '../../../services/queries/users';
 import { effectiveRole, invitableRoles, type InvitableRole } from '../../../services/roles';
-import { INVITE_PATH } from '../../paths';
+import { INVITE_PATH, ROUTES } from '../../paths';
 import {
   Badge,
   type BadgeTone,
@@ -212,6 +215,10 @@ interface CreateDialogProps {
 function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDialogProps) {
   const { t } = useTranslation(['invitations', 'glossary', 'ui']);
   const create = useCreateInvitation(orgId);
+  const member = t('roles.member.term', { ns: 'glossary' });
+  const { user } = useAuth();
+  // The rules are those of the organisation one works in, whichever the invitation is for.
+  const isOpen = useAclRules().data?.policy_is_open && orgId === (user?.organization_id ?? 'org-default');
   const [hint, setHint] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<InvitableRole>('member');
@@ -244,11 +251,12 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
       });
       setCreated(result);
     } catch (err) {
+      if (wasDeclined(err)) return;
       if (err instanceof ApiError && err.status === 403) setError(t('create.forbidden'));
       else if (err instanceof ApiError && err.code === 'email_taken') setError(t('create.emailTaken'));
       else if (err instanceof ApiError && err.code === 'removed_here') setError(t('create.removedHere'));
       else if (err instanceof ApiError && err.code === 'invalid_email') setError(t('create.emailInvalid'));
-      else setError(because(t('create.failed'), err));
+      else setError(answerLost(err) ? t('create.noAnswer') : because(t('create.failed'), err));
     }
   }
 
@@ -292,6 +300,19 @@ function CreateInvitationDialog({ orgId, roles, open, onOpenChange }: CreateDial
               options={LIFETIMES.map((d) => ({ value: String(d), label: t('create.days', { count: d }) }))}
             />
           </FormField>
+          {role !== 'member' && role !== 'auditor' && (
+            <p className="rounded-control bg-warning-subtle p-3 text-body text-content">
+              {t('create.manages', { member })}
+            </p>
+          )}
+          {role === 'member' && isOpen && (
+            <p className="rounded-control bg-warning-subtle p-3 text-body text-content">
+              {t('create.open')}{' '}
+              <Link to={ROUTES.acls} className="font-medium underline underline-offset-2 focus-visible:outline-focus">
+                {t('create.rules')}
+              </Link>
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-caption text-danger">
               {error}
@@ -331,7 +352,7 @@ function InvitationResult({ created, onDone }: { created: CreatedInvitation; onD
   return (
     <div className="space-y-5 pt-2">
       <p className="flex items-start gap-2 rounded-control bg-warning-subtle p-3 text-body text-content">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+        <TriangleAlert aria-hidden="true" className="symbol-line text-warning" />
         <span>{t('result.warning')}</span>
       </p>
 

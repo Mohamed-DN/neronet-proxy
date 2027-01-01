@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleOff } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CircleOff, ShieldAlert } from './icons';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from './cn';
@@ -27,6 +27,8 @@ export interface StatProps {
   hint?: string;
   /** What the value means now, under it. */
   note?: string;
+  /** The value is a warning: it gets the sign and the colour of one. */
+  alarm?: boolean;
   className?: string;
 }
 
@@ -44,7 +46,7 @@ function deltaTone(delta: StatDelta): 'success' | 'danger' | 'muted' {
  * A Stat with no value says so in words, in the reader's language, and colours
  * it as information rather than as a healthy figure.
  */
-export function Stat({ label, value, unit, delta, hint, note, className }: StatProps) {
+export function Stat({ label, value, unit, delta, hint, note, alarm, className }: StatProps) {
   const { t } = useTranslation('ui');
   const missing = isNotMeasured(value);
 
@@ -65,12 +67,13 @@ export function Stat({ label, value, unit, delta, hint, note, className }: StatP
           title={t('notMeasured.explain')}
           className="inline-flex items-center gap-1.5 text-lead font-semibold text-muted"
         >
-          <CircleOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <CircleOff aria-hidden="true" />
           {t('state.notMeasured')}
         </span>
       ) : (
-        <span className="flex items-baseline gap-1.5">
-          <span className="text-metric font-extrabold tabular-nums text-content">{value}</span>
+        <span className={cn('flex gap-1.5', alarm ? 'items-center text-danger' : 'items-baseline text-content')}>
+          {alarm && <ShieldAlert aria-hidden="true" className="h-6 w-6 shrink-0" />}
+          <span className="text-metric font-extrabold tabular-nums">{value}</span>
           {unit && <span className="text-body text-muted">{unit}</span>}
         </span>
       )}

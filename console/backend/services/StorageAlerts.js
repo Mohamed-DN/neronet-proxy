@@ -7,6 +7,7 @@
  * with its token (ADR 0080).
  */
 const { getPgPool, isPostgres } = require('../db/index');
+const { hiddenNode } = require('./HiddenGroups');
 
 /** What a node that listens for a storage server reports at registration. */
 const CAPABILITY = 'storage-alerts-v1';
@@ -113,16 +114,15 @@ async function resume(nodeId) {
  * The storage servers and what is wrong with each, for the people who run the network. `forProgram`: only what an alert
  * would tell of (ADR 0084), so nothing of a device that is kept out, or beside a service on a hidden one.
  */
-async function list(organizationId, { seesHidden, forProgram = false }) {
+async function list(organizationId, { sight, forProgram = false }) {
   const { rows } = await getPgPool().query(
     `SELECT s.node_id, n.name AS device_name, s.server, s.heard_at, ${STATE} AS state, s.open
        FROM storage_servers s JOIN nodes n ON n.id = s.node_id
       WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${REMEMBERED}
-        AND ($2 OR NOT EXISTS (SELECT 1 FROM compartments c WHERE c.is_hidden
-              AND c.id = COALESCE(n.compartment_id, 'cmp-' || COALESCE(n.organization_id, '${DEFAULT_ORG}'))))
+        AND NOT ${hiddenNode('n', '$2')}
         AND NOT ($3 AND (n.is_quarantined OR n.admission_hold IS NOT NULL))
       ORDER BY LOWER(n.name), n.id, s.server`,
-    [organizationId, seesHidden, forProgram]
+    [organizationId, sight, forProgram]
   );
   const { rows: linked } = await getPgPool().query(
     `SELECT p.id AS provider_id, p.name AS device_name, s.server, s.heard_at, ${LINK_STATE} AS state, s.open

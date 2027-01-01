@@ -1,10 +1,13 @@
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from 'lucide-react';
+import { TriangleAlert, Flame, Lock, RefreshCw, Shield, ShieldAlert, Skull } from '../../ui/icons';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import AuthContext from '../../context/AuthContext';
-import { because, refusedSecret } from '../../services/because';
+import { because, refusedSecret, changeFailed } from '../../services/because';
+import { ApiError } from '../../services/apiClient';
+import { setArrival } from '../../services/sharedSignIn';
+import { formatDateTime } from '../../i18n/format';
 import {
   useApproveDualAuthDestruction,
   useDualAuthRequests,
@@ -37,14 +40,22 @@ import {
   Tabs
 } from '../../ui';
 import { PageFrame } from '../PageFrame';
+import { ROUTES } from '../paths';
 import { PlatformSwitch } from './nuke/PlatformSwitch';
+import { WhatGoes } from './nuke/WhatGoes';
 import { WithHint } from '../../ui/Hint';
 
 /** What the backend's /owner-dms/trigger compares; the UI shows a translated phrase and sends this one. */
 const SERVER_PURGE_PHRASE = 'DESTROY EVERYTHING PERMANENTLY';
 
+/** What has to be done before an erasure can go: the server names it with a code. */
+const FIRST = ['survival_mode_on', 'survival_mode_ending', 'administrator_without_password', 'erasure_busy'];
+
+const NO_HOLDS: LegalHold[] = [];
+const NO_REQUESTS: DualAuthRequest[] = [];
+
 export default function NukeRoute() {
-  const { t } = useTranslation(['nuke', 'ui']);
+  const { t, i18n } = useTranslation(['nuke', 'ui']);
 
   // A value the server did not send reads "Not measured"; a value this page does not know reads "Unknown".
   const keysLabel = (status?: string) => {
@@ -78,12 +89,18 @@ export default function NukeRoute() {
     }
   };
 
-  const orgId = useContext(AuthContext)?.user?.organization_id as string | undefined;
+  const auth = useContext(AuthContext);
+  const orgId = auth?.user?.organization_id as string | undefined;
 
   // Queries
   const { data: overview, refetch: refetchOverview } = useNukeOverview();
-  const { data: legalHolds = [], isLoading: holdsLoading, refetch: refetchHolds } = useLegalHolds();
-  const { data: dualAuthRequests = [], isLoading: authLoading, refetch: refetchAuth } = useDualAuthRequests();
+  const holds = useLegalHolds();
+  const requests = useDualAuthRequests();
+  const legalHolds = holds.data ?? NO_HOLDS;
+  const dualAuthRequests = requests.data ?? NO_REQUESTS;
+  // A zero that nobody counted would say that nothing stands in the way of an erasure.
+  const activeHolds = holds.data ? legalHolds.filter((h) => h.active).length : '—';
+  const pendingRequests = requests.data ? dualAuthRequests.filter((r) => r.status === 'pending').length : '—';
   const { refetch: refetchDms } = useOwnerDmsStatus();
 
   // Mutations
@@ -154,8 +171,8 @@ export default function NukeRoute() {
 
   const handleRefreshAll = () => {
     refetchOverview();
-    refetchHolds();
-    refetchAuth();
+    void holds.refetch();
+    void requests.refetch();
     refetchDms();
   };
 
@@ -200,7 +217,7 @@ export default function NukeRoute() {
       cell: (r) => (
         <div className="flex items-center gap-2">
           <Badge tone={r.target_type === 'global' ? 'danger' : 'accent'}>{scopeLabel(r.target_type)}</Badge>
-          <CodeText>{r.target_id}</CodeText>
+          {r.target_type === 'organization' && <CodeText>{r.target_id}</CodeText>}
         </div>
       )
     },
@@ -232,7 +249,9 @@ export default function NukeRoute() {
     {
       id: 'expiresAt',
       header: t('dualAuth.columns.expiresAt'),
-      cell: (r) => <span className="font-mono text-caption text-muted">{new Date(r.expires_at).toLocaleString()}</span>
+      cell: (r) => (
+        <span className="font-mono text-caption text-muted">{formatDateTime(i18n.language, r.expires_at)}</span>
+      )
     },
     {
       id: 'actions',
@@ -278,7 +297,7 @@ export default function NukeRoute() {
       header: t('legalHolds.columns.organization'),
       cell: (h) => (
         <div className="flex items-center gap-1.5">
-          <Shield className="h-4 w-4 text-warning shrink-0" />
+          <Shield className="text-warning shrink-0" />
           <span className="font-medium text-caption text-content">{h.organization_id}</span>
         </div>
       )
@@ -300,7 +319,9 @@ export default function NukeRoute() {
     {
       id: 'createdAt',
       header: t('legalHolds.columns.createdAt'),
-      cell: (h) => <span className="font-mono text-caption text-muted">{new Date(h.created_at).toLocaleString()}</span>
+      cell: (h) => (
+        <span className="font-mono text-caption text-muted">{formatDateTime(i18n.language, h.created_at)}</span>
+      )
     },
     {
       id: 'status',
@@ -337,7 +358,7 @@ export default function NukeRoute() {
       return;
     }
 
-    if (!reqTargetId.trim()) {
+    if (reqTargetType === 'organization' && !reqTargetId.trim()) {
       setReqError(t('errors.targetRequired'));
       return;
     }
@@ -345,7 +366,7 @@ export default function NukeRoute() {
     try {
       await requestDestructionMutation.mutateAsync({
         target_type: reqTargetType,
-        target_id: reqTargetId.trim(),
+        target_id: reqTargetType === 'global' ? 'global' : reqTargetId.trim(),
         comment: reqComment.trim(),
         current_password: ownPassword
       });
@@ -354,7 +375,7 @@ export default function NukeRoute() {
       setReqComment('');
       setReqConfirmation('');
     } catch (err) {
-      setReqError(because(t('errors.request'), err));
+      setReqError(changeFailed(t('errors.request'), err));
     }
   };
 
@@ -375,9 +396,19 @@ export default function NukeRoute() {
         comment: approveComment.trim(),
         current_password: ownPassword
       });
+      const network = approveTarget.target_type === 'global';
       setApproveTarget(null);
+      if (network) {
+        // Every session went with the rest: the sign-in page says what happened.
+        setArrival({ problem: 'network_erased' });
+        await auth?.logout();
+      }
     } catch (err) {
-      setApproveError(because(t('errors.approve'), err));
+      const code = err instanceof ApiError ? err.code : null;
+      const names =
+        (err instanceof ApiError && (err.details as { administrators?: string[] } | null)?.administrators) || [];
+      if (code && FIRST.includes(code)) setApproveError(t(`errors.${code}`, { names: names.join(', ') }));
+      else setApproveError(changeFailed(t('errors.approve'), err));
     }
   };
 
@@ -404,7 +435,7 @@ export default function NukeRoute() {
       setImposeOrgId('');
       setImposeReason('');
     } catch (err) {
-      setImposeError(because(t('errors.impose'), err));
+      setImposeError(changeFailed(t('errors.impose'), err));
     }
   };
 
@@ -496,7 +527,7 @@ export default function NukeRoute() {
                   setReqError(null);
                 }}
               >
-                <Flame className="h-4 w-4 mr-1.5 shrink-0" />
+                <Flame className="mr-1.5 shrink-0" />
                 {t('dualAuth.requestBtn')}
               </Button>
               <Button
@@ -507,7 +538,7 @@ export default function NukeRoute() {
                   setImposeError(null);
                 }}
               >
-                <ShieldAlert className="h-4 w-4 mr-1.5 shrink-0" />
+                <ShieldAlert className="mr-1.5 shrink-0" />
                 {t('legalHolds.imposeBtn')}
               </Button>
               <Button
@@ -517,7 +548,7 @@ export default function NukeRoute() {
                 title={t('refresh')}
                 aria-label={t('refresh')}
               >
-                <RefreshCw className="h-4 w-4 shrink-0" />
+                <RefreshCw />
               </Button>
             </>
           }
@@ -527,12 +558,12 @@ export default function NukeRoute() {
           <Stat label={t('stats.keysStatus')} value={keysLabel(overview?.keys_status)} hint={t('stats.keysHint')} />
           <Stat
             label={t('stats.legalHolds')}
-            value={overview?.active_legal_holds ?? legalHolds.filter((h) => h.active).length}
+            value={overview?.active_legal_holds ?? activeHolds}
             note={(overview?.active_legal_holds || 0) > 0 ? t('stats.holdsBlocked') : undefined}
           />
           <Stat
             label={t('stats.dualAuthGate')}
-            value={overview?.pending_authorizations ?? dualAuthRequests.filter((r) => r.status === 'pending').length}
+            value={overview?.pending_authorizations ?? pendingRequests}
             note={(overview?.pending_authorizations || 0) > 0 ? t('stats.pendingAuth') : undefined}
           />
           <Stat label={t('stats.deadManSwitch')} value={dmsLabel(overview?.owner_dms_armed)} hint={t('switch.hint')} />
@@ -549,7 +580,7 @@ export default function NukeRoute() {
               label: t('tabs.dualAuth'),
               badge: (
                 <Badge tone="warning" mono>
-                  {dualAuthRequests.filter((r) => r.status === 'pending').length}
+                  {pendingRequests}
                 </Badge>
               ),
               content: (
@@ -557,7 +588,7 @@ export default function NukeRoute() {
                   {/* 4-Eyes Banner */}
                   <Card className="border-warning/30 bg-warning-subtle/20">
                     <div className="flex items-start gap-3">
-                      <Lock className="h-5 w-5 text-warning shrink-0 mt-0.5" />
+                      <Lock className="symbol-line text-warning" />
                       <div>
                         <WithHint about={t('dualAuth.bannerTitle')} hint={t('dualAuth.bannerText')}>
                           <h2 className="text-body font-semibold text-content">{t('dualAuth.bannerTitle')}</h2>
@@ -597,7 +628,9 @@ export default function NukeRoute() {
                       columns={dualAuthColumns}
                       rows={filteredDualAuth}
                       rowKey={(r) => r.id}
-                      loading={authLoading}
+                      loading={requests.isLoading}
+                      error={requests.data ? null : requests.error && because('', requests.error)}
+                      onRetry={() => void requests.refetch()}
                     />
                   </Card>
                 </div>
@@ -608,7 +641,7 @@ export default function NukeRoute() {
               label: t('tabs.legalHolds'),
               badge: (
                 <Badge tone="danger" mono>
-                  {legalHolds.filter((h) => h.active).length}
+                  {activeHolds}
                 </Badge>
               ),
               content: (
@@ -616,7 +649,7 @@ export default function NukeRoute() {
                   {/* Legal Hold Banner */}
                   <Card className="border-danger/30 bg-danger-subtle/20">
                     <div className="flex items-start gap-3">
-                      <ShieldAlert className="h-5 w-5 text-danger shrink-0 mt-0.5" />
+                      <ShieldAlert className="symbol-line text-danger" />
                       <div>
                         <WithHint about={t('legalHolds.bannerTitle')} hint={t('legalHolds.bannerText')}>
                           <h2 className="text-body font-semibold text-content">{t('legalHolds.bannerTitle')}</h2>
@@ -654,7 +687,9 @@ export default function NukeRoute() {
                       columns={holdColumns}
                       rows={filteredHolds}
                       rowKey={(h) => h.id}
-                      loading={holdsLoading}
+                      loading={holds.isLoading}
+                      error={holds.data ? null : holds.error && because('', holds.error)}
+                      onRetry={() => void holds.refetch()}
                     />
                   </Card>
                 </div>
@@ -666,6 +701,13 @@ export default function NukeRoute() {
               content: (
                 <div className="flex flex-col gap-6">
                   <PlatformSwitch />
+
+                  <Link
+                    to={ROUTES.account}
+                    className="self-start text-body text-ink underline focus-visible:outline-focus"
+                  >
+                    {t('ownSwitch')}
+                  </Link>
 
                   {/* Emergency Manual Global Purge */}
                   <Card className="border-danger/60 bg-danger-subtle/10">
@@ -713,7 +755,9 @@ export default function NukeRoute() {
                 variant="danger"
                 onClick={handleRequestSubmit}
                 loading={requestDestructionMutation.isPending}
-                disabled={reqConfirmation.trim() !== requestPhrase || !reqTargetId.trim()}
+                disabled={
+                  reqConfirmation.trim() !== requestPhrase || (reqTargetType === 'organization' && !reqTargetId.trim())
+                }
               >
                 {t('dualAuth.requestModal.submit')}
               </Button>
@@ -733,19 +777,23 @@ export default function NukeRoute() {
               />
             </FormField>
 
-            <FormField
-              label={t('dualAuth.requestModal.targetId')}
-              hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
-              required
-            >
-              <Input
-                placeholder={t('dualAuth.requestModal.targetIdPlaceholder')}
-                value={reqTargetId}
-                onChange={(e) => setReqTargetId(e.target.value)}
+            {reqTargetType === 'organization' && (
+              <FormField
+                label={t('dualAuth.requestModal.targetId')}
+                hint={orgId && t('dualAuth.requestModal.targetIdHint', { id: orgId })}
                 required
-                mono
-              />
-            </FormField>
+              >
+                <Input
+                  placeholder={t('dualAuth.requestModal.targetIdPlaceholder')}
+                  value={reqTargetId}
+                  onChange={(e) => setReqTargetId(e.target.value)}
+                  required
+                  mono
+                />
+              </FormField>
+            )}
+
+            <WhatGoes scope={reqTargetType} />
 
             <FormField label={t('dualAuth.requestModal.comment')}>
               <Input
@@ -800,13 +848,15 @@ export default function NukeRoute() {
         >
           <div className="flex flex-col gap-4 py-2">
             <div className="p-3 rounded bg-danger-subtle/30 text-caption text-danger flex items-start gap-2">
-              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+              <TriangleAlert className="symbol-line" />
               <span>{t('dualAuth.approveModal.warning')}</span>
             </div>
 
+            {approveTarget && <WhatGoes scope={approveTarget.target_type === 'global' ? 'global' : 'organization'} />}
+
             {approveTargetHold && (
               <div className="p-3 rounded bg-warning-subtle/30 text-caption text-warning flex items-start gap-2">
-                <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
+                <ShieldAlert className="symbol-line" />
                 <span>
                   {t('dualAuth.approveModal.holdBlocked')} ({approveTargetHold.reason})
                 </span>
@@ -821,7 +871,8 @@ export default function NukeRoute() {
               <div>
                 <span className="text-subtle block">{t('dualAuth.approveModal.targetLabel')}</span>
                 <span className="font-mono text-content font-semibold">
-                  {approveTarget?.target_id} ({approveTarget ? scopeLabel(approveTarget.target_type) : ''})
+                  {approveTarget && scopeLabel(approveTarget.target_type)}
+                  {approveTarget?.target_type === 'organization' && ` (${approveTarget.target_id})`}
                 </span>
               </div>
             </div>
@@ -875,7 +926,8 @@ export default function NukeRoute() {
               <div className="flex justify-between py-1.5 border-b border-border">
                 <span className="text-subtle">{t('dualAuth.inspect.target')}</span>
                 <span className="font-mono font-semibold text-content">
-                  {scopeLabel(inspectTarget.target_type)}: {inspectTarget.target_id}
+                  {scopeLabel(inspectTarget.target_type)}
+                  {inspectTarget.target_type === 'organization' && `: ${inspectTarget.target_id}`}
                 </span>
               </div>
               <div className="flex justify-between py-1.5 border-b border-border">
@@ -904,8 +956,13 @@ export default function NukeRoute() {
               </div>
               <div className="flex justify-between py-1.5 border-b border-border">
                 <span className="text-subtle">{t('dualAuth.inspect.expiresAt')}</span>
-                <span className="font-mono text-content">{new Date(inspectTarget.expires_at).toLocaleString()}</span>
+                <span className="font-mono text-content">
+                  {formatDateTime(i18n.language, inspectTarget.expires_at)}
+                </span>
               </div>
+              {inspectTarget.status === 'executed' && (
+                <WhatGoes scope={inspectTarget.target_type === 'global' ? 'global' : 'organization'} done />
+              )}
             </div>
           )}
         </Dialog>

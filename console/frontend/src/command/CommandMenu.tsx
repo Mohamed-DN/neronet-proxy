@@ -1,17 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Search } from 'lucide-react';
+import { Search } from '../ui/icons';
 
 import { useAuth } from '../context/AuthContext';
 import { useFeatures, useNodes } from '../services/queries';
+import { useModuleOn } from '../services/queries/users';
 import { canSee, effectiveRole, roleTier } from '../services/roles';
 import { nodePath, ROUTES, type RouteId } from '../routes/paths';
+import { FINDABLE, mayHaveCard } from '../routes/pages/settings/cards';
 import { Dialog } from '../ui';
 
 /** The pages in navigation order. The menu lists only the ones this role may see. */
 const PAGE_IDS: readonly RouteId[] = [
   'overview',
+  'alerts',
   'topology',
   'subnets',
   'nodes',
@@ -28,12 +31,13 @@ const PAGE_IDS: readonly RouteId[] = [
   'users',
   'settings',
   'nuke',
+  'account',
   'me',
   'drop',
   'glossary'
 ];
 
-const GROUPS = ['pages', 'devices', 'actions'] as const;
+const GROUPS = ['pages', 'settings', 'devices', 'actions'] as const;
 type Group = (typeof GROUPS)[number];
 const MAX_DEVICES = 8;
 
@@ -83,7 +87,7 @@ export default function CommandMenu({ onAddDevice }: CommandMenuProps) {
         aria-haspopup="dialog"
         className="inline-flex min-h-9 max-xl:min-h-11 max-xl:min-w-11 items-center justify-center gap-2 rounded-control px-2.5 text-body text-ink transition-colors hover:bg-surface-hover focus-visible:outline-focus"
       >
-        <Search aria-hidden="true" className="h-4 w-4" />
+        <Search aria-hidden="true" />
         <span className="hidden xl:inline">{t('trigger')}</span>
         <kbd
           aria-hidden="true"
@@ -101,13 +105,15 @@ export default function CommandMenu({ onAddDevice }: CommandMenuProps) {
 }
 
 function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice?: () => void }) {
-  const { t } = useTranslation(['command', 'chrome']);
+  const { t, i18n } = useTranslation(['command', 'chrome']);
   const navigate = useNavigate();
   const { user } = useAuth();
   const role = effectiveRole(user);
   const featuresQuery = useFeatures();
   const features = useMemo(() => featuresQuery.data ?? { cloud_pc: false }, [featuresQuery.data]);
   const nodes = useNodes();
+  const passwords = useModuleOn(user?.organization_id, 'deniability');
+  const timer = useModuleOn(user?.organization_id, 'nuke');
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -125,14 +131,43 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
     // Word by word, so "add device" finds "Add a device".
     const matches = (label: string) => needle.split(/\s+/).every((word) => label.toLowerCase().includes(word));
 
-    const pages: Item[] = PAGE_IDS.filter((id) => canSee(id, role, features))
+    const pages = PAGE_IDS.filter((id) => canSee(id, role, features))
       .map((id) => ({
+        id,
         key: `page-${id}`,
         group: 'pages' as const,
         label: t(`chrome:nav.items.${id}`),
         run: () => navigate(ROUTES[id])
       }))
-      .filter((item) => matches(item.key === 'page-glossary' ? `${item.label} ${t('keywords')}` : item.label));
+      .filter(({ id, label }) => matches(i18n.exists(`command:words.${id}`) ? `${label} ${t(`words.${id}`)}` : label));
+
+    // The cards of the settings page, by their titles and by what people call them. Once something is typed, like devices.
+    const settings: Item[] =
+      needle === '' || !canSee('settings', role)
+        ? []
+        : FINDABLE.filter(
+            ([card]) => mayHaveCard(card, role) && matches(`${t(`cards.${card}.title`)} ${t(`cards.${card}.words`)}`)
+          ).map(([card, path]) => ({
+            key: `setting-${card}`,
+            group: 'settings' as const,
+            label: t(`cards.${card}.title`),
+            run: () => navigate(path)
+          }));
+
+    // The two cards beside one's own sign-in, where the organisation has them.
+    const own: Item[] = (['emergency', 'deadman'] as const)
+      .filter(
+        (card) =>
+          needle !== '' &&
+          (card === 'emergency' ? passwords : timer) &&
+          matches(`${t(`own.${card}.title`)} ${t(`own.${card}.words`)}`)
+      )
+      .map((card) => ({
+        key: `own-${card}`,
+        group: 'settings' as const,
+        label: t(`own.${card}.title`),
+        run: () => navigate(roleTier(role) === 'self' ? ROUTES.me : ROUTES.account)
+      }));
 
     // Devices appear only once the person has typed something; the list is long.
     const devices: Item[] =
@@ -159,8 +194,8 @@ function CommandPanel({ onDone, onAddDevice }: { onDone: () => void; onAddDevice
         ? [{ key: 'action-add-device', group: 'actions', label: addLabel, run: () => onAddDevice() }]
         : [];
 
-    return [...pages, ...devices, ...actions];
-  }, [needle, role, features, nodes.data, onAddDevice, navigate, t]);
+    return [...pages, ...own, ...settings, ...devices, ...actions];
+  }, [needle, role, features, passwords, timer, nodes.data, onAddDevice, navigate, t, i18n]);
 
   const current = Math.min(active, Math.max(items.length - 1, 0));
   const optionId = (key: string) => `${listId}-${key}`;

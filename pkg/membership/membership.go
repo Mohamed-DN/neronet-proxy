@@ -223,6 +223,12 @@ func Sign(key *sigbundle.PrivateKey, l *List) ([]byte, error) {
 	if err := l.Check(); err != nil {
 		return nil, err
 	}
+	if l.Devices == nil {
+		// "No device" is a list too, and the console takes only a list.
+		none := *l
+		none.Devices = []Device{}
+		l = &none
+	}
 	payload, err := json.Marshal(l)
 	if err != nil {
 		return nil, err

@@ -10,6 +10,8 @@ import {
   storeActiveRole,
   storeSession
 } from './authToken';
+import { askDevice } from './passkeys';
+import { SESSION_MS, timedFetch } from './timedFetch';
 import {
   BROWSER_PROTOCOL,
   adoptedSelection,
@@ -84,6 +86,30 @@ export interface MfaEnrolment {
   recoveryCodes: string[];
 }
 
+/*
+ * That somebody signed in here and did not press the button to sign out: nothing secret, only what lets the sign-in
+ * page say that the session ended by itself, also after the page is loaded anew.
+ */
+const SIGNED_IN = 'neronet-signed-in';
+
+function signedIn(yes: boolean): void {
+  try {
+    if (yes) localStorage.setItem(SIGNED_IN, '1');
+    else localStorage.removeItem(SIGNED_IN);
+  } catch {
+    // Without storage the sign-in page just does not say it.
+  }
+}
+
+/** Asked by the sign-in page, where it means that the session which was here is over. */
+export function wasSignedIn(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN) !== null;
+  } catch {
+    return false;
+  }
+}
+
 function adoptSession(body: LoginResponse | undefined): ConsoleUser {
   if (!body?.token || !body.user) {
     throw new Error(body?.error || 'The control plane did not return a session');
@@ -91,6 +117,7 @@ function adoptSession(body: LoginResponse | undefined): ConsoleUser {
   // The refresh token in the body is for API clients; the console relies on the
   // HttpOnly cookie set with the same response and keeps nothing else.
   storeSession({ token: body.token, role: body.user.role ?? 'user' });
+  signedIn(true);
   return body.user;
 }
 
@@ -127,11 +154,15 @@ async function adoptCandidate(
     throw new DOMException('A newer sign-in replaced this one', 'AbortError');
   const selected = await selectCandidate(operation);
   storeSession({ token: selected.issuance_id, role: body.user.role ?? 'user' });
+  signedIn(true);
   return body.user;
 }
 
-/** The first step of a sign-in: a password, or what the browser brought back from NeroID. */
-type FirstStep = { path: '/auth/login' | '/auth/oidc/callback'; body: Record<string, string> };
+/** The first step of a sign-in: a password, what the browser brought back from NeroID, or the answer of a passkey. */
+type FirstStep = {
+  path: '/auth/login' | '/auth/oidc/callback' | '/auth/passkeys/sign-in';
+  body: Record<string, unknown>;
+};
 
 async function signInBrowser({ path, body: proof }: FirstStep): Promise<ConsoleUser> {
   beginSessionIntent();
@@ -171,6 +202,12 @@ export const signIn = (username: string, password: string): Promise<ConsoleUser>
 /** The same with what the browser brought back from the shared sign-in. */
 export const signInFromShared = (code: string, state: string): Promise<ConsoleUser> =>
   signInWith({ path: '/auth/oidc/callback', body: { code, state } });
+
+/** The device shows the passkeys it has for this address, so no name is asked for, and no second step follows. */
+export async function signInWithPasskey(): Promise<ConsoleUser> {
+  const response = await askDevice('get', '/auth/passkeys/sign-in/start');
+  return signInWith({ path: '/auth/passkeys/sign-in', body: { response } });
+}
 
 /** Start enrolling an authenticator, during a sign-in that requires one. */
 export async function startMfaEnrolment(mfaToken: string): Promise<MfaEnrolment> {
@@ -227,6 +264,7 @@ export async function confirmAuthenticator(code: string): Promise<void> {
 
 export async function fetchCurrentUser(): Promise<ConsoleUser | null> {
   const body = await apiRequest<{ user?: ConsoleUser }>('/auth/me');
+  if (body?.user?.id) signedIn(true);
   return body?.user ?? null;
 }
 
@@ -244,6 +282,8 @@ async function endAlertsHere(): Promise<{ alert_browser?: string }> {
 }
 
 export async function signOut(): Promise<void> {
+  // First: the session ends below, and whoever reads that must already know that it was asked for.
+  signedIn(false);
   if (BROWSER_PROTOCOL) {
     // After a reload nothing is held in memory yet; the adopted selection still names it.
     const family = adoptedSelection();
@@ -260,12 +300,16 @@ export async function signOut(): Promise<void> {
       for (let attempt = 0; target && attempt < 2; attempt++) {
         try {
           const operation = await beginBrowserOperation('logout', target);
-          const response = await fetch('/api/auth/logout', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json', ...browserHeaders(target) },
-            body: JSON.stringify({ operation_id: operation.operation_id, ...alerts })
-          });
+          const response = await timedFetch(
+            '/api/auth/logout',
+            {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', ...browserHeaders(target) },
+              body: JSON.stringify({ operation_id: operation.operation_id, ...alerts })
+            },
+            SESSION_MS
+          );
           if (response.status !== 409) break;
         } catch (error) {
           if ((error as { status?: number }).status !== 409) throw error;

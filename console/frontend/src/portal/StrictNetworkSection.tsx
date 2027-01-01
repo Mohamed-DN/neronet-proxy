@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Copy, Download } from 'lucide-react';
+import { Copy, Download } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import {

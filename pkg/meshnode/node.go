@@ -30,6 +30,7 @@ import (
 	"github.com/sovereign/proxy/v4/pkg/crypto"
 	"github.com/sovereign/proxy/v4/pkg/dataplane"
 	"github.com/sovereign/proxy/v4/pkg/posture"
+	"github.com/sovereign/proxy/v4/pkg/standin"
 	"github.com/sovereign/proxy/v4/pkg/transport"
 	"golang.zx2c4.com/wireguard/tun"
 )
@@ -84,6 +85,10 @@ type Params struct {
 	// DoorSocket and DoorServices are the absolute paths of the socket of the https door on this computer and of the file
 	// with its pages (door.go). Both empty means there is none.
 	DoorSocket, DoorServices string
+	// EntranceSocket is the absolute path of a unix socket on which neronet-entrance on this computer brings visitors from
+	// the internet (entrance.go); empty means there is none. EntranceGroup is the group that may open it besides the node's
+	// own account.
+	EntranceSocket, EntranceGroup string
 	// NoEndpoints makes the node declare no UDP address to the control plane: peers can reach it only through a
 	// relay, or by a path they learn from its own authenticated packets (ADR 0044). It is what the Android app is
 	// by necessity (the system refuses it the interface list) and what a device that does not want peers to dial
@@ -549,16 +554,19 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	if mode != dataplane.ModeOff && p.MeshDNS {
 		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceNamesCapability)
 		if p.ExternalTUN == nil {
-			declared.Capabilities = append(declared.Capabilities, NameFilterCapability)
+			declared.Capabilities = append(declared.Capabilities, NameFilterCapability, SplitDNSCapability)
 		}
 	}
 	if mode != dataplane.ModeOff {
-		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability)
+		declared.Capabilities = append(slices.Clone(declared.Capabilities), ServiceAddressCapability, ServiceHomeAddressCapability, ServiceCheckCapability,
+			PassEndCapability, RuleEndCapability, standin.Capability)
 		if p.PortMapping && !p.NoEndpoints && !p.PublicEndpoint.Addr().IsValid() {
 			declared.Capabilities = append(declared.Capabilities, RouterPortCapability)
 		}
 		if p.DoorSocket != "" {
-			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability)
+			declared.Capabilities = append(declared.Capabilities, HTTPSDoorCapability, DoorLinksCapability)
+		} else if p.EntranceSocket != "" { // never both (UseEntrance)
+			declared.Capabilities = append(declared.Capabilities, WebEntranceCapability)
 		}
 	}
 	storage := p.listenForStorage(ctx)
@@ -595,8 +603,8 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 	}
 
 	// online is what follows a registration, at the start or later: it adopts what the control plane assigned, begins the
-	// heartbeats, and returns the node's identifier. The data plane may be running already (takeOver).
-	online := func(regResp *control.RegisterResponse) string {
+	// heartbeats, and returns the node's identifier. When it came late the data plane is running already (takeOver).
+	online := func(regResp *control.RegisterResponse, late bool) string {
 		nodeID := nodeID
 		assigned.Store(regResp)
 		// Adopt the identifier the control plane assigned. Keeping the locally derived
@@ -645,6 +653,13 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 			beat := beatsOrHomeChanges(ctx, ticker.C, netmaps, homeWatchInterval, clientReportKey(p.ClientReport))
 			// And as soon as the control plane has something new (changes.go).
 			beat = either(ctx, beat, watchChanges(ctx, ctrlClient, netmaps.heldVersion, defaultChangeTiming))
+			if late {
+				// Nothing is new for a node that already holds the netmap in force, so this asks for its first beat: until
+				// then the console shows it as away.
+				first := make(chan struct{}, 1)
+				first <- struct{}{}
+				beat = either(ctx, beat, first)
+			}
 
 			isRootless := os.Geteuid() != 0
 			var policyEpoch uint64 = regResp.PolicyEpoch
@@ -847,7 +862,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 				}
 				if err == nil {
 					log.Printf("[SOVEREIGN-NODE] The control plane knows this node as it is: going on without a new start")
-					online(resp)
+					online(resp, true)
 				} else if ctx.Err() == nil {
 					log.Printf("[SOVEREIGN-NODE] Starting again: %v", err)
 					p.startOver(&registered{key: keypair.PublicKey, client: ctrlClient, resp: resp})
@@ -858,7 +873,7 @@ func Start(parent context.Context, p Params) (*Handle, error) {
 		if p.OnEnrolled != nil {
 			p.OnEnrolled()
 		}
-		dataplaneNodeID = online(regResp)
+		dataplaneNodeID = online(regResp, false)
 	}
 
 	// The WireGuard data plane. Off unless -dataplane names a mode, in which case the
@@ -1310,6 +1325,8 @@ func (p Params) operatorOptions() dataplaneOptions {
 		WhoisSocket:     p.WhoisSocket,
 		DoorSocket:      p.DoorSocket,
 		DoorServices:    p.DoorServices,
+		EntranceSocket:  p.EntranceSocket,
+		EntranceGroup:   p.EntranceGroup,
 		WhoisGroup:      p.WhoisGroup,
 		WhoisUID:        p.WhoisUID,
 		NoEndpoints:     p.NoEndpoints,

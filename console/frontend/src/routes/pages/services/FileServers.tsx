@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyRound, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { KeyRound, Pencil, Plus, Trash2, X } from '../../../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { formatRelativeTime } from '../../../i18n/format';
@@ -135,10 +135,11 @@ function Server({
   const made = server.spaces.filter((space) => space.status !== 'waiting' && space.status !== 'denied');
   return (
     <section aria-label={server.name} className="border-t border-border-subtle py-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+      {/* On a phone the icons go under the text instead of squeezing it. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-60 flex-1">
           <h3 className="break-words text-body font-semibold text-content">{server.name}</h3>
-          <p className="break-all text-caption text-ink-muted">
+          <p className="break-words text-caption text-ink-muted">
             {t('server.line', { host: server.host, size: spaceSize(i18n.language, server.max_gib) })}
           </p>
           <p className={away ? 'text-caption text-warning' : 'text-caption text-ink-muted'}>

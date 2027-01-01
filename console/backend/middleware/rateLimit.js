@@ -288,6 +288,26 @@ const authenticatorCodeLimiter = rateLimit({
   keyFn: (req) => `user:${req.mfaCaller.user.id}`
 });
 
+// Signing in with a passkey. Nothing can be guessed: this is for the work it makes, wide enough for an office.
+const passkeyAddressLimiter = rateLimit({
+  name: 'passkey-address',
+  limit: 200,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many sign-in attempts; wait before trying again',
+  keyFn: clientIp
+});
+
+// Adding one is where a code of the authenticator could be guessed from a session.
+const passkeyAddLimiter = rateLimit({
+  name: 'passkey-add',
+  limit: 8,
+  windowMs: 15 * 60_000,
+  failClosed: true,
+  message: 'too many attempts to add a passkey; wait before trying again',
+  keyFn: (req) => `user:${req.user.id}`
+});
+
 // Account creation is cheap for the caller and expensive for us.
 const registerLimiter = rateLimit({
   name: 'register',
@@ -442,11 +462,6 @@ const nodeAddressCeiling = rateLimit({
   keyFn: clientIp
 });
 
-// The personal dead man's switch unlock verifies a passphrase, and the three routes
-// that reach it (unlock, access, auth) are one verification, so they share one
-// budget. Metered per account rather than per address: the passphrase belongs to the
-// account, so an attacker moving between addresses must not get a fresh budget, and
-// nobody else's unlock is affected when this one is exhausted.
 // A signed-in session guesses the hidden password here, so it is metered per account.
 const vaultUnlockLimiter = rateLimit({
   name: 'vault-unlock',
@@ -464,15 +479,6 @@ const alertTrialLimiter = rateLimit({
   windowMs: 10_000,
   message: 'one trial in ten seconds; wait a moment',
   keyFn: (req) => (req.user?.id ? `user:${req.user.id}:${String(req.params.id).slice(0, 80)}` : null)
-});
-
-const dmsUnlockLimiter = rateLimit({
-  name: 'dms-unlock',
-  limit: 5,
-  windowMs: 15 * 60_000,
-  failClosed: true,
-  message: 'too many dead man switch unlock attempts; wait before trying again',
-  keyFn: (req) => (req.user?.id ? `user:${req.user.id}` : null)
 });
 
 // These two are metered per session. Metered per account, whoever holds another session of it could use the tries up,
@@ -581,6 +587,58 @@ const connectWakeLimiter = rateLimit({
   keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
 });
 
+// What a program tells goes to people's phones (ADR 0102): so much for a key, and for all keys of one bot.
+// The bot of the server is one bot for all that write through it, counted for each organisation.
+const connectTellLimiter = rateLimit({
+  name: 'connect-tell',
+  limit: 30,
+  windowMs: 60 * 60_000,
+  failClosed: true,
+  message: 'too many messages with this key',
+  keyFn: (req) => (req.connectKey ? `key:${req.connectKey.id}` : null)
+});
+
+const connectBotLimiter = rateLimit({
+  name: 'connect-tell-bot',
+  limit: 120,
+  windowMs: 60 * 60_000,
+  failClosed: true,
+  message: 'too many messages for this bot',
+  keyFn: ({ connectKey: key }) => {
+    if (!key?.tell_bot_id) return null;
+    return key.tells_through_home ? `home:${key.organization_id}` : `bot:${key.tell_bot_id}`;
+  }
+});
+
+// A program that manages the network (ADR 0108): by address before a signature is checked, and then by its key.
+const manageAddressLimiter = rateLimit({
+  name: 'manage-address',
+  limit: 300,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests from this address',
+  keyFn: clientIp
+});
+
+const manageKeyLimiter = rateLimit({
+  name: 'manage-key',
+  limit: 60,
+  windowMs: 60_000,
+  failClosed: true,
+  message: 'too many requests with this key',
+  keyFn: (req) => (req.manageKey ? `key:${req.manageKey.id}` : null)
+});
+
+// Codes of programs that want to be connected, as somebody types them.
+const manageCodeLimiter = rateLimit({
+  name: 'manage-code',
+  limit: 5,
+  windowMs: 10 * 60_000,
+  failClosed: true,
+  message: 'too many codes were tried: wait ten minutes',
+  keyFn: (req) => (req.user ? `user:${req.user.id}` : null)
+});
+
 /**
  * Mounts the limiters for the node control API on an Express app.
  *
@@ -613,6 +671,8 @@ module.exports = {
   mfaChallengeLimiter,
   authenticatorSetupLimiter,
   authenticatorCodeLimiter,
+  passkeyAddressLimiter,
+  passkeyAddLimiter,
   registerLimiter,
   invitationAcceptLimiter,
   enrolmentLimiter,
@@ -626,7 +686,11 @@ module.exports = {
   connectAddressLimiter,
   connectKeyLimiter,
   connectWakeLimiter,
-  dmsUnlockLimiter,
+  connectTellLimiter,
+  connectBotLimiter,
+  manageAddressLimiter,
+  manageKeyLimiter,
+  manageCodeLimiter,
   ownPasswordLimiter,
   ownerCheckInLimiter,
   vaultUnlockLimiter,

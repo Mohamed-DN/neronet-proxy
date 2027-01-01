@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthContext, { type AuthValue } from '../../../context/AuthContext';
@@ -27,6 +28,7 @@ function authAs(role: string, orgRole: string | null): AuthValue {
     switchRole: () => {},
     login: async () => user,
     loginFromShared: async () => user,
+    loginWithPasskey: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
@@ -64,6 +66,7 @@ const used = {
 
 let orgs: { id: string; name: string }[];
 let invitations: Record<string, unknown>[];
+let policyIsOpen = false;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function calls(method: string, fragment: string) {
@@ -75,10 +78,12 @@ function calls(method: string, fragment: string) {
 beforeEach(() => {
   orgs = [{ id: 'org-a', name: 'Casa Rossi' }];
   invitations = [pending, used];
+  policyIsOpen = false;
   fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     if (url.endsWith('/api/organizations') && method === 'GET') return json({ organizations: orgs });
+    if (url.includes('/acl/rules')) return json({ rules: [], epoch: 1, policy_is_open: policyIsOpen, count: 0 });
     if (url.includes('/invitations') && method === 'GET') return json({ invitations });
     if (url.includes('/invitations') && method === 'POST') {
       const body = JSON.parse(String(init?.body));
@@ -113,7 +118,9 @@ function renderPanel(auth = authAs('user', 'owner')) {
   return renderUI(
     <AuthContext.Provider value={auth}>
       <QueryClientProvider client={client}>
-        <Harness />
+        <MemoryRouter>
+          <Harness />
+        </MemoryRouter>
       </QueryClientProvider>
     </AuthContext.Provider>
   );
@@ -123,7 +130,7 @@ describe('InvitationsPanel', () => {
   it('lists the invitations of the organization with what each became', async () => {
     renderPanel();
     expect(await screen.findByText('Zia Carla')).toBeInTheDocument();
-    expect(screen.getByText(/waiting/i)).toBeInTheDocument();
+    expect(screen.getByText(/pending/i)).toBeInTheDocument();
     expect(screen.getByText(/used by nonno/i)).toBeInTheDocument();
     expect(calls('GET', '/api/organizations/org-a/invitations')).toHaveLength(1);
   });
@@ -134,18 +141,18 @@ describe('InvitationsPanel', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     renderPanel();
 
-    await user.click(await screen.findByRole('button', { name: /invite a person/i }));
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
-      within(dialog).getByLabelText(/who is it for/i, { selector: 'input, textarea, select' }),
+      within(dialog).getByLabelText(/Recipient/i, { selector: 'input, textarea, select' }),
       'Cugino Piero'
     );
-    await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
 
     const link = `${window.location.origin}/invito#${TOKEN}`;
     expect(await within(dialog).findByText(link)).toBeInTheDocument();
     expect(within(dialog).getByText(CODE)).toBeInTheDocument();
-    expect(within(dialog).getByText(/you will not see them again/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/you can't see them again/i)).toBeInTheDocument();
     expect(within(dialog).getByText(/valid until/i)).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByRole('img', { name: /qr code/i })).toBeInTheDocument());
     const qrcode = (await import('qrcode')).default;
@@ -158,30 +165,54 @@ describe('InvitationsPanel', () => {
       display_name_hint: 'Cugino Piero'
     });
 
-    await user.click(within(dialog).getByRole('button', { name: /copy the link/i }));
+    await user.click(within(dialog).getByRole('button', { name: /copy link/i }));
     expect(writeText).toHaveBeenCalledWith(link);
-    await user.click(within(dialog).getByRole('button', { name: /copy the code/i }));
+    await user.click(within(dialog).getByRole('button', { name: /copy code/i }));
     expect(writeText).toHaveBeenCalledWith(CODE);
 
     // Closed means gone: opening the dialog again starts a new invitation.
     await user.click(within(dialog).getByRole('button', { name: /^done$/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByText(CODE)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /invite a person/i }));
-    expect(await screen.findByRole('button', { name: /create the invitation/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Invite user/i }));
+    expect(await screen.findByRole('button', { name: /Create invitation/i })).toBeInTheDocument();
+  });
+
+  it('says before it is made what the invited person could reach or change', async () => {
+    const user = userEvent.setup();
+    policyIsOpen = true;
+    const mine = authAs('user', 'owner');
+    renderPanel({ ...mine, user: { ...mine.user!, organization_id: 'org-a' } as unknown as AuthValue['user'] });
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText(/^This network is open\. The user's devices will reach all/)).toBeInTheDocument();
+    await user.click(dialog.getByRole('combobox', { name: /^Role/ }));
+    await user.click(await screen.findByRole('option', { name: /^Administrator/ }));
+    expect(dialog.getByText(/^This role can change access/)).toBeInTheDocument();
+    expect(dialog.queryByText(/^This network is open/)).toBeNull();
+  });
+
+  it('says nothing of the default rule of another organization', async () => {
+    const user = userEvent.setup();
+    policyIsOpen = true;
+    const mine = authAs('user', 'owner');
+    renderPanel({ ...mine, user: { ...mine.user!, organization_id: 'org-b' } as unknown as AuthValue['user'] });
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
+    await waitFor(() => expect(calls('GET', '/acl/rules')).not.toHaveLength(0));
+    expect(screen.queryByText(/^This network is open/)).toBeNull();
   });
 
   it('binds the invitation to an email when one is typed, and sends none otherwise', async () => {
     const user = userEvent.setup();
     renderPanel();
-    await user.click(await screen.findByRole('button', { name: /invite a person/i }));
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     const dialog = await screen.findByRole('dialog');
     await user.type(
       within(dialog).getByLabelText(/^e-mail/i, { selector: 'input, textarea, select' }),
       'piero@example.com'
     );
-    await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
-    await within(dialog).findByText(/you will not see them again/i);
+    await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
+    await within(dialog).findByText(/you can't see them again/i);
     const [, init] = calls('POST', '/api/organizations/org-a/invitations')[0]!;
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
       role: 'member',
@@ -193,7 +224,7 @@ describe('InvitationsPanel', () => {
   it('offers only the roles at or below the caller’s own, never owner', async () => {
     const user = userEvent.setup();
     renderPanel(authAs('user', 'admin'));
-    await user.click(await screen.findByRole('button', { name: /invite a person/i }));
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
     await user.click(await screen.findByRole('combobox', { name: /role/i }));
     const options = (await screen.findAllByRole('option')).map((o) => o.textContent ?? '');
     expect(options).toHaveLength(4);
@@ -204,13 +235,13 @@ describe('InvitationsPanel', () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByText('Zia Carla');
-    const withdrawButtons = screen.getAllByRole('button', { name: /withdraw/i });
+    const withdrawButtons = screen.getAllByRole('button', { name: /Revoke/i });
     expect(withdrawButtons).toHaveLength(1);
 
     await user.click(withdrawButtons[0]!);
     const confirm = await screen.findByRole('dialog');
     expect(confirm).toHaveTextContent(/zia carla/i);
-    await user.click(within(confirm).getByRole('button', { name: /withdraw the invitation/i }));
+    await user.click(within(confirm).getByRole('button', { name: /Revoke invitation/i }));
     await waitFor(() => expect(calls('DELETE', '/api/organizations/org-a/invitations/inv-1')).toHaveLength(1));
   });
 
@@ -237,10 +268,31 @@ describe('InvitationsPanel', () => {
     const { container } = renderPanel();
     await screen.findByText('Zia Carla');
     await expectNoAxeViolations(container);
-    await user.click(screen.getByRole('button', { name: /invite a person/i }));
+    await user.click(screen.getByRole('button', { name: /Invite user/i }));
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: /create the invitation/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Create invitation/i }));
     await within(dialog).findByText(CODE);
     await expectNoAxeViolations(document.body);
+  });
+
+  it('when the answer is lost, says so and shows the invitation that was made all the same', async () => {
+    const served = fetchMock.getMockImplementation() as typeof fetch;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return served(input, init);
+      invitations = [...invitations, { ...pending, id: 'inv-new', display_name_hint: 'Nonna Pia' }];
+      throw new TypeError('Failed to fetch');
+    });
+    const user = userEvent.setup();
+    renderPanel();
+
+    await user.click(await screen.findByRole('button', { name: /Invite user/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Create invitation' }));
+
+    expect(
+      await within(dialog).findByText("The server didn't respond. Check the list of invitations before you try again.")
+    ).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent("Couldn't create");
+    expect(await screen.findByText('Nonna Pia')).toBeInTheDocument();
   });
 });

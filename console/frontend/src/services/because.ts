@@ -32,6 +32,14 @@ export function causeOf(error: unknown): Cause {
   return status >= 500 ? 'fault' : 'refused';
 }
 
+/** Whether the server may have done what was asked all the same: nothing, or nothing readable, came back. */
+export function answerLost(error: unknown): boolean {
+  if (causeOf(error) === 'unreachable') return true;
+  const { status, code } = (error ?? {}) as { status?: number; code?: string | null };
+  // A body that cannot be read after a yes, or whatever stands in front of the server giving up on it.
+  return status !== undefined && ((status >= 200 && status < 300) || ((status === 502 || status === 504) && !code));
+}
+
 /** The server looked at the password that went with the request and said no. */
 export const refusedSecret = (error: unknown): boolean =>
   error instanceof ApiError && [400, 401, 403].includes(error.status);
@@ -39,10 +47,26 @@ export const refusedSecret = (error: unknown): boolean =>
 /** Whether doing the same thing again can help: not when the answer would be the same. */
 export const worthRetrying = (error: unknown): boolean => !['forbidden', 'session'].includes(causeOf(error));
 
+/** "Too many tries" with the wait the server named (`retry_after_seconds`), in whole minutes. */
+export function tooMany(error: unknown): string {
+  const seconds = Number(
+    (error as { details?: { retry_after_seconds?: unknown } } | null | undefined)?.details?.retry_after_seconds
+  );
+  return seconds > 0 ? i18n.t('ui:why.manyFor', { count: Math.ceil(seconds / 60) }) : i18n.t('ui:why.many');
+}
+
 /**
  * A failure in words: `what` did not happen (a whole sentence in the page's language), why, and what to do
  * next. Refusals with a code of their own keep the sentence written for them; this is for all the others.
  */
 export function because(what: string, error: unknown): string {
-  return `${what} ${i18n.t(`ui:why.${causeOf(error)}`)}`.trim();
+  // The same refusal wherever something opens more than the tests of the rules allow.
+  if (error instanceof ApiError && error.code === 'policy_tests_failed') return i18n.t('groups:change.tests');
+  const cause = causeOf(error);
+  return `${what} ${cause === 'many' ? tooMany(error) : i18n.t(`ui:why.${cause}`)}`.trim();
+}
+
+/** As `because`, for something that makes or changes: with the answer lost, "it was not made" may be false. */
+export function changeFailed(what: string, error: unknown): string {
+  return answerLost(error) ? i18n.t('ui:why.lost') : because(what, error);
 }

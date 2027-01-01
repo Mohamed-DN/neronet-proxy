@@ -66,7 +66,7 @@ sudo install -m 0600 /usr/share/doc/neronet-gateway/examples/swap.conf /etc/nero
 sudoedit /etc/neronet-gateway/swap.conf
 sudo neronet-443-swap plan
 sudo neronet-443-swap apply          # dry run
-sudo neronet-443-swap apply --yes    # does it; rolls back by itself if a probe fails
+sudo neronet-443-swap apply --yes    # does it; goes back by itself to what was there if a probe fails
 sudo neronet-443-swap status
 sudo neronet-443-swap rollback       # the way back, at any time
 ```
@@ -147,6 +147,49 @@ so the relay has to listen on UDP 443 itself (nothing else may use it, for examp
 
 `/healthz` on the relay answers 200 only with a valid admission snapshot and 503 otherwise.
 
+## The stand-in (optional, off by default)
+
+The package carries `neronet-standin` as its own unit, `neronet-gateway-standin`, under its own user `neronet-standin`. When the
+server at home is dark it goes on telling the devices about each other, and can block a device or a person. It adds nobody
+([ADR 0097](https://github.com/Mohamed-DN/neronet-proxy/blob/main/docs/adr/0097-survival-mode.md)). It needs the judge
+([its steps](https://github.com/Mohamed-DN/neronet-proxy/blob/main/judge/README.md)).
+
+| | |
+|---|---|
+| Opens | Nothing of its own: it listens on `127.0.0.1:8449` and, for the relay, on `127.0.0.1:8450`. The router hands it the connections for its name. |
+| Certificate | It asks Let's Encrypt itself, over port 443, and renews it. Port 80 is not used. |
+| Limits | 256 MiB / 100 % CPU, low CPU weight, idle IO class. |
+| The host sees | While it sleeps, a sealed box that it cannot open alone. While it stands in, the devices, their addresses and who may reach whom. Never a mesh key or the traffic. |
+| Remove | Switch survival mode off in the console **first**. Then `systemctl disable --now neronet-gateway-standin`, remove `SOVEREIGN_RELAY_STAND_IN_URL` from `relay.env` and restart the relay, remove `STANDIN_SNI` from `swap.conf` and run `neronet-443-swap apply --yes`. |
+
+1. Give this server a name of its own: an A record only (no AAAA: callers over IPv6 share the limits of one address), and no proxy of the DNS
+   provider in front. The name stays in the public lists of certificates for ever, so it should say nothing.
+2. Make its key. The command prints the public half, which goes into the console:
+
+   ```sh
+   sudo -u neronet-standin /usr/lib/neronet-gateway/neronet-standin -init -state-dir /var/lib/neronet-gateway-standin
+   ```
+3. Fill in `/etc/neronet-gateway/standin.env`: the judge, the key of home, the name, and your yes to the terms of the authority.
+4. Start it, then share the port. The router tries the name before it keeps the change, so the program has to run first:
+
+   ```sh
+   sudo systemctl start neronet-gateway-standin
+   sudoedit /etc/neronet-gateway/swap.conf    # STANDIN_SNI=the name
+   sudo neronet-443-swap plan
+   sudo neronet-443-swap apply --yes
+   sudo systemctl restart neronet-gateway-standin
+   ```
+
+   When this fails the router goes on as before, without the new name. Do not use `rollback` to take the stand-in out: it gives the
+   whole port to the other service. Remove `STANDIN_SNI` and run `apply --yes`.
+
+   The first start could not get a certificate yet, because the port was not shared. The restart asks again at once.
+5. With the relay on this server: `SOVEREIGN_RELAY_STAND_IN_URL=http://127.0.0.1:8450/v1/relay-keys` in
+   `/etc/neronet-gateway/relay.env`, then restart the relay. Its connections stop for a few seconds.
+6. Look: `sudo systemd-run --pipe --wait -p User=neronet-standin -p EnvironmentFile=/etc/neronet-gateway/standin.env -p Environment="NERONET_STANDIN_STATE_DIR=/var/lib/neronet-gateway-standin NERONET_STANDIN_LISTEN_ADDR=127.0.0.1:8449" /usr/lib/neronet-gateway/neronet-standin -check`
+7. After a good test from the console: `sudo systemctl enable neronet-gateway-standin`. Until then a restart of this server leaves
+   survival mode without its stand-in.
+
 ## Web pages over https (optional, off by default)
 
 The package carries `neronet-door` as its own unit under its own user `neronet-door`
@@ -172,7 +215,7 @@ console. Use it on a server at your home: whoever administers it can read what p
    sudo systemctl restart neronet-gateway-node
    ```
 
-3. In the console, **Access > Services**, "Pages over https": choose this server. NeroNet can get the certificate there too.
+3. In the console, **Access > Services**, "HTTPS pages": choose this server. NeroNet can get the certificate there too.
    With a certificate of your own, put `fullchain.pem` and `privkey.pem` in `/var/lib/neronet-gateway-door`
    (`neronet-door`, mode 0600) and restart the door.
 
@@ -181,6 +224,33 @@ The unit keeps the door from link-local addresses, where rented machines offer t
 there. The door calls only the addresses the node offers in any case.
 
 Going back to a package without the door: remove it first as in the table, or the node will not start.
+
+## Links for somebody who installs nothing (optional, off by default)
+
+`neronet-entrance` lets visitors from the internet reach a page of your home with a link, without a program and without an
+account. It belongs on a rented server and passes bytes on: the door at your home ends the encryption and asks for the link,
+and this server cannot read what passes. It never runs on the computer with the console or the one with the door.
+
+| | |
+|---|---|
+| Opens | TCP 443 of this server, to everybody. The package changes no firewall. Whoever asks for a name that has no link now is closed without an answer; for the others the door says that the link is missing. |
+| Learns | The names that are asked for and the addresses that ask. Neither is written down. |
+| Limits | 128 MiB / 50 % CPU, 1024 visitors at a time, 64 from one address. |
+| Remove | `systemctl disable --now neronet-gateway-entrance`, delete `/etc/systemd/system/neronet-gateway-node.service.d/entrance.conf`, `systemctl daemon-reload`, restart the node. |
+
+TCP 443 has to be free. Where another program or the SNI router of this package has it, choose another server: behind a
+router all visitors would come from one address, and share its 64 places.
+
+```sh
+sudo install -D -m 0644 /usr/share/neronet-gateway/node-entrance.conf \
+  /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf
+sudo systemctl daemon-reload
+sudo systemctl restart neronet-gateway-node
+sudo systemctl enable --now neronet-gateway-entrance
+```
+
+Then choose this server in the console. Until an administrator does, and while there is no link, the node has no socket for
+the entrance and every visitor is closed.
 
 ## NeroFS on this server (optional, off by default)
 

@@ -169,7 +169,7 @@ check "disagreeing sources make no API call" no_api_calls
 check "disagreeing sources print one error line" err_single_line
 
 # 5. private / reserved / malformed answers
-for bad in 192.168.1.5 10.0.0.1 127.0.0.1 100.64.0.1 169.254.1.1 172.16.0.1 172.31.255.255 \
+for bad in 192.168.7.5 10.0.0.1 127.0.0.1 100.64.0.1 169.254.1.1 172.16.0.1 172.31.255.255 \
   0.1.2.3 224.0.0.1 255.255.255.255 192.0.2.1 198.18.0.1 256.1.1.1 1.2.3 01.2.3.4 '<html>' 'x'; do
   setup "$bad"
   run_ddns

@@ -82,8 +82,9 @@ SOCKET=/run/neronet/10001/core.sock
 ECHO_PORT=${NERONET_OVERLAY_ECHO_PORT:-9999}
 
 # Only one stack at a time on this machine: wait while another test container runs (ours do not count).
+# NERONET_TEST_IGNORE: a container of this machine, by part of its name, that has nothing to do with the tests.
 quiet() {
-  $ENGINE ps --format '{{.Names}} {{.Image}}' | grep -v "^${PROJECT}[-_]" | grep -v darknero-web \
+  $ENGINE ps --format '{{.Names}} {{.Image}}' | grep -v "^${PROJECT}[-_]" | grep -v -e "${NERONET_TEST_IGNORE:-^$}" \
     | grep -c -E 'node:22|golang|postgres|valkey|xray' || true
 }
 waited=0

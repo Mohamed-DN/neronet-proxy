@@ -134,8 +134,8 @@ async function record(nodeId, credentialId, body) {
   });
 }
 
-async function read(accessTier, scope) {
-  const visible = nodeVisibility(accessTier, scope);
+async function read(sight, scope) {
+  const visible = nodeVisibility(sight, scope);
   return readWhere(visible.join, visible.where, visible.params);
 }
 

@@ -129,6 +129,9 @@ type CompiledFilterRule struct {
 	PortRanges     []PortRange `json:"port_ranges"`
 	Action         Action      `json:"action"`
 	IsDirectional  bool        `json:"is_directional"`
+	// Until is when an ACCEPT ends, RFC 3339 in UTC. The node leaves the rule out from then on, also when it cannot ask
+	// the control plane. Empty is no end. Sent only to a node that reported rule-end-v1.
+	Until string `json:"until,omitempty" jsonschema:"format=date-time"`
 }
 
 // CompiledPeerPolicy is the set of all rules applicable to a specific peer

@@ -16,6 +16,7 @@
 const crypto = require('node:crypto');
 const { getPgPool } = require('../db/index');
 const AclEngine = require('./AclEngine');
+const { NONE, hiddenNode } = require('./HiddenGroups');
 
 const WIREGUARD = 'wireguard';
 const WIREGUARD_WSS = 'wireguard-wss';
@@ -393,7 +394,7 @@ function configuredRealityDest() {
  * must import its profile again, so the count is returned for the warning and the audit entry.
  * A VLESS device keeps its uuid; the key pair and short ids in its link change.
  */
-async function regenerateParams(organizationId, method = AMNEZIAWG) {
+async function regenerateParams(organizationId, method = AMNEZIAWG, sight = NONE) {
   if (method !== AMNEZIAWG && method !== VLESS) {
     throw new AccessMethodError(400, 'method must be amneziawg or vless-reality', 'invalid_access_methods');
   }
@@ -427,8 +428,8 @@ async function regenerateParams(organizationId, method = AMNEZIAWG) {
     const devices = await client.query(
       `SELECT COUNT(*)::int AS n FROM nodes
         WHERE device_kind = 'profile' AND access_method = $2
-          AND COALESCE(organization_id, 'org-default') = $1`,
-      [organizationId, method]
+          AND COALESCE(organization_id, 'org-default') = $1 AND NOT ${hiddenNode('nodes', '$3')}`,
+      [organizationId, method, sight]
     );
     await AclEngine.bumpNetmap(client);
     await client.query('COMMIT');

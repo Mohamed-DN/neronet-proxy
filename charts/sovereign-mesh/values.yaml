@@ -2,7 +2,7 @@
 # This is a YAML-formatted file.
 
 global:
-  domain: neronet.darknero.com
+  domain: neronet.example.com
   imageRegistry: ghcr.io/mohamed-dn
   imagePullPolicy: IfNotPresent
   imagePullSecrets: []

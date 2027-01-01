@@ -46,7 +46,7 @@ hold for the switch of a person as well.
 
 ## What it erases
 
-Every table of NeroNet but four, and its keys in Valkey. `modules/nuke/platformTables.js` names both kinds, and a test fails
+Every table of NeroNet but four, and its keys in Valkey. `services/erasureTables.js` names both kinds, and a test fails
 when a migration adds a table that is in neither list. A table that is not ours is left alone.
 
 It is one `TRUNCATE` without `CASCADE`: all or nothing, and the space on the disk is given back. When something stands in its way

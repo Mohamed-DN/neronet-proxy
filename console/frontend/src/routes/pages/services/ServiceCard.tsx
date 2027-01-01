@@ -1,14 +1,16 @@
-import { Pencil, Trash2, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { Link2, Pencil, Trash2, TriangleAlert, UserPlus, X } from '../../../ui/icons';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from '../../../i18n/format';
+import { hoursWords } from '../../../i18n/hours';
 import type { NetworkService, ServiceAccess } from '../../../services/queries/services';
 import { Badge, Button, Card, CardHeader, CodeText, IconButton } from '../../../ui';
 import { HomeDetails } from './HomeDetails';
 import { isHome } from './homeModel';
 import { PageState } from './PageState';
 import { SameAddress } from './SameAddress';
+import { troubleOf } from './accessTrouble';
 import { Hint } from '../../../ui/Hint';
 
 export const accessName = (t: TFunction<'services'>, access: ServiceAccess): string =>
@@ -18,27 +20,6 @@ export const accessName = (t: TFunction<'services'>, access: ServiceAccess): str
       ? t('access.group', { name: access.group_name })
       : ((access.username ?? access.device_name) as string);
 
-/** Why somebody on the list still does not get in, or null when at least one device of theirs does. */
-function troubleOf(t: TFunction<'services'>, access: ServiceAccess): string | null {
-  if (access.devices_open > 0) return null;
-  if (access.devices === 0) {
-    return t(
-      access.subject === 'group'
-        ? 'trouble.emptyGroup'
-        : access.subject === 'user'
-          ? 'trouble.noDevice'
-          : 'trouble.noOther'
-    );
-  }
-  if (access.kept_out_by_rule) {
-    return access.kept_out_by_rule.description
-      ? t('trouble.namedRule', { rule: access.kept_out_by_rule.description })
-      : t('trouble.rule');
-  }
-  if (access.outdated?.length) return t('trouble.outdated', { devices: access.outdated.join(', ') });
-  return t(access.other_subnet ? 'trouble.subnet' : 'trouble.blocked');
-}
-
 export interface ServiceCardProps {
   service: NetworkService;
   mayDecide: boolean;
@@ -46,11 +27,24 @@ export interface ServiceCardProps {
   onEdit: () => void;
   onRemove: () => void;
   onWithdraw: (access: ServiceAccess) => void;
+  /** Opens the page to somebody with a link; absent where that is not this person's, or not known to the server. */
+  onLink?: () => void;
+  /** The links that run (ADR 0092). */
+  links?: React.ReactNode;
 }
 
 /** One service: what it is, where it runs, and everybody who may use it. */
-export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWithdraw }: ServiceCardProps) {
-  const { t, i18n } = useTranslation('services');
+export function ServiceCard({
+  service,
+  mayDecide,
+  onGive,
+  onEdit,
+  onRemove,
+  onWithdraw,
+  onLink,
+  links
+}: ServiceCardProps) {
+  const { t, i18n } = useTranslation(['services', 'links']);
   return (
     <Card data-testid={`service-${service.id}`}>
       <CardHeader
@@ -97,7 +91,7 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
       )}
       {(service.wake === 'unknown' || service.wake === 'unable') && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t(`card.wake.${service.wake}`, { device: service.device_name })}
         </p>
       )}
@@ -105,20 +99,20 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         service.lan_state !== 'answers' &&
         !(service.lan_state === 'no_answer' && service.wake === 'ready') && (
           <p className="mt-2 flex items-center gap-2 text-body text-warning">
-            <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+            <TriangleAlert aria-hidden="true" />
             {t(`card.lan.${service.lan_state}`, { device: service.device_name })}
           </p>
         )}
       {service.home_address && <SameAddress service={service} />}
       {service.home_address && Boolean(service.home_address_waits?.length) && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t('card.sameAddressWaits', { devices: service.home_address_waits?.join(', ') })}
         </p>
       )}
       {service.sign_again && (
         <p className="mt-2 flex items-center gap-2 text-body text-warning">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {service.sign_again.waits.length > 0
             ? t('card.signAfterUpdate', { devices: service.sign_again.waits.join(', ') })
             : t('card.signAgain')}
@@ -127,7 +121,7 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
       <PageState service={service} mayDecide={mayDecide} />
       {service.device_blocked && (
         <p className="mt-2 flex items-center gap-2 text-body text-danger">
-          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <TriangleAlert aria-hidden="true" />
           {t('card.deviceBlocked')}
         </p>
       )}
@@ -151,9 +145,15 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
                         : t('card.noEnd')}
                     </span>
                   </p>
+                  {access.hours && (
+                    <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
+                      {hoursWords(i18n.language, access.hours)}
+                      {access.outside_hours && <Badge>{t('hours.closed')}</Badge>}
+                    </p>
+                  )}
                   {trouble && (
                     <p className="mt-0.5 flex items-start gap-1.5 text-caption text-warning">
-                      <TriangleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <TriangleAlert aria-hidden="true" className="symbol-line" />
                       {trouble}
                       {access.devices === 0 && access.subject === 'user' && (
                         <Hint about={trouble} className="-my-0.5">
@@ -177,11 +177,20 @@ export function ServiceCard({ service, mayDecide, onGive, onEdit, onRemove, onWi
         </ul>
       )}
       {mayDecide && (
-        <Button className="mt-2" size="sm" icon={UserPlus} onClick={onGive}>
-          {t('access.give')}
-          <span className="sr-only">: {service.name}</span>
-        </Button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button size="sm" icon={UserPlus} onClick={onGive}>
+            {t('access.give')}
+            <span className="sr-only">: {service.name}</span>
+          </Button>
+          {onLink && service.page?.open && (
+            <Button size="sm" icon={Link2} onClick={onLink}>
+              {t('make', { ns: 'links' })}
+              <span className="sr-only">: {service.name}</span>
+            </Button>
+          )}
+        </div>
       )}
+      {links}
     </Card>
   );
 }

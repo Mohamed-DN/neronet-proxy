@@ -24,14 +24,16 @@
 const net = require('net');
 const express = require('express');
 
-const { getPgPool } = require('../db/index');
+const { getPgPool, databaseIsAway } = require('../db/index');
 const { allocateNextVip, normalisePublicKeyHex, publicKeyForms } = require('../utils/crypto');
 const { buildPostureDocument } = require('../utils/posture');
 const HeartbeatBuffer = require('../services/HeartbeatBuffer');
 const ClientTransport = require('../services/ClientTransport');
 const HomeNetwork = require('../services/HomeNetwork');
+const Links = require('../services/Links');
 const DoorPages = require('../services/DoorPages');
 const NameFilter = require('../services/NameFilter');
+const SplitDns = require('../services/SplitDns');
 const RouterPort = require('../services/RouterPort');
 const ServerWatch = require('../services/ServerWatch');
 const NameLists = require('../services/NameLists');
@@ -398,7 +400,9 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
         organizationId = (ownerRes.rows[0] && ownerRes.rows[0].organization_id) || null;
       }
       organizationId = organizationId || 'org-default';
-      await EnrollmentService.authorizeOwner(client, ownerId, organizationId, { newDevice: existing.length === 0 });
+      const newDevice = existing.length === 0;
+      const owner = await EnrollmentService.authorizeOwner(client, ownerId, organizationId, { newDevice });
+      if (newDevice) await EnrollmentService.mayAddDevice(client, owner);
 
       // The name the administrator gave the key, kept apart from the names already in use.
       // Like the role it is set at first enrolment only: the console renames after that.
@@ -616,17 +620,35 @@ router.post('/register', normalizeRegisterBody, validateRequest('RegisterRequest
 // (internal/derpwire/admission.go). Service-only: the caller must present an enabled
 // relay's own credential. A fleet token, a node credential or a console session names
 // no relay and is refused, so no node can list the fleet's keys. The snapshot carries
-// its own absolute lifetime; a relay that cannot refresh stops admitting when it ends.
+// its own absolute lifetimes, a short one and a longer one for a relay that hears nothing
+// from here at all; a relay that cannot refresh stops admitting when they end. One that
+// lived on the longer one says so with its first question that is answered.
 router.post('/relay/admission', async (req, res) => {
   try {
     const relayId = await TransportPolicyService.authenticateRelay(req.get('authorization'));
     if (!relayId) {
       return res.status(401).json({ error: 'relay credential required' });
     }
+    const snapshot = await TransportPolicyService.admissionSnapshot();
+    const alone = Math.floor(clampNumber(req.get('x-sovereign-relay-silence'), 0, 86400, 0));
+    if (TransportPolicyService.livedAlone(relayId, alone)) {
+      logAuditEvent({
+        eventType: 'RELAY_LIVED_ON_OLD_LIST',
+        organizationId: null, // A relay belongs to the platform.
+        severity: 'warn',
+        targetId: relayId,
+        targetType: 'relay',
+        message: `Relay ${relayId} heard nothing from this server and kept the devices of a list that was ${alone} seconds old`,
+        ipAddress: req.ip,
+        metadata: { seconds: alone }
+      }).catch((err) => logger.error(`[GO-BRIDGE] Relay silence audit failed: ${err.message}`));
+    }
     res.set('Cache-Control', 'no-store');
-    return res.json(await TransportPolicyService.admissionSnapshot());
+    return res.json(snapshot);
   } catch (err) {
     logger.error(`[GO-BRIDGE] Relay admission failed: ${err.message}`);
+    // To a relay 503 is silence: it goes on with the list it has for an hour (ADR 0096). Nothing else may look like it.
+    if (databaseIsAway(err)) return res.status(503).json({ error: 'the database does not answer yet' });
     return res.status(500).json({ error: 'admission snapshot unavailable' });
   }
 });
@@ -664,7 +686,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     const known = await runQuery(
       `SELECT n.id, n.is_quarantined, n.quarantine_reason, n.last_heartbeat, n.admission_hold, n.key_expires_at,
               n.key_auto_renew, n.key_lifetime_days, n.created_at, n.key_rotated_at, n.key_rotation_requested_at,
-              n.node_capabilities, n.profile_gateway_endpoint, o.device_key_rotation_days,
+              n.node_capabilities, n.profile_gateway_endpoint, n.beside_server, o.device_key_rotation_days,
               o.device_key_rotation_since, n.device_kind, n.organization_id
          FROM nodes n LEFT JOIN organizations o ON o.id = n.organization_id WHERE n.id = $1`,
       [nodeId],
@@ -697,7 +719,9 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       if (req.body.lan_shares) await HomeNetwork.record(nodeId, req.body.lan_shares);
       if (req.body.door_pages) await DoorPages.record(nodeId, req.body.door_pages);
       if (req.body.door_request) await DoorCertificates.record(nodeId, req.body.door_request);
+      if (req.body.link_uses) await Links.record(nodeId, req.body.link_uses);
       if (req.body.name_filter) await NameFilter.record(nodeId, req.body.name_filter);
+      if (req.body.split_dns) await SplitDns.record(nodeId, req.body.split_dns);
       if (req.body.router_port && (await RouterPort.record(nodeId, req.body.router_port))) {
         NodeLive.notifyNodeUpdated(nodeId);
       }
@@ -815,7 +839,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
       drain_and_exit: false,
       // The only channel that reaches a running node. It was always empty, so
       // revoking a peering agreement changed a database row and left the tunnel up.
-      revoked_keys: await RevocationEngine.activeRevocations(),
+      revoked_keys: await RevocationEngine.activeRevocations(known[0]),
       is_quarantined: quarantined,
       quarantine_reason: quarantineReason,
       // This is the only channel that tells a running node its policy is stale.
@@ -831,6 +855,7 @@ router.post('/heartbeat', heartbeatBody, validateRequest('HeartbeatRequest'), as
     if (auth.node?.id === nodeId) {
       const checks = await ServiceCheck.askedOf(known[0]);
       if (checks.length > 0) responsePayload.service_checks = checks;
+      await ServerWatch.whereIs(known[0], req.ip, req.body.endpoints);
       const watch = await ServerWatch.answer(known[0], req.body.server_watch);
       if (watch) {
         res.set('Cache-Control', 'no-store');

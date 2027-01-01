@@ -21,14 +21,14 @@ func TestTheNodeSaysWhetherAServiceAnswers(t *testing.T) {
 	a := newOverlayNode(t, "100.64.0.73/10")
 	m := managerFor(t, a)
 	printer := thing(t)
-	m.lan = newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, a.dev.LocalAddr(), a.dev.Listen, m.lanAdmits)
+	m.lan = newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, a.dev.LocalAddr(), a.dev.Listen, m.lanAdmits)
 	m.lan.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address == "192.168.1.50:9100" {
+		if address == "192.168.7.60:9100" {
 			return (&net.Dialer{}).DialContext(ctx, network, printer.Addr().String())
 		}
 		return nil, &net.OpError{Op: "dial", Err: net.ErrClosed}
 	}
-	m.lan.add([]control.LANShare{{Port: 7001, Host: "192.168.1.50", HostPort: 9100}, {Port: 7002, Host: "192.168.1.51", HostPort: 9100, Wake: true}})
+	m.lan.add([]control.LANShare{{Port: 7001, Host: "192.168.7.60", HostPort: 9100}, {Port: 7002, Host: "192.168.7.51", HostPort: 9100, Wake: true}})
 	t.Cleanup(m.lan.close)
 
 	h := &netmapHolder{}
@@ -61,7 +61,7 @@ func TestTheNodeSaysWhetherAServiceAnswers(t *testing.T) {
 // The control plane names a thing in a network that this node does not offer, and asks whether it answers.
 func TestServiceCheckAsksOnlyWhatIsOffered(t *testing.T) {
 	dialled := ""
-	l := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, netip.MustParseAddr("100.64.0.1"),
+	l := newLANShares([]netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}, netip.MustParseAddr("100.64.0.1"),
 		func(n, a string) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }, func(netip.Addr, uint16) bool { return true })
 	l.own = func() []netip.Addr { return nil }
 	l.dial = func(_ context.Context, _, a string) (net.Conn, error) { dialled = a; c, _ := net.Pipe(); return c, nil }

@@ -33,6 +33,9 @@ import (
 //     from the netmap and an unknown mesh name is NXDOMAIN; neither is ever forwarded.
 //     A name the asking device's policy would not let it reach is NXDOMAIN too, the
 //     same bytes as an unknown name (ADR 0034 phase 3).
+//   - a pass (ADR 0090) gets no other name here: REFUSED, whatever exit it has. The rest is for the other devices.
+//   - a name of the home (ADR 0105, home_names.go) goes to the resolver of the home and to nobody else, whatever exit the
+//     device has. Over TCP that does not hold for a mesh exit, see below.
 //   - a name outside the mesh meets MeshDNS.Filter (ADR 0072, name_filter.go): one that is blocked is answered here, and
 //     the filter of the home, where there is one, is asked instead of the resolvers below.
 //   - anything else from a device without an exit goes to MeshDNS.Upstream.
@@ -69,6 +72,8 @@ type MeshDNS struct {
 	Upstream netip.AddrPort
 	// Filter is what decides about names outside the mesh (ADR 0072), asked for each query. Nil lets every one through.
 	Filter func() NameFilter
+	// Home are the names that a resolver in the home answers (ADR 0105), asked for each query. Nil means none.
+	Home func() *HomeNames
 }
 
 // answerer picks the function that decides a query for a device that has (or has not) an exit.
@@ -81,6 +86,7 @@ func (m *MeshDNS) answerer(hasExit bool) func([]byte, dns.Visible) ([]byte, bool
 
 const (
 	meshDNSMaxInFlight = 256
+	meshDNSMaxWaiting  = 4096
 	meshDNSIdle        = 10 * time.Second
 	meshDNSUpstreamTO  = 3 * time.Second
 	meshDNSMaxMessage  = 65535
@@ -113,7 +119,7 @@ func (d *Device) SetMeshDNS(m *MeshDNS) error {
 			return fmt.Errorf("dataplane: userspace stack for mesh names: %w", err)
 		}
 		es.exitClient = f.exitVia
-		es.visibility, es.homeNames = f.nameVisibility, f.homeNames
+		es.visibility, es.homeNames, es.away, es.isPass = f.nameVisibility, f.homeNames, f.awayFor, f.isPass
 		f.egressStack.Store(es)
 	}
 	es.mesh.Store(m)
@@ -139,6 +145,8 @@ func (f *filteredTUN) nameVisibility(src netip.Addr) dns.Visible {
 		return target == src || f.forward.Load().CanOpen(src, target) || f.lanTable().shows(src, target)
 	}
 }
+
+func (f *filteredTUN) isPass(src netip.Addr) bool { return f.forward.Load().IsPass(src) }
 
 // exitVia reports whether a client address has an exit selected, and which kind.
 func (f *filteredTUN) exitVia(a netip.Addr) (EgressVia, bool) {
@@ -174,7 +182,7 @@ func (f *filteredTUN) meshDNSWrite(raw []byte, pkt Packet) bool {
 	if es == nil {
 		return false
 	}
-	if t := f.egress.Load(); t != nil {
+	if t := f.egress.Load(); t != nil && !ft.IsPass(src) {
 		if c, ok := t.Client(src); ok {
 			return f.meshDNSExitWrite(raw, pkt, c, es)
 		}
@@ -204,7 +212,8 @@ func (f *filteredTUN) meshDNSExitWrite(raw []byte, pkt Packet, c *EgressClient, 
 		if query == nil {
 			return false
 		}
-		if reply, forward := m.answerer(true)(query, f.nameVisibility(pkt.Src)); reply != nil && !forward {
+		reply, forward := m.answerer(true)(query, f.nameVisibility(pkt.Src))
+		if reply != nil && (!forward || m.homeNamesNow().owns(query)) {
 			es.inject(raw)
 			return true
 		}
@@ -289,8 +298,9 @@ func (e *egressStack) serveMeshUDP(r *udp.ForwarderRequest) bool {
 				continue // overloaded: a stub resolver retries
 			}
 			go func() {
-				defer func() { <-e.meshSlots }()
-				if reply := e.meshReply(query, src, false, via, viaExit); reply != nil {
+				reply, due := e.meshReply(query, src, false, via, viaExit)
+				<-e.meshSlots
+				if reply != nil && e.waitUntil(due) {
 					_, _ = client.Write(reply)
 				}
 			}()
@@ -327,10 +337,13 @@ func (e *egressStack) serveMeshTCP(r *tcp.ForwarderRequest) {
 			default:
 				return
 			}
-			reply := e.meshReply(query, src, true, via, viaExit)
+			reply, due := e.meshReply(query, src, true, via, viaExit)
 			<-e.meshSlots
 			if reply == nil {
 				continue
+			}
+			if !e.waitUntil(due) {
+				return
 			}
 			out := make([]byte, 2+len(reply))
 			binary.BigEndian.PutUint16(out, uint16(len(reply)))
@@ -343,27 +356,56 @@ func (e *egressStack) serveMeshTCP(r *tcp.ForwarderRequest) {
 	}()
 }
 
+// waitUntil holds an answer until it is due. It waits outside the places for questions, which all devices share: one
+// device that asks for many names which are not there must not take the names from the others. It is false when too many
+// answers wait already.
+func (e *egressStack) waitUntil(due time.Time) bool {
+	wait := time.Until(due)
+	if wait <= 0 {
+		return true
+	}
+	select {
+	case e.meshWaits <- struct{}{}:
+	default:
+		return false
+	}
+	time.Sleep(wait)
+	<-e.meshWaits
+	return true
+}
+
 // meshReply answers one query: from the netmap, or for a name outside the mesh from the
 // upstream resolver, or, for a device that has an exit, from the exit's. It returns nil
-// when there is nothing to send.
-func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via EgressVia, viaExit bool) []byte {
+// when there is nothing to send, and the moment before which the answer must not leave.
+func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via EgressVia, viaExit bool) ([]byte, time.Time) {
+	var atOnce time.Time
 	m := e.mesh.Load()
 	if m == nil {
-		return nil
+		return nil, atOnce
 	}
 	if len(query) >= 12 && binary.BigEndian.Uint16(query[4:]) != 1 {
-		return malformed(query) // the filter looks at one question, a resolver outside could answer another
+		return malformed(query), atOnce // the filter looks at one question, a resolver outside could answer another
 	}
 	reply, forward := m.answerer(viaExit)(query, e.visibleTo(src))
 	if reply == nil || !forward {
-		return reply
+		return reply, atOnce
+	}
+	if e.isPass != nil && e.isPass(src) {
+		return refusal(query), atOnce
+	}
+	network := "udp"
+	if overTCP {
+		network = "tcp"
+	}
+	if h := m.homeNamesNow(); h.owns(query) {
+		return e.answerHome(h, query, network, src)
 	}
 	var filter NameFilter
 	if m.Filter != nil {
 		filter = m.Filter()
 	}
 	if filter.blocks(query) {
-		return blockedAnswer(query)
+		return blockedAnswer(query), atOnce
 	}
 	upstream := m.Upstream
 	if viaExit {
@@ -372,10 +414,6 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 		if via == EgressLocal {
 			upstream = e.upstream()
 		}
-	}
-	network := "udp"
-	if overTCP {
-		network = "tcp"
 	}
 	ask := func(query []byte) ([]byte, error) {
 		if filter.Own != nil {
@@ -390,15 +428,15 @@ func (e *egressStack) meshReply(query []byte, src netip.Addr, overTCP bool, via 
 	}
 	answer, err := ask(query)
 	if err != nil {
-		return servfail(query)
+		return servfail(query), atOnce
 	}
 	if filter.hides(query, answer) {
-		return blockedAnswer(query)
+		return blockedAnswer(query), atOnce
 	}
 	if e.homeNames != nil {
-		return e.homeNames(query, answer, src, ask)
+		return e.homeNames(query, answer, src, ask), atOnce
 	}
-	return answer
+	return answer, atOnce
 }
 
 var errNoResolver = errors.New("dataplane: no resolver for names outside the mesh")
@@ -444,6 +482,18 @@ func (e *egressStack) relay(network string, up netip.AddrPort, query []byte, wit
 // malformed says that a query cannot be understood (FORMERR), as RFC 9619 asks for one without exactly one question.
 func malformed(query []byte) []byte {
 	return append([]byte{query[0], query[1], 0x80 | query[2]&0x79, 1}, make([]byte, 8)...)
+}
+
+// refusal says that this resolver does not answer such a name for the asker (REFUSED).
+func refusal(query []byte) []byte {
+	out := servfail(query)
+	if end, _ := dnsQuestion(query); end > 0 {
+		out = noRecords(query[:end])
+	}
+	if out != nil {
+		out[3] = 5
+	}
+	return out
 }
 
 // servfail turns a query into a SERVFAIL answer, or nil if it has no header.

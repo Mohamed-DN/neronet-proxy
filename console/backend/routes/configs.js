@@ -1,6 +1,5 @@
 const express = require('express');
 const router = express.Router();
-const { getPgPool } = require('../db/index');
 const { authenticateToken } = require('../middleware/auth');
 const { resolveUserOrg } = require('../middleware/rbac');
 const { logAuditEvent } = require('../utils/audit');
@@ -22,6 +21,7 @@ const NodeLocation = require('../services/NodeLocation');
 const { givenToAnother } = require('../services/DevicePersonService');
 const ModuleLoader = require('../services/ModuleLoader');
 const { isAdministrator } = require('../utils/quarantine');
+const { nodeInSight } = require('../services/HiddenGroups');
 
 // The error handler drops `code` on 5xx, and clients map these two to a message.
 function sendHonestFailure(res, err) {
@@ -97,6 +97,7 @@ router.post('/generate', async (req, res, next) => {
       if (nodeCountry && !NodeLocation.canDeclare(actor)) {
         throw EnrollmentService.denied(403, 'Forbidden: only an organisation administrator can state a location');
       }
+      await EnrollmentService.mayAddDevice(client, actor);
       deviceName = await firstFreeName(client, { organizationId, name: deviceName, exceptId: kp.nodeId });
       const vips = await allocateNextVip(client);
       overlayIpv4 = vips.overlayIpv4;
@@ -212,9 +213,7 @@ router.post('/generate', async (req, res, next) => {
 // 2. Get WireGuard Config for existing node
 router.get('/wireguard/:id', async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     if (!node) {
       return res.status(404).json({ error: 'Node not found' });
@@ -251,15 +250,16 @@ router.get('/wireguard/:id', async (req, res, next) => {
 // 3. Get Noise JSON Profile for existing node
 router.get('/noise/:id', async (req, res, next) => {
   try {
-    const pool = getPgPool();
-    const nodeRes = await pool.query('SELECT * FROM nodes WHERE id = $1', [req.params.id]);
-    const node = nodeRes.rows[0] || null;
+    const node = await nodeInSight(req);
 
     if (!node) {
       return res.status(404).json({ error: 'Node not found' });
     }
     if (req.user.role !== 'super-admin' && node.user_id !== req.user.id) {
       return res.status(403).json({ error: 'Access forbidden' });
+    }
+    if (req.user.role !== 'super-admin' && givenToAnother(node, req.user)) {
+      return res.status(403).json({ error: 'This device belongs to another person now' });
     }
 
     const onionEnabled = Boolean(node.onion_routing_enabled);

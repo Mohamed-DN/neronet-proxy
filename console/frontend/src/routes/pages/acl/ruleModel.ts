@@ -113,11 +113,14 @@ export function deviceAt(cidr: string, nodes: readonly MeshNode[]): MeshNode | n
 }
 
 /** Devices a rule can name: they have an address in the network. By name, as a person looks for them. */
+/** Without the passes of visitors: what they open is said when they are made. */
 export function pickableDevices(nodes: readonly MeshNode[]): MeshNode[] {
-  return nodes.filter((n) => n.overlay_ipv4).sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
+  return nodes
+    .filter((n) => n.overlay_ipv4 && !n.pass_ends_at)
+    .sort((a, b) => deviceName(a).localeCompare(deviceName(b)));
 }
 
-export type NamedGroup = { id: string; name: string };
+export type NamedGroup = { id: string; name: string; follows?: string | null };
 
 export type RuleDraft = Required<
   Pick<AclRule, 'priority' | 'source_cidr' | 'destination_cidr' | 'port_start' | 'port_end' | 'description' | 'enabled'>

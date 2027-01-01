@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next';
 
 import { SCREEN_PORT } from '../../../portal/serviceAddress';
 import { ApiError } from '../../../services/apiClient';
-import { because } from '../../../services/because';
+import { changeFailed } from '../../../services/because';
 import type { ServiceKind } from '../../../services/queries/services';
 
 /** The port each kind of service usually answers on. `other` has none. */
@@ -40,50 +40,11 @@ export const labelOf = (name: string): string =>
     .replace(/^-|-$/g, '')
     .slice(0, 63);
 
-const KNOWN_REFUSALS = [
-  'invalid_dns_name',
-  'reserved_dns_name',
-  'dns_name_in_use',
-  'dns_name_resting',
-  'invalid_name',
-  'invalid_port',
-  'invalid_address',
-  'invalid_folder',
-  'no_home_network',
-  'outside_home_network',
-  'port_has_service',
-  'port_has_decoy',
-  'home_address_taken',
-  'too_many_services',
-  'too_many_grants',
-  'no_such_group',
-  'group_with_spaces',
-  'own_device',
-  'no_such_device',
-  'no_such_person',
-  'no_such_service',
-  'no_such_access',
-  'no_such_request',
-  'already_asked',
-  'too_many_requests',
-  'network_not_offered',
-  'network_has_service',
-  'network_name_taken',
-  'invalid_names',
-  'no_range_left',
-  'too_many_devices',
-  'last_device',
-  'other_place',
-  'not_a_page',
-  'no_door',
-  'door_elsewhere',
-  'private_ending',
-  'not_a_door'
-] as const;
-
-/** Why a change was refused: the sentence for its code, or what can be said of any refusal. */
+/** Why a change was refused: the sentence for its code, where services.json has one, or what can be said of any refusal. */
 export function refusalText(t: TFunction<'services'>, error: unknown): string {
   const code = error instanceof ApiError ? error.code : null;
-  const known = KNOWN_REFUSALS.find((one) => one === code);
-  return known ? t(`errors.${known}`) : because(t('errors.failed'), error);
+  const { networks } = ((error as ApiError | null)?.details ?? {}) as { networks?: string[] };
+  if (code === 'outside_home_network' && networks)
+    return t('errors.outside_allowed', { networks: networks.join(', ') });
+  return (code && t(`errors.${code}`, '')) || changeFailed(t('errors.failed'), error);
 }

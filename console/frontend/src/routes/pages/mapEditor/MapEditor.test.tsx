@@ -177,6 +177,7 @@ function authAs(orgRole: string): AuthValue {
     switchRole: () => {},
     login: async () => user,
     loginFromShared: async () => user,
+    loginWithPasskey: async () => user,
     completeMfaSignIn: async () => user,
     logout: async () => {},
     refreshUser: async () => {}
@@ -248,7 +249,7 @@ describe('map editor: who sees it', () => {
     stubApi();
     const user = await startEditing();
     const banner = await screen.findByTestId('map-editor-banner');
-    expect(within(banner).getByText('You are editing the network: changes alter who can reach whom.')).toBeVisible();
+    expect(within(banner).getByText("You're editing the network. Changes affect who can reach whom.")).toBeVisible();
     await user.click(within(banner).getByRole('button', { name: 'Done' }));
     expect(screen.queryByTestId('map-editor-banner')).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Edit the map' })).toHaveFocus());
@@ -341,7 +342,7 @@ describe('map editor: moving a device', () => {
     await screen.findByTestId('transit-map');
     await user.click(station('telefono-anna'));
     await user.click(station('portatile-luca'));
-    expect(screen.getByText('2 devices chosen')).toBeVisible();
+    expect(screen.getByText('2 devices selected')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Move to…' }));
     await user.click(
       within(await screen.findByRole('dialog', { name: 'Move to…' })).getByRole('button', { name: /Branch/ })
@@ -361,21 +362,21 @@ describe('map editor: cutting a line', () => {
     const user = await startEditing();
     await screen.findByTestId('transit-map');
     await user.click(station('telefono-anna'));
-    await user.click(screen.getByRole('button', { name: 'Cut into a new line' }));
+    await user.click(screen.getByRole('button', { name: 'Split into new segment' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Cut into a new line' });
+    const dialog = await screen.findByRole('dialog', { name: 'Split into new segment' });
     expect(await within(dialog).findByText('telefono-anna will no longer reach 3 devices.')).toBeVisible();
     expect(within(dialog).getByTestId('peerings-not-inherited')).toHaveTextContent(
-      'The new line starts with no connections: 2 connections of Lab are not inherited, with Guests, Branch.'
+      "The new segment starts with no connections. It doesn't inherit the 2 connections of Lab, with Guests, Branch."
     );
     expect(calls.find((c) => c.url === '/api/compartments/cmp-lab/preview-split')!.body).toEqual({
       node_ids: ['telefono-anna']
     });
     expect(calls.some((c) => c.url.endsWith('/split'))).toBe(false);
 
-    await user.type(within(dialog).getByLabelText('Name of the new line'), 'Telefoni');
+    await user.type(within(dialog).getByLabelText('Name of the new segment'), 'Telefoni');
     await user.click(within(dialog).getByRole('radio', { name: 'Violet' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Cut the line' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Split segment' }));
 
     await waitFor(() => expect(calls.some((c) => c.url === '/api/compartments/cmp-lab/split')).toBe(true));
     expect(calls.find((c) => c.url === '/api/compartments/cmp-lab/split')!.body).toEqual({
@@ -383,7 +384,7 @@ describe('map editor: cutting a line', () => {
       node_ids: ['telefono-anna'],
       line_colour: 'violet'
     });
-    expect(await screen.findByText('New line Telefoni created')).toBeVisible();
+    expect(await screen.findByText('New segment Telefoni created')).toBeVisible();
   });
 
   it('refuses to cut devices that sit on two lines', async () => {
@@ -392,23 +393,23 @@ describe('map editor: cutting a line', () => {
     await screen.findByTestId('transit-map');
     await user.click(station('telefono-anna'));
     await user.click(station('stampante'));
-    expect(screen.getByRole('button', { name: 'Cut into a new line' })).toBeDisabled();
-    expect(screen.getByText('To cut, choose devices from one line only.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Split into new segment' })).toBeDisabled();
+    expect(screen.getByText('To split, select devices from one segment only.')).toBeVisible();
   });
 });
 
 describe('map editor: a line menu', () => {
   const openLine = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
     await screen.findByTestId('transit-map');
-    await user.click((await screen.findAllByRole('button', { name: `${name}: edit the line` }))[0]!);
-    return screen.findByRole('dialog', { name: `Line ${name}` });
+    await user.click((await screen.findAllByRole('button', { name: `${name}: edit the segment` }))[0]!);
+    return screen.findByRole('dialog', { name: `Segment ${name}` });
   };
 
   it('shows the six line colours as named swatches and saves the one chosen', async () => {
     const calls = stubApi();
     const user = await startEditing();
     const dialog = await openLine(user, 'Branch');
-    const group = within(dialog).getByRole('radiogroup', { name: 'Line color' });
+    const group = within(dialog).getByRole('radiogroup', { name: 'Segment color' });
     expect(
       within(group)
         .getAllByRole('radio')
@@ -421,14 +422,14 @@ describe('map editor: a line menu', () => {
     expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/compartments/cmp-branch')!.body).toEqual({
       line_colour: 'orange'
     });
-    expect(await screen.findByText('Line color changed')).toBeVisible();
+    expect(await screen.findByText('Segment color changed')).toBeVisible();
   });
 
   it('moves the colour with the arrow keys', async () => {
     stubApi();
     const user = await startEditing();
     const dialog = await openLine(user, 'Branch');
-    const group = within(dialog).getByRole('radiogroup', { name: 'Line color' });
+    const group = within(dialog).getByRole('radiogroup', { name: 'Segment color' });
     const automatic = within(group).getByRole('radio', { name: 'Automatic' });
     expect(automatic).toHaveAttribute('aria-checked', 'true');
     automatic.focus();
@@ -460,9 +461,9 @@ describe('map editor: a line menu', () => {
     await user.clear(field);
     await user.type(field, 'Lab');
     await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
-    expect(await within(dialog).findByText('A line with this name already exists. Choose another.')).toBeVisible();
+    expect(await within(dialog).findByText('A segment with this name already exists. Choose another.')).toBeVisible();
     expect(calls.find((c) => c.method === 'PUT')!.body).toEqual({ name: 'Lab' });
-    expect(screen.queryByText('Line renamed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Segment renamed')).not.toBeInTheDocument();
   });
 
   it('renames and announces it', async () => {
@@ -473,7 +474,7 @@ describe('map editor: a line menu', () => {
     await user.clear(field);
     await user.type(field, 'Ufficio');
     await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
-    expect(await screen.findByText('Line renamed')).toBeVisible();
+    expect(await screen.findByText('Segment renamed')).toBeVisible();
   });
 
   it('puts a line one place down and saves the order', async () => {
@@ -486,7 +487,7 @@ describe('map editor: a line menu', () => {
     expect(calls.find((c) => c.url === '/api/compartments/reorder')!.body).toEqual({
       ids: ['cmp-org-default', 'cmp-branch', 'cmp-lab', 'cmp-guests']
     });
-    expect(await screen.findByText('Lines reordered')).toBeVisible();
+    expect(await screen.findByText('Segments reordered')).toBeVisible();
   });
 
   it('merges only after a confirm that names what is dropped', async () => {
@@ -497,24 +498,24 @@ describe('map editor: a line menu', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Merge…' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Merge Lab into Branch?' });
-    expect(within(confirm).getByText(/This cannot be undone/)).toBeVisible();
+    expect(within(confirm).getByText(/This can't be undone/)).toBeVisible();
     expect(within(confirm).getByTestId('merge-consequences')).toHaveTextContent('2 devices move to Branch.');
     expect(within(confirm).getByTestId('merge-consequences')).toHaveTextContent(
-      '2 connections between lines are removed: with Guests, Branch.'
+      '2 connections between segments are removed, with Guests, Branch.'
     );
     expect(calls.some((c) => c.url.endsWith('/merge'))).toBe(false);
 
-    await user.click(within(confirm).getByRole('button', { name: 'Merge the lines' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Merge segments' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/compartments/cmp-lab/merge')).toBe(true));
     expect(calls.find((c) => c.url.endsWith('/merge'))!.body).toEqual({ into: 'cmp-branch' });
-    expect(await screen.findByText('Line merged into Branch. 2 connections removed.')).toBeVisible();
+    expect(await screen.findByText('Segment merged into Branch. 2 connections removed.')).toBeVisible();
   });
 
   it('gives a network admin no merge and no delete', async () => {
     stubApi();
     const user = await startEditing('network_admin');
     const dialog = await openLine(user, 'Lab');
-    expect(within(dialog).getByRole('radiogroup', { name: 'Line color' })).toBeVisible();
+    expect(within(dialog).getByRole('radiogroup', { name: 'Segment color' })).toBeVisible();
     expect(within(dialog).queryByRole('button', { name: 'Merge…' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument();
   });
@@ -524,22 +525,22 @@ describe('map editor: a line menu', () => {
     const user = await startEditing('admin');
     const dialog = await openLine(user, 'Guests');
     await user.click(within(dialog).getByRole('button', { name: 'Delete…' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Delete the line Guests?' });
+    const confirm = await screen.findByRole('dialog', { name: 'Delete the segment Guests?' });
     expect(within(confirm).getByTestId('delete-consequences')).toHaveTextContent('1 connection');
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
-    await user.click(within(confirm).getByRole('button', { name: 'Delete the line' }));
+    await user.click(within(confirm).getByRole('button', { name: 'Delete segment' }));
     await waitFor(() =>
       expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/compartments/cmp-guests')).toBe(true)
     );
-    expect(await screen.findByText('Line deleted')).toBeVisible();
+    expect(await screen.findByText('Segment deleted')).toBeVisible();
   });
 
   it('never offers to delete the default line', async () => {
     stubApi();
     const user = await startEditing('owner');
-    const dialog = await openLine(user, 'Main sub-network');
+    const dialog = await openLine(user, 'Main segment');
     expect(within(dialog).queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument();
-    expect(within(dialog).getByText('The main line cannot be deleted.')).toBeVisible();
+    expect(within(dialog).getByText("The main segment can't be deleted.")).toBeVisible();
   });
 });
 
@@ -551,17 +552,17 @@ describe('map editor: a new line', () => {
     });
     const user = await startEditing();
     await screen.findByTestId('transit-map');
-    await user.click(screen.getByRole('button', { name: 'New line' }));
-    const dialog = await screen.findByRole('dialog', { name: 'New line' });
-    await user.type(within(dialog).getByLabelText('Name of the line'), 'Ospiti');
+    await user.click(screen.getByRole('button', { name: 'New segment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New segment' });
+    await user.type(within(dialog).getByLabelText('Segment name'), 'Ospiti');
     await user.click(within(dialog).getByRole('radio', { name: 'Green' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Create the line' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create segment' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/compartments')).toBe(true));
     expect(calls.find((c) => c.method === 'POST' && c.url === '/api/compartments')!.body).toEqual({
       name: 'Ospiti',
       line_colour: 'green'
     });
-    expect(await screen.findByText('Line Ospiti created')).toBeVisible();
+    expect(await screen.findByText('Segment Ospiti created')).toBeVisible();
   });
 
   it('previews the move of the devices picked for it before moving them', async () => {
@@ -571,11 +572,11 @@ describe('map editor: a new line', () => {
     const user = await startEditing();
     await screen.findByTestId('transit-map');
     await user.click(station('telefono-anna'));
-    await user.click(screen.getByRole('button', { name: 'New line' }));
-    const dialog = await screen.findByRole('dialog', { name: 'New line' });
+    await user.click(screen.getByRole('button', { name: 'New segment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New segment' });
     expect(within(dialog).getByRole('checkbox', { name: 'telefono-anna' })).toBeChecked();
-    await user.type(within(dialog).getByLabelText('Name of the line'), 'Ospiti');
-    await user.click(within(dialog).getByRole('button', { name: 'Create the line' }));
+    await user.type(within(dialog).getByLabelText('Segment name'), 'Ospiti');
+    await user.click(within(dialog).getByRole('button', { name: 'Create segment' }));
     const move = await screen.findByRole('dialog', { name: 'Move to Ospiti' });
     await within(move).findByTestId('reach-preview');
     expect(calls.some((c) => c.url.endsWith('/members'))).toBe(false);

@@ -2,15 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { useWhoHears } from '../../../services/queries/alerts';
-import { formatDateTime } from '../../../i18n/format';
+import { formatBytes, formatDateTime } from '../../../i18n/format';
 import { useErasesAt, useServerDisk, useServerStop, useWatchBrief } from '../../../services/queries/storage';
 import { cn } from '../../../ui/cn';
 import { Hint } from '../../../ui/Hint';
-import { ROUTES } from '../../paths';
+import { ALERTS_WHERE_PATH, ROUTES } from '../../paths';
 import { AlertsHere } from './AlertsHere';
-
-const roomOf = (bytes: number, language: string) =>
-  `${(bytes / 2 ** 30).toLocaleString(language, { maximumFractionDigits: 1 })} GB`;
 
 /** What whoever runs the network has to see to, or nobody will: the disk of the server, and alerts that reach nobody (ADR 0056). */
 export function TakeCare() {
@@ -45,8 +42,8 @@ export function TakeCare() {
           <p className="font-medium">
             {t(`care.${disk.level}`)}{' '}
             {t('care.room', {
-              free: roomOf(disk.free_bytes, i18n.language),
-              total: roomOf(disk.total_bytes, i18n.language)
+              free: formatBytes(i18n.language, disk.free_bytes),
+              total: formatBytes(i18n.language, disk.total_bytes)
             })}
           </p>
           <p className="max-w-[70ch] text-ink-muted">{t('care.diskBody')}</p>
@@ -62,7 +59,7 @@ export function TakeCare() {
             })}
           </p>
           {watch === null && (
-            <Link to={ROUTES.settings} className="underline underline-offset-4 focus-visible:outline-focus">
+            <Link to={ALERTS_WHERE_PATH} className="underline underline-offset-4 focus-visible:outline-focus">
               {t('care.watchAction')}
             </Link>
           )}
@@ -71,7 +68,7 @@ export function TakeCare() {
       {watch?.ended && (
         <div className="border-l-2 border-warning pl-3 text-body text-ink">
           <p className="font-medium">{t('care.watchEnded')}</p>
-          <Link to={ROUTES.settings} className="underline underline-offset-4 focus-visible:outline-focus">
+          <Link to={ALERTS_WHERE_PATH} className="underline underline-offset-4 focus-visible:outline-focus">
             {t('care.watchAgain')}
           </Link>
         </div>

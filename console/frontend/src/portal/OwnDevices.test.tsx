@@ -43,7 +43,7 @@ function render(own: unknown, change: (method: string, body: unknown) => Answer 
   return { ...view, sent, client };
 }
 
-const reach = (name: string) => screen.getByRole('switch', { name: `${name} reaches my others` });
+const reach = (name: string) => screen.getByRole('switch', { name: `${name} reaches my devices` });
 
 describe('the devices of one person among themselves', () => {
   beforeEach(async () => void (await i18n.changeLanguage('en')));
@@ -71,11 +71,11 @@ describe('the devices of one person among themselves', () => {
     await expectNoAxeViolations(container);
     await user.click(reach('Phone'));
     const dialog = await screen.findByRole('dialog', { name: 'Let Phone reach your other devices?' });
-    expect(within(dialog).getByText('Added 3 days ago from the address 203.0.113.7.')).toBeInTheDocument();
-    const code = within(dialog).getByLabelText(/6-digit code/);
+    expect(within(dialog).getByText('Added 3 days ago from 203.0.113.7.')).toBeInTheDocument();
+    const code = within(dialog).getByLabelText(/Verification code/);
     await user.type(code, '000000');
     await user.click(within(dialog).getByRole('button', { name: 'Yes, only mine' }));
-    expect(await within(dialog).findByText(/The code is wrong/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Wrong or already used code/)).toBeInTheDocument();
     await user.clear(code);
     await user.type(code, '123456');
     await user.click(within(dialog).getByRole('button', { name: 'Yes, only mine' }));
@@ -88,7 +88,7 @@ describe('the devices of one person among themselves', () => {
     const { sent } = render({ may_confirm: false, devices: [device('Laptop', true), device('Phone', false)] }, () => ({
       body: { own_devices: { may_confirm: false, devices: [device('Laptop', false), device('Phone', false)] } }
     }));
-    await screen.findByText('Ask an administrator to switch one on.');
+    await screen.findByText('Ask an administrator to turn one on.');
     expect(reach('Phone')).toBeDisabled();
     await userEvent.click(reach('Laptop'));
     await waitFor(() => expect(reach('Laptop')).not.toBeChecked());

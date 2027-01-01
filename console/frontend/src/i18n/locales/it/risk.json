@@ -1,18 +1,18 @@
 {
-  "title": "Rischio",
-  "description": "Un punteggio da 0 a 100 per ogni dispositivo in base a comportamenti insoliti; sopra 75 il dispositivo viene bloccato in automatico.",
+  "title": "Rischio dei dispositivi",
+  "description": "Un punteggio da 0 a 100 per ogni dispositivo, in base a comportamenti insoliti: sopra 75 il dispositivo viene bloccato in automatico.",
   "refresh": "Aggiorna",
   "band": {
     "low": "Basso, sotto 40",
     "medium": "Medio, da 40 a 75",
     "critical": "Alto, sopra 75",
-    "mediumHint": "Da controllare: non ancora bloccato",
+    "mediumHint": "Da controllare. Non ancora bloccati.",
     "criticalHint": "Bloccato in automatico"
   },
   "average": "Media",
   "averageHint": "Media di tutti i dispositivi registrati",
   "leaderboard": "Dispositivi per punteggio",
-  "feed": "Segnalazioni",
+  "feed": "Eventi di sicurezza",
   "columns": {
     "device": "Dispositivo",
     "score": "Punteggio",
@@ -20,7 +20,7 @@
     "action": "Azione"
   },
   "status": {
-    "notReported": "Controlli non ancora ricevuti",
+    "notReported": "Conformità non ancora ricevuta",
     "allPassed": "Tutti i controlli superati",
     "blocked": "Bloccato"
   },
@@ -29,11 +29,11 @@
   },
   "block": {
     "title": "Bloccare {{name}}?",
-    "body": "Il dispositivo non potrà comunicare con la rete finché non lo sblocchi. Non viene cancellato nulla.",
+    "body": "Non potrà comunicare con la rete finché non lo sblocchi. Non viene eliminato nulla.",
     "done": "Dispositivo bloccato.",
-    "failed": "Il dispositivo non è stato bloccato."
+    "failed": "Impossibile bloccare il dispositivo."
   },
-  "blockReason": "Bloccato dalla pagina del punteggio di rischio",
+  "blockReason": "Bloccato dalla pagina «Rischio dei dispositivi»",
   "filters": {
     "label": "Filtra i dispositivi per rischio",
     "all": "Tutti",
@@ -43,8 +43,8 @@
   },
   "filter": {
     "emptyTitle": "Nessun dispositivo corrisponde a questo filtro",
-    "emptyBody": "Scegli un'altra fascia per vedere i dispositivi.",
-    "clear": "Togli i filtri"
+    "emptyBody": "Scegli un altro livello per vedere i dispositivi.",
+    "clear": "Rimuovi filtri"
   },
   "event": {
     "delta": "+{{n}} punti",
@@ -53,9 +53,9 @@
       "NODE_QUARANTINED": "Dispositivo bloccato",
       "NODE_QUARANTINE": "Dispositivo bloccato",
       "NODE_LIFT_QUARANTINE": "Blocco rimosso",
-      "IMPOSSIBLE_TRAVEL_DETECTED": "Connessione da luoghi troppo lontani",
-      "POSTURE_VIOLATION": "Controllo di sicurezza non superato",
-      "GEO_DRIFT_DETECTED": "Posizione cambiata in modo insolito",
+      "IMPOSSIBLE_TRAVEL_DETECTED": "Spostamento impossibile",
+      "POSTURE_VIOLATION": "Dispositivo non conforme",
+      "GEO_DRIFT_DETECTED": "Cambio di posizione insolito",
       "NODE_ATTESTED": "Punteggio azzerato dopo un controllo",
       "RISK_ATTESTATION": "Punteggio azzerato dopo un controllo",
       "OTHER": "Altro evento di sicurezza"
@@ -63,10 +63,10 @@
   },
   "empty": {
     "leaderboard": "Nessun comportamento insolito",
-    "feed": "Nessuna segnalazione"
+    "feed": "Nessun evento"
   },
   "error": {
     "load": "Impossibile caricare i dati di rischio",
-    "feed": "Impossibile caricare le segnalazioni recenti"
+    "feed": "Impossibile caricare gli eventi recenti"
   }
 }

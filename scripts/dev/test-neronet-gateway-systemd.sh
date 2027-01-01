@@ -266,6 +266,33 @@ echo "relay /healthz without an admission snapshot: $status"
 case $status in *503*) ;; *) die "the relay is not refusing with no admission snapshot" ;; esac
 systemctl stop neronet-gateway-relay.service
 
+step "the stand-in: not without its key, then under its own user, on loopback, with nobody to ask"
+systemctl start neronet-gateway-standin.service 2>/dev/null || true
+active neronet-gateway-standin.service && die "the stand-in started without a key" || true
+sd=/var/lib/neronet-gateway-standin
+runuser -u neronet-standin -- /usr/lib/neronet-gateway/neronet-standin -init -state-dir $sd || die "the stand-in cannot make its key"
+[ "$(stat -c '%U %a' $sd/standin.key)" = "neronet-standin 600" ] || die "the key of the stand-in: $(stat -c '%U %a' $sd/standin.key)"
+# Any two do as the keys of the judge and of home: neither answers here.
+cat >/etc/neronet-gateway/standin.env <<ENV
+NERONET_STANDIN_JUDGE_URL=https://127.0.0.1:9
+NERONET_STANDIN_JUDGE_KEY=$(openssl rand -hex 32)
+NERONET_STANDIN_HOME_KEY=$(openssl rand -hex 32)
+NERONET_STANDIN_TLS_NAME=standby.example.test
+NERONET_STANDIN_ACME_ACCEPT_TERMS=true
+NERONET_STANDIN_ACME_DIRECTORY=https://127.0.0.1:9/directory
+ENV
+systemctl start neronet-gateway-standin.service
+wait_until 10 "the stand-in listening on loopback 8449 and 8450" sh -c "ss -Hltnp | grep neronet-standin | grep -c '127.0.0.1:84[45]' | grep -qx 2"
+ss -Hltnp | grep neronet-standin | awk '{print $4}' | grep -v '^127.0.0.1:' && die "the stand-in listens beyond loopback" || true
+sp=$(pidof_unit neronet-gateway-standin.service)
+[ "$(stat -c %U /proc/"$sp")" = neronet-standin ] || die "the stand-in does not run as neronet-standin"
+grep -q '^CapBnd:[[:space:]]*0000000000000000' /proc/"$sp"/status || die "the stand-in has a capability bounding set"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/"$sp"/status || die "the stand-in: NoNewPrivileges not applied"
+for other in neronet-gw neronet-relay neronet-router; do
+	runuser -u $other -- ls $sd >/dev/null 2>&1 && die "$other can look into the state of the stand-in" || true
+done
+systemctl stop neronet-gateway-standin.service
+
 step "the door: under its own user, sharing one directory with the node and nothing else"
 dd=/run/neronet-gateway-door
 [ "$(stat -c '%U %G %a' $dd)" = "neronet-door neronet-door 2770" ] || die "the shared directory: $(stat -c '%U %G %a' $dd)"
@@ -294,6 +321,31 @@ for other in neronet-xray neronet-relay; do
 done
 runuser -u neronet-door -- ls /var/lib/neronet-gateway >/dev/null 2>&1 && die "the door can read the state of the node" || true
 systemctl stop neronet-gateway-door.service
+
+step "the entrance: under its own user on 443, and closed to everybody without a page"
+rm -f /etc/systemd/system/neronet-gateway-node.service.d/door.conf
+ed=/run/neronet-gateway-entrance
+[ "$(stat -c '%U %G %a' $ed)" = "neronet-gw neronet-entrance 2750" ] || die "the directory of the entrance: $(stat -c '%U %G %a' $ed)"
+install -D -m 0644 /usr/share/neronet-gateway/node-entrance.conf /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf
+systemctl daemon-reload
+systemctl restart neronet-gateway-node.service
+systemctl start neronet-gateway-entrance.service
+wait_until 15 "the entrance on 443" sh -c "ss -Hltnp | grep neronet-entranc | grep -q ':443 '"
+sleep 3
+active neronet-gateway-node.service || die "the node does not stay up with an entrance"
+[ ! -e $ed/node.sock ] || die "the node takes visitors without a page"
+ep=$(pidof_unit neronet-gateway-entrance.service)
+[ "$(stat -c %U /proc/"$ep")" = neronet-entrance ] || die "the entrance does not run as neronet-entrance"
+grep -q '^CapBnd:[[:space:]]*0000000000000400' /proc/"$ep"/status || die "the entrance has more than the right to its port"
+grep -q '^NoNewPrivs:[[:space:]]*1' /proc/"$ep"/status || die "the entrance: NoNewPrivileges not applied"
+answer=$(openssl s_client -connect 127.0.0.1:443 -servername photos.example.org </dev/null 2>&1 || true)
+case $answer in *"read 0 bytes"*) ;; *) die "a visitor got an answer: $answer" ;; esac
+runuser -u neronet-entrance -- touch $ed/x 2>/dev/null && die "the entrance can put files where the node makes its socket" || true
+for d in /var/lib/neronet-gateway /var/lib/neronet-gateway-door /run/neronet-gateway-door; do
+	runuser -u neronet-entrance -- ls $d >/dev/null 2>&1 && die "the entrance can look into $d" || true
+done
+systemctl stop neronet-gateway-entrance.service
+rm /etc/systemd/system/neronet-gateway-node.service.d/entrance.conf
 
 step "NeroFS on this server: one command joins the two, and takes them apart"
 useradd --system --user-group --no-create-home nerofs
@@ -342,7 +394,7 @@ systemctl stop neronet-gateway-node.service
 active neronet-gateway-node.service && die "node still active" || true
 
 step "exposure scores (lower is better)"
-for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay neronet-gateway-door; do
+for u in neronet-gateway-node neronet-gateway-xray neronet-443-router neronet-gateway-relay neronet-gateway-door neronet-gateway-entrance; do
 	printf '%s: ' "$u"; systemd-analyze security --no-pager "$u.service" 2>/dev/null | tail -1
 done
 echo "SYSTEMD TEST PASSED"

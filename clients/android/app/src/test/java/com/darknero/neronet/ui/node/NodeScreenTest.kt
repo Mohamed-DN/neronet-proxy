@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.darknero.neronet.node.NodeExit
@@ -44,7 +45,7 @@ class NodeScreenTest {
     fun theAddressTypedIsWhatSignInGets() {
         rule.setContent { NodeScreen(NodeUiState(), actions()) }
         rule.onNodeWithText("Console address").performTextInput("console.example.com")
-        rule.onNode(hasText("Sign in with NeroNet") and hasClickAction()).performClick()
+        rule.onNode(hasText("Sign in to NeroNet") and hasClickAction()).performClick()
         assertEquals(listOf("signIn:console.example.com"), log)
     }
 
@@ -53,7 +54,7 @@ class NodeScreenTest {
         val status = NodeStatus(phase = NodePhase.SIGNING_IN, userCode = "ABCD-EFGH", verifyUrl = "https://c.example.com/app?code=ABCD-EFGH")
         rule.setContent { NodeScreen(NodeUiState(status = status), actions()) }
         rule.onNodeWithText("ABCD-EFGH").assertExists()
-        rule.onNodeWithText("Open the approval page").performClick()
+        rule.onNodeWithText("Open approval page").performClick()
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(listOf("open:https://c.example.com/app?code=ABCD-EFGH", "cancel"), log)
     }
@@ -62,7 +63,7 @@ class NodeScreenTest {
     fun connectedShowsHowTheTunnelRunsAndDisconnects() {
         val status = ready.copy(phase = NodePhase.CONNECTED, method = NodeMethod.RELAY)
         rule.setContent { NodeScreen(NodeUiState(status = status), actions()) }
-        rule.onNodeWithText("Connected through the relay, because the network blocks the direct path.").assertExists()
+        rule.onNodeWithText("Connected through a relay: the network blocks direct connections.").assertExists()
         rule.onNodeWithText("Disconnect").performClick()
         assertEquals(listOf("disconnect"), log)
     }
@@ -79,15 +80,31 @@ class NodeScreenTest {
     fun theExitIsChosenFromTheList() {
         val exits = NodeExits(true, listOf(NodeExit("Home exit", "pk_exit", online = true, selected = false), NodeExit("Office", "pk_off", online = false, selected = false)))
         rule.setContent { NodeScreen(NodeUiState(status = ready, exits = exits), actions()) }
-        rule.onNodeWithText("Home exit").performClick()
-        rule.onNodeWithText("None: only the NeroNet network").performClick()
-        rule.onNodeWithText("Office (not reachable)").assertExists()
+        rule.onNodeWithText("Home exit").performScrollTo().performClick()
+        rule.onNodeWithText("None: only the NeroNet network").performScrollTo().performClick()
+        rule.onNodeWithText("Office (unreachable)").assertExists()
         assertEquals(listOf("exit:Home exit", "exit:"), log)
+    }
+
+    @Test
+    fun anExitThatIsGoneCanBeClearedAlsoByWhoMayNotChoose() {
+        val status = ready.copy(exit = "Home exit", exitGone = true)
+        rule.setContent { NodeScreen(NodeUiState(status = status, exits = NodeExits(false, emptyList())), actions()) }
+        rule.onNodeWithText("Home exit (unreachable)").assertExists()
+        rule.onNodeWithText("None: only the NeroNet network").performScrollTo().performClick()
+        assertEquals(listOf("exit:"), log)
+    }
+
+    @Test
+    fun anExitThatIsGoneCanBeClearedWithoutTheConsole() {
+        rule.setContent { NodeScreen(NodeUiState(status = ready.copy(exit = "Home exit", exitGone = true)), actions()) }
+        rule.onNodeWithText("None: only the NeroNet network").performScrollTo().performClick()
+        assertEquals(listOf("exit:"), log)
     }
 
     @Test
     fun anAdministratorWhoForbidsExitsIsSaidSo() {
         rule.setContent { NodeScreen(NodeUiState(status = ready, exits = NodeExits(false, emptyList())), actions()) }
-        rule.onNodeWithText("Your administrator does not let you choose an exit.").assertExists()
+        rule.onNodeWithText("Your administrator doesn't allow choosing an exit node.").assertExists()
     }
 }

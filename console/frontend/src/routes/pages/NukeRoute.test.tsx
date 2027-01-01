@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import NukeRoute from './NukeRoute';
 import { ShellProvider } from '../shell';
+import AuthContext, { type AuthValue } from '../../context/AuthContext';
+import { readArrival, setArrival } from '../../services/sharedSignIn';
 import { createQueryClient } from '../../services/queries/client';
 import type { DualAuthRequest, LegalHold, NukeGovernanceOverview } from '../../services/types';
 import type { ThemeName } from '../../ui/tokens';
@@ -76,7 +78,7 @@ function jsonResponse(data: unknown, status = 200) {
   );
 }
 
-function renderNuke(initialEntries = ['/nuke'], theme: ThemeName = 'light') {
+function renderNuke(initialEntries = ['/nuke'], theme: ThemeName = 'light', logout?: () => Promise<void>) {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({
     queries: { retry: false, refetchOnWindowFocus: false }
@@ -85,11 +87,13 @@ function renderNuke(initialEntries = ['/nuke'], theme: ThemeName = 'light') {
   return renderUI(
     <QueryClientProvider client={queryClient}>
       <ShellProvider>
-        <MemoryRouter initialEntries={initialEntries}>
-          <Routes>
-            <Route path="/nuke" element={<NukeRoute />} />
-          </Routes>
-        </MemoryRouter>
+        <AuthContext.Provider value={logout ? ({ logout } as unknown as AuthValue) : null}>
+          <MemoryRouter initialEntries={initialEntries}>
+            <Routes>
+              <Route path="/nuke" element={<NukeRoute />} />
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
       </ShellProvider>
     </QueryClientProvider>,
     { theme }
@@ -142,7 +146,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // Verify Title & Stats
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Data erasure/i);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/Nero Nuke/i);
     });
 
     // Check Stat cards
@@ -210,7 +214,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     const confirmInput = screen.getByPlaceholderText('CONFIRM DESTRUCTION');
     await user.type(confirmInput, 'CONFIRM DESTRUCTION');
-    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
+    await user.type(screen.getByLabelText(/your password/i, { selector: 'input, textarea, select' }), 'mine');
 
     // Submit
     const submitBtn = screen.getByRole('button', { name: /Send the erasure request/i });
@@ -258,15 +262,15 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(approveBtn);
 
     // Modal opens
-    expect(screen.getByRole('heading', { name: /Approve and erase the data for good/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Approve permanent erasure/i })).toBeInTheDocument();
 
     // Check confirmation certification checkbox
     const checkbox = screen.getByRole('checkbox');
     await user.click(checkbox);
 
     // What the server does not accept is said at the password, and the dialog stays.
-    const executeBtn = screen.getByRole('button', { name: /Erase the data for good/i });
-    await user.type(screen.getByLabelText(/your own password/i, { selector: 'input, textarea, select' }), 'mine');
+    const executeBtn = screen.getByRole('button', { name: /Permanently erase the data/i });
+    await user.type(screen.getByLabelText(/your password/i, { selector: 'input, textarea, select' }), 'mine');
     await user.click(executeBtn);
     expect(await screen.findByText(/must have been administrators/i)).toBeInTheDocument();
     expect(sent).toEqual([{ comment: '', current_password: 'mine' }]);
@@ -276,8 +280,55 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     // Modal closes and status changes to Executed
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Erase the data for good/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Permanently erase the data/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('says what an erasure of the network deletes and keeps, before and after, and signs out', async () => {
+    const user = userEvent.setup();
+    const logout = vi.fn(async () => {});
+    const sent: unknown[] = [];
+    let answer = () =>
+      jsonResponse({ error: 'no', code: 'administrator_without_password', administrators: ['ada', 'bo'] }, 409);
+    authState = [
+      { ...mockAuthorizations[0]!, id: 'auth-net', target_type: 'global', target_id: 'global', status: 'pending' }
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.includes('/nuke/status')) return jsonResponse(mockOverview);
+      if (url.includes('/nuke/legal-hold')) return jsonResponse({ legal_holds: [] });
+      if (init?.method === 'POST') {
+        sent.push([url, JSON.parse(String(init.body))]);
+        return url.includes('/approve/') ? answer() : jsonResponse({ authorization: {} }, 201);
+      }
+      if (url.includes('/nuke/dual-auth')) return jsonResponse({ authorizations: authState });
+      return jsonResponse({});
+    });
+    renderNuke(undefined, undefined, logout);
+
+    // Asking: no ID for the whole network, and what stays is in sight.
+    await user.click(await screen.findByRole('button', { name: /^Request erasure/i }));
+    await user.click(screen.getByRole('combobox', { name: /What to erase/i }));
+    await user.click(await screen.findByRole('option', { name: /network/i }));
+    expect(screen.queryByPlaceholderText(/org-123/)).not.toBeInTheDocument();
+    expect(screen.getByText(/The audit log, with users' names/)).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('CONFIRM DESTRUCTION'), 'CONFIRM DESTRUCTION');
+    await user.click(screen.getByRole('button', { name: /Send the erasure request/i }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual([expect.stringContaining('/request'), expect.objectContaining({ target_id: 'global' })]);
+
+    // Approving: first what is missing, by name, then the sign-in page with what happened.
+    await user.click(await screen.findByRole('button', { name: /Approve and erase the data/i }));
+    expect(screen.getByText(/Platform administrators, with their password/)).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: /Permanently erase the data/i }));
+    expect(await screen.findByText(/ada, bo/)).toBeInTheDocument();
+    expect(logout).not.toHaveBeenCalled();
+    answer = () => jsonResponse({ success: true });
+    await user.click(screen.getByRole('button', { name: /Permanently erase the data/i }));
+    await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
+    expect(readArrival().problem).toBe('network_erased');
+    setArrival();
   });
 
   it('4. Rejects a pending dual-authorization destruction request', async () => {
@@ -308,9 +359,9 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     // Click Reject Request
-    const rejectBtn = screen.getByRole('button', { name: /reject the request/i });
+    const rejectBtn = screen.getByRole('button', { name: /Reject the request/i });
     await user.click(rejectBtn);
-    await user.click(await screen.findByRole('button', { name: /reject the request/i }));
+    await user.click(await screen.findByRole('button', { name: /Reject the request/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Rejected/i)).toBeInTheDocument();
@@ -423,21 +474,21 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     renderNuke(['/nuke?tab=countdown']);
 
     // Another administrator may have set it, or replaced it.
-    expect(await screen.findByText(/^Set by second_admin, .*2026/)).toBeInTheDocument();
-    expect(screen.getByText(/everything is erased on .*2027/)).toBeInTheDocument();
+    expect(await screen.findByText(/^Set by second_admin, .*\d{2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText(/everything is erased on .*\d{2}:\d{2}/)).toBeInTheDocument();
 
     // Nothing on the page may state, in the operator's name, that no legal order was received.
     expect(screen.queryByText(/Transparency signal|Valid signature|SUBPOENAS|WARRANT CANARY/i)).toBeNull();
 
     // Fill passphrase and submit heartbeat
-    const passInput = screen.getByLabelText(/Phrase to confirm with/i);
+    const passInput = screen.getByLabelText(/Confirmation phrase/i);
     await user.type(passInput, 'owner-secret-passphrase-2026');
 
-    const resetBtn = screen.getByRole('button', { name: 'I am here' });
+    const resetBtn = screen.getByRole('button', { name: 'Check in' });
     await user.click(resetBtn);
 
     await waitFor(() => {
-      expect(screen.getByText('Done: the time starts again.')).toBeInTheDocument();
+      expect(screen.getByText('Checked in. The countdown has restarted.')).toBeInTheDocument();
     });
   });
 
@@ -456,7 +507,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
 
     renderNuke();
     await waitFor(() => expect(screen.getByText('org-shred-target')).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /reject the request/i }));
+    await user.click(screen.getByRole('button', { name: /Reject the request/i }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Reject this erasure request?')).toBeInTheDocument();
@@ -486,7 +537,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(within(releaseDialog).getByRole('button', { name: /remove the legal hold/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The legal hold was not removed. The server has a fault. Try again shortly.'
+      "Couldn't remove the hold. Try again. Server error. Try again shortly."
     );
     expect(alertSpy).not.toHaveBeenCalled();
   });
@@ -503,7 +554,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
         return jsonResponse({});
       });
       renderNuke();
-      await user.click(await screen.findByRole('button', { name: /richiedi la cancellazione/i }));
+      await user.click(await screen.findByRole('button', { name: /richiedi cancellazione/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getAllByText(/CONFERMA CANCELLAZIONE/).length).toBeGreaterThan(0);
       expect(within(dialog).queryByText(/CONFIRM DESTRUCTION/)).toBeNull();
@@ -533,7 +584,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
         return jsonResponse({});
       });
       renderNuke();
-      await user.click(await screen.findByRole('tab', { name: /conto alla rovescia/i }));
+      await user.click(await screen.findByRole('tab', { name: /Dead man switch/i }));
       await user.click(screen.getByRole('button', { name: /cancella tutti i dati/i }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).queryByPlaceholderText('DESTROY EVERYTHING PERMANENTLY')).toBeNull();
@@ -562,7 +613,8 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     });
 
     renderNuke();
-    await user.click(await screen.findByRole('tab', { name: /Countdown/i }));
+    await user.click(await screen.findByRole('tab', { name: /Dead man's switch/i }));
+    expect(screen.getByRole('link', { name: "Your Dead man's switch" })).toHaveAttribute('href', '/account');
     await user.click(screen.getByRole('button', { name: /erase all data/i }));
 
     const dialog = await screen.findByRole('dialog');
@@ -638,7 +690,7 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
       } else if (what === 'approve') {
         await user.click(screen.getByRole('button', { name: /Approve and erase the data/i }));
         await user.click(screen.getByRole('checkbox'));
-        press = screen.getByRole('button', { name: /Erase the data for good/i });
+        press = screen.getByRole('button', { name: /Permanently erase the data/i });
       } else if (what === 'request') {
         await user.click(screen.getByRole('button', { name: /request erasure/i }));
         await user.type(screen.getByPlaceholderText('For example org-123'), 'org-1');
@@ -688,4 +740,12 @@ describe('WP-409: NukeRoute (NeroNuke v2 Dual-Auth & Legal Hold UI)', () => {
     await user.click(screen.getByRole('button', { name: /Send the erasure request/i }));
     expect(posted).toBe(1);
   });
+
+  it('counts nothing it was not told: no zero legal holds while the server is away', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => jsonResponse({ error: 'x' }, 500));
+    renderNuke();
+    expect(await screen.findByRole('button', { name: 'Try again' }, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByText('0')).toBeNull();
+    expect(screen.queryByText('No data')).toBeNull();
+  }, 12_000);
 });

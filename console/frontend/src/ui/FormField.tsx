@@ -1,5 +1,5 @@
 import { createContext, useContext, useId } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle } from './icons';
 
 import { cn } from './cn';
 import { Hint } from './Hint';
@@ -93,7 +93,7 @@ export function FormField({
         >
           {error && (
             <>
-              <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <AlertCircle aria-hidden="true" />
               <span>{error}</span>
             </>
           )}

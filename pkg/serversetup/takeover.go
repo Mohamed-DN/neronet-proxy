@@ -1084,9 +1084,6 @@ func (i *Installer) Settle(ctx context.Context) error {
 				if err := i.waysBack(ctx); err != nil {
 					log.Printf("Nobody could look whether the ways for the devices start with this computer: %v", err)
 				}
-				if err := i.closedByCut(ctx, rec.Settings); err != nil {
-					log.Printf("Nobody could look whether the ways for the devices are there: %v", err)
-				}
 			}
 			return nil
 		}

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { agreeing } from '../accessChange';
 import { apiRequest } from '../apiClient';
 import type {
   CreateOrgPayload,
@@ -12,6 +13,7 @@ import type {
   UserAccount
 } from '../types';
 import { queryKeys } from './keys';
+import { readAll } from '../readAll';
 
 /**
  * Every account of the installation. The server gives them to a platform administrator only; others read the people
@@ -21,11 +23,7 @@ export function useUsers({ enabled = true } = {}): UseQueryResult<UserAccount[],
   return useQuery({
     enabled,
     queryKey: queryKeys.users,
-    queryFn: async ({ signal }) => {
-      const res = await apiRequest<{ users?: UserAccount[] } | UserAccount[]>('/users', { signal });
-      if (Array.isArray(res)) return res;
-      return res?.users || [];
-    },
+    queryFn: ({ signal }) => readAll<UserAccount>('/users', 'users', signal),
     staleTime: 10_000
   });
 }
@@ -54,10 +52,9 @@ export function useCreateUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CreateUserPayload) => {
-      const res = await apiRequest<{ user: UserAccount }>('/users', {
-        method: 'POST',
-        body: payload
-      });
+      const res = await agreeing((agreed) =>
+        apiRequest<{ user: UserAccount }>('/users', { method: 'POST', body: { ...payload, ...agreed } })
+      );
       return res.user;
     },
     onSuccess: () => {
@@ -216,6 +213,21 @@ export function useOrganizationModules(orgId: string | null | undefined): UseQue
       );
       return res.modules || [];
     }
+  });
+}
+
+/** Whether this organisation has a feature module, so that a page does not learn it from a refused request. */
+export function useModuleOn(organizationId: unknown, moduleId: 'nuke' | 'deniability'): boolean {
+  const modules = useOrganizationModules(organizationId as string | undefined);
+  return Boolean(modules.data?.some((m) => m.module_id === moduleId && m.enabled));
+}
+
+/** Sets or removes emergency passwords. Nothing that was typed stays in the cache. */
+export function useSetHiddenPasswords() {
+  return useMutation({
+    mutationFn: (body: { current_password: string; [field: string]: string | string[] }) =>
+      apiRequest('/auth/setup-passwords', { method: 'POST', body }),
+    gcTime: 0
   });
 }
 

@@ -7,6 +7,7 @@ const { getPgPool, isPostgres } = require('../db/index');
 const { retryDeadlock } = require('../utils/retryDeadlock');
 const { logAuditEvent } = require('../utils/audit');
 const logger = require('../utils/logger');
+const { hiddenNode } = require('./HiddenGroups');
 
 const DEFAULT_ORG = 'org-default';
 /** What a node that can hold decoys reports at registration. */
@@ -24,8 +25,7 @@ const FIRST_PASSING_PORT = 32768;
 const newId = (prefix) => `${prefix}-${crypto.randomBytes(8).toString('hex')}`;
 const refuse = (status, code, message) => Object.assign(new Error(message), { status, code });
 
-const visible = (alias) => `NOT EXISTS (SELECT 1 FROM compartments c
-  WHERE c.id = COALESCE(${alias}.compartment_id, 'cmp-' || COALESCE(${alias}.organization_id, '${DEFAULT_ORG}')) AND c.is_hidden)`;
+const visible = (alias, param) => `NOT ${hiddenNode(alias, param)}`;
 
 async function transaction(work) {
   return retryDeadlock(async () => {
@@ -45,6 +45,7 @@ async function transaction(work) {
 }
 
 const moveVersion = (client) => require('./AclEngine').bumpEpoch('acl', client);
+const { shown } = require('../utils/products');
 
 /** The decoy ports for the network map of a node, or none for one that cannot hold them. */
 async function portsOf(node) {
@@ -88,16 +89,20 @@ async function attemptsFor(policy, storedRules, organizationId) {
     }));
 }
 
-async function create(organizationId, { node_id: nodeId, kind, port }, { actorId, seesHidden }) {
+async function create(organizationId, { node_id: nodeId, kind, port }, { actorId, sight }) {
   return transaction(async (client) => {
     const { rows } = await client.query(
       `SELECT n.id, n.name, n.node_capabilities FROM nodes n
-        WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2 AND ($3 OR ${visible('n')}) FOR UPDATE`,
-      [nodeId, organizationId, seesHidden]
+        WHERE n.id = $1 AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2 AND ${visible('n', '$3')} FOR UPDATE`,
+      [nodeId, organizationId, sight]
     );
     if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
     if (!(rows[0].node_capabilities || []).includes(CAPABILITY)) {
-      throw refuse(409, 'device_cannot', 'this device cannot hold a decoy: it is a phone, or its NeroNet is too old');
+      throw refuse(
+        409,
+        'device_cannot',
+        shown('this device cannot hold a decoy: it is a phone, or its NeroNet is too old')
+      );
     }
     const service = await client.query("SELECT 1 FROM services WHERE node_id = $1 AND port = $2 AND protocol = 'TCP'", [
       nodeId,
@@ -119,12 +124,12 @@ async function create(organizationId, { node_id: nodeId, kind, port }, { actorId
   });
 }
 
-async function remove(organizationId, decoyId, { seesHidden }) {
+async function remove(organizationId, decoyId, { sight }) {
   return transaction(async (client) => {
     const { rows } = await client.query(
       `DELETE FROM decoys d USING nodes n WHERE d.id = $1 AND d.organization_id = $2 AND n.id = d.node_id
-          AND ($3 OR ${visible('n')}) RETURNING d.*, n.name AS device_name`,
-      [decoyId, organizationId, seesHidden]
+          AND ${visible('n', '$3')} RETURNING d.*, n.name AS device_name`,
+      [decoyId, organizationId, sight]
     );
     if (rows.length === 0) throw refuse(404, 'no_such_decoy', 'no such decoy');
     await moveVersion(client);
@@ -265,37 +270,37 @@ async function keep(client, node, organizationId, touches, knownToIt) {
 }
 
 /** The decoys, who tried them, and the devices that may, for the people who run the network. */
-async function list(organizationId, { seesHidden }) {
+async function list(organizationId, { sight }) {
   const pool = getPgPool();
   const [decoys, touches, devices] = await Promise.all([
     pool.query(
       `SELECT d.id, d.node_id, d.kind, d.port, d.state, d.created_at, n.name AS device_name, n.overlay_ipv4 AS address
          FROM decoys d JOIN nodes n ON n.id = d.node_id
-        WHERE d.organization_id = $1 AND ($2 OR ${visible('n')}) ORDER BY LOWER(n.name), n.id, d.port`,
-      [organizationId, seesHidden]
+        WHERE d.organization_id = $1 AND ${visible('n', '$2')} ORDER BY LOWER(n.name), n.id, d.port`,
+      [organizationId, sight]
     ),
     pool.query(
       `SELECT t.id, t.decoy_id, d.kind, d.port, d.node_id, n.name AS device_name,
               t.source_node_id, COALESCE(s.name, t.source_name) AS source_name, t.source_address,
               -- An address alone says nothing about who had it. That of a hidden device is not shown either.
-              CASE WHEN t.source_address = '' AND ($2 OR NOT EXISTS (
-                SELECT 1 FROM nodes h WHERE NOT ${visible('h')}
-                   AND (h.overlay_ipv4::inet = t.last_address::inet OR NULLIF(h.overlay_ipv6, '')::inet = t.last_address::inet)
-              )) THEN t.last_address END AS last_address,
+              CASE WHEN t.source_address = '' AND NOT EXISTS (
+                SELECT 1 FROM nodes a WHERE ${hiddenNode('a', '$2')}
+                   AND (a.overlay_ipv4::inet = t.last_address::inet OR NULLIF(a.overlay_ipv6, '')::inet = t.last_address::inet)
+              ) THEN t.last_address END AS last_address,
               COALESCE(s.is_quarantined, FALSE) AS source_blocked, u.username AS person,
               LEAST(t.opened, 2147483647)::int AS opened, LEAST(t.spoke, 2147483647)::int AS spoke, t.first_at, t.last_at, t.reviewed_at
          FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
          LEFT JOIN nodes s ON s.id = t.source_node_id LEFT JOIN users u ON u.id = t.person_user_id
-        WHERE d.organization_id = $1 AND ($2 OR (${visible('n')} AND (s.id IS NULL OR ${visible('s')})))
+        WHERE d.organization_id = $1 AND ${visible('n', '$2')} AND (s.id IS NULL OR ${visible('s', '$2')})
         ORDER BY t.reviewed_at IS NOT NULL, t.spoke = 0, t.last_at DESC, t.id LIMIT ${MAX_LISTED}`,
-      [organizationId, seesHidden]
+      [organizationId, sight]
     ),
     pool.query(
       `SELECT n.id, n.name, '${CAPABILITY}' = ANY(n.node_capabilities) AS can_hold,
               EXISTS (SELECT 1 FROM decoy_expected e WHERE e.node_id = n.id) AS expected
-         FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ($2 OR ${visible('n')})
+         FROM nodes n WHERE COALESCE(n.organization_id, '${DEFAULT_ORG}') = $1 AND ${visible('n', '$2')}
         ORDER BY LOWER(n.name), n.id`,
-      [organizationId, seesHidden]
+      [organizationId, sight]
     )
   ]);
   return {
@@ -307,14 +312,14 @@ async function list(organizationId, { seesHidden }) {
 }
 
 /** Somebody has looked at a touch. With `expected`, the device does this on purpose: nothing more is kept about it. */
-async function review(organizationId, touchId, { expected }, { actorId, seesHidden }) {
+async function review(organizationId, touchId, { expected }, { actorId, sight }) {
   return transaction(async (client) => {
     const { rows } = await client.query(
-      `SELECT t.*, d.port, n.name AS device_name FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
+      `SELECT t.*, d.port, n.id AS device_id, n.name AS device_name FROM decoy_touches t JOIN decoys d ON d.id = t.decoy_id JOIN nodes n ON n.id = d.node_id
          LEFT JOIN nodes s ON s.id = t.source_node_id
         WHERE t.id = $1 AND d.organization_id = $2 AND t.reviewed_at IS NULL
-          AND ($3 OR (${visible('n')} AND (s.id IS NULL OR ${visible('s')}))) FOR UPDATE OF t`,
-      [touchId, organizationId, seesHidden]
+          AND ${visible('n', '$3')} AND (s.id IS NULL OR ${visible('s', '$3')}) FOR UPDATE OF t`,
+      [touchId, organizationId, sight]
     );
     const touch = rows[0];
     if (!touch) throw refuse(404, 'no_such_touch', 'nothing like this is waiting');
@@ -327,21 +332,24 @@ async function review(organizationId, touchId, { expected }, { actorId, seesHidd
         actorId
       ]);
     }
+    // The other attempts of the device go along, but not those the reader does not see.
     await client.query(
-      `UPDATE decoy_touches SET reviewed_at = NOW(), reviewed_by = $2
-        WHERE reviewed_at IS NULL AND (id = $1 OR ($3::text IS NOT NULL AND source_node_id = $3))`,
-      [touchId, actorId, expected ? touch.source_node_id : null]
+      `UPDATE decoy_touches t SET reviewed_at = NOW(), reviewed_by = $2
+        WHERE t.reviewed_at IS NULL AND (t.id = $1 OR ($3::text IS NOT NULL AND t.source_node_id = $3
+          AND EXISTS (SELECT 1 FROM decoys d JOIN nodes n ON n.id = d.node_id
+                       WHERE d.id = t.decoy_id AND ${visible('n', '$4')})))`,
+      [touchId, actorId, expected ? touch.source_node_id : null, sight]
     );
     return touch;
   });
 }
 
 /** Keep what a device does to decoys again. */
-async function watchAgain(organizationId, nodeId, { seesHidden }) {
+async function watchAgain(organizationId, nodeId, { sight }) {
   const { rows } = await getPgPool().query(
     `DELETE FROM decoy_expected e USING nodes n WHERE e.node_id = $1 AND n.id = e.node_id
-        AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2 AND ($3 OR ${visible('n')}) RETURNING n.id, n.name`,
-    [nodeId, organizationId, seesHidden]
+        AND COALESCE(n.organization_id, '${DEFAULT_ORG}') = $2 AND ${visible('n', '$3')} RETURNING n.id, n.name`,
+    [nodeId, organizationId, sight]
   );
   if (rows.length === 0) throw refuse(404, 'no_such_device', 'no such device');
   return rows[0];

@@ -1,14 +1,16 @@
-import { useContext, useMemo, useRef, useState } from 'react';
+import { Suspense, useContext, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Plus } from 'lucide-react';
+import { ArrowRight, Plus } from '../../ui/icons';
 
+import { formatBytes, mibToMb } from '../../i18n/format';
 import { because } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { canSee, effectiveRole } from '../../services/roles';
 import { PageFrame } from '../PageFrame';
 import { FirstSteps } from './overview/FirstSteps';
 import { TakeCare } from './overview/TakeCare';
+import { PlansCard } from './overview/PlansCard';
 import { StorageCard } from './overview/StorageCard';
 import { ROUTES, nodePath, type RouteId } from '../paths';
 import { useShell } from '../shell';
@@ -42,26 +44,12 @@ import { WithHint } from '../../ui/Hint';
 const RANGES = ['1h', '6h', '24h', '7d'] as const;
 const STATUS_ORDER = ['service', 'interrupted', 'unmeasured', 'blocked'] as const;
 
-/**
- * Formats byte count with binary prefixes (base 1024, so KiB and MiB).
- */
-export function formatBytes(bytes: number | string | null | undefined): string {
-  if (bytes === null || bytes === undefined) return '—';
-  const n = Number(bytes);
-  if (!Number.isFinite(n) || n <= 0) return '0 B';
-
-  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
-  const value = n / Math.pow(1024, i);
-  return `${value.toFixed(i === 0 ? 0 : value >= 100 ? 0 : 1)} ${units[i]}`;
-}
-
 export interface OverviewRouteProps {
   onNavigateTab?: (tab: RouteId) => void;
 }
 
 export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
-  const { t } = useTranslation('overview');
+  const { t, i18n } = useTranslation('overview');
   const navigate = useNavigate();
   const shell = useShell();
   const auth = useContext(AuthContext);
@@ -183,13 +171,13 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
       id: 'rx',
       label: t('inbound'),
       tone: 'chart-1' as const,
-      values: timeseries.map((p) => (typeof p.rx === 'number' ? p.rx : null))
+      values: timeseries.map((p) => (typeof p.rx === 'number' ? mibToMb(p.rx) : null))
     },
     {
       id: 'tx',
       label: t('outbound'),
       tone: 'chart-2' as const,
-      values: timeseries.map((p) => (typeof p.tx === 'number' ? p.tx : null))
+      values: timeseries.map((p) => (typeof p.tx === 'number' ? mibToMb(p.tx) : null))
     }
   ];
 
@@ -205,13 +193,27 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
         <PageHeader
           title={t('title')}
           hint={flowing ? t('map.flowLegend') : undefined}
-          description={topologyQuery.data ? <span role="status">{sentence(model.tally)}</span> : undefined}
+          // The bar above shows the numbers.
+          description={
+            topologyQuery.data ? (
+              <span role="status" className="sr-only">
+                {sentence(model.tally)}
+              </span>
+            ) : undefined
+          }
           actions={
             total > 0 && !unreachable && !editor.active ? (
               <MapEditorBar api={editor} collapsed={collapsed} />
             ) : undefined
           }
         />
+
+        {runsNetwork && (
+          // Its words come when something waits: the page does not go away for them.
+          <Suspense fallback={null}>
+            <PlansCard />
+          </Suspense>
+        )}
 
         {runsNetwork && <TakeCare />}
 
@@ -367,7 +369,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
                 label={t('timeseriesTitle')}
                 value={timeRange}
                 onChange={setTimeRange}
-                options={RANGES.map((r) => ({ value: r, label: r }))}
+                options={RANGES.map((r) => ({ value: r, label: r === '7d' ? t('range7d') : r }))}
               />
             </div>
 
@@ -411,7 +413,7 @@ export default function OverviewRoute({ onNavigateTab }: OverviewRouteProps) {
                 {stats?.total_bandwidth_bytes === null || stats?.total_bandwidth_bytes === undefined ? (
                   <NotMeasured />
                 ) : (
-                  formatBytes(stats.total_bandwidth_bytes)
+                  formatBytes(i18n.language, Number(stats.total_bandwidth_bytes))
                 )}
               </strong>
             </p>

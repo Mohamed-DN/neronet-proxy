@@ -34,6 +34,17 @@ SELECT 'the whole platform, as soon as the server starts' AS "still being erased
  WHERE d.switch_tier = 'owner_global' AND d.status = 'triggered'
    AND (to_jsonb(d) ->> 'erase_started_at')::timestamptz > d.next_deadline_at;
 
+-- Survival mode (ADR 0097). A database from a backup has forgotten what it read of the list of the stand-in, and which halves of
+-- keys the judge has: it reads the list again from the start and gives the judge new ones. Its number may be lower than what the
+-- others have heard of. The judge goes on from the greater one, and tells it.
+DO $$
+BEGIN
+  IF current_setting('neronet.restored', TRUE) = 'yes' AND to_regclass('stand_in') IS NOT NULL THEN
+    UPDATE stand_in SET read_number = NULL, read_up_to = 0, read_whole = FALSE, list_trouble = NULL, settings_hash = NULL,
+           phase = NULL, box_at = NULL, drill_until = NULL;
+  END IF;
+END $$;
+
 -- Asked for with a date, so these stay: whoever changed their mind since can only be asked.
 SELECT username AS "account to be deleted", scheduled_deletion_at AS "at, or at the start if past"
   FROM users WHERE scheduled_deletion_at IS NOT NULL ORDER BY scheduled_deletion_at;

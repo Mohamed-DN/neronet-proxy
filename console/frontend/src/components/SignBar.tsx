@@ -15,7 +15,7 @@ export interface SignBarProps {
   features: Features;
   /** null while the list of devices has not arrived. */
   nodeCount?: number | null;
-  reachableCount?: number;
+  reachableCount?: number | null;
   quarantinedCount?: number;
   waitingCount?: number;
   highRiskCount?: number;

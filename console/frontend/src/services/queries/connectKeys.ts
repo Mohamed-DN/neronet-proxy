@@ -4,7 +4,7 @@ import { apiRequest } from '../apiClient';
 import { queryKeys } from './keys';
 
 /** What a key may be made for. The server knows the same list (ADR 0084). */
-export type Ability = 'devices' | 'services' | 'alerts' | 'wake';
+export type Ability = 'devices' | 'services' | 'alerts' | 'wake' | 'tell';
 
 export interface ConnectKey {
   id: string;
@@ -17,6 +17,8 @@ export interface ConnectKey {
   made_by: string | null;
   /** What it wakes, unless that is gone or not for this person to see. */
   wakes: string | null;
+  /** The bot it sends through, with `tell`. */
+  bot?: string | null;
   ended_at: string | null;
   ended_why: 'person' | 'maker' | 'restore' | 'time' | null;
 }
@@ -26,6 +28,7 @@ export interface NewConnectKey {
   can: Ability[];
   days: number;
   wake_service_id?: string;
+  bot_id?: string;
   current_password: string;
   totp_code?: string;
 }

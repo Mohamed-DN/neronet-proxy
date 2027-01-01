@@ -52,6 +52,20 @@ other.
   stored list with it and refuses while a device is missing from it, because every phone would be shut out at once.
 - A list of more than about 700 KB does not fit in an address and goes as a file.
 
+How the program opens and ends, and where people get it: [ADR 0104](0104-the-signing-program-opens-like-any-other.md).
+
+## What a session is given (28 December 2026)
+
+The list names every device, those in hidden groups ([ADR 0098](0098-hidden-groups-belong-to-opening-passwords.md)) too.
+
+- A session gets the devices, what waits to be signed, who checks the list and who has to be updated as it sees them. No session
+  gets the signed list itself: it gets its serial and the ids of the keys that signed it, and the tool warns by these when the
+  console has another list than the owner's copy. They are the console's word, so they never decide the serial of a new list.
+- The complete export, with the list that is there, comes from the server: `scripts/device-list.js`. The tool reads both.
+- **A list signed from a session leaves out the hidden devices that the session does not see**, and the nodes that check it
+  refuse them. The guide says so to everybody; the console does not say it when it happens, because that would tell.
+- The nodes that check the list still get the whole of it, or they could not verify it.
+
 ## The key on a node
 
 The key is given to each node by hand. Handing it out through the console would let the console choose it.

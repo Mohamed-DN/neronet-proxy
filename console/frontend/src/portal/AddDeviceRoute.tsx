@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle } from '../ui/icons';
 import { useTranslation } from 'react-i18next';
 
 import { useAuth } from '../context/AuthContext';
@@ -15,9 +15,17 @@ import {
   type ProfileDeviceResponse
 } from '../devices/wgConfig';
 import { ApiError } from '../services/apiClient';
-import { because } from '../services/because';
-import { takeNames, useProfileExits, useProfileMethods, useRegisterProfileDevice } from '../services/queries/devices';
+import { because, changeFailed } from '../services/because';
+import {
+  takeNames,
+  useNoGateway,
+  useProfileExits,
+  useProfileMethods,
+  useRegisterProfileDevice
+} from '../services/queries/devices';
 import { useDeleteOwnDevice } from '../services/queries/nodes';
+import { canChooseGateway } from '../services/roles';
+import { ROUTES } from '../routes/paths';
 import { Button } from '../ui/Button';
 import { cn } from '../ui/cn';
 import { FormField } from '../ui/FormField';
@@ -59,7 +67,7 @@ type AlertKind =
 
 function alertText(t: TFunction<'portal'>, error: unknown): string {
   const kind = alertKindFor(error);
-  return kind ? t(`add.error.${kind}`) : because(t('add.error.generic'), error);
+  return kind ? t(`add.error.${kind}`) : changeFailed(t('add.error.generic'), error);
 }
 
 function alertKindFor(error: unknown): AlertKind | null {
@@ -106,6 +114,7 @@ export default function AddDeviceRoute() {
   // ADR 0036: the choice is shown only when the server offers more than one way. A server
   // that does not know the question (an older one) or fails to answer it means plain WireGuard.
   const methodsQuery = useProfileMethods();
+  const noGateway = useNoGateway();
 
   const detected = useMemo(() => detectPlatform(), []);
   const [platform, setPlatform] = useState<Platform | null>(detected);
@@ -271,6 +280,22 @@ export default function AddDeviceRoute() {
     );
   }
 
+  // Said before the form is filled, and not after.
+  if (noGateway) {
+    const chooses = canChooseGateway(user);
+    return (
+      <>
+        <PageHeader title={t('add.title')} className="mb-7" />
+        <p className="text-body text-content">{t(chooses ? 'add.noGateway.admin' : 'add.noGateway.member')}</p>
+        {chooses && (
+          <Link to={`${ROUTES.settings}/gateway`} className={cn(SECONDARY_LARGE, 'mt-4')}>
+            {t('add.openSettings')}
+          </Link>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader title={t('add.title')} className="mb-7" />
@@ -285,7 +310,7 @@ export default function AddDeviceRoute() {
           tabIndex={-1}
           className="mb-6 flex items-start gap-2 rounded-card bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
         >
-          <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+          <AlertCircle aria-hidden="true" className="symbol-line text-danger" />
           <p>{alert}</p>
         </div>
       )}

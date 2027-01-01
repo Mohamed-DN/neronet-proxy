@@ -14,6 +14,7 @@ export type RoleTier = 'platform' | 'manage' | 'network' | 'read' | 'self';
 
 export type PageId =
   | 'overview'
+  | 'alerts'
   | 'topology'
   | 'subnets'
   | 'nodes'
@@ -30,6 +31,7 @@ export type PageId =
   | 'users'
   | 'settings'
   | 'nuke'
+  | 'account'
   | 'me'
   | 'meAdd'
   | 'drop'
@@ -55,6 +57,8 @@ const EVERYONE: readonly ConsoleRole[] = CONSOLE_ROLES;
 /** Which roles see each page. Mirrors the access table in the plan (Role model). */
 export const ACCESS: Record<PageId, readonly ConsoleRole[]> = {
   overview: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
+  // The same people that alerts are sent to.
+  alerts: MANAGERS,
   topology: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   subnets: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
   nodes: ['super-admin', 'owner', 'admin', 'network_admin', 'auditor'],
@@ -72,6 +76,7 @@ export const ACCESS: Record<PageId, readonly ConsoleRole[]> = {
   cloudpc: MANAGERS,
   nuke: ['super-admin', 'owner'],
   peering: ['super-admin'],
+  account: EVERYONE,
   me: EVERYONE,
   meAdd: EVERYONE,
   // NeroDrop (ADR 0033): every member sends to and receives from their organisation.

@@ -17,6 +17,8 @@
  * after the server's latest intent", never to adopting a stale session.
  */
 
+import { SESSION_MS, timedFetch } from './timedFetch';
+
 export const BROWSER_PROTOCOL = import.meta.env.VITE_BROWSER_PROTOCOL === '2' ? '2' : null;
 
 export interface Selection {
@@ -167,12 +169,22 @@ function protocolHeaders(contextId: string): Record<string, string> {
 }
 
 async function postContext(contextId: string): Promise<Response> {
-  return fetch('/api/auth/browser/context', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: protocolHeaders(contextId),
-    body: JSON.stringify({ context_id: contextId })
-  });
+  return timedFetch(
+    '/api/auth/browser/context',
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: protocolHeaders(contextId),
+      body: JSON.stringify({ context_id: contextId })
+    },
+    SESSION_MS
+  );
+}
+
+/** With the status and the body, so that a page can say "too many tries, again in N minutes". */
+async function failure(response: Response, message: string): Promise<Error> {
+  const details = (await response.json().catch(() => null)) as { error?: string } | null;
+  return Object.assign(new Error(details?.error || message), { status: response.status, details });
 }
 
 function reconcile(stored: ContextRecord | null, contextId: string, snapshot: ContextSnapshot): ContextRecord {
@@ -204,11 +216,11 @@ function establish(): Promise<ContextRecord> {
         return record;
       }
       if (response.status >= 500 || response.status === 429)
-        throw new Error(`Browser context unavailable (HTTP ${response.status})`);
+        throw await failure(response, `Browser context unavailable (HTTP ${response.status})`);
     }
     const contextId = crypto.randomUUID();
     const response = await postContext(contextId);
-    if (!response.ok) throw new Error(`Browser context could not be created (HTTP ${response.status})`);
+    if (!response.ok) throw await failure(response, `Browser context could not be created (HTTP ${response.status})`);
     const record = reconcile(null, contextId, (await response.json()) as ContextSnapshot);
     await writeRecord(record);
     return record;
@@ -271,18 +283,19 @@ export async function beginBrowserOperation(
       successor_issuance_id: kind === 'logout' ? null : crypto.randomUUID()
     } satisfies BrowserOperation;
   });
-  const response = await fetch('/api/auth/browser/intent', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: protocolHeaders(current!.contextId),
-    body: JSON.stringify(operation)
-  });
+  const response = await timedFetch(
+    '/api/auth/browser/intent',
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: protocolHeaders(current!.contextId),
+      body: JSON.stringify(operation)
+    },
+    SESSION_MS
+  );
   if (!response.ok) {
     if (response.status === 409) await resyncBrowserContext();
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw Object.assign(new Error(body?.error || `Browser intent refused (HTTP ${response.status})`), {
-      status: response.status
-    });
+    throw await failure(response, `Browser intent refused (HTTP ${response.status})`);
   }
   return operation;
 }
@@ -295,21 +308,26 @@ export async function isLatestOperation(operation: BrowserOperation): Promise<bo
 
 /** Compare-and-set adoption of a login candidate. */
 export async function selectCandidate(operation: BrowserOperation): Promise<Selection> {
-  const response = await fetch('/api/auth/browser/select', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: protocolHeaders(current!.contextId),
-    body: JSON.stringify({
-      operation_id: operation.operation_id,
-      intent: operation.intent,
-      issuance_id: operation.successor_issuance_id
-    })
-  });
+  const response = await timedFetch(
+    '/api/auth/browser/select',
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: protocolHeaders(current!.contextId),
+      body: JSON.stringify({
+        operation_id: operation.operation_id,
+        intent: operation.intent,
+        issuance_id: operation.successor_issuance_id
+      })
+    },
+    SESSION_MS
+  );
   const body = (await response.json().catch(() => null)) as { selected?: Selection; error?: string } | null;
   if (!response.ok || !body?.selected) {
     await resyncBrowserContext();
     throw Object.assign(new Error(body?.error || `Browser selection refused (HTTP ${response.status})`), {
-      status: response.status
+      status: response.status,
+      details: body
     });
   }
   await rememberSelection(body.selected);

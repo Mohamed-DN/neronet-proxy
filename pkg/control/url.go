@@ -50,6 +50,7 @@ func isThisMachine(host string) bool {
 // laboratory whose network is the test itself; anyone on the path can then read the
 // node's credential and answer in the control plane's name.
 func (c *Client) AllowInsecureURL() {
+	c.insecure = true
 	if errors.Is(c.urlErr, ErrInsecureURL) {
 		c.urlErr = nil
 	}

@@ -1,6 +1,7 @@
 package dataplane
 
 import (
+	"cmp"
 	"context"
 	"encoding/binary"
 	"net"
@@ -49,6 +50,8 @@ const browserDNS = "use-application-dns.net"
 // Whether it answers is decided by a question of our own and never by one of a device: one name can be slow by itself.
 type OwnFilter struct {
 	Addr netip.AddrPort
+	// Ask is the name of that question, browserDNS when it is empty.
+	Ask string
 
 	silent  atomic.Bool
 	asked   atomic.Bool
@@ -65,7 +68,7 @@ func (o *OwnFilter) Answers() (answers, known bool) {
 // it, and says so. ctx bounds it.
 func (o *OwnFilter) Probe(ctx context.Context) bool {
 	query := []byte{0x4e, 0x52, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0}
-	for label := range strings.SplitSeq(browserDNS, ".") {
+	for label := range strings.SplitSeq(cmp.Or(o.Ask, browserDNS), ".") {
 		query = append(append(query, byte(len(label))), label...)
 	}
 	query = append(query, 0, 0, dnsTypeA, 0, 1)
@@ -164,14 +167,20 @@ func blockedAnswer(query []byte) []byte {
 	if end == 0 {
 		return servfail(query)
 	}
-	out := noRecords(query[:end])
+	return noAddress(query[:end], blockedTTL)
+}
+
+// noAddress says for so many seconds that a name has nothing of the kind asked for. question is a query up to the end of
+// its question.
+func noAddress(question []byte, seconds uint32) []byte {
+	out := noRecords(question)
 	// One authority record, without which nobody remembers the answer (RFC 2308): SOA, IN, for the name asked for.
 	out[9] = 1
 	out = append(out, 0xc0, 12, 0, dnsTypeSOA, 0, 1)
-	out = binary.BigEndian.AppendUint32(out, blockedTTL)
+	out = binary.BigEndian.AppendUint32(out, seconds)
 	// 22 bytes: the root for both names, then serial, refresh, retry, expire and minimum.
 	out = append(out, 0, 22, 0, 0)
-	for _, n := range [5]uint32{1, 3600, 600, 86400, blockedTTL} {
+	for _, n := range [5]uint32{1, 3600, 600, 86400, seconds} {
 		out = binary.BigEndian.AppendUint32(out, n)
 	}
 	return out

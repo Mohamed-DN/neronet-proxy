@@ -1,0 +1,65 @@
+{
+  "person": "User",
+  "service": "Service",
+  "choose": "Choose…",
+  "again": "Try again",
+  "failed": "Couldn't test access. Try again.",
+  "way": "From {{who}} to {{name}}",
+  "stop": {
+    "device": "Device",
+    "access": "Access",
+    "computer": "Computer",
+    "program": "Service"
+  },
+  "state": {
+    "passed": "passed",
+    "end": "stops here",
+    "open": "unknown",
+    "later": "not reached"
+  },
+  "from": {
+    "user": "Personal",
+    "group": "Group {{name}}",
+    "everyone": "Everyone",
+    "device": "Only {{name}}"
+  },
+  "none": "None",
+  "why": {
+    "noDevice": "No device is assigned to {{who}}. Open one and choose its user.",
+    "isolated": "{{device}} is blocked.",
+    "waiting": "{{device}} is waiting for an administrator to approve it.",
+    "away": "{{device}} isn't connected. Turn on NeroNet or the WireGuard app on it.",
+    "noAccess": "{{who}} doesn't have access to {{name}}.",
+    "rule": "Blocked by an access rule.",
+    "namedRule": "Blocked by the rule “{{rule}}”.",
+    "subnet": "{{device}} and {{computer}} are in network segments that aren't connected.",
+    "outdated": "Blocked until you update NeroNet on {{devices}}.",
+    "hours": "Outside the service's schedule.",
+    "closed": "Access is blocked. Check the rules.",
+    "held": "{{computer}} is blocked or waiting for approval.",
+    "off": "{{computer}} is off or has no internet.",
+    "asleep": "Not responding. It may be asleep.",
+    "beside": "Not responding. Check that it's on and connected to its local network.",
+    "silent": "Not responding. Restart the program on {{computer}}.",
+    "asked": "Checking from {{computer}}. This takes up to 25 seconds.",
+    "waking": "Waking up. This can take a minute.",
+    "partly": "Some rules block part of this network.",
+    "unseen": "Can't check from here whether it responds.",
+    "well": "Access allowed"
+  },
+  "heard": "Last contact {{ago}}.",
+  "do": {
+    "devices": "Open devices",
+    "device": "Open the device",
+    "rules": "Open the rules",
+    "subnets": "Open network segments",
+    "services": "Open services",
+    "allow": "Allow",
+    "wake": "Wake"
+  },
+  "allow": {
+    "title": "Allow {{who}} to use {{name}}?",
+    "body": "Access lasts 1 week. You can change or revoke it in “Services”."
+  },
+  "wakeFailed": "Couldn't wake the computer. Try again."
+}

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 
+import { agreeing } from '../accessChange';
 import { apiRequest } from '../apiClient';
+import { readAll } from '../readAll';
 import type { InvitableRole } from '../roles';
 
 export type InvitationStatus = 'pending' | 'used' | 'expired' | 'revoked';
@@ -46,13 +48,8 @@ export function useInvitations(orgId: string | null | undefined): UseQueryResult
   return useQuery({
     queryKey: invitationKeys.list(orgId ?? ''),
     enabled: Boolean(orgId),
-    queryFn: async ({ signal }) => {
-      const res = await apiRequest<{ invitations?: Invitation[] }>(
-        `/organizations/${encodeURIComponent(orgId ?? '')}/invitations`,
-        { signal }
-      );
-      return Array.isArray(res?.invitations) ? res.invitations : [];
-    }
+    queryFn: ({ signal }) =>
+      readAll<Invitation>(`/organizations/${encodeURIComponent(orgId ?? '')}/invitations`, 'invitations', signal)
   });
 }
 
@@ -60,11 +57,14 @@ export function useCreateInvitation(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateInvitationPayload) =>
-      apiRequest<CreatedInvitation>(`/organizations/${encodeURIComponent(orgId)}/invitations`, {
-        method: 'POST',
-        body: payload
-      }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: invitationKeys.list(orgId) })
+      agreeing((agreed) =>
+        apiRequest<CreatedInvitation>(`/organizations/${encodeURIComponent(orgId)}/invitations`, {
+          method: 'POST',
+          body: { ...payload, ...agreed }
+        })
+      ),
+    // Also on a failure: one whose answer was lost is there, and valid.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: invitationKeys.list(orgId) })
   });
 }
 

@@ -21,7 +21,7 @@ describe('HomeScreenHint', () => {
     onDevice(IPHONE);
     const { unmount } = renderUI(<HomeScreenHint />);
     expect(screen.getByText(/tap Share/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Do not show again' }));
+    fireEvent.click(screen.getByRole('button', { name: "Don't show again" }));
     expect(screen.queryByTestId('home-screen-hint')).toBeNull();
     unmount();
     renderUI(<HomeScreenHint />);
@@ -33,7 +33,7 @@ describe('HomeScreenHint', () => {
     renderUI(<HomeScreenHint />);
     const offer = Object.assign(new Event('beforeinstallprompt'), { prompt: vi.fn(async () => {}) });
     act(() => void window.dispatchEvent(offer));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Add to home screen' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Add to Home Screen' }));
     expect(offer.prompt).toHaveBeenCalledOnce();
   });
 

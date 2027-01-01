@@ -211,8 +211,8 @@ describe('Destruction governance serializes competing database operations', { ti
         );
         pause.release();
         assert.equal((await approval).success, true);
-        if (global) assert.equal((await hold).active, true);
-        else await assert.rejects(hold, /destroyed|not found/i);
+        // Either way the organization is gone by then, and there is nothing left to hold.
+        await assert.rejects(hold, /destroyed|not found/i);
       } finally {
         pause.restore();
         await Promise.allSettled([approval, hold]);

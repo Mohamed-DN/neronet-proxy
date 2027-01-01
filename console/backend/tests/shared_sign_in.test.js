@@ -246,6 +246,23 @@ describe('the shared sign-in', () => {
       assert.equal((await query("SELECT oidc_sub FROM users WHERE id = 'gina'")).rows[0].oidc_sub, null);
     });
 
+    it('counts as a check-in of the switch of whoever signs in with it', async () => {
+      const sub = person([ADMIN]);
+      await signIn(sub);
+      await query(
+        `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds,
+                                      last_heartbeat_at, next_deadline_at)
+         SELECT 'dms-sso', id, 'personal_user', '', 864000, NOW() - INTERVAL '5 days', NOW() + INTERVAL '5 days'
+           FROM users WHERE oidc_sub = $1`,
+        [sub]
+      );
+      await signIn(sub);
+      const { rows } = await query(
+        "SELECT next_deadline_at > NOW() + INTERVAL '9 days' AS again FROM dead_man_switch WHERE id = 'dms-sso'"
+      );
+      assert.equal(rows[0].again, true);
+    });
+
     it('stays tied to the provider through the second step', async () => {
       const TotpService = require('../services/TotpService');
       const { CryptoShreddingService } = require('../services/CryptoShreddingService');
@@ -603,6 +620,47 @@ describe('the shared sign-in', () => {
       assert.notEqual((await query('SELECT id FROM users WHERE oidc_sub = $1', [sub])).rows[0].id, 'carla');
     });
 
+    it('does not count for the switch when it was connected with a password that does not', async () => {
+      const bcrypt = require('bcryptjs');
+      await account('ottavia', { orgRole: 'member' });
+      await query(`UPDATE users SET password_hash_stealth_wipe = $1 WHERE id = 'ottavia'`, [
+        bcrypt.hashSync('duress-Word-1', 4)
+      ]);
+      await query(
+        `INSERT INTO dead_man_switch (id, user_id, switch_tier, passphrase_hash, heartbeat_interval_seconds, next_deadline_at)
+         VALUES ('dms-ottavia', 'ottavia', 'personal_user', '', 864000, NOW() + INTERVAL '10 days')`
+      );
+      const counts = async (password) => {
+        const token = (await localSignIn('ottavia')).body.token;
+        const sub = person([MEMBER]);
+        const begun = await call('post', `${BASE}/account/connect`, token, { current_password: password });
+        assert.equal(begun.status, 200, JSON.stringify(begun.body));
+        const done = await request(app)
+          .post(`${BASE}/account/connect/finish`)
+          .set('Authorization', `Bearer ${token}`)
+          .set('Cookie', cookieOf(begun))
+          .send(idp.authorize(begun.body.authUrl, sub));
+        assert.equal(done.status, 200, JSON.stringify(done.body));
+        await query(
+          "UPDATE dead_man_switch SET next_deadline_at = NOW() + INTERVAL '1 day', counted_deadline_at = NULL WHERE id = 'dms-ottavia'"
+        );
+        const session = await signIn(sub);
+        assert.equal(session.status, 200, JSON.stringify(session.body));
+        const { rows } = await query(
+          `SELECT next_deadline_at > NOW() + INTERVAL '9 days' AS shown, counted_deadline_at IS NULL AS counted
+             FROM dead_man_switch WHERE id = 'dms-ottavia'`
+        );
+        assert.equal(rows[0].shown, true);
+        const off = await call('post', `${BASE}/account/disconnect`, session.body.token, {
+          current_password: OWN_PASSWORD
+        });
+        assert.equal(off.status, 200, JSON.stringify(off.body));
+        return rows[0].counted;
+      };
+      assert.equal(await counts('duress-Word-1'), false);
+      assert.equal(await counts(OWN_PASSWORD), true, 'connected again by the person');
+    });
+
     it('belongs to one person, once', async () => {
       await account('dario', { orgRole: 'member' });
       await account('elena', { orgRole: 'member' });
@@ -841,6 +899,42 @@ describe('the shared sign-in', () => {
       assert.equal((await AccountRemoval.deletionRefusal('boss')).code, 'last_administrator');
       assert.equal(await AccountRemoval.deletionRefusal(made), null);
     });
+  });
+
+  it('adds nobody while a stand-in commands and its list is not read (ADR 0097)', async () => {
+    const State = require('../services/StandInState');
+    const waits = 'stand_in_waits';
+    const known = person([MEMBER]);
+    assert.equal((await signIn(known)).status, 200);
+    await account('waiting', { orgRole: 'member' });
+    const { token } = (await localSignIn('waiting')).body;
+    const group = (name) => call('put', `${BASE}/groups/no-such-group`, boss.body.token, { name });
+    const register = () =>
+      call('post', '/api/auth/register', null, { username: 'comes-late', password: 'Correct horse battery 1' });
+    await query(
+      `INSERT INTO stand_in (home_key, secrets, on_since, running_number, running_until)
+       VALUES (REPEAT('0', 64), 'x', NOW(), 2, NOW() + INTERVAL '1 hour')`
+    );
+    await State.read();
+    const accounts = await count('users');
+    const [late, mine] = [person([MEMBER]), person([MEMBER])];
+    try {
+      assert.equal((await signIn(late)).body.code, waits, 'somebody new');
+      assert.equal((await signIn(late, {}, {})).body.code, waits, 'before they are asked whether they are new');
+      assert.equal((await register()).body.code, waits);
+      assert.equal((await connect(token, mine)).body.code, waits);
+      assert.equal((await group('nero_family')).body.code, waits);
+      assert.notEqual((await group(null)).body.code, waits, 'what closes never waits');
+      assert.equal((await signIn(known)).status, 200, 'who is here already comes in');
+      assert.equal(await count('users'), accounts);
+      assert.equal(await roleOf(mine), undefined);
+    } finally {
+      await query('DELETE FROM stand_in');
+      await State.read();
+    }
+    assert.equal((await signIn(late)).status, 200);
+    assert.equal((await register()).status, 201);
+    assert.notEqual((await group('nero_family')).body.code, waits);
   });
 
   it('gives the roles back when the connection is removed', async () => {

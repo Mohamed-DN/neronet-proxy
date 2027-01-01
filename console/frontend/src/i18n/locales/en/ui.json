@@ -8,8 +8,8 @@
   "state": {
     "ok": "Reported",
     "loading": "Loading",
-    "empty": "Nothing here",
-    "error": "Could not load",
+    "empty": "No data",
+    "error": "Couldn't load",
     "notMeasured": "Not measured",
     "notImplemented": "Not implemented"
   },
@@ -18,29 +18,30 @@
     "warning": "Degraded",
     "critical": "Critical",
     "unknown": "Unknown",
-    "notMeasured": "Not measured"
+    "notMeasured": "Not measured",
+    "waiting": "Waiting"
   },
   "empty": {
     "title": "No data"
   },
   "error": {
-    "title": "Data not loaded",
+    "title": "Couldn't load the data",
     "retry": "Try again",
-    "forbiddenTitle": "Your role cannot open this"
+    "forbiddenTitle": "Your role can't open this page"
   },
   "featureOff": {
-    "title": "This function is off",
-    "body": "This server has cloud computers switched off."
+    "title": "Feature turned off",
+    "body": "Cloud virtual machines are turned off on this server."
   },
   "notImplemented": {
     "title": "Not implemented",
-    "body": "This part is not ready yet: it shows no real data."
+    "body": "This part isn't ready yet. It shows no real data."
   },
   "loading": {
     "label": "Loading"
   },
   "notMeasured": {
-    "explain": "This value has never arrived."
+    "explain": "No data received."
   },
   "table": {
     "sortedAscending": "sorted ascending",
@@ -60,21 +61,21 @@
     "confirm": "Confirm"
   },
   "confirm": {
-    "prompt": "This cannot be undone. Type <1>{{phrase}}</1> to confirm.",
+    "prompt": "This can't be undone. Type <1>{{phrase}}</1> to confirm.",
     "label": "Confirmation phrase",
-    "mismatch": "The phrase does not match yet."
+    "mismatch": "The phrase doesn't match yet."
   },
   "code": {
     "copy": "Copy",
     "copied": "Copied",
-    "copyFailed": "Could not copy"
+    "copyFailed": "Couldn't copy"
   },
   "skipToContent": "Skip to content",
   "theme": {
     "label": "Theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "Like the device"
+    "system": "System"
   },
   "language": {
     "label": "Language",
@@ -82,68 +83,78 @@
     "it": "Italiano"
   },
   "filteredEmpty": {
-    "title": "Nothing matches these filters",
+    "title": "No results match these filters",
     "body": "Change or clear the filters to see more.",
     "reset": "Clear filters"
   },
   "compartment": {
-    "default": "Main sub-network"
+    "default": "Main segment"
   },
   "live": {
     "locationUnknown": "Location unknown",
-    "locationDeclared": "{{country}}, stated by an administrator",
+    "locationDeclared": "{{country}}, set by an administrator",
     "locationAgent": "{{country}}, set by the device's operator",
     "responseValue": "{{rtt}} ms, {{when}}",
-    "responseNoReply": "No reply, {{when}}",
+    "responseNoReply": "No response, {{when}}",
     "responseNotMeasured": "Not measured",
     "connectionTerm": "Connection",
-    "exitTerm": "Exit",
+    "exitTerm": "Exit node",
     "connectionUdp": "Direct (UDP)",
     "connectionRelay": "Through the relay",
     "connectionSince": "since {{when}}",
     "udpLeft": {
-      "no_handshake": "UDP got no answer",
-      "went_quiet": "UDP went quiet",
-      "not_allowed": "UDP is not allowed for this device",
-      "error": "UDP did not work"
+      "no_handshake": "UDP got no response",
+      "went_quiet": "UDP stopped responding",
+      "not_allowed": "UDP isn't allowed for the device",
+      "error": "UDP didn't work"
     },
     "exit": {
-      "answering": "Answering",
-      "not_answering": "Not answering",
-      "waiting": "Waiting for the exit",
+      "answering": "Responding",
+      "not_answering": "Not responding",
+      "waiting": "Waiting for the exit node",
       "active": "Not checked yet"
     }
   },
   "ownPassword": {
-    "label": "Your own password, to confirm",
-    "hint": "If you sign in through your company, leave it empty.",
-    "own_password_needed": "Enter your own password.",
-    "own_password_wrong": "Your own password is not right.",
-    "sign_in_again": "Sign out, sign in again and repeat this within 5 minutes.",
-    "authority_too_recent": "Both people must have been administrators, with the same password, for 24 hours before the request.",
-    "too_many": "Too many tries. Wait 15 minutes."
+    "label": "Your password",
+    "hint": "Leave it empty if you sign in with your company account.",
+    "own_password_needed": "Enter your password.",
+    "own_password_wrong": "Incorrect password. Try again.",
+    "sign_in_again": "Sign out and sign in again, then repeat this within 5 minutes.",
+    "authority_too_recent": "Both users must have been administrators for at least 24 hours before the request. Their role, password and single sign-on must not have changed in that time.",
+    "too_many": "Too many attempts. Try again in 15 minutes."
   },
   "passwordNote": {
-    "title": "Somebody else chose your password",
-    "body": "That was on {{date}}. Until you choose your own, that person can sign in as you. If you did not expect it, tell whoever runs this network.",
+    "title": "Someone else chose your password",
+    "body": "They chose it on {{date}} and can sign in as you until you change it. If you didn't expect this, tell whoever runs this network.",
     "now": "Your current password",
     "chosen": "New password",
     "hint": "At least 8 characters. Only you should know it.",
-    "unchanged": "This is the current one. Choose another.",
-    "save": "Change my password",
-    "done": "Password changed. Your other sessions have ended.",
-    "failed": "The password was not changed."
+    "unchanged": "This is your current password. Choose another.",
+    "save": "Change password",
+    "done": "Password changed. You're signed out of your other sessions.",
+    "failed": "Couldn't change the password."
   },
   "why": {
-    "unreachable": "The server did not answer. Check your connection, then try again.",
-    "session": "Your session has ended. Sign in again.",
-    "forbidden": "Your role does not allow it. Ask an administrator, or whoever runs the server.",
-    "gone": "It is not there any more, or your role does not show it to you. Reload the page.",
-    "changed": "Something has changed in the meantime. Reload the page and check before you do it again.",
-    "refused": "The server did not accept this request. Check what you entered.",
-    "many": "There were too many attempts. Wait a few minutes, then try again.",
-    "fault": "The server has a fault. Try again shortly. If it goes on, tell whoever runs the server.",
-    "page": "The browser did not manage it. Reload the page and try again. If it goes on, tell whoever runs the server."
+    "unreachable": "The server didn't respond. Check your connection, then try again.",
+    "lost": "The server didn't respond. Before you try again, check whether it worked.",
+    "session": "Session expired. Sign in again.",
+    "forbidden": "Your role doesn't allow it. Ask an administrator or whoever runs the server.",
+    "gone": "It no longer exists, or your role can't see it. Reload the page.",
+    "changed": "Something changed in the meantime. Reload the page and check before you repeat it.",
+    "refused": "The server didn't accept the request. Check what you entered.",
+    "many": "Too many attempts. Try again in a few minutes.",
+    "manyFor_one": "Too many attempts. Try again in {{count}} minute.",
+    "manyFor_other": "Too many attempts. Try again in {{count}} minutes.",
+    "fault": "Server error. Try again shortly. If it keeps happening, tell whoever runs the server.",
+    "page": "The browser couldn't complete this. Reload the page and try again. If it keeps happening, tell whoever runs the server."
   },
-  "acceptNoSignIn": "Your account is created, but I could not sign you in."
+  "acceptNoSignIn": "Your account was created, but the sign-in failed.",
+  "unsaved": {
+    "what": "Unsaved changes: {{what}}",
+    "title": "Leave this page?",
+    "change": "You'll lose your unsaved changes.",
+    "running": "An operation is running. If you leave this page, it stops.",
+    "leave": "Leave the page"
+  }
 }

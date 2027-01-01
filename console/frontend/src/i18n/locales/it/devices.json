@@ -1,35 +1,35 @@
 {
   "devices": {
-    "title": "Aggiungi un dispositivo",
-    "description": "Scegli come si collegherà il dispositivo.",
+    "title": "Aggiungi dispositivo",
+    "description": "Scegli come si connette il dispositivo.",
     "profile": {
       "title": "Telefono o computer con l'app WireGuard",
-      "body": "Crea un codice monouso sul tuo schermo. Il dispositivo viene registrato a tuo nome.",
+      "body": "Crea un codice monouso sul tuo schermo. Il dispositivo viene aggiunto al tuo account.",
       "go": "Vai a «I miei dispositivi»"
     },
     "agent": {
-      "title": "Server o computer Linux sempre acceso",
+      "title": "Server Linux sempre acceso",
       "body": "Per un NAS, un server o un mini PC con Docker. Ricevi due comandi da incollare.",
       "create": "Mostra i comandi",
-      "howTo": "Apri un terminale sul server e incolla questi due comandi, uno dopo l'altro.",
-      "expiry": "Il secondo comando contiene una chiave per un solo server. Vale una volta, entro 24 ore. Non condividerla.",
-      "failed": "La chiave non è stata creata.",
+      "howTo": "Apri un terminale sul server e incolla questi due comandi, uno alla volta.",
+      "expiry": "Il secondo comando contiene una chiave di registrazione per un solo server. Vale una volta, entro 24 ore. Non condividerla.",
+      "failed": "Impossibile creare la chiave. Riprova.",
       "name": "Nome del server",
-      "nameHint": "Per esempio NAS ufficio. È il nome che vedrai ovunque.",
+      "nameHint": "Per esempio NAS ufficio. Vedrai questo nome ovunque.",
       "step1": "1. Prepara NeroNet (solo la prima volta)",
-      "step2": "2. Avvialo ed entra nella rete",
-      "waiting": "In attesa che {{name}} entri nella rete. Puoi lasciare aperta questa finestra: si aggiorna da sola.",
+      "step2": "2. Avvialo e connettilo alla rete",
+      "waiting": "In attesa che {{name}} si connetta. Puoi lasciare aperta questa finestra. Si aggiorna da sola.",
       "joined": "{{name}} è in rete all'indirizzo {{address}}.",
       "open": "Apri la sua pagina",
-      "trouble": "Non compare?",
-      "troubleLogs": "Leggi che cosa dice: sudo docker logs neronet-node",
+      "trouble": "Risoluzione dei problemi",
+      "troubleLogs": "Controlla il log del server: sudo docker logs neronet-node",
       "troubleNetwork": "Controlla che il server riesca ad aprire {{origin}}",
-      "troubleCertificate": "Se la console usa un certificato fatto da te, il server deve conoscerne l'autorità. Nel secondo comando, prima di neronet-node, aggiungi: {{option}}",
-      "preApproved": "Fallo entrare subito, senza chiedere l'approvazione",
-      "held": "{{name}} è arrivato e aspetta la tua approvazione.",
-      "troubleKnown": "Un server che era già nella rete tiene il vecchio nome: cercalo nell'elenco dei dispositivi.",
-      "wholeNetwork": "Può aprire anche tutta la rete in cui si trova, non solo sé stesso",
-      "wholeNetworkHint": "NAS, router, stampanti e il resto. Per ora non si apre niente: quando è entrato, scegli per chi alla voce Servizi."
+      "troubleCertificate": "Se la console usa un certificato autofirmato, il server deve considerarne attendibile l'autorità. Nel secondo comando, prima dell'ultimo neronet-node, aggiungi: {{option}}",
+      "preApproved": "Approva automaticamente, senza verifica",
+      "held": "{{name}} è in attesa della tua approvazione.",
+      "troubleKnown": "Un server che era già nella rete mantiene il vecchio nome. Cercalo nell'elenco dei dispositivi.",
+      "wholeNetwork": "Consenti anche l'accesso a tutta la sua rete locale",
+      "wholeNetworkHint": "NAS, router, stampanti e il resto. Per ora non si apre nulla. Quando il server è connesso, scegli chi può accedere in «Servizi»."
     }
   }
 }

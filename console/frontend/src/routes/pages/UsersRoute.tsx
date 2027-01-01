@@ -2,7 +2,8 @@ import React, { useContext, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import { because } from '../../services/because';
+import { wasDeclined } from '../../services/accessChange';
+import { because, changeFailed } from '../../services/because';
 import AuthContext from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { effectiveRole, invitableRoles } from '../../services/roles';
@@ -12,7 +13,7 @@ import {
   Building2,
   Lock,
   Mail,
-  MoreHorizontal,
+  Ellipsis,
   Plus,
   RefreshCw,
   Search,
@@ -22,7 +23,7 @@ import {
   UserCheck,
   UserPlus,
   Users
-} from 'lucide-react';
+} from '../../ui/icons';
 
 import {
   useCreateOrganization,
@@ -280,7 +281,7 @@ export default function UsersRoute() {
     if (status === 409) return t('createUser.taken');
     // The form asks for the rest itself: what is left to refuse is the password.
     if (status === 400) return t('createUser.password');
-    return because(t('createUser.failed'), error);
+    return changeFailed(t('createUser.failed'), error);
   };
 
   // A role is not a fault: the two that can change the network stand out, in ink.
@@ -350,7 +351,7 @@ export default function UsersRoute() {
       <Button variant="primary" icon={Sliders} onClick={() => handleOpenSplit(selectedPerson)}>
         {t('actionSplit')}
       </Button>
-      <Button variant="secondary" icon={MoreHorizontal} onClick={() => setMoreOpen(true)}>
+      <Button variant="secondary" icon={Ellipsis} onClick={() => setMoreOpen(true)}>
         {t('moreActions')}
       </Button>
     </>
@@ -448,7 +449,7 @@ export default function UsersRoute() {
     <Card className="space-y-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-border">
         <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted pointer-events-none" />
+          <Search className="absolute left-3 top-2.5 text-muted pointer-events-none" />
           <Input
             id={searchInputId}
             value={searchQuery}
@@ -459,7 +460,7 @@ export default function UsersRoute() {
           />
         </div>
         <div className="text-caption tabular-nums text-ink-muted">
-          {isUsersError ? '—' : `${filteredUsers.length} / ${users.length}`}
+          {isUsersError || isLoadingUsers ? '—' : `${filteredUsers.length} / ${users.length}`}
         </div>
       </div>
 
@@ -495,7 +496,7 @@ export default function UsersRoute() {
       value: 'members',
       label: (
         <span className="flex items-center gap-2">
-          <UserCheck className="h-4 w-4" />
+          <UserCheck />
           <span>{t('members.title')}</span>
         </span>
       ),
@@ -505,7 +506,7 @@ export default function UsersRoute() {
       value: 'invitations',
       label: (
         <span className="flex items-center gap-2">
-          <Mail className="h-4 w-4" />
+          <Mail />
           <span>{t('panel.title', { ns: 'invitations' })}</span>
         </span>
       ),
@@ -517,12 +518,14 @@ export default function UsersRoute() {
             value: 'directory',
             label: (
               <span className="flex items-center gap-2">
-                <Users className="h-4 w-4" />
+                <Users />
                 <span>{t('tabDirectory')}</span>
               </span>
             ),
             badge: (
-              <span className="text-caption tabular-nums text-ink-muted">{isUsersError ? '—' : users.length}</span>
+              <span className="text-caption tabular-nums text-ink-muted">
+                {isUsersError || isLoadingUsers ? '—' : users.length}
+              </span>
             ),
             content:
               size === 'tablet' ? (
@@ -545,11 +548,15 @@ export default function UsersRoute() {
       value: 'organizations',
       label: (
         <span className="flex items-center gap-2">
-          <Building2 className="h-4 w-4" />
+          <Building2 />
           <span>{t('tabOrganizations')}</span>
         </span>
       ),
-      badge: <span className="text-caption tabular-nums text-ink-muted">{isOrgsError ? '—' : orgs.length}</span>,
+      badge: (
+        <span className="text-caption tabular-nums text-ink-muted">
+          {isOrgsError || isLoadingOrgs ? '—' : orgs.length}
+        </span>
+      ),
       content: (
         <Card className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -588,7 +595,7 @@ export default function UsersRoute() {
       value: 'sso',
       label: (
         <span className="flex items-center gap-2">
-          <Shield className="h-4 w-4" />
+          <Shield />
           <span>{t('tabSso')}</span>
         </span>
       ),
@@ -758,11 +765,13 @@ export default function UsersRoute() {
           {newRole === 'super-admin' && (
             <OwnPasswordField value={ownPassword} onChange={setOwnPassword} error={createUserMutation.error} />
           )}
-          {createUserMutation.error && (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
-            <p role="alert" className="text-caption text-danger">
-              {createFailure(createUserMutation.error)}
-            </p>
-          )}
+          {createUserMutation.error &&
+            !wasDeclined(createUserMutation.error) &&
+            (createUserMutation.error as ApiError).code !== 'own_password_wrong' && (
+              <p role="alert" className="text-caption text-danger">
+                {createFailure(createUserMutation.error)}
+              </p>
+            )}
 
           {orgs.length > 0 && (
             <FormField label={t('provisionDialog.org')}>
@@ -966,7 +975,7 @@ export default function UsersRoute() {
 
           {createOrgMutation.error && (
             <p role="alert" className="text-caption text-danger">
-              {because(t('organizations.createDialog.failed'), createOrgMutation.error)}
+              {changeFailed(t('organizations.createDialog.failed'), createOrgMutation.error)}
             </p>
           )}
 

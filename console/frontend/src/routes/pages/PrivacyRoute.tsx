@@ -3,13 +3,20 @@ import { useTranslation } from 'react-i18next';
 
 import { because } from '../../services/because';
 import { formatDate } from '../../i18n/format';
-import { useChangePrivacy, usePrivacy, type HistoryDays, type PrivacyData } from '../../services/queries/privacy';
+import {
+  useChangePrivacy,
+  usePrivacy,
+  type HistoryDays,
+  type PrivacyData,
+  type PrivacySettings
+} from '../../services/queries/privacy';
 import { AlertsCard } from './AlertsCard';
 import {
   Card,
   CardHeader,
   ConfirmDialog,
   ErrorState,
+  ReloadFailed,
   PageHeader,
   Segmented,
   Skeleton,
@@ -56,24 +63,58 @@ function Lines({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Sends the settings as they are, with what is new in them. */
+function useSave(data: PrivacyData) {
+  const { t } = useTranslation('privacy');
+  const { notify } = useToast();
+  const change = useChangePrivacy();
+  const { history_days, record_addresses, show_past } = data;
+  return {
+    ...change,
+    save: (next: Partial<PrivacySettings>, done?: () => void) =>
+      change.mutate(
+        { history_days, record_addresses, show_past, ...next },
+        {
+          onSuccess: () => {
+            done?.();
+            notify(t('saved'), { tone: 'success' });
+          }
+        }
+      )
+  };
+}
+
+/** Whether the map shows when each device was connected (ADR 0094). Everybody else reads it under "Kept". */
+function MapSettings({ data }: { data: PrivacyData }) {
+  const { t } = useTranslation('privacy');
+  const change = useSave(data);
+  return (
+    <Card>
+      <CardHeader as="h2" title={t('map.title')} />
+      <Switch
+        label={t('map.past')}
+        hint={t('map.pastBody')}
+        checked={data.show_past}
+        disabled={change.isPending}
+        onCheckedChange={(on) => change.save({ show_past: on })}
+      />
+      {change.isError && (
+        <p role="alert" className="mt-2 text-body text-danger">
+          {because(t('errors.failed'), change.error)}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 /** The log's end and whether it holds addresses. Only who runs the server gets controls. */
 function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean }) {
   const { t, i18n } = useTranslation('privacy');
-  const { notify } = useToast();
-  const change = useChangePrivacy();
+  const change = useSave(data);
   const [shorter, setShorter] = useState<Term | null>(null);
   const now = termOf(data.history_days);
 
-  const save = (next: Partial<Pick<PrivacyData, 'history_days' | 'record_addresses'>>) =>
-    change.mutate(
-      { history_days: data.history_days, record_addresses: data.record_addresses, ...next },
-      {
-        onSuccess: () => {
-          setShorter(null);
-          notify(t('saved'), { tone: 'success' });
-        }
-      }
-    );
+  const save = (next: Partial<PrivacySettings>) => change.save(next, () => setShorter(null));
   // Fewer days delete entries at once, so they are confirmed; more days take nothing away.
   const pick = (term: Term) => {
     change.reset();
@@ -103,7 +144,7 @@ function LogSettings({ data, readOnly }: { data: PrivacyData; readOnly: boolean 
             />
             {data.history?.oldest && (
               <p className="text-caption text-ink-muted">
-                {t('history.count', {
+                {t(data.history.events === undefined ? 'history.since' : 'history.count', {
                   count: data.history.events,
                   date: formatDate(i18n.language, data.history.oldest)
                 })}
@@ -150,14 +191,18 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
   return (
     <div className="space-y-6">
       <PageHeader title={t('title')} hint={t('description')} />
+      {query.isError && query.data && (
+        <ReloadFailed title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />
+      )}
       {query.isPending ? (
         <Skeleton lines={6} />
-      ) : query.isError ? (
+      ) : !query.data ? (
         <ErrorState title={t('loadFailed')} error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <div className="space-y-4">
           <AlertsCard leftOver />
           <LogSettings data={query.data} readOnly={readOnly} />
+          {query.data.may_change && !readOnly && <MapSettings data={query.data} />}
           <Card>
             <CardHeader as="h2" title={t('keeps.title')} />
             <ul className="divide-y divide-border-subtle">
@@ -165,7 +210,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
               <Kept what={t('keeps.device')} detail={t('keeps.deviceBody')} term={t('keeps.whileThere')} />
               <Kept
                 what={t('keeps.traffic')}
-                detail={t('keeps.trafficBody')}
+                detail={`${t('keeps.trafficBody')} ${t(query.data.show_past ? 'keeps.pastShown' : 'keeps.pastHidden')}`}
                 term={days(query.data.keeps.traffic_days)}
               />
               <Kept
@@ -180,6 +225,7 @@ export default function PrivacyRoute({ readOnly = false }: { readOnly?: boolean 
                 term={days(query.data.keeps.requests_days)}
               />
               <Kept what={t('keeps.decoys')} term={days(query.data.keeps.decoys_days)} />
+              <Kept what={t('keeps.alerts')} detail={t('keeps.alertsBody')} term={days(query.data.keeps.alerts_days)} />
               <Kept what={t('keeps.spaces')} detail={t('keeps.spacesBody')} term={t('keeps.whileThere')} />
               <Kept
                 what={t('keeps.log')}

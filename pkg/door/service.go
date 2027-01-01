@@ -112,16 +112,21 @@ type Visit struct {
 	// Device is the id of the device, From its address in the mesh.
 	Device string     `json:"device"`
 	From   netip.Addr `json:"from"`
+	// Entrance is a visitor from the internet: From is the address of the entrance that passes them on, and Device is empty,
+	// so that a door from before links refuses them. Without a link they get nothing (link.go).
+	Entrance bool `json:"entrance,omitempty"`
 	// Plain is a visitor at port 80, who is sent to https and gets nothing else.
 	Plain bool `json:"plain,omitempty"`
 	// States asks how the pages are doing, for nobody in particular. The door answers with a list of State.
 	States bool `json:"states,omitempty"`
 	// Request asks for what the door wants its next certificate with. The door answers with a Request, or null.
 	Request bool `json:"request,omitempty"`
+	// Uses asks when the links were last used. The door answers with a list of LinkUse.
+	Uses bool `json:"uses,omitempty"`
 }
 
 func (v *Visit) check() error {
-	if v.Service == "" || v.Device == "" || !v.From.IsValid() || strings.ContainsAny(v.Device+v.Service, "\r\n") {
+	if v.Service == "" || (v.Device == "") != v.Entrance || v.Entrance && v.Plain || !v.From.IsValid() || strings.ContainsAny(v.Device+v.Service, "\r\n") {
 		return errors.New("the node did not say who comes for what")
 	}
 	return nil

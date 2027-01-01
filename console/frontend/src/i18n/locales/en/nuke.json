@@ -1,18 +1,18 @@
 {
-  "title": "Data erasure",
-  "description": "Erases an organization’s data for good, which takes two administrators and cannot be undone.",
+  "title": "Nero Nuke",
+  "description": "Permanently erases an organization’s data: it takes two administrators and cannot be undone.",
   "refresh": "Refresh",
   "tabs": {
     "label": "Sections",
-    "dualAuth": "Requests",
+    "dualAuth": "Erasure requests",
     "legalHolds": "Legal holds",
-    "deadManSwitch": "Countdown"
+    "deadManSwitch": "Dead man's switch"
   },
   "stats": {
     "keysStatus": "Data status",
     "keysHint": "AES-256-GCM encryption",
     "activeEpoch": "Protected and readable data",
-    "shredded": "Erased for good",
+    "shredded": "Permanently erased",
     "frozen": "Locked",
     "notMeasured": "Not measured",
     "unknown": "Unknown",
@@ -20,8 +20,8 @@
     "holdsBlocked": "Erasures blocked by law",
     "dualAuthGate": "Pending requests",
     "pendingAuth": "Waiting for the second administrator",
-    "deadManSwitch": "Countdown",
-    "armed": "Active and monitored",
+    "deadManSwitch": "Dead man's switch",
+    "armed": "On",
     "disarmed": "Off"
   },
   "scope": {
@@ -36,10 +36,10 @@
     "releasedHolds": "Removed holds"
   },
   "dualAuth": {
-    "bannerTitle": "Two administrators",
-    "bannerText": "Every erasure requires two different administrators. The person who requests it cannot approve it. An active legal hold blocks any erasure.",
+    "bannerTitle": "Dual approval",
+    "bannerText": "An erasure requested here takes two administrators: one requests it, a different one approves it. An active legal hold blocks it.",
     "requestBtn": "Request erasure",
-    "searchPlaceholder": "Search by organization, who requested it, status...",
+    "searchPlaceholder": "Search requests",
     "caption": "Erasure requests",
     "columns": {
       "target": "What to erase",
@@ -51,11 +51,11 @@
     },
     "status": {
       "pending": "Waiting for approval",
-      "approved": "Approved, to be carried out",
-      "executed": "Done: data erased",
+      "approved": "Approved, pending execution",
+      "executed": "Completed",
       "rejected": "Rejected",
       "cancelled": "Cancelled",
-      "expired": "Expired: it must be requested again"
+      "expired": "Expired: request it again"
     },
     "actions": {
       "approve": "Approve and erase the data",
@@ -64,12 +64,12 @@
     },
     "requestModal": {
       "title": "Request permanent erasure",
-      "description": "It becomes permanent when a second administrator approves it.",
+      "description": "Nothing is erased until a second administrator approves. Then it can't be undone.",
       "targetType": "What to erase",
       "targetId": "Organization ID",
       "targetIdPlaceholder": "For example org-123",
       "comment": "Reason (kept in the log)",
-      "commentPlaceholder": "Reason or ticket number...",
+      "commentPlaceholder": "Reason or ticket number",
       "confirmation": "Type {{phrase}} to confirm the request",
       "phrase": "CONFIRM DESTRUCTION",
       "confirmationHint": "Type exactly as shown: {{phrase}}",
@@ -78,16 +78,16 @@
       "targetIdHint": "Your organization is {{id}}."
     },
     "approveModal": {
-      "title": "Approve and erase the data for good",
-      "warning": "Warning: this organization’s devices, rules, keys and groups are deleted and its people can no longer sign in. The log stays. Backups already made keep this data until they expire or you change the main key. There is no way back.",
-      "holdBlocked": "Blocked: an active legal hold applies to this organization. Remove it first.",
+      "title": "Approve permanent erasure",
+      "warning": "This can't be undone.",
+      "holdBlocked": "An active legal hold blocks the erasure. Remove the hold first.",
       "initiatorLabel": "Requested by",
       "targetLabel": "What to erase",
       "commentLabel": "Reason for your approval",
-      "commentPlaceholder": "Reason for approval...",
-      "confirmationPrompt": "I confirm I am a different administrator from the requester and authorize permanent erasure.",
-      "cancel": "Close without approving",
-      "execute": "Erase the data for good"
+      "commentPlaceholder": "Reason for approval",
+      "confirmationPrompt": "I'm not the administrator who requested this, and I authorize the permanent erasure.",
+      "cancel": "Cancel",
+      "execute": "Permanently erase the data"
     },
     "inspect": {
       "title": "Request",
@@ -105,18 +105,55 @@
     },
     "rejectTitle": "Reject this erasure request?",
     "rejectDesc": "The request is closed and nothing is erased.",
-    "rejectDefaultReason": "Rejected by an administrator in the console."
+    "rejectDefaultReason": "Rejected by an administrator in the console.",
+    "what": {
+      "goes": "Will be deleted",
+      "gone": "Deleted",
+      "stays": "Kept",
+      "organization": {
+        "goes": [
+          "Devices, rules, keys, groups and services of the organization",
+          "Users who belong only to this organization, including administrators"
+        ],
+        "stays": [
+          "Users who also belong to another organization",
+          "Platform administrators",
+          "The audit log, with users' names",
+          "Files in spaces, on the file servers",
+          "Backups already made, until they expire"
+        ],
+        "now": "The organization's devices lose access to the network immediately."
+      },
+      "global": {
+        "goes": [
+          "Every organization and its users",
+          "All devices, rules, keys, groups and services",
+          "The connections to NeroID and Telegram",
+          "All administrators' sessions. They'll have to sign in again."
+        ],
+        "stays": [
+          "Platform administrators, with their password, second factor, passkeys and Dead man's switch",
+          "The audit log, with users' names",
+          "The addresses the audit log is sent to",
+          "The list of rejected keys",
+          "The registration token in the server configuration, if set. It can still add devices. To prevent this, change it there.",
+          "Files in spaces, on the file servers",
+          "Backups already made, until they expire"
+        ],
+        "now": "All devices lose access to the network immediately, including yours."
+      }
+    }
   },
   "legalHolds": {
     "bannerTitle": "Legal holds",
-    "bannerText": "A legal hold keeps the people of an organization from erasing its data. Only those authorized remove it. It does not stop the erasure of the whole server.",
+    "bannerText": "Users can't erase the data of an organization under legal hold. Only authorized users can remove the hold. “Immediate erasure” and the Dead man's switch still erase everything.",
     "imposeBtn": "Apply a legal hold",
-    "searchPlaceholder": "Search by organization, reason, hold number...",
+    "searchPlaceholder": "Search holds",
     "caption": "Legal holds",
     "columns": {
       "id": "Hold number",
       "organization": "Organization",
-      "reason": "Legal reason (order or case)",
+      "reason": "Legal reason",
       "imposedBy": "Applied by",
       "createdAt": "Applied on",
       "status": "Status",
@@ -131,7 +168,7 @@
     },
     "imposeModal": {
       "title": "Apply a legal hold",
-      "description": "Until you remove the hold, nobody can erase the data of this organization by itself. Whoever runs the server can still erase everything.",
+      "description": "Until the hold is removed, no one can erase the data of this organization alone. Whoever runs the server can still erase everything.",
       "organizationId": "Organization ID",
       "organizationIdPlaceholder": "For example org-123",
       "reason": "Legal reason or order number",
@@ -142,7 +179,7 @@
     },
     "releaseModal": {
       "title": "Remove the legal hold?",
-      "description": "Once the hold is removed, erasures for this organization become possible again. Continue?",
+      "description": "Once the hold is removed, this organization's data can be erased again.",
       "cancel": "Cancel",
       "confirm": "Remove the legal hold",
       "holdId": "Hold number",
@@ -155,14 +192,14 @@
     "emergencyBtn": "Erase all data",
     "emergencyModal": {
       "title": "Erase all network data?",
-      "warning": "The data of every organization will be deleted, also under a legal hold. Backups already made remain. This cannot be undone.",
+      "warning": "The data of every organization will be deleted, including the audit log, even under a legal hold. This can't be undone. Backups already made remain.",
       "phrasePrompt": "Type exactly {{phrase}} to confirm:",
       "phrase": "DESTROY EVERYTHING PERMANENTLY",
       "passwordPrompt": "Platform administrator’s password:",
       "passwordPlaceholder": "Password…",
       "cancel": "Close without erasing",
       "confirm": "Erase everything now",
-      "after": "When it starts again the server is empty, with the first password from its settings file. Put a new one there before you use it again."
+      "after": "After the erasure and a restart, the server is empty and uses the initial password in its configuration file. Set a new one there before you use the server again."
     }
   },
   "purge": {
@@ -171,50 +208,55 @@
     "passwordRequired": "Enter the platform administrator’s password."
   },
   "errors": {
-    "request": "The request was not sent.",
-    "approve": "Approval failed.",
-    "impose": "The legal hold was not applied.",
-    "release": "The legal hold was not removed.",
-    "reject": "The request was not rejected.",
+    "request": "Couldn't send the request. Try again.",
+    "approve": "Couldn't approve the request. Try again.",
+    "impose": "Couldn't apply the legal hold. Try again.",
+    "release": "Couldn't remove the hold. Try again.",
+    "reject": "Couldn't reject the request. Try again.",
     "purge": "The server refused the erasure. Check the password and try again.",
-    "phraseMismatch": "The phrase does not match. Type exactly {{phrase}}.",
+    "phraseMismatch": "The phrase doesn't match. Type exactly {{phrase}}.",
     "targetRequired": "Enter the organization ID.",
-    "certifyRequired": "Tick the box to confirm you are a different administrator.",
-    "reasonRequired": "Enter the legal reason or order number."
+    "certifyRequired": "Confirm that you're not the administrator who made the request.",
+    "reasonRequired": "Enter the legal reason or order number.",
+    "survival_mode_on": "Survival mode is on, so its servers keep a copy of the data. Turn it off first.",
+    "survival_mode_ending": "Survival mode is still turning off. Try again when it is off.",
+    "administrator_without_password": "Each of these administrators must first set a password in NeroNet: {{names}}. They sign in only with NeroID, which will be disconnected.",
+    "erasure_busy": "The server is busy. Nothing was deleted. Try again."
   },
   "switch": {
-    "title": "Automatic erasure",
-    "hint": "If no platform administrator confirms in time that they are there, the server empties itself. Time in which the server is off does not count.",
+    "title": "Dead man's switch",
+    "hint": "If no platform administrator checks in on time, the server erases all its data on its own. Time while the server is off doesn't count.",
     "off": "Off",
     "on": "On",
     "erasing": "Erasing everything",
     "setBy": "Set by {{name}}, {{date}}.",
-    "deadline": "Without a confirmation, everything is erased on {{deadline}}.",
-    "ranOut": "The time ran out but nothing was erased. It is off now.",
-    "passphrase": "Phrase to confirm with",
+    "deadline": "Without a check-in, everything is erased on {{deadline}}.",
+    "ranOut": "Time ran out, but nothing was erased. The switch is now off.",
+    "passphrase": "Confirmation phrase",
     "again": "Repeat the phrase",
-    "mismatch": "The two phrases are not the same.",
-    "wrong": "The phrase is not right.",
-    "confirm": "I am here",
-    "confirmed": "Done: the time starts again.",
+    "mismatch": "The two phrases don't match.",
+    "wrong": "Incorrect phrase.",
+    "confirm": "Check in",
+    "confirmed": "Checked in. The countdown has restarted.",
     "turnOn": "Turn on",
     "change": "Change",
     "turnOff": "Turn off",
-    "every": "Confirm at least every",
+    "every": "Check in at least every",
     "days_one": "{{count}} day",
     "days_other": "{{count}} days",
-    "webhook": "Web address to tell when it erases",
-    "webhookHint": "Optional. It gets a message as soon as the erasure begins.",
-    "webhookGone": "The address of before does not stay: write it again.",
-    "loses": "If nobody confirms in time, the people, devices, rules and log of every organization are erased for good, also under a legal hold. Backups already made remain.",
-    "keep": "Keep the phrase safe: every confirmation needs it.",
-    "saved": "On. The first confirmation is due by {{deadline}}.",
-    "offTitle": "Turn the automatic erasure off?",
-    "offBody": "Nothing happens any more if nobody confirms. To have it back you have to set it again.",
-    "offDone": "Off: nothing is erased by itself any more.",
-    "unheard": "No administrator gets alerts, so nobody is warned before the deadline.",
+    "webhook": "Erasure webhook URL",
+    "webhookHint": "Optional. NeroNet notifies this address as soon as the erasure begins.",
+    "webhookGone": "The previous URL isn't kept. Enter it again.",
+    "loses": "If no one checks in on time, the users, devices, rules and log of every organization are permanently erased, even under a legal hold. Backups already made remain.",
+    "keep": "Keep this phrase safe. Every check-in needs it.",
+    "saved": "On. The first check-in is due by {{deadline}}.",
+    "offTitle": "Turn off the Dead man's switch?",
+    "offBody": "Nothing will happen if no one checks in. To turn it on again, you'll need to set it up again.",
+    "offDone": "Off: nothing will be erased automatically.",
+    "unheard": "No administrator gets alerts, so no one will be warned before the deadline.",
     "unheardAction": "Turn on alerts",
-    "failed": "It did not work.",
-    "unheardTick": "I understand that nobody is warned before the deadline"
-  }
+    "failed": "Couldn't complete the action. Try again.",
+    "unheardTick": "I understand that no one will be warned before the deadline"
+  },
+  "ownSwitch": "Your Dead man's switch"
 }

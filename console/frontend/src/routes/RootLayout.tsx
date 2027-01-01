@@ -1,13 +1,17 @@
-import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, useMatches } from 'react-router';
+import { Outlet } from 'react-router';
 
 import ConnectionStatus from '../components/ConnectionStatus';
 import { BottomTabBar } from '../components/BottomTabBar';
 import SignBar from '../components/SignBar';
 import { useAuth } from '../context/AuthContext';
+import { getConnectionState, subscribeToConnection } from '../services/connection';
 import { fleetCounts, useFeatures, useLiveUpdates, useNodes } from '../services/queries';
+import { effectiveRole } from '../services/roles';
 import { Skeleton, SkipLink, cn, useLayoutSize } from '../ui';
+import products from '../products.json';
+import { usePageTitle } from './pageTitle';
 import { useShell } from './shell';
 
 /*
@@ -15,23 +19,8 @@ import { useShell } from './shell';
  * page needs, so it loads when it is first opened rather than with the shell.
  */
 const AddDeviceDialog = lazy(() => import('../devices/AddDeviceDialog'));
+const StandInNote = lazy(() => import('../components/StandInNote'));
 const PasswordNote = lazy(() => import('../components/PasswordNote'));
-
-/** Set on a route to name the page in the document title. */
-export interface RouteHandle {
-  titleKey?: string;
-}
-
-function usePageTitle(): void {
-  const { t } = useTranslation('chrome');
-  const matches = useMatches();
-
-  useEffect(() => {
-    const match = [...matches].reverse().find((entry) => (entry.handle as RouteHandle | undefined)?.titleKey);
-    const titleKey = (match?.handle as RouteHandle | undefined)?.titleKey;
-    document.title = titleKey ? t('page.title', { page: t(titleKey) }) : 'NeroNet';
-  }, [matches, t]);
-}
 
 /**
  * The shell every page is drawn inside.
@@ -57,24 +46,35 @@ export function RootLayout() {
     const root = rootRef.current;
     const bar = root?.querySelector<HTMLElement>('[data-shell-topbar]');
     if (!root || !bar) return;
-    const apply = () => root.style.setProperty('--top-bar-height', `${bar.offsetHeight}px`);
+    // What gets the focus must not end up behind the bars either.
+    const page = document.documentElement.style;
+    const apply = () => {
+      root.style.setProperty('--top-bar-height', `${bar.offsetHeight}px`);
+      page.scrollPaddingTop = `${bar.offsetHeight + 8}px`;
+    };
     apply();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(apply);
-    observer.observe(bar);
-    return () => observer.disconnect();
+    page.scrollPaddingBottom = size === 'phone' ? '9rem' : '';
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    observer?.observe(bar);
+    return () => {
+      observer?.disconnect();
+      page.scrollPaddingTop = '';
+      page.scrollPaddingBottom = '';
+    };
   }, [size]);
-  usePageTitle();
+  usePageTitle(products.NeroNet);
   // One socket for the whole console, held for as long as there is a session.
   useLiveUpdates(true);
 
   const counts = fleetCounts(nodes.data);
+  const offline = useSyncExternalStore(subscribeToConnection, () => getConnectionState().status === 'offline');
 
   const bar = {
     features: features.data ?? { cloud_pc: false },
     // null until the list has arrived once: a count that nobody gave is not zero.
     nodeCount: nodes.data ? counts.total : null,
-    reachableCount: counts.reachable,
+    // Who is connected is reckoned from the last word of each device: with the server away nobody's arrives.
+    reachableCount: offline ? null : counts.reachable,
     quarantinedCount: counts.quarantined,
     waitingCount: counts.waiting,
     highRiskCount: counts.highRisk,
@@ -113,6 +113,11 @@ export function RootLayout() {
         )}
       >
         <ConnectionStatus className="mb-6" />
+        {effectiveRole(user) === 'super-admin' && (
+          <Suspense fallback={null}>
+            <StandInNote className="mb-6" />
+          </Suspense>
+        )}
         {Boolean(user?.password_set_by_other_at) && (
           <Suspense fallback={null}>
             <PasswordNote className="mb-6" />

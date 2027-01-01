@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { AlertCircle, CheckCircle2, Link2 } from 'lucide-react';
+import { AlertCircle, CircleCheck, Link2 } from '../ui/icons';
 
 import { useAuth } from '../context/AuthContext';
 import { LOGIN_PATH, NEXT_PARAM, ROUTES } from '../routes/paths';
@@ -71,7 +71,7 @@ export default function InviteAcceptRoute() {
   const [done, setDone] = useState<Done | null>(null);
 
   useEffect(() => {
-    document.title = t('accept.title');
+    document.title = t('chrome:page.title', { page: t('accept.title') });
     if (location.hash) navigate({ pathname: location.pathname, search: location.search }, { replace: true });
     // Only on arrival: the fragment is cleared once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -144,7 +144,7 @@ export default function InviteAcceptRoute() {
           tabIndex={-1}
           className="flex items-center gap-2 text-heading font-semibold text-content focus-visible:outline-focus"
         >
-          <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-success" />
+          <CircleCheck aria-hidden="true" className="h-5 w-5 shrink-0 text-success" />
           {t('accept.ready.title')}
         </h2>
         <p className="text-body text-content">
@@ -174,7 +174,7 @@ export default function InviteAcceptRoute() {
       <form onSubmit={onSubmit} noValidate className="space-y-5">
         {linkToken ? (
           <p className="flex items-start gap-2 rounded-control border border-border-subtle bg-surface p-3 text-caption text-content">
-            <Link2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+            <Link2 aria-hidden="true" className="symbol-line text-accent" />
             <span>{t('accept.fromLink')}</span>
           </p>
         ) : (
@@ -229,7 +229,7 @@ export default function InviteAcceptRoute() {
             tabIndex={-1}
             className="flex items-start gap-2 rounded-control bg-danger-subtle p-3 text-body text-content focus-visible:outline-focus"
           >
-            <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
+            <AlertCircle aria-hidden="true" className="symbol-line text-danger" />
             <p>{alert}</p>
           </div>
         )}

@@ -20,7 +20,7 @@ func lanTCP(src, dst string, port uint16) Packet {
 
 func TestAnAddressAtHomeKeepsItsPlaceInTheMeshsRange(t *testing.T) {
 	for _, c := range []struct{ mapped, real, asked, want string }{
-		{"100.113.1.0/24", "192.168.1.0/24", "100.113.1.50", "192.168.1.50"},
+		{"100.113.7.0/24", "192.168.7.0/24", "100.113.7.60", "192.168.7.60"},
 		{"100.112.0.0/16", "10.7.0.0/16", "100.112.3.9", "10.7.3.9"},
 		{"100.112.4.0/22", "172.16.8.0/22", "100.112.7.255", "172.16.11.255"},
 		{"100.112.0.200/30", "192.168.0.4/30", "100.112.0.202", "192.168.0.6"},
@@ -35,26 +35,26 @@ func TestAnAddressAtHomeKeepsItsPlaceInTheMeshsRange(t *testing.T) {
 
 func TestAHomeNetworkIsOnlyForItsList(t *testing.T) {
 	h := LANHome{
-		Mapped: netip.MustParsePrefix("100.112.1.0/24"), Real: netip.MustParsePrefix("192.168.1.0/24"),
+		Mapped: netip.MustParsePrefix("100.112.7.0/24"), Real: netip.MustParsePrefix("192.168.7.0/24"),
 		Clients: map[netip.Addr][]InternetRule{
-			netip.MustParseAddr(deviceAddr): {{Prefix: netip.MustParsePrefix("100.112.1.1/32"), PortHi: 65535}},
+			netip.MustParseAddr(deviceAddr): {{Prefix: netip.MustParsePrefix("100.112.7.1/32"), PortHi: 65535}},
 		},
 	}
-	if err := h.decide(lanTCP(deviceAddr, "100.112.1.50", 443)); err != nil {
+	if err := h.decide(lanTCP(deviceAddr, "100.112.7.60", 443)); err != nil {
 		t.Errorf("a device on the list was refused: %v", err)
 	}
-	if err := h.decide(lanTCP(deviceAddr, "100.112.1.1", 80)); !errors.Is(err, errEgressRule) {
+	if err := h.decide(lanTCP(deviceAddr, "100.112.7.1", 80)); !errors.Is(err, errEgressRule) {
 		t.Errorf("the router, which a rule closes: got %v", err)
 	}
-	if err := h.decide(lanTCP(meshAddr, "100.112.1.50", 443)); !errors.Is(err, errLAN) {
+	if err := h.decide(lanTCP(meshAddr, "100.112.7.60", 443)); !errors.Is(err, errLAN) {
 		t.Errorf("a device that is not on the list: got %v", err)
 	}
-	ping := lanTCP(deviceAddr, "100.112.1.50", 0)
+	ping := lanTCP(deviceAddr, "100.112.7.60", 0)
 	ping.Protocol = ProtoICMPv4
 	if err := h.decide(ping); !errors.Is(err, errEgressProto) {
 		t.Errorf("ICMP: got %v", err)
 	}
-	later := lanTCP(deviceAddr, "100.112.1.50", 0)
+	later := lanTCP(deviceAddr, "100.112.7.60", 0)
 	later.Fragment = true
 	if err := h.decide(later); !errors.Is(err, errEgressFragment) {
 		t.Errorf("a fragment: got %v", err)
@@ -62,11 +62,11 @@ func TestAHomeNetworkIsOnlyForItsList(t *testing.T) {
 }
 
 func TestNothingAtHomeOpensAConnection(t *testing.T) {
-	a := LANAccess{Mapped: netip.MustParsePrefix("100.112.1.0/24")}
+	a := LANAccess{Mapped: netip.MustParsePrefix("100.112.7.0/24")}
 	table := &LANTable{Own: []LANAccess{a}, flows: newEgressConntrack()}
 	f := newFilteredTUN(newNullTUN(), nil)
 	f.lan.Store(table)
-	out := lanTCP(meshAddr, "100.112.1.50", 443)
+	out := lanTCP(meshAddr, "100.112.7.60", 443)
 	if taken, err := f.lanOwn(reversed(out), false); !taken || err == nil {
 		t.Fatalf("a packet nobody asked for was let in: taken %v, %v", taken, err)
 	}
@@ -199,7 +199,7 @@ func piece(src, dst string, id uint16, offset uint16, more bool) []byte {
 }
 
 func TestTheRestOfALargePacketFollowsItsFirstPart(t *testing.T) {
-	a := LANAccess{Mapped: netip.MustParsePrefix("100.112.1.0/24"), Rules: []InternetRule{{Prefix: netip.MustParsePrefix("100.112.1.9/32"), PortHi: 65535}}}
+	a := LANAccess{Mapped: netip.MustParsePrefix("100.112.7.0/24"), Rules: []InternetRule{{Prefix: netip.MustParsePrefix("100.112.7.9/32"), PortHi: 65535}}}
 	f := newFilteredTUN(newNullTUN(), nil)
 	f.lan.Store(&LANTable{Own: []LANAccess{a}, flows: newEgressConntrack(), pieces: newLANPieces()})
 	passes := func(raw []byte, outbound bool) bool {
@@ -219,24 +219,24 @@ func TestTheRestOfALargePacketFollowsItsFirstPart(t *testing.T) {
 		outbound bool
 		want     bool
 	}{
-		{"a later part alone", piece(meshAddr, "100.112.1.50", 1, 1400, true), true, false},
-		{"the first part", piece(meshAddr, "100.112.1.50", 1, 0, true), true, true},
-		{"the second", piece(meshAddr, "100.112.1.50", 1, 1400, true), true, true},
-		{"the last", piece(meshAddr, "100.112.1.50", 1, 2800, false), true, true},
-		{"a part of another packet", piece(meshAddr, "100.112.1.50", 2, 1400, false), true, false},
-		{"the same number to another thing", piece(meshAddr, "100.112.1.51", 1, 1400, false), true, false},
-		{"the first part to a closed thing", piece(meshAddr, "100.112.1.9", 3, 0, true), true, false},
-		{"and the rest of it", piece(meshAddr, "100.112.1.9", 3, 1400, false), true, false},
-		{"a later part from home alone", piece("100.112.1.50", meshAddr, 1, 1400, false), false, false},
+		{"a later part alone", piece(meshAddr, "100.112.7.60", 1, 1400, true), true, false},
+		{"the first part", piece(meshAddr, "100.112.7.60", 1, 0, true), true, true},
+		{"the second", piece(meshAddr, "100.112.7.60", 1, 1400, true), true, true},
+		{"the last", piece(meshAddr, "100.112.7.60", 1, 2800, false), true, true},
+		{"a part of another packet", piece(meshAddr, "100.112.7.60", 2, 1400, false), true, false},
+		{"the same number to another thing", piece(meshAddr, "100.112.7.51", 1, 1400, false), true, false},
+		{"the first part to a closed thing", piece(meshAddr, "100.112.7.9", 3, 0, true), true, false},
+		{"and the rest of it", piece(meshAddr, "100.112.7.9", 3, 1400, false), true, false},
+		{"a later part from home alone", piece("100.112.7.60", meshAddr, 1, 1400, false), false, false},
 	} {
 		if got := passes(c.raw, c.outbound); got != c.want {
 			t.Errorf("%s: passes %v, want %v", c.why, got, c.want)
 		}
 	}
-	answer := piece("100.112.1.50", meshAddr, 7, 0, true)
+	answer := piece("100.112.7.60", meshAddr, 7, 0, true)
 	binary.BigEndian.PutUint16(answer[20:], 554)
 	binary.BigEndian.PutUint16(answer[22:], 40000)
-	if !passes(answer, false) || !passes(piece("100.112.1.50", meshAddr, 7, 1400, false), false) {
+	if !passes(answer, false) || !passes(piece("100.112.7.60", meshAddr, 7, 1400, false), false) {
 		t.Error("a large answer was refused")
 	}
 }
@@ -244,7 +244,7 @@ func TestTheRestOfALargePacketFollowsItsFirstPart(t *testing.T) {
 // A picture of a camera comes in packets larger than the tunnel takes at once, and a stream in one direction only.
 func TestALargePacketReachesTheThingAndItsAnswerComesBack(t *testing.T) {
 	carrier, user := newTestNode(t, gwAddr+"/10", nil), newTestNode(t, deviceAddr+"/10", nil)
-	mapped := netip.MustParsePrefix("100.112.1.0/24")
+	mapped := netip.MustParsePrefix("100.112.7.0/24")
 	there := carrier.peerEntry()
 	there.AllowedIPs = append(there.AllowedIPs, mapped)
 	if err := user.dev.SetPeers([]Peer{there}); err != nil {
@@ -257,7 +257,7 @@ func TestALargePacketReachesTheThingAndItsAnswerComesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := carrier.dev.SetLAN(&LANTable{Homes: []LANHome{{
-		Mapped: mapped, Real: netip.MustParsePrefix("192.168.1.0/24"),
+		Mapped: mapped, Real: netip.MustParsePrefix("192.168.7.0/24"),
 		Clients: map[netip.Addr][]InternetRule{netip.MustParseAddr(deviceAddr): nil},
 	}}}); err != nil {
 		t.Fatal(err)
@@ -281,7 +281,7 @@ func TestALargePacketReachesTheThingAndItsAnswerComesBack(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, echo.LocalAddr().String())
 	})
 
-	c, err := user.dev.DialContext(context.Background(), "udp", "100.112.1.50:554")
+	c, err := user.dev.DialContext(context.Background(), "udp", "100.112.7.60:554")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ type discarding struct{ net.Conn }
 
 func (discarding) Write(b []byte) (int, error) { return len(b), nil }
 
-// Five homes, all of them 192.168.1.0/24, and a phone whose only peer is the gateway, which is one of the homes itself.
+// Five homes, all of them 192.168.7.0/24, and a phone whose only peer is the gateway, which is one of the homes itself.
 func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
 	const homes = 5
 	g := newTestNode(t, gwAddr+"/10", nil)
@@ -338,12 +338,12 @@ func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
 		t.Fatal(err)
 	}
 	phone := netip.MustParseAddr(deviceAddr)
-	real := netip.MustParsePrefix("192.168.1.0/24")
-	mapped := func(i int) netip.Prefix { return netip.MustParsePrefix(fmt.Sprintf("100.%d.1.0/24", 112+i)) }
+	real := netip.MustParsePrefix("192.168.7.0/24")
+	mapped := func(i int) netip.Prefix { return netip.MustParsePrefix(fmt.Sprintf("100.%d.7.0/24", 112+i)) }
 	carrier := func(i int, clients map[netip.Addr][]InternetRule) *LANTable {
 		return &LANTable{
 			Homes:   []LANHome{{Mapped: mapped(i), Real: real, Clients: clients}},
-			Refused: func(a netip.Addr) bool { return a == netip.MustParseAddr("192.168.1.10") },
+			Refused: func(a netip.Addr) bool { return a == netip.MustParseAddr("192.168.7.10") },
 		}
 	}
 	onList := map[netip.Addr][]InternetRule{phone: {{Prefix: netip.PrefixFrom(mapped(1).Addr().Next(), 32), PortHi: 65535}}}
@@ -381,7 +381,7 @@ func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
 		h := newHome(t, fmt.Sprintf("home-%d", i), n)
 		places[i] = h
 		for _, network := range []string{"tcp", "udp"} {
-			address := netip.AddrPortFrom(netip.AddrFrom4([4]byte{100, byte(112 + i), 1, 50}), 8080).String()
+			address := netip.AddrPortFrom(netip.AddrFrom4([4]byte{100, byte(112 + i), 7, 60}), 8080).String()
 			line, c, err := askHome(d.dev, network, address, 15*time.Second)
 			if err != nil {
 				t.Fatalf("%s to home %d: %v", network, i, err)
@@ -389,7 +389,7 @@ func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
 			if want := h.name + " heard hello"; line != want {
 				t.Fatalf("%s to home %d: got %q, want %q", network, i, line, want)
 			}
-			if at := <-h.asked; at != "192.168.1.50:8080" {
+			if at := <-h.asked; at != "192.168.7.60:8080" {
 				t.Fatalf("home %d was asked for %s", i, at)
 			}
 			if network == "tcp" {
@@ -404,7 +404,7 @@ func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
 	}
 
 	// What a rule closes at one home, and the carrier's own address at every home.
-	for i, address := range map[int]string{1: "100.113.1.1:80", 2: "100.114.1.10:80", 0: "100.112.1.10:80"} {
+	for i, address := range map[int]string{1: "100.113.7.1:80", 2: "100.114.7.10:80", 0: "100.112.7.10:80"} {
 		if _, _, err := askHome(d.dev, "tcp", address, 2*time.Second); err == nil {
 			t.Errorf("%s was reached", address)
 		}
@@ -426,7 +426,7 @@ func TestAPhoneReachesFiveHomesWithTheSameAddresses(t *testing.T) {
 		if _, err := open[i].Read(make([]byte, 1)); err == nil || errors.Is(err, context.DeadlineExceeded) || isTimeout(err) {
 			t.Errorf("the open connection to home %d did not end: %v", i, err)
 		}
-		if _, _, err := askHome(d.dev, "tcp", fmt.Sprintf("100.%d.1.50:8080", 112+i), 2*time.Second); err == nil {
+		if _, _, err := askHome(d.dev, "tcp", fmt.Sprintf("100.%d.7.60:8080", 112+i), 2*time.Second); err == nil {
 			t.Errorf("home %d still opens connections", i)
 		}
 	}
