@@ -23,7 +23,7 @@ SELECT ('agf-' || md5(g.id || '/' || m.user_id))::varchar(64), g.id, m.user_id, 
   FROM access_groups g
   JOIN memberships m ON m.organization_id = g.organization_id
   JOIN users u ON u.id = m.user_id AND u.status = 'active'
- WHERE g.follows = 'users' OR (g.follows = 'admins' AND m.role IN ('owner', 'admin'));
+ WHERE g.follows = 'users' OR (g.follows = 'admins' AND (m.role = 'owner' OR m.role = 'admin'));
 
 -- As in migration 142, and where a service or a rule uses a group that follows a role.
 CREATE OR REPLACE FUNCTION bump_rules_for_groups() RETURNS TRIGGER AS $$

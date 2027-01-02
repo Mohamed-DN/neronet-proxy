@@ -18,6 +18,16 @@ describe('PostgreSQL Schema & Migration Verification', () => {
     if (dbHelper) await dbHelper.cleanup();
   });
 
+  it('writes no list of varchars in a view, which a restored backup would write in another way', async () => {
+    // role IN ('owner', 'admin') comes back with each word cast by itself, and the comparison of a backup then differs.
+    const { rows } = await dbHelper.pool.query(
+      `SELECT r.relname FROM pg_class r JOIN pg_namespace n ON n.oid = r.relnamespace
+        WHERE n.nspname = 'public' AND r.relkind IN ('v', 'm')
+          AND pg_get_viewdef(r.oid, true) ~ '''::character varying(::text)?[],]'`
+    );
+    assert.deepStrictEqual(rows, []);
+  });
+
   it('records every migration file as applied in _migrations', async () => {
     const pool = dbHelper.pool;
     const files = fs
