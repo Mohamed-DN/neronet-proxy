@@ -35,10 +35,13 @@ export function thirdPartyNotices() {
  * A text for people, with the products by the names that are shown (src/products.json). The texts are written with the names
  * that the code keeps for good. Headers and notes such as X-NeroNet-… are not for people.
  */
-export const shown = (text, products) =>
-  typeof text === 'string'
+export const shown = (text, products) => {
+  // A list on a page is one text made of several lines.
+  if (Array.isArray(text)) return text.map((line) => shown(line, products));
+  return typeof text === 'string'
     ? text.replace(/(?<![\w-])Nero(?:Net|ID|FS|Drop)(?![\w-])/g, (name) => products[name] ?? name)
     : text;
+};
 
 /** The same for the files that go out as they are, and for index.html. */
 export function productNames(products, { readFile, writeFile }) {
